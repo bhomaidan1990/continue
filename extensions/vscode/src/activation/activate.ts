@@ -38,30 +38,43 @@ export async function activateExtension(context: vscode.ExtensionContext) {
     void context.globalState.update("hasBeenInstalled", true);
   }
 
-  // Register config.yaml schema by removing old entries and adding new one (uri.fsPath changes with each version)
-  const yamlMatcher = ".continue/**/*.yaml";
-  const yamlConfig = vscode.workspace.getConfiguration("yaml");
-  const yamlSchemas = yamlConfig.get<object>("schemas", {});
+  // The yaml.schemas setting is contributed by Red Hat's YAML extension.
+  // Keep YAML support optional: Continue must still activate when it is absent.
+  const yamlExtension = vscode.extensions.getExtension("redhat.vscode-yaml");
+  if (yamlExtension) {
+    try {
+      if (!yamlExtension.isActive) {
+        await yamlExtension.activate();
+      }
 
-  const newPath = vscode.Uri.joinPath(
-    context.extension.extensionUri,
-    "config-yaml-schema.json",
-  ).toString();
+      const yamlMatcher = ".continue/**/*.yaml";
+      const yamlConfig = vscode.workspace.getConfiguration("yaml");
+      const yamlSchemas = yamlConfig.get<Record<string, string[]>>(
+        "schemas",
+        {},
+      );
+      const newPath = vscode.Uri.joinPath(
+        context.extension.extensionUri,
+        "config-yaml-schema.json",
+      ).toString();
 
-  try {
-    await yamlConfig.update(
-      "schemas",
-      {
-        ...yamlSchemas,
-        [newPath]: [yamlMatcher],
-      },
-      vscode.ConfigurationTarget.Global,
-    );
-  } catch (error) {
-    console.error(
-      "Failed to register Continue config.yaml schema, most likely, YAML extension is not installed",
-      error,
-    );
+      const schemasWithoutStaleContinueEntries = Object.fromEntries(
+        Object.entries(yamlSchemas).filter(
+          ([schemaPath]) => !schemaPath.includes("config-yaml-schema.json"),
+        ),
+      );
+
+      await yamlConfig.update(
+        "schemas",
+        {
+          ...schemasWithoutStaleContinueEntries,
+          [newPath]: [yamlMatcher],
+        },
+        vscode.ConfigurationTarget.Global,
+      );
+    } catch (error) {
+      console.warn("Continue could not register its YAML schema:", error);
+    }
   }
 
   const api = new VsCodeContinueApi(vscodeExtension);
