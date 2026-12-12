@@ -100,10 +100,8 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           release_branches: main
           fetch_all_tags: true
-
-      - name: Stop when commits do not request a release
-        if: steps.tag.outputs.new_tag == ''
-        run: echo "No Conventional Commit release trigger found; skipping GitHub Release."
+          dry_run: true
+          custom_release_rules: "feat:minor,fix:patch,perf:patch,build:patch,ci:patch,chore:patch,docs:patch,refactor:patch,revert:patch,test:patch"
 
       - name: Set extension version to release version
         if: steps.tag.outputs.new_tag != ''
@@ -122,11 +120,21 @@ jobs:
           pre-release: false
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publish GitHub Release with VSIX
+      - name: Create semantic version tag
         if: steps.tag.outputs.new_tag != ''
+        id: publish-tag
+        uses: mathieudutour/github-tag-action@v7
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          release_branches: main
+          fetch_all_tags: true
+          custom_release_rules: "feat:minor,fix:patch,perf:patch,build:patch,ci:patch,chore:patch,docs:patch,refactor:patch,revert:patch,test:patch"
+
+      - name: Publish GitHub Release with VSIX
+        if: steps.publish-tag.outputs.new_tag != ''
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.tag.outputs.new_tag }}
-          name: Continue VS Code ${{ steps.tag.outputs.new_tag }}
-          body: ${{ steps.tag.outputs.changelog }}
+          tag_name: ${{ steps.publish-tag.outputs.new_tag }}
+          name: Continue VS Code ${{ steps.publish-tag.outputs.new_tag }}
+          body: ${{ steps.publish-tag.outputs.changelog }}
           files: extensions/vscode/build/*.vsix
