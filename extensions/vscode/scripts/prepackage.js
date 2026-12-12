@@ -28,6 +28,7 @@ if (!fs.existsSync(guiDist)) {
 }
 
 const skipInstalls = process.env.SKIP_INSTALLS === "true";
+const skipNpmInstalls = process.env.SKIP_NPM_INSTALLS === "true";
 
 // Get the target to package for
 let target = undefined;
@@ -80,7 +81,11 @@ void (async () => {
   if (!skipInstalls) {
     const installStart = Date.now();
     console.log(`[timer] Starting npm installs at ${new Date().toISOString()}`);
-    await Promise.all([generateAndCopyConfigYamlSchema(), npmInstall()]);
+    const installTasks = [generateAndCopyConfigYamlSchema()];
+    if (!skipNpmInstalls) {
+      installTasks.push(npmInstall());
+    }
+    await Promise.all(installTasks);
     console.log(
       `[timer] npm installs completed in ${Date.now() - installStart}ms`,
     );
@@ -250,12 +255,12 @@ void (async () => {
   });
 
   const lancedbPackagesByTarget = {
-    "darwin-arm64": "@lancedb/vectordb-darwin-arm64",
-    "darwin-x64": "@lancedb/vectordb-darwin-x64",
-    "linux-arm64": "@lancedb/vectordb-linux-arm64-gnu",
-    "linux-x64": "@lancedb/vectordb-linux-x64-gnu",
-    "win32-x64": "@lancedb/vectordb-win32-x64-msvc",
-    "win32-arm64": "@lancedb/vectordb-win32-arm64-msvc",
+    "darwin-arm64": "@lancedb/lancedb-darwin-arm64",
+    "darwin-x64": "@lancedb/lancedb-darwin-x64",
+    "linux-arm64": "@lancedb/lancedb-linux-arm64-gnu",
+    "linux-x64": "@lancedb/lancedb-linux-x64-gnu",
+    "win32-x64": "@lancedb/lancedb-win32-x64-msvc",
+    "win32-arm64": "@lancedb/lancedb-win32-arm64-msvc",
   };
 
   const packageToInstall = lancedbPackagesByTarget[target];
@@ -445,7 +450,7 @@ void (async () => {
 
     // out/node_modules (to be accessed by extension.js)
     `out/node_modules/@vscode/ripgrep/bin/rg${exe}`,
-    `out/node_modules/@lancedb/vectordb-${target}${isWinTarget ? "-msvc" : ""}${isLinuxTarget ? "-gnu" : ""}/index.node`,
+    `out/node_modules/@lancedb/lancedb-${target}${isWinTarget ? "-msvc" : ""}${isLinuxTarget ? "-gnu" : ""}/index.node`,
   ]);
 
   console.log(
