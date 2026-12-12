@@ -1,86 +1,132 @@
-name: PR Checks
+name: VS Code CI and Release
 
-# Keep required checks focused on the VS Code extension retained by this fork.
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: vscode-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   prettier-check:
+    name: Formatting
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
+          cache: npm
       - name: Install root dependencies
         run: npm ci
-      - name: Check code formatting with Prettier
+      - name: Check formatting
         run: npx prettier --check "**/*.{js,jsx,ts,tsx,json,css,md}" --ignore-path .gitignore --ignore-path .prettierignore
 
   vscode-checks:
+    name: VS Code checks
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-      - name: Setup packages
-        uses: ./.github/actions/setup-packages
-      - name: Setup core component
-        uses: ./.github/actions/setup-component
+      - uses: ./.github/actions/setup-packages
+      - uses: ./.github/actions/setup-component
         with:
           component: core
           include-root: true
-      - name: Setup VS Code component
-        uses: ./.github/actions/setup-component
+      - uses: ./.github/actions/setup-component
         with:
           component: vscode
           include-packages: false
         env:
-          GITHUB_TOKEN: ${{ secrets.CI_GITHUB_TOKEN }}
-      - name: Type check and lint
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Type-check
         working-directory: extensions/vscode
         run: |
           npm run write-build-timestamp
           npx tsc --noEmit
-          npm run lint
-      - name: Run unit tests
+      - name: Lint
+        working-directory: extensions/vscode
+        run: npm run lint
+      - name: Unit tests
         working-directory: extensions/vscode
         run: npm run vitest
 
-  vscode-package-extension-linux:
+  vscode-package:
+    name: Build Linux VSIX
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-      - name: Build VS Code extension
+      - name: Build extension
         uses: ./.github/actions/build-vscode-extension
         with:
           platform: linux
           arch: x64
           npm_config_arch: x64
           pre-release: false
-          commit-sha: ${{ github.sha }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Upload build artifact
+      - name: Upload VSIX
         uses: actions/upload-artifact@v7
         with:
-          name: vscode-extension-build-Linux
-          path: extensions/vscode/build
+          name: continue-vscode-linux-x64
+          path: extensions/vscode/build/*.vsix
           if-no-files-found: error
+          retention-days: 7
 
-  # Keep a single aggregate status check for branch protection.
-  require-all-checks-to-pass:
-    if: always()
+  release:
+    name: Tag and publish VSIX release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [prettier-check, vscode-checks, vscode-package]
     runs-on: ubuntu-latest
-    needs:
-      - prettier-check
-      - vscode-checks
-      - vscode-package-extension-linux
+    timeout-minutes: 60
+    permissions:
+      contents: write
     steps:
-      - name: Decide whether the needed jobs succeeded or failed
-        uses: re-actors/alls-green@release/v1
+      - uses: actions/checkout@v6
         with:
-          jobs: ${{ toJSON(needs) }}
+          fetch-depth: 0
+
+      - name: Calculate and create semantic version tag
+        id: tag
+        uses: mathieudutour/github-tag-action@v7
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          release_branches: main
+          fetch_all_tags: true
+
+      - name: Stop when commits do not request a release
+        if: steps.tag.outputs.new_tag == ''
+        run: echo "No Conventional Commit release trigger found; skipping GitHub Release."
+
+      - name: Set extension version to release version
+        if: steps.tag.outputs.new_tag != ''
+        working-directory: extensions/vscode
+        env:
+          RELEASE_VERSION: ${{ steps.tag.outputs.new_version }}
+        run: npm version "$RELEASE_VERSION" --no-git-tag-version
+
+      - name: Build release VSIX
+        if: steps.tag.outputs.new_tag != ''
+        uses: ./.github/actions/build-vscode-extension
+        with:
+          platform: linux
+          arch: x64
+          npm_config_arch: x64
+          pre-release: false
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish GitHub Release with VSIX
+        if: steps.tag.outputs.new_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.new_tag }}
+          name: Continue VS Code ${{ steps.tag.outputs.new_tag }}
+          body: ${{ steps.tag.outputs.changelog }}
+          files: extensions/vscode/build/*.vsix
