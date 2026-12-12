@@ -75,7 +75,9 @@ export class LanceDbIndex implements CodebaseIndex {
           : importedLance.default;
 
       if (!lance || typeof lance.connect !== "function") {
-        throw new Error("The installed vectordb module does not expose connect()");
+        throw new Error(
+          "The installed vectordb module does not expose connect()",
+        );
       }
 
       this.lance = lance;
