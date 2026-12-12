@@ -133,7 +133,6 @@ export function isSupportedLanceDbCpuTargetForLinux(ide?: IDE) {
   const globalContext = new GlobalContext();
   const arch = os.arch();
 
-
   const globalContextVal = globalContext.get(
     "isSupportedLanceDbCpuTargetForLinux",
   );

@@ -1,5 +1,5 @@
 import { jest } from "@jest/globals";
-import lance from "vectordb";
+import * as lance from "@lancedb/lancedb";
 
 import { testConfigHandler, testIde } from "../test/fixtures";
 import { getLanceDbPath } from "../util/paths";
@@ -18,7 +18,7 @@ jest.useFakeTimers();
 describe.skip("ChunkCodebaseIndex", () => {
   let index: LanceDbIndex;
   let sqliteDb: DatabaseConnection;
-  let lanceDb: lance.Connection;
+  let lanceDb: Awaited<ReturnType<typeof lance.connect>>;
 
   async function getAllSqliteLanceDbCache() {
     return await sqliteDb.all("SELECT * FROM lance_db_cache");

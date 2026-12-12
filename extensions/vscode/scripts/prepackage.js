@@ -10,7 +10,6 @@ const {
   autodetectPlatformAndArch,
 } = require("../../../scripts/util/index");
 
-const { copySqlite } = require("./download-copy-sqlite");
 const { generateAndCopyConfigYamlSchema } = require("./generate-copy-config");
 const { installAndCopyNodeModules } = require("./install-copy-nodemodule");
 const { npmInstall } = require("./npm-install");
@@ -54,7 +53,8 @@ if (target) {
   [os, arch] = autodetectPlatformAndArch();
 }
 
-if (os === "alpine") {
+const isAlpineTarget = os === "alpine";
+if (isAlpineTarget) {
   os = "linux";
 }
 if (arch === "armhf") {
@@ -68,6 +68,28 @@ const exe = os === "win32" ? ".exe" : "";
 const isWinTarget = target?.startsWith("win");
 const isLinuxTarget = target?.startsWith("linux");
 const isMacTarget = target?.startsWith("darwin");
+
+const hostTarget = `${process.platform}-${process.arch}`;
+if (target !== hostTarget) {
+  throw new Error(
+    `Native SQLite bindings are built for the host (${hostTarget}). ` +
+      `Run packaging on a matching host instead of targeting ${target}.`,
+  );
+}
+
+if (isLinuxTarget) {
+  const runtimeReport = process.report?.getReport?.() as unknown as {
+    header?: {
+      glibcVersionRuntime?: string;
+    };
+  };
+  const hostUsesGlibc = Boolean(runtimeReport?.header?.glibcVersionRuntime);
+  if (isAlpineTarget === hostUsesGlibc) {
+    throw new Error(
+      `Linux target libc does not match the build host (target: ${isAlpineTarget ? "musl" : "glibc"}).`,
+    );
+  }
+}
 
 void (async () => {
   const startTime = Date.now();
@@ -254,16 +276,24 @@ void (async () => {
     );
   });
 
+  const lancedbTarget = isLinuxTarget
+    ? `${target}-${isAlpineTarget ? "musl" : "gnu"}`
+    : isWinTarget
+      ? `${target}-msvc`
+      : target;
+
   const lancedbPackagesByTarget = {
     "darwin-arm64": "@lancedb/lancedb-darwin-arm64",
     "darwin-x64": "@lancedb/lancedb-darwin-x64",
-    "linux-arm64": "@lancedb/lancedb-linux-arm64-gnu",
-    "linux-x64": "@lancedb/lancedb-linux-x64-gnu",
-    "win32-x64": "@lancedb/lancedb-win32-x64-msvc",
-    "win32-arm64": "@lancedb/lancedb-win32-arm64-msvc",
+    "linux-arm64-gnu": "@lancedb/lancedb-linux-arm64-gnu",
+    "linux-arm64-musl": "@lancedb/lancedb-linux-arm64-musl",
+    "linux-x64-gnu": "@lancedb/lancedb-linux-x64-gnu",
+    "linux-x64-musl": "@lancedb/lancedb-linux-x64-musl",
+    "win32-x64-msvc": "@lancedb/lancedb-win32-x64-msvc",
+    "win32-arm64-msvc": "@lancedb/lancedb-win32-arm64-msvc",
   };
 
-  const packageToInstall = lancedbPackagesByTarget[target];
+  const packageToInstall = lancedbPackagesByTarget[lancedbTarget];
   let packageDirName;
   let expectedPackagePath;
   if (packageToInstall) {
@@ -280,7 +310,20 @@ void (async () => {
       console.log(
         `[info] Installing LanceDB binary for ${target}: ${packageToInstall}`,
       );
-      await installAndCopyNodeModules(packageToInstall, "@lancedb");
+      const lancedbVersion = require(
+        path.join(
+          __dirname,
+          "..",
+          "node_modules",
+          "@lancedb",
+          "lancedb",
+          "package.json",
+        ),
+      ).version;
+      await installAndCopyNodeModules(
+        `${packageToInstall}@${lancedbVersion}`,
+        "@lancedb",
+      );
       if (!fs.existsSync(expectedPackagePath)) {
         throw new Error(
           `Failed to install LanceDB binary at ${expectedPackagePath}`,
@@ -297,16 +340,11 @@ void (async () => {
     );
   }
 
-  if (!skipInstalls) {
-    await copySqlite(target);
-  } else {
-    console.log("[info] Skipping sqlite download because SKIP_INSTALLS=true");
-  }
 
   console.log("[info] Copying sqlite node binding from core");
   await new Promise((resolve, reject) => {
     ncp(
-      path.join(__dirname, "../../../core/node_modules/sqlite3/build"),
+      path.join(__dirname, "../../../core/node_modules/@vscode/sqlite3/build"),
       path.join(__dirname, "../out/build"),
       { dereference: true },
       (error) => {
@@ -323,7 +361,7 @@ void (async () => {
   // Copied here as well for the VS Code test suite
   await new Promise((resolve, reject) => {
     ncp(
-      path.join(__dirname, "../../../core/node_modules/sqlite3/build"),
+      path.join(__dirname, "../../../core/node_modules/@vscode/sqlite3/build"),
       path.join(__dirname, "../out"),
       { dereference: true },
       (error) => {
@@ -446,11 +484,11 @@ void (async () => {
     // Worker required by jsdom
     "out/xhr-sync-worker.js",
     // SQLite3 Node native module
-    "out/build/Release/node_sqlite3.node",
+    "out/build/Release/vscode-sqlite3.node",
 
     // out/node_modules (to be accessed by extension.js)
     `out/node_modules/@vscode/ripgrep/bin/rg${exe}`,
-    `out/node_modules/@lancedb/lancedb-${target}${isWinTarget ? "-msvc" : ""}${isLinuxTarget ? "-gnu" : ""}/index.node`,
+    `out/node_modules/@lancedb/lancedb-${lancedbTarget}/index.node`,
   ]);
 
   console.log(
