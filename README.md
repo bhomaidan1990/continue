@@ -2,6 +2,10 @@
 
 This fork contains the Continue Visual Studio Code extension.
 
+## Download a release
+
+Download the latest prebuilt Linux x64 VSIX from [GitHub Releases](https://github.com/bhomaidan1990/continue/releases/latest), then install it using **Extensions** → **…** → **Install from VSIX…**.
+
 ## Build locally
 
 Requirements: Node.js **20.20.1** (see `.nvmrc`), npm, and Git.
