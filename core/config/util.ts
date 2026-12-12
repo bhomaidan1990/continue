@@ -136,12 +136,16 @@ export function isSupportedLanceDbCpuTargetForLinux(ide?: IDE) {
   // vectordb@0.4.20 only ships a glibc Linux x64 binary. Detect musl before
   // consulting the cached CPU check so an unsupported native module is never
   // loaded (for example, when VS Code runs in an Alpine-based container).
+  const runtimeReport = process.report?.getReport?.() as unknown as {
+    header?: {
+      glibcVersionRuntime?: string;
+    };
+  };
+
   if (
     process.platform === "linux" &&
     arch === "x64" &&
-    !(process.report?.getReport?.() as unknown as {
-      header?: { glibcVersionRuntime?: string };
-    })?.header?.glibcVersionRuntime
+    !runtimeReport?.header?.glibcVersionRuntime
   ) {
     if (!globalContext.get("hasShownLanceDbMuslWarning") && ide) {
       globalContext.update("hasShownLanceDbMuslWarning", true);
