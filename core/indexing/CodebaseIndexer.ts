@@ -51,7 +51,7 @@ export class CodebaseIndexer {
    * - To limit memory usage for indexes that perform computations locally, e.g. FTS
    * - To make as few requests as possible to the embeddings providers
    */
-  filesPerBatch = 200;
+  filesPerBatch = 50;
   // We normally allow this to run in the background,
   // and only need to `await` it for tests.
   public initPromise: Promise<void>;
@@ -390,6 +390,9 @@ export class CodebaseIndexer {
         source: "codebase indexing: refresh dirs",
       })) {
         directoryFiles.push(p);
+        if (directoryFiles.length % this.filesPerBatch === 0) {
+          await new Promise<void>((resolve) => setImmediate(resolve));
+        }
         if (abortSignal.aborted) {
           yield {
             progress: 0,
@@ -611,6 +614,9 @@ export class CodebaseIndexer {
               progress =
                 (completedIndexCount + completedOps / totalOps) *
                 (1 / indexesToBuild.length);
+              // Give VS Code's extension host time to process UI and editor events
+              // between indexing batches, especially in large workspaces.
+              await new Promise<void>((resolve) => setImmediate(resolve));
             } catch (err) {
               // Collect non-fatal errors as warnings and continue
               const warningMsg =
