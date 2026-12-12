@@ -139,7 +139,9 @@ export function isSupportedLanceDbCpuTargetForLinux(ide?: IDE) {
   if (
     process.platform === "linux" &&
     arch === "x64" &&
-    !process.report?.getReport?.().header?.glibcVersionRuntime
+    !(process.report?.getReport?.() as unknown as {
+      header?: { glibcVersionRuntime?: string };
+    })?.header?.glibcVersionRuntime
   ) {
     if (!globalContext.get("hasShownLanceDbMuslWarning") && ide) {
       globalContext.update("hasShownLanceDbMuslWarning", true);

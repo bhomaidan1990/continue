@@ -2,6 +2,10 @@
 
 This fork contains the Continue Visual Studio Code extension.
 
+## Download a release
+
+Download the latest prebuilt Linux x64 VSIX from [GitHub Releases](https://github.com/bhomaidan1990/continue/releases/latest), then install it using **Extensions** → **…** → **Install from VSIX…**. Merged PRs are tagged and released from their Conventional Commit titles: `feat:` creates a minor release, `fix:`/`ci:`/`docs:` create a patch release, and `BREAKING CHANGE:` creates a major release.
+
 ## Build locally
 
 Requirements: Node.js **20.20.1** (see `.nvmrc`), npm, and Git.

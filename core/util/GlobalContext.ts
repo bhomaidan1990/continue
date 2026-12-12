@@ -43,6 +43,7 @@ export type GlobalContextType = {
   hasShownUnsupportedPlatformWarning: boolean;
   showConfigUpdateToast: boolean;
   isSupportedLanceDbCpuTargetForLinux: boolean;
+  hasShownLanceDbMuslWarning: boolean;
   sharedConfig: SharedConfigSchema;
   failedDocs: SiteIndexingConfig[];
   shownDeprecatedProviderWarnings: { [providerTitle: string]: boolean };
