@@ -201,32 +201,35 @@ export class Core {
       dataLogger.ideSettingsPromise = ideSettingsPromise;
 
       void ideSettingsPromise.then((ideSettings) => {
-        // Index on initialization
-        void this.ide.getWorkspaceDirs().then(async (dirs) => {
-          // Respect pauseCodebaseIndexOnStart user settings
-          if (ideSettings.pauseCodebaseIndexOnStart) {
-            this.codeBaseIndexer.paused = true;
-            void this.messenger.request("indexProgress", {
-              progress: 0,
-              desc: "Initial Indexing Skipped",
-              status: "paused",
-            });
-            return;
-          }
+        // Let the VS Code workbench and extension host finish startup before
+        // beginning a potentially expensive workspace scan.
+        setTimeout(() => {
+          void this.ide.getWorkspaceDirs().then(async (dirs) => {
+            // Respect pauseCodebaseIndexOnStart user settings
+            if (ideSettings.pauseCodebaseIndexOnStart) {
+              this.codeBaseIndexer.paused = true;
+              void this.messenger.request("indexProgress", {
+                progress: 0,
+                desc: "Initial Indexing Skipped",
+                status: "paused",
+              });
+              return;
+            }
 
-          // Check for disableIndexing to prevent race condition
-          const { config } = await this.configHandler.loadConfig();
-          if (!config || config.disableIndexing) {
-            void this.messenger.request("indexProgress", {
-              progress: 0,
-              desc: "Indexing is disabled",
-              status: "disabled",
-            });
-            return;
-          }
+            // Check for disableIndexing to prevent race condition
+            const { config } = await this.configHandler.loadConfig();
+            if (!config || config.disableIndexing) {
+              void this.messenger.request("indexProgress", {
+                progress: 0,
+                desc: "Indexing is disabled",
+                status: "disabled",
+              });
+              return;
+            }
 
-          void this.codeBaseIndexer.refreshCodebaseIndex(dirs);
-        });
+            void this.codeBaseIndexer.refreshCodebaseIndex(dirs);
+          });
+        }, 3000);
       });
 
       const getLlm = async () => {
@@ -245,16 +248,21 @@ export class Core {
       );
 
       const codebaseRulesCache = CodebaseRulesCache.getInstance();
-      void codebaseRulesCache
-        .refresh(ide)
-        .catch((e) =>
-          Logger.error("Failed to initialize colocated rules cache"),
-        )
-        .then(() => {
-          void this.configHandler.reloadConfig(
-            "Initial codebase rules post-walkdir/load reload",
-          );
-        });
+      // Avoid competing with VS Code's initial activation work. The rules
+      // scan uses the same workspace walker as indexing and can be expensive
+      // in large repositories.
+      setTimeout(() => {
+        void codebaseRulesCache
+          .refresh(ide)
+          .catch(() =>
+            Logger.error("Failed to initialize colocated rules cache"),
+          )
+          .then(() => {
+            void this.configHandler.reloadConfig(
+              "Initial codebase rules post-walkdir/load reload",
+            );
+          });
+      }, 1000);
       this.nextEditProvider = NextEditProvider.initialize(
         this.configHandler,
         ide,
