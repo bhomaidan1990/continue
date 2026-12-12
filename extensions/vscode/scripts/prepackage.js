@@ -78,11 +78,7 @@ if (target !== hostTarget) {
 }
 
 if (isLinuxTarget) {
-  const runtimeReport = process.report?.getReport?.() as unknown as {
-    header?: {
-      glibcVersionRuntime?: string;
-    };
-  };
+  const runtimeReport = process.report?.getReport?.();
   const hostUsesGlibc = Boolean(runtimeReport?.header?.glibcVersionRuntime);
   if (isAlpineTarget === hostUsesGlibc) {
     throw new Error(
