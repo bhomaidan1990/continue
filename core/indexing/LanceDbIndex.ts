@@ -6,6 +6,7 @@ import {
   BranchAndDir,
   Chunk,
   ILLM,
+  IDE,
   IndexTag,
   IndexingProgressUpdate,
 } from "../index";
@@ -58,16 +59,34 @@ export class LanceDbIndex implements CodebaseIndex {
   static async create(
     embeddingsProvider: ILLM,
     readFile: (filepath: string) => Promise<string>,
+    ide?: IDE,
   ): Promise<LanceDbIndex | null> {
-    if (!isSupportedLanceDbCpuTargetForLinux()) {
+    if (!isSupportedLanceDbCpuTargetForLinux(ide)) {
       return null;
     }
 
     try {
-      this.lance = await import("vectordb");
+      const importedLance = (await import("vectordb")) as typeof LanceType & {
+        default?: typeof LanceType;
+      };
+      const lance =
+        typeof importedLance.connect === "function"
+          ? importedLance
+          : importedLance.default;
+
+      if (!lance || typeof lance.connect !== "function") {
+        throw new Error(
+          "The installed vectordb module does not expose connect()",
+        );
+      }
+
+      this.lance = lance;
       return new LanceDbIndex(embeddingsProvider, readFile);
     } catch (err) {
-      console.error("Failed to load LanceDB:", err);
+      console.warn(
+        "LanceDB is unavailable; continuing without vector indexing:",
+        err,
+      );
       return null;
     }
   }
