@@ -131,6 +131,26 @@ export function isSupportedLanceDbCpuTargetForLinux(ide?: IDE) {
   const CPU_FEATURES_TO_CHECK = ["avx2", "fma"] as const;
 
   const globalContext = new GlobalContext();
+  const arch = os.arch();
+
+  // vectordb@0.4.20 only ships a glibc Linux x64 binary. Detect musl before
+  // consulting the cached CPU check so an unsupported native module is never
+  // loaded (for example, when VS Code runs in an Alpine-based container).
+  if (
+    process.platform === "linux" &&
+    arch === "x64" &&
+    !process.report?.getReport?.().header?.glibcVersionRuntime
+  ) {
+    if (!globalContext.get("hasShownLanceDbMuslWarning") && ide) {
+      globalContext.update("hasShownLanceDbMuslWarning", true);
+      void ide.showToast(
+        "info",
+        "Vector indexing is unavailable on musl-based Linux. Continue will keep using its other codebase indexes.",
+      );
+    }
+    return false;
+  }
+
   const globalContextVal = globalContext.get(
     "isSupportedLanceDbCpuTargetForLinux",
   );
@@ -139,8 +159,6 @@ export function isSupportedLanceDbCpuTargetForLinux(ide?: IDE) {
   if (globalContextVal !== undefined) {
     return globalContextVal;
   }
-
-  const arch = os.arch();
 
   // This check only applies to x64
   //https://github.com/lancedb/lance/issues/2195#issuecomment-2057841311
