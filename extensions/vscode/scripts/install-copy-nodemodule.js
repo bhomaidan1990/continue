@@ -34,7 +34,7 @@ async function installNodeModuleInTempDirAndCopyToCurrent(packageName, toCopy) {
     process.chdir(tempDir);
 
     // Initialize a new package.json and install the package
-    execCmdSync(`npm init -y && npm i -f ${packageName} --no-save`);
+    execCmdSync(`npm init -y && npm i ${packageName} --no-save --no-audit --no-fund`);
 
     console.log(
       `Contents of: ${packageName}`,

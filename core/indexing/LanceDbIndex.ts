@@ -24,7 +24,7 @@ import {
   RefreshIndexResults,
 } from "./types";
 
-import type * as LanceType from "vectordb";
+import type * as LanceType from "@lancedb/lancedb";
 import { tagToString } from "./utils";
 
 interface LanceDbRow {
@@ -38,6 +38,8 @@ interface LanceDbRow {
 type ItemWithChunks = { item: PathAndCacheKey; chunks: Chunk[] };
 
 type ChunkMap = Map<string, ItemWithChunks>;
+type LanceDatabase = Awaited<ReturnType<typeof LanceType.connect>>;
+type LanceTable = Awaited<ReturnType<LanceDatabase["openTable"]>>;
 
 export class LanceDbIndex implements CodebaseIndex {
   private static lance: typeof LanceType | null = null;
@@ -66,7 +68,7 @@ export class LanceDbIndex implements CodebaseIndex {
     }
 
     try {
-      const importedLance = (await import("vectordb")) as typeof LanceType & {
+      const importedLance = (await import("@lancedb/lancedb")) as typeof LanceType & {
         default?: typeof LanceType;
       };
       const lance =
@@ -76,7 +78,7 @@ export class LanceDbIndex implements CodebaseIndex {
 
       if (!lance || typeof lance.connect !== "function") {
         throw new Error(
-          "The installed vectordb module does not expose connect()",
+          "The installed LanceDB module does not expose connect()",
         );
       }
 
@@ -284,7 +286,7 @@ export class LanceDbIndex implements CodebaseIndex {
     const lanceDb = await lance.connect(getLanceDbPath());
     const existingLanceTables = await lanceDb.tableNames();
 
-    let lanceTable: LanceType.Table<number[]> | undefined = undefined;
+    let lanceTable: LanceTable | undefined = undefined;
     let needToCreateLanceTable = !existingLanceTables.includes(lanceTableName);
 
     const addComputedLanceDbRows = async (
@@ -436,13 +438,13 @@ export class LanceDbIndex implements CodebaseIndex {
     }
 
     const table = await db.openTable(tableName);
-    let query = table.search(vector);
+    let query = table.vectorSearch(vector);
     if (directory) {
       query = query.where(`path LIKE '${directory}%'`).limit(300);
     } else {
       query = query.limit(n);
     }
-    const results = await query.execute();
+    const results = await query.toArray();
     return results.slice(0, n) as any;
   }
 
