@@ -218,7 +218,8 @@ export default async function doLoadConfig(options: {
           parameters: tool.inputSchema,
         },
         faviconUrl: server.faviconUrl,
-        readonly: false,
+        // MCP annotations are advisory; readOnlyHint opts this tool into Plan mode.
+        readonly: tool.annotations?.readOnlyHint === true,
         type: "function" as const,
         uri: encodeMCPToolUri(server.id, tool.name),
         group: server.name,
@@ -236,7 +237,7 @@ export default async function doLoadConfig(options: {
             try {
               // Fetch the actual prompt content from the MCP server
               const mcpPromptResponse = await mcpManager.getPrompt(
-                server.name,
+                server.id,
                 prompt.name,
                 {}, // Empty args for now - TODO: handle prompt arguments
               );
@@ -255,7 +256,7 @@ export default async function doLoadConfig(options: {
               source: "mcp-prompt",
               isLegacy: false,
               prompt: promptContent, // Store the actual prompt content
-              mcpServerName: server.name, // Used in client to retrieve prompt
+              mcpServerName: server.id, // Stable MCP connection id used to retrieve prompt
               mcpArgs: prompt.arguments,
             };
           }),

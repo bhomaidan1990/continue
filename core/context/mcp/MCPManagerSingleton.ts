@@ -36,11 +36,15 @@ export class MCPManagerSingleton {
     }
   }
 
-  createConnection(id: string, options: InternalMcpOptions): MCPConnection {
+  createConnection(
+    id: string,
+    options: InternalMcpOptions,
+    extras?: MCPExtras,
+  ): MCPConnection {
     if (this.connections.has(id)) {
       return this.connections.get(id)!;
     } else {
-      const connection = new MCPConnection(options);
+      const connection = new MCPConnection(options, extras);
       this.connections.set(id, connection);
       return connection;
     }
@@ -51,18 +55,11 @@ export class MCPManagerSingleton {
   }
 
   async shutdown() {
-    if (this.connections.size > 0) {
-      await Promise.allSettled(
-        Array.from(this.connections.entries()).map(([id, connection]) => {
-          try {
-            connection.abortController.abort();
-            void connection.client.close();
-          } finally {
-            this.connections.delete(id);
-          }
-        }),
-      );
-    }
+    const connections = Array.from(this.connections.values());
+    this.connections.clear();
+    await Promise.allSettled(
+      connections.map((connection) => connection.disconnect()),
+    );
   }
 
   setConnections(
@@ -82,8 +79,9 @@ export class MCPManagerSingleton {
         )
       ) {
         refresh = true;
-        connection.abortController.abort();
-        void connection.client.close();
+        void connection.disconnect().catch((error) => {
+          console.error(`Error disconnecting removed MCP server ${id}`, error);
+        });
         this.connections.delete(id);
       }
     });
@@ -95,6 +93,7 @@ export class MCPManagerSingleton {
         if (conn) {
           // We need to update it. Some attributes may have changed, such as name, faviconUrl, etc.
           conn.options = server;
+          conn.extras = extras;
         }
       } else {
         refresh = true;
@@ -112,17 +111,24 @@ export class MCPManagerSingleton {
     a: InternalMcpOptions,
     b: InternalMcpOptions,
   ): boolean {
-    if (a.type !== b.type) {
+    if (a.type !== b.type || a.timeout !== b.timeout) {
       return false;
     }
     if ("command" in a && "command" in b) {
       return (
         a.command === b.command &&
-        JSON.stringify(a.args) === JSON.stringify(b.args) &&
+        JSON.stringify(a.args ?? []) === JSON.stringify(b.args ?? []) &&
+        a.cwd === b.cwd &&
         this.compareEnv(a.env, b.env)
       );
     } else if ("url" in a && "url" in b) {
-      return a.url === b.url;
+      return (
+        a.url === b.url &&
+        ("apiKey" in a ? a.apiKey : undefined) ===
+          ("apiKey" in b ? b.apiKey : undefined) &&
+        JSON.stringify("requestOptions" in a ? a.requestOptions ?? {} : {}) ===
+          JSON.stringify("requestOptions" in b ? b.requestOptions ?? {} : {})
+      );
     }
     return false;
   }

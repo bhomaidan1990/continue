@@ -146,6 +146,74 @@ describe("MCPConnection", () => {
     });
   });
 
+  describe("disconnect", () => {
+    it("closes active transports and replaces the closed client", async () => {
+      const conn = new MCPConnection({
+        name: "test-mcp",
+        id: "test-id",
+        type: "stdio",
+        command: "test-command",
+        args: [],
+      });
+      const oldClient = conn.client;
+      const clientClose = vi.spyOn(oldClient, "close").mockResolvedValue(undefined);
+      const transportClose = vi.fn().mockResolvedValue(undefined);
+      (conn as any).transport = { close: transportClose };
+
+      await conn.disconnect();
+
+      expect(clientClose).toHaveBeenCalled();
+      expect(transportClose).toHaveBeenCalled();
+      expect(conn.client).not.toBe(oldClient);
+      expect(conn.status).toBe("not-connected");
+    });
+  });
+
+  describe("request headers", () => {
+    it("applies stored OAuth tokens without mutating configured headers", () => {
+      const options: InternalSseMcpOptions = {
+        name: "test-mcp",
+        id: "test-id",
+        type: "sse",
+        url: "https://example.com/mcp",
+        requestOptions: {
+          headers: {
+            Authorization: "Bearer configured-token",
+            "X-Request-Id": "request-1",
+          },
+        },
+      };
+      const conn = new MCPConnection(options);
+      (conn as any).oauthAccessToken = "oauth-token";
+
+      expect((conn as any).getRequestHeaders(options)).toEqual({
+        Authorization: "Bearer oauth-token",
+        "X-Request-Id": "request-1",
+      });
+      expect(options.requestOptions?.headers?.Authorization).toBe("Bearer configured-token");
+    });
+
+    it("uses explicit API keys after OAuth and retains configured headers when OAuth is absent", () => {
+      const options: InternalSseMcpOptions = {
+        name: "test-mcp",
+        id: "test-id",
+        type: "sse",
+        url: "https://example.com/mcp",
+        apiKey: "api-key",
+        requestOptions: { headers: { "X-Request-Id": "request-2" } },
+      };
+      const conn = new MCPConnection(options);
+      (conn as any).oauthAccessToken = "oauth-token";
+      expect((conn as any).getRequestHeaders(options).Authorization).toBe("Bearer api-key");
+
+      (conn as any).oauthAccessToken = undefined;
+      expect((conn as any).getRequestHeaders(options)).toEqual({
+        "X-Request-Id": "request-2",
+        Authorization: "Bearer api-key",
+      });
+    });
+  });
+
   describe("resolveCwd", () => {
     const baseOptions = {
       name: "test-mcp",

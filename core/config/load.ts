@@ -541,7 +541,7 @@ async function intermediateToFinalConfig({
     );
     errors.push(...jsonMcpErrors);
     mcpOptions.push(...mcpServers);
-    mcpManager.setConnections(mcpOptions, false);
+    mcpManager.setConnections(mcpOptions, false, { ide });
   }
 
   // Handle experimental modelRole config values for apply and edit

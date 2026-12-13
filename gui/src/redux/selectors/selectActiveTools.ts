@@ -16,6 +16,9 @@ export const selectActiveTools = createSelector(
       return [];
     } else {
       const enabledTools = tools.filter((tool) => {
+        // MCP tools remain in config for individual permission controls, but
+        // their full schemas are discovered on demand instead of sent each turn.
+        if (tool.uri?.startsWith("mcp://")) return false;
         const toolPolicy =
           policies[tool.function.name] ??
           tool.defaultToolPolicy ??

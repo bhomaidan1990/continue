@@ -71,7 +71,8 @@ class MCPConnection {
   public tools: MCPTool[] = [];
   public resources: MCPResource[] = [];
   public resourceTemplates: MCPResourceTemplate[] = [];
-  private transport: Transport;
+  private transport?: Transport;
+  private oauthAccessToken?: string;
   private connectionPromise: Promise<unknown> | null = null;
   private stdioOutput: { stdout: string; stderr: string } = {
     stdout: "",
@@ -82,8 +83,7 @@ class MCPConnection {
     public options: InternalMcpOptions,
     public extras?: MCPExtras,
   ) {
-    // Don't construct transport in constructor to avoid blocking
-    this.transport = {} as Transport; // Will be set in connectClient
+    // Don't construct transport in constructor to avoid blocking.
 
     this.client = new Client(
       {
@@ -100,8 +100,27 @@ class MCPConnection {
 
   async disconnect(disable = false) {
     this.abortController.abort();
-    await this.client.close();
-    await this.transport.close();
+    const closeOperations: Promise<unknown>[] = [];
+    try {
+      closeOperations.push(Promise.resolve(this.client.close()));
+    } catch (error) {
+      closeOperations.push(Promise.reject(error));
+    }
+    if (this.transport) {
+      try {
+        closeOperations.push(Promise.resolve(this.transport.close()));
+      } catch (error) {
+        closeOperations.push(Promise.reject(error));
+      }
+    }
+    await Promise.allSettled(closeOperations);
+    this.transport = undefined;
+    // A closed MCP Client cannot be reused when the user re-enables or refreshes
+    // this server. Create a fresh client after every disconnect.
+    this.client = new Client(
+      { name: "continue-client", version: "1.0.0" },
+      { capabilities: {} },
+    );
     this.status = disable ? "disabled" : "not-connected";
   }
 
@@ -122,6 +141,9 @@ class MCPConnection {
   async connectClient(forceRefresh: boolean, externalSignal: AbortSignal) {
     if (this.status === "disabled") {
       return;
+    }
+    if (forceRefresh && (this.status === "connected" || this.transport)) {
+      await this.disconnect();
     }
     if (!forceRefresh) {
       // Already connected
@@ -148,24 +170,14 @@ class MCPConnection {
     this.abortController.abort();
     this.abortController = new AbortController();
 
-    // currently support oauth for sse transports only
-    if (this.options.type === "sse") {
-      if (!this.options.requestOptions) {
-        this.options.requestOptions = {
-          headers: {},
-        };
-      }
-      const accessToken = await getOauthToken(
-        this.options.url,
-        this.extras?.ide!,
-      );
-      if (accessToken) {
-        this.isProtectedResource = true;
-        this.options.requestOptions.headers = {
-          ...this.options.requestOptions.headers,
-          Authorization: `Bearer ${accessToken}`,
-        };
-      }
+    // OAuth is supported for HTTP-based transports. Keep the token separate
+    // from configured headers so removing authentication cannot leave stale auth.
+    this.oauthAccessToken = undefined;
+    this.isProtectedResource = false;
+    const ide = this.extras?.ide;
+    if ("url" in this.options && this.options.type !== "websocket" && ide) {
+      this.oauthAccessToken = await getOauthToken(this.options.url, ide);
+      this.isProtectedResource = !!this.oauthAccessToken;
     }
 
     const vars = getTemplateVariables(JSON.stringify(this.options));
@@ -214,15 +226,15 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
             }),
             (async () => {
               if ("command" in this.options) {
-                // STDIO: no need to check type, just if command is present
+                // STDIO: no need to check type, just if command is present.
                 const transport = await this.constructStdioTransport(
                   this.options,
                 );
+                this.transport = transport;
                 try {
                   await this.client.connect(transport, {});
-                  this.transport = transport;
                 } catch (error) {
-                  // Allow the case where for whatever reason is already connected
+                  // Allow the case where for whatever reason is already connected.
                   if (
                     error instanceof Error &&
                     error.message.startsWith(
@@ -231,27 +243,25 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
                   ) {
                     await this.client.close();
                     await this.client.connect(transport);
-                    this.transport = transport;
                   } else {
+                    this.transport = undefined;
+                    await transport.close().catch(() => undefined);
                     throw error;
                   }
                 }
               } else {
-                // SSE/HTTP: if type isn't explicit: try http and fall back to sse
+                // SSE/HTTP: if type isn't explicit, try HTTP and fall back to SSE.
                 if (this.options.type === "sse") {
                   const transport = this.constructSseTransport(this.options);
-                  await this.client.connect(transport, {});
-                  this.transport = transport;
+                  await this.connectTransport(transport);
                 } else if (this.options.type === "streamable-http") {
                   const transport = this.constructHttpTransport(this.options);
-                  await this.client.connect(transport, {});
-                  this.transport = transport;
+                  await this.connectTransport(transport);
                 } else if (this.options.type === "websocket") {
                   const transport = this.constructWebsocketTransport(
                     this.options,
                   );
-                  await this.client.connect(transport, {});
-                  this.transport = transport;
+                  await this.connectTransport(transport);
                 } else if (this.options.type) {
                   throw new Error(
                     `Unsupported transport type: ${this.options.type}`,
@@ -262,19 +272,18 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
                       ...this.options,
                       type: "streamable-http",
                     });
-                    await this.client.connect(transport, {});
-                    this.transport = transport;
-                  } catch (e) {
+                    await this.connectTransport(transport);
+                  } catch (httpError) {
+                    await this.resetClientAfterError();
                     try {
                       const transport = this.constructSseTransport({
                         ...this.options,
                         type: "sse",
                       });
-                      await this.client.connect(transport, {});
-                      this.transport = transport;
-                    } catch (e) {
+                      await this.connectTransport(transport);
+                    } catch (sseError) {
                       throw new Error(
-                        `MCP config with URL and no type specified failed both SSE and HTTP connection: ${e instanceof Error ? e.message : String(e)}`,
+                        `MCP config with URL and no type specified failed both transports. HTTP: ${httpError instanceof Error ? httpError.message : String(httpError)}. SSE: ${sseError instanceof Error ? sseError.message : String(sseError)}`,
                       );
                     }
                   }
@@ -360,7 +369,8 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
             })(),
           ]);
         } catch (error) {
-          // Otherwise it's a connection error
+          // Otherwise it's a connection error.
+          await this.resetClientAfterError();
           let errorMessage = `Failed to connect to "${this.options.name}"\n`;
           if (error instanceof Error) {
             const msg = error.message.toLowerCase();
@@ -506,10 +516,7 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
         : undefined;
 
     // Merge apiKey into headers if provided
-    const headers = {
-      ...options.requestOptions?.headers,
-      ...(options.apiKey && { Authorization: `Bearer ${options.apiKey}` }),
-    };
+    const headers = this.getRequestHeaders(options);
 
     return new SSEClientTransport(new URL(options.url), {
       eventSourceInit: {
@@ -540,10 +547,7 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
         : undefined;
 
     // Merge apiKey into headers if provided
-    const headers = {
-      ...requestOptions?.headers,
-      ...(options.apiKey && { Authorization: `Bearer ${options.apiKey}` }),
-    };
+    const headers = this.getRequestHeaders(options);
 
     return new StreamableHTTPClientTransport(new URL(url), {
       requestInit: {
@@ -610,6 +614,55 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
     });
 
     return transport;
+  }
+
+  private async connectTransport(transport: Transport): Promise<void> {
+    this.transport = transport;
+    try {
+      await this.client.connect(transport, {});
+    } catch (error) {
+      if (this.transport === transport) {
+        this.transport = undefined;
+      }
+      try {
+        await transport.close();
+      } catch {
+        // The transport can already have been closed by the SDK.
+      }
+      throw error;
+    }
+  }
+
+  private async resetClientAfterError(): Promise<void> {
+    const transport = this.transport;
+    this.transport = undefined;
+    try {
+      await this.client.close();
+    } catch {
+      // The client may not have completed its initialization.
+    }
+    if (transport) {
+      try {
+        await transport.close();
+      } catch {
+        // The client may already have closed the transport.
+      }
+    }
+    this.client = new Client(
+      { name: "continue-client", version: "1.0.0" },
+      { capabilities: {} },
+    );
+  }
+
+  private getRequestHeaders(options: {
+    requestOptions?: InternalSseMcpOptions["requestOptions"];
+    apiKey?: string;
+  }): Record<string, string> {
+    return {
+      ...options.requestOptions?.headers,
+      ...(this.oauthAccessToken && { Authorization: `Bearer ${this.oauthAccessToken}` }),
+      ...(options.apiKey && { Authorization: `Bearer ${options.apiKey}` }),
+    };
   }
 
   async getResource(uri: string) {

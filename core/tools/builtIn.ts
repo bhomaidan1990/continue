@@ -17,6 +17,8 @@ export enum BuiltInToolNames {
   FetchUrlContent = "fetch_url_content",
   CodebaseTool = "codebase",
   ReadSkill = "read_skill",
+  SearchMcpTools = "search_mcp_tools",
+  CallMcpTool = "call_mcp_tool",
 
   // excluded from allTools for now
   ViewRepoMap = "view_repo_map",
