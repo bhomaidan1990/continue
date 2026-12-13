@@ -25,12 +25,14 @@ async function persistSession(
   ideMessenger: IIdeMessenger,
   session: Session,
 ): Promise<void> {
-  const write = sessionSaveQueue.catch(() => undefined).then(async () => {
+  const write = sessionSaveQueue
+    .catch(() => undefined)
+    .then(async () => {
     const result = await ideMessenger.request("history/save", session);
-    if (result.status === "error") {
-      throw new Error(result.error);
-    }
-  });
+      if (result.status === "error") {
+        throw new Error(result.error);
+      }
+    });
   // Keep the queue usable after a failed write; the caller still receives the
   // original rejection and can surface/log it.
   sessionSaveQueue = write.catch(() => undefined);
