@@ -134,7 +134,7 @@ export function ModeSelect() {
                 style={{
                   zIndex: 200001,
                 }}
-                content="Read-only/MCP tools available"
+                content="Read-only workspace research; MCP invocation is disabled"
               >
                 <InformationCircleIcon className="h-2.5 w-2.5 flex-shrink-0" />
               </ToolTip>

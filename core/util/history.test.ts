@@ -96,6 +96,31 @@ describe("Full session lifecycle", () => {
     expect(session.title).toBe(modifiedSession.title);
   });
 
+  test("Persists structured plan data", () => {
+    const plan = {
+      id: "plan-history-test",
+      title: "Test plan",
+      objective: "Verify plan persistence",
+      summary: "Plan metadata survives a session save/load round trip.",
+      tasks: [
+        {
+          id: "task-history-test",
+          title: "Test persistence",
+          description: "Save and reload the structured plan.",
+          files: ["core/util/history.ts"],
+          status: "pending" as const,
+        },
+      ],
+      risks: [],
+      testStrategy: ["Run the core history tests"],
+      status: "draft" as const,
+      createdAt: 123,
+      updatedAt: 123,
+    };
+    historyManager.save({ ...testSession, plan });
+    expect(historyManager.load(testSession.sessionId).plan).toEqual(plan);
+  });
+
   test("Deleting session", () => {
     historyManager.delete(testSession.sessionId);
     const sessions = historyManager.list({});

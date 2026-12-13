@@ -33,8 +33,8 @@ export function hasComposerDraft(value: unknown): boolean {
   });
 }
 
-// Serialize all history writes so a debounced autosave can never finish after
-// and overwrite a newer explicit save for the same or another conversation.
+// Serialize session writes so a debounced autosave cannot finish after and
+// overwrite a newer explicit save.
 let sessionSaveQueue: Promise<void> = Promise.resolve();
 
 async function persistSession(
@@ -49,8 +49,6 @@ async function persistSession(
         throw new Error(result.error);
       }
     });
-  // Keep the queue usable after a failed write; the caller still receives the
-  // original rejection and can surface/log it.
   sessionSaveQueue = write.catch(() => undefined);
   await write;
 }
@@ -250,6 +248,7 @@ export const autosaveCurrentSession = createAsyncThunk<
     history: currentSession.history,
     mode: currentSession.mode,
     chatModelTitle: selectedChatModel?.title ?? null,
+    plan: currentSession.plan,
     composerState: currentSession.composerDraft,
   };
 
@@ -330,6 +329,7 @@ export const saveCurrentSession = createAsyncThunk<
       history: session.history,
       mode: session.mode,
       chatModelTitle: selectedChatModel?.title ?? null,
+      plan: session.plan,
       composerState: session.composerDraft,
     };
 

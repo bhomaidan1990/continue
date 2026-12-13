@@ -1,6 +1,6 @@
 import { createSelector } from "@reduxjs/toolkit";
 import { Tool } from "core";
-import { BUILT_IN_GROUP_NAME } from "core/tools/builtIn";
+import { BuiltInToolNames } from "core/tools/builtIn";
 import { DEFAULT_TOOL_SETTING } from "../slices/uiSlice";
 import { RootState } from "../store";
 
@@ -10,8 +10,9 @@ export const selectActiveTools = createSelector(
     (store: RootState) => store.config.config.tools,
     (store: RootState) => store.ui.toolSettings,
     (store: RootState) => store.ui.toolGroupSettings,
+    (store: RootState) => store.session.plan,
   ],
-  (mode, tools, policies, groupPolicies): Tool[] => {
+  (mode, tools, policies, groupPolicies, plan): Tool[] => {
     if (mode === "chat") {
       return [];
     } else {
@@ -19,6 +20,25 @@ export const selectActiveTools = createSelector(
         // MCP tools remain in config for individual permission controls, but
         // their full schemas are discovered on demand instead of sent each turn.
         if (tool.uri?.startsWith("mcp://")) return false;
+        if (
+          mode === "plan" &&
+          (tool.function.name === BuiltInToolNames.CallMcpTool ||
+            tool.function.name === BuiltInToolNames.SearchMcpTools ||
+            tool.function.name === BuiltInToolNames.RunTerminalCommand)
+        ) {
+          return false;
+        }
+        if (
+          mode !== "plan" &&
+          tool.function.name === BuiltInToolNames.CreatePlan
+        ) {
+          return false;
+        }
+        // Progress updates only make sense after a plan exists. In Chat mode
+        // all tools are already suppressed by the early return above.
+        if (tool.function.name === BuiltInToolNames.UpdatePlan && !plan) {
+          return false;
+        }
         const toolPolicy =
           policies[tool.function.name] ??
           tool.defaultToolPolicy ??
@@ -28,9 +48,9 @@ export const selectActiveTools = createSelector(
         );
       });
       if (mode === "plan") {
-        return enabledTools.filter(
-          (t) => t.group !== BUILT_IN_GROUP_NAME || t.readonly,
-        );
+        // Plan mode is fail-closed: only explicitly read-only tools are exposed,
+        // regardless of whether they are built-in, custom, or provided by config.
+        return enabledTools.filter((tool) => tool.readonly === true);
       }
       return enabledTools;
     }
