@@ -1,11 +1,6 @@
 import { lazy, Suspense } from "react";
 import { RouterProvider, createMemoryRouter } from "react-router-dom";
 import Layout from "./components/Layout";
-const MainEditorProvider = lazy(() =>
-  import("./components/mainInput/TipTapEditor").then((module) => ({
-    default: module.MainEditorProvider,
-  })),
-);
 import { SubmenuContextProvidersProvider } from "./context/SubmenuContextProviders";
 import { VscThemeProvider } from "./context/VscTheme";
 import ParallelListeners from "./hooks/ParallelListeners";
@@ -13,6 +8,11 @@ import ErrorPage from "./pages/error";
 import Chat from "./pages/gui";
 import { ROUTES } from "./util/navigation";
 
+const MainEditorProvider = lazy(() =>
+  import("./components/mainInput/TipTapEditor").then((module) => ({
+    default: module.MainEditorProvider,
+  })),
+);
 const ConfigPage = lazy(() => import("./pages/config"));
 const History = lazy(() => import("./pages/history"));
 const Stats = lazy(() => import("./pages/stats"));
