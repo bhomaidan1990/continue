@@ -330,18 +330,20 @@ describe("NextEditWindowManager", () => {
       executeCommand.mockClear();
 
       // Make executeCommand take random time and track completions
-      executeCommand.mockImplementation((cmd: string, key: string, value: unknown) => {
-        const operationId = `${value ? "reserve" : "free"}-${Date.now()}-${Math.random()}`;
-        return new Promise((resolve) => {
-          setTimeout(() => {
-            completedOperations.push(operationId);
-            // Immediately update state to ensure next operation proceeds
-            // This simulates fast state changes
-            manager["keyReservationState"] = value ? "reserved" : "free";
-            resolve(undefined);
-          }, Math.random() * 50);
-        });
-      });
+      executeCommand.mockImplementation(
+        (cmd: string, key: string, value: unknown) => {
+          const operationId = `${value ? "reserve" : "free"}-${Date.now()}-${Math.random()}`;
+          return new Promise((resolve) => {
+            setTimeout(() => {
+              completedOperations.push(operationId);
+              // Immediately update state to ensure next operation proceeds
+              // This simulates fast state changes
+              manager["keyReservationState"] = value ? "reserved" : "free";
+              resolve(undefined);
+            }, Math.random() * 50);
+          });
+        },
+      );
 
       // Fire multiple operations concurrently
       const operations = [
@@ -442,13 +444,15 @@ describe("NextEditWindowManager", () => {
 
       // Track actual VS Code context values set
       const contextValues: boolean[] = [];
-      executeCommand.mockImplementation((cmd: string, key: string, value: unknown) => {
-        if (cmd === "setContext") {
-          //@ts-ignore
-          contextValues.push(Boolean(value));
-        }
-        return Promise.resolve(undefined);
-      });
+      executeCommand.mockImplementation(
+        (cmd: string, key: string, value: unknown) => {
+          if (cmd === "setContext") {
+            //@ts-ignore
+            contextValues.push(Boolean(value));
+          }
+          return Promise.resolve(undefined);
+        },
+      );
 
       // Alternating operations
       await NextEditWindowManager.reserveTabAndEsc();
@@ -473,13 +477,15 @@ describe("NextEditWindowManager", () => {
 
       // Track all setContext calls
       const contextCalls: boolean[] = [];
-      executeCommand.mockImplementation((cmd: string, key: string, value: unknown) => {
-        if (cmd === "setContext" && key === "nextEditWindowActive") {
-          //@ts-ignore
-          contextCalls.push(Boolean(value));
-        }
-        return Promise.resolve();
-      });
+      executeCommand.mockImplementation(
+        (cmd: string, key: string, value: unknown) => {
+          if (cmd === "setContext" && key === "nextEditWindowActive") {
+            //@ts-ignore
+            contextCalls.push(Boolean(value));
+          }
+          return Promise.resolve();
+        },
+      );
 
       // Simulate rapid SEQUENTIAL user interactions:
       // These need to be sequential to ensure state changes between calls
@@ -504,13 +510,15 @@ describe("NextEditWindowManager", () => {
 
       // Track all setContext calls
       const contextCalls: boolean[] = [];
-      executeCommand.mockImplementation((cmd: string, key: string, value: unknown) => {
-        if (cmd === "setContext" && key === "nextEditWindowActive") {
-          //@ts-ignore
-          contextCalls.push(Boolean(value));
-        }
-        return Promise.resolve();
-      });
+      executeCommand.mockImplementation(
+        (cmd: string, key: string, value: unknown) => {
+          if (cmd === "setContext" && key === "nextEditWindowActive") {
+            //@ts-ignore
+            contextCalls.push(Boolean(value));
+          }
+          return Promise.resolve();
+        },
+      );
 
       // When multiple reserve operations happen concurrently (e.g., multiple completions)
       // Only the first should actually make the call
@@ -543,15 +551,17 @@ describe("NextEditWindowManager", () => {
 
       // Track all setContext calls
       const contextCalls: boolean[] = [];
-      executeCommand.mockImplementation((cmd: string, key: string, value: unknown) => {
-        if (cmd === "setContext" && key === "nextEditWindowActive") {
-          //@ts-ignore
-          contextCalls.push(Boolean(value));
-          // Add small delay to simulate real async behavior
-          return new Promise((resolve) => setTimeout(resolve, 5));
-        }
-        return Promise.resolve();
-      });
+      executeCommand.mockImplementation(
+        (cmd: string, key: string, value: unknown) => {
+          if (cmd === "setContext" && key === "nextEditWindowActive") {
+            //@ts-ignore
+            contextCalls.push(Boolean(value));
+            // Add small delay to simulate real async behavior
+            return new Promise((resolve) => setTimeout(resolve, 5));
+          }
+          return Promise.resolve();
+        },
+      );
 
       // Mix of operations starting from "reserved" state
       const operations = [
