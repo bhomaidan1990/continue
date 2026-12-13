@@ -34,7 +34,10 @@ const esbuildConfig = {
       name: "native-node",
       setup(build) {
         build.onResolve({ filter: /\.node$|crypt32-/ }, (args) => {
-          if (args.namespace === "native-node") {
+          if (
+            args.namespace === "native-node" ||
+            /-[0-9A-F]{8}\.node$/.test(args.path)
+          ) {
             return { path: args.path, external: true };
           }
           const resolved = path.resolve(args.resolveDir, args.path);
@@ -66,7 +69,18 @@ const esbuildConfig = {
           }
           return { path: withExt, namespace: "native-node" };
         });
+        // Dynamic/glob requires (onnxruntime-node binding.js) bypass
+        // onResolve, so also intercept .node loads in the file namespace;
+        // otherwise the file loader emits filename strings and
+        // binding.InferenceSession is not a constructor.
+        build.onLoad({ filter: /\.node$/ }, (args) => {
+          return loadNativeNode(args.path);
+        });
         build.onLoad({ filter: /.*/, namespace: "native-node" }, (args) => {
+          return loadNativeNode(args.path);
+        });
+        function loadNativeNode(filePath) {
+          const args = { path: filePath };
           const contents = fs.readFileSync(args.path);
           const hash = crypto
             .createHash("sha256")
@@ -87,7 +101,7 @@ const esbuildConfig = {
             contents: 'module.exports = require("./' + filename + '");',
             loader: "js",
           };
-        });
+        }
       },
     },
     {
