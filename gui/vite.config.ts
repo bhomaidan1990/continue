@@ -19,6 +19,8 @@ const editorModulePattern = modulePathPattern([
   "@tiptap",
   String.raw`prosemirror-[^\\/]+`,
 ]);
+const coreEditModulePattern = /core[\\\\/]edit[\\\\/]/;
+
 const markdownModulePattern = modulePathPattern([
   "lowlight",
   "highlight\\.js",
@@ -63,21 +65,28 @@ export default defineConfig({
               name: "editor",
               test: editorModulePattern,
               minSize: 20_000,
-              maxSize: 350_000,
+              maxSize: 300_000,
               priority: 30,
+            },
+            {
+              name: "core-edit",
+              test: coreEditModulePattern,
+              minSize: 10_000,
+              maxSize: 300_000,
+              priority: 25,
             },
             {
               name: "mermaid",
               test: mermaidModulePattern,
               minSize: 20_000,
-              maxSize: 400_000,
+              maxSize: 250_000,
               priority: 20,
             },
             {
               name: "markdown",
               test: markdownModulePattern,
               minSize: 20_000,
-              maxSize: 400_000,
+              maxSize: 300_000,
               priority: 10,
             },
           ],
