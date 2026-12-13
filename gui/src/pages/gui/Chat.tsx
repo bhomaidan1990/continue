@@ -153,7 +153,13 @@ export function Chat() {
       });
     }, 1500);
     return () => clearTimeout(timeout);
-  }, [dispatch, history, currentSessionId, currentSessionTitle, currentSessionMode]);
+  }, [
+    dispatch,
+    history,
+    currentSessionId,
+    currentSessionTitle,
+    currentSessionMode,
+  ]);
 
   useEffect(() => {
     // Cmd + Backspace to delete current step

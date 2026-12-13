@@ -3,7 +3,6 @@ import {
   ChevronRightIcon,
   FolderOpenIcon,
 } from "@heroicons/react/24/outline";
-import { ApplyState } from "core";
 import { getUriPathBasename } from "core/util/uri";
 import { useContext, useMemo, useState } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
@@ -39,7 +38,7 @@ export function ChangesPanel() {
 
   const openFile = async (filepath: string) => {
     try {
-      await ideMessenger.ide.openFile({ path: filepath });
+      await ideMessenger.ide.openFile(filepath);
     } catch (error) {
       console.error(`Failed to open changed file ${filepath}`, error);
     }
