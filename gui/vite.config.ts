@@ -19,7 +19,7 @@ const editorModulePattern = modulePathPattern([
   "@tiptap",
   String.raw`prosemirror-[^\\/]+`,
 ]);
-const coreEditModulePattern = /core[\\\\/]edit[\\\\/]/;
+const coreEditModulePattern = /core(?:\/|\\)edit(?:\/|\\)/;
 
 const markdownModulePattern = modulePathPattern([
   "lowlight",
