@@ -109,7 +109,7 @@
     "socket.io-client": "^4.7.3",
     "sqlite": "^5.1.1",
     "system-ca": "^3.0.0",
-    "tar": "^7.5.13",
+    "tar": "^8.1.8",
     "tree-sitter-wasms": "^0.1.11",
     "untildify": "^6.0.0",
     "uuid": "^11.1.0",
@@ -128,7 +128,7 @@
     "node": ">=22.14.0"
   },
   "overrides": {
-    "tar": "^8.1.8",
+    "tar": "$tar",
     "adf-to-md": {
       "eslint-config-nodebb": {
         "eslint": "^10.17.0"
