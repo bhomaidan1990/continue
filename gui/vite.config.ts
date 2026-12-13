@@ -10,15 +10,33 @@ export default defineConfig({
     sourcemap: true,
 
     // Change the output .js filename to not include a hash
-    rollupOptions: {
+    rolldownOptions: {
       input: {
-        index: resolve(__dirname, "index.html"),
-        indexConsole: resolve(__dirname, "indexConsole.html"),
+        index: resolve(import.meta.dirname, "index.html"),
+        indexConsole: resolve(import.meta.dirname, "indexConsole.html"),
       },
       output: {
         entryFileNames: `assets/[name].js`,
         chunkFileNames: `assets/[name].js`,
         assetFileNames: `assets/[name].[ext]`,
+        codeSplitting: {
+          groups: [
+            {
+              name: "mermaid",
+              test: /node_modules[\\/]mermaid[\\/]/,
+              minSize: 20_000,
+              maxSize: 300_000,
+              priority: 20,
+            },
+            {
+              name: "vendor",
+              test: /node_modules/,
+              minSize: 50_000,
+              maxSize: 300_000,
+              priority: 10,
+            },
+          ],
+        },
       },
     },
   },

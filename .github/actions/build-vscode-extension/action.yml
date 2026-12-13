@@ -148,7 +148,7 @@ runs:
       run: |
         cd extensions/vscode
         export CONTINUE_VSCODE_TARGET="${{ steps.set-target.outputs.target }}"
-        npm run package -- --target ${{ steps.set-target.outputs.target }}
+        npm --ignore-scripts run package -- --target ${{ steps.set-target.outputs.target }}
 
     - name: Package extension (.vsix files)
       shell: bash

@@ -42,7 +42,6 @@
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "jest": "^30.5.2",
-    "jest-environment-jsdom": "^30.5.2",
     "myers-diff": "^2.1.0",
     "onnxruntime-common": "1.14.0",
     "onnxruntime-web": "1.14.0",
@@ -52,7 +51,8 @@
     "vitest": "^5.1.2",
     "@types/node": "^24.19.5",
     "eslint-plugin-import-x": "^4.19.1",
-    "vite": "^8.4.2"
+    "vite": "^8.4.2",
+    "minimatch": "^11.0.13"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.62.0",
@@ -110,7 +110,7 @@
     "socket.io-client": "^4.7.3",
     "sqlite": "^5.1.1",
     "system-ca": "^3.0.0",
-    "tar": "^7.5.13",
+    "tar": "^8.1.8",
     "tree-sitter-wasms": "^0.1.11",
     "untildify": "^6.0.0",
     "uuid": "^11.1.0",
@@ -129,11 +129,38 @@
     "node": ">=22.14.0"
   },
   "overrides": {
-    "tar": "^7.5.13",
+    "tar": "$tar",
     "adf-to-md": {
       "eslint-config-nodebb": {
         "eslint": "^10.17.0"
       }
-    }
+    },
+    "@jest/reporters": {
+      "glob": "^15.0.3"
+    },
+    "jest-config": {
+      "glob": "^15.0.3"
+    },
+    "jest-runtime": {
+      "glob": "^15.0.3"
+    },
+    "test-exclude": {
+      "glob": "^15.0.3"
+    },
+    "cheerio": {
+      "encoding-sniffer": "^1.0.2"
+    },
+    "minimatch": "$minimatch"
+  },
+  "allowScripts": {
+    "@parcel/watcher@2.6.0": true,
+    "@vscode/sqlite3@5.1.14-vscode": true,
+    "esbuild@0.28.2": true,
+    "onnxruntime-node@1.30.0": true,
+    "protobufjs@6.11.6": true,
+    "protobufjs@7.6.6": true,
+    "puppeteer@26.1.0": true,
+    "puppeteer-chromium-resolver@25.0.0": true,
+    "win-ca@3.5.1": true
   }
 }

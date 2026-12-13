@@ -115,5 +115,9 @@
   "engine-strict": true,
   "engines": {
     "node": ">=22.14.0"
+  },
+  "allowScripts": {
+    "@swc/core@1.16.30": true,
+    "esbuild@0.28.2": true
   }
 }
