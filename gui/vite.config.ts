@@ -19,11 +19,28 @@ export default defineConfig({
         entryFileNames: `assets/[name].js`,
         chunkFileNames: `assets/[name].js`,
         assetFileNames: `assets/[name].[ext]`,
-        // NOTE: rolldown codeSplitting groups for node_modules ("vendor")
-        // split CJS packages across chunks and break their interop helpers
-        // at runtime in the webview ("Uncaught TypeError: i is not a
-        // function" on React imports), leaving the GUI blank. Keep the
-        // default chunking until that is fixed upstream.
+        // Group only the large ESM diagram/Markdown packages. A generic
+        // node_modules vendor group previously split CommonJS interop helpers
+        // across chunks and broke React at runtime in the webview.
+        codeSplitting: {
+          groups: [
+            {
+              name: "mermaid",
+              test: /node_modules[\\/](?:mermaid|@mermaid-js)[\\/]/,
+              minSize: 20_000,
+              maxSize: 400_000,
+              priority: 20,
+            },
+            {
+              name: "markdown",
+              test:
+                /node_modules[\\/](?:lowlight|highlight\\.js|rehype-[^\\/]+|remark(?:-[^\\/]+)?|react-remark|katex|micromark[^\\/]*|unist(?:-[^\\/]+)?|hast(?:-[^\\/]+)?|mdast(?:-[^\\/]+)?|vfile[^\\/]*|property-information|entities|bail|trough|zwitch|decode-named-character-reference|character-entities)[\\/]/,
+              minSize: 20_000,
+              maxSize: 400_000,
+              priority: 10,
+            },
+          ],
+        },
       },
     },
   },
