@@ -15,7 +15,7 @@ import {
 import { IDE, ToolExtras } from "../..";
 import * as processTerminalStates from "../../util/processTerminalStates";
 import { runTerminalCommandTool } from "../definitions/runTerminalCommand";
-import { runTerminalCommandImpl } from "./runTerminalCommand";
+import { runTerminalCommandImpl, stripAnsiEscapes } from "./runTerminalCommand";
 
 // We're using real child processes, so ensure these aren't mocked
 vi.unmock("node:child_process");
@@ -856,5 +856,17 @@ describe("runTerminalCommandTool.evaluateToolCallPolicy", () => {
     );
 
     expect(result).toBe("allowedWithPermission");
+  });
+});
+
+describe("stripAnsiEscapes", () => {
+  it("removes color and cursor escape sequences from terminal output", () => {
+    const colored =
+      "\u001b[01;34mcore\u001b[0m\n|-- \u001b[00mREADME.md\u001b[0m";
+    expect(stripAnsiEscapes(colored)).toBe("core\n|-- README.md");
+  });
+
+  it("leaves plain text unchanged", () => {
+    expect(stripAnsiEscapes("smoke-dir-ok\n")).toBe("smoke-dir-ok\n");
   });
 });
