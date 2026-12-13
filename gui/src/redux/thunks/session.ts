@@ -28,7 +28,7 @@ async function persistSession(
   const write = sessionSaveQueue
     .catch(() => undefined)
     .then(async () => {
-    const result = await ideMessenger.request("history/save", session);
+      const result = await ideMessenger.request("history/save", session);
       if (result.status === "error") {
         throw new Error(result.error);
       }
