@@ -16,7 +16,9 @@ const mcpTool = {
 function select(mode: string) {
   return selectActiveTools({
     session: { mode },
-    config: { config: { tools: [mcpTool, searchMcpToolsTool, callMcpToolTool] } },
+    config: {
+      config: { tools: [mcpTool, searchMcpToolsTool, callMcpToolTool] },
+    },
     ui: { toolSettings: {}, toolGroupSettings: {} },
   } as any);
 }

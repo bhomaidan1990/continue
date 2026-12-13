@@ -5,7 +5,10 @@ import { evaluateToolPolicy } from "./evaluateToolPolicies";
 
 const targetTool = (readonly = false) => ({
   type: "function" as const,
-  function: { name: "github_create_pull_request", parameters: { type: "object" } },
+  function: {
+    name: "github_create_pull_request",
+    parameters: { type: "object" },
+  },
   displayTitle: "GitHub create_pull_request",
   readonly,
   uri: "mcp://github/create_pull_request",
@@ -32,16 +35,22 @@ describe("MCP invocation tool policies", () => {
     }));
     const result = await evaluateToolPolicy(
       { request } as any,
-      [callMcpToolTool], makeCallState(),
+      [callMcpToolTool],
+      makeCallState(),
       { [BuiltInToolNames.CallMcpTool]: "allowedWithoutPermission" },
-      [targetTool()], {}, "agent",
+      [targetTool()],
+      {},
+      "agent",
     );
     expect(result.policy).toBe("allowedWithPermission");
-    expect(request).toHaveBeenCalledWith("tools/evaluatePolicy", expect.objectContaining({
-      toolName: "github_create_pull_request",
-      parsedArgs: { title: "Test PR" },
-      basePolicy: "allowedWithPermission",
-    }));
+    expect(request).toHaveBeenCalledWith(
+      "tools/evaluatePolicy",
+      expect.objectContaining({
+        toolName: "github_create_pull_request",
+        parsedArgs: { title: "Test PR" },
+        basePolicy: "allowedWithPermission",
+      }),
+    );
   });
 
   it("allows explicit per-tool auto-approval when the wrapper is also enabled", async () => {
@@ -67,8 +76,13 @@ describe("MCP invocation tool policies", () => {
   it("rejects write-capable MCP tools in Plan mode", async () => {
     const request = vi.fn();
     const result = await evaluateToolPolicy(
-      { request } as any, [callMcpToolTool], makeCallState(), {},
-      [targetTool(false)], {}, "plan",
+      { request } as any,
+      [callMcpToolTool],
+      makeCallState(),
+      {},
+      [targetTool(false)],
+      {},
+      "plan",
     );
     expect(result.policy).toBe("disabled");
     expect(request).not.toHaveBeenCalled();
@@ -77,13 +91,23 @@ describe("MCP invocation tool policies", () => {
   it("honors disabled target policies and excluded server groups", async () => {
     const request = vi.fn();
     const disabledTarget = await evaluateToolPolicy(
-      { request } as any, [callMcpToolTool], makeCallState(),
-      { github_create_pull_request: "disabled" }, [targetTool()], {}, "agent",
+      { request } as any,
+      [callMcpToolTool],
+      makeCallState(),
+      { github_create_pull_request: "disabled" },
+      [targetTool()],
+      {},
+      "agent",
     );
     expect(disabledTarget.policy).toBe("disabled");
     const excludedGroup = await evaluateToolPolicy(
-      { request } as any, [callMcpToolTool], makeCallState(), {},
-      [targetTool()], { GitHub: "exclude" }, "agent",
+      { request } as any,
+      [callMcpToolTool],
+      makeCallState(),
+      {},
+      [targetTool()],
+      { GitHub: "exclude" },
+      "agent",
     );
     expect(excludedGroup.policy).toBe("disabled");
   });

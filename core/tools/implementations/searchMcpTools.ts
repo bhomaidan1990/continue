@@ -37,14 +37,18 @@ function scoreMatch(
   }, 0);
 }
 
-export const searchMcpToolsImpl: ToolImpl = async (args, extras: ToolExtras) => {
+export const searchMcpToolsImpl: ToolImpl = async (
+  args,
+  extras: ToolExtras,
+) => {
   const query = typeof args.query === "string" ? args.query.trim() : "";
   if (!query) {
     return [
       {
         name: "MCP tool discovery",
         description: "A non-empty search query is required",
-        content: "Describe the MCP operation you need, then call search_mcp_tools again.",
+        content:
+          "Describe the MCP operation you need, then call search_mcp_tools again.",
       },
     ];
   }
@@ -61,22 +65,30 @@ export const searchMcpToolsImpl: ToolImpl = async (args, extras: ToolExtras) => 
     "me",
   ]);
   const isBroadDiscovery =
-    queryTokens.length > 0 && queryTokens.every((token) => broadDiscoveryTokens.has(token));
+    queryTokens.length > 0 &&
+    queryTokens.every((token) => broadDiscoveryTokens.has(token));
   const candidates = (extras.config.mcpServerStatuses ?? [])
     .filter((server) => server.status === "connected")
-    .flatMap((server) => server.tools.map((tool) => ({
-      score: isBroadDiscovery
-        ? 1
-        : scoreMatch(queryTokens, server.name, tool.name, tool.description ?? ""),
-      match: {
-        server_id: server.id,
-        server_name: server.name,
-        tool_name: tool.name,
-        description: tool.description ?? "",
-        input_schema: tool.inputSchema,
-        ...(tool.annotations ? { annotations: tool.annotations } : {}),
-      } satisfies McpToolMatch,
-    })))
+    .flatMap((server) =>
+      server.tools.map((tool) => ({
+        score: isBroadDiscovery
+          ? 1
+          : scoreMatch(
+              queryTokens,
+              server.name,
+              tool.name,
+              tool.description ?? "",
+            ),
+        match: {
+          server_id: server.id,
+          server_name: server.name,
+          tool_name: tool.name,
+          description: tool.description ?? "",
+          input_schema: tool.inputSchema,
+          ...(tool.annotations ? { annotations: tool.annotations } : {}),
+        } satisfies McpToolMatch,
+      })),
+    )
     .filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_DISCOVERY_RESULTS);

@@ -276,7 +276,8 @@ export async function callTool(
         );
       }
 
-      const connection = MCPManagerSingleton.getInstance().getConnection(serverId);
+      const connection =
+        MCPManagerSingleton.getInstance().getConnection(serverId);
       if (!connection || connection.status !== "connected") {
         throw new Error(`MCP server "${serverId}" is not connected`);
       }

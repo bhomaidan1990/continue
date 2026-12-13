@@ -126,8 +126,10 @@ export class MCPManagerSingleton {
         a.url === b.url &&
         ("apiKey" in a ? a.apiKey : undefined) ===
           ("apiKey" in b ? b.apiKey : undefined) &&
-        JSON.stringify("requestOptions" in a ? a.requestOptions ?? {} : {}) ===
-          JSON.stringify("requestOptions" in b ? b.requestOptions ?? {} : {})
+        JSON.stringify(
+          "requestOptions" in a ? (a.requestOptions ?? {}) : {},
+        ) ===
+          JSON.stringify("requestOptions" in b ? (b.requestOptions ?? {}) : {})
       );
     }
     return false;

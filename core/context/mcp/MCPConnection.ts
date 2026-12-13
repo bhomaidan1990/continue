@@ -660,7 +660,9 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
   }): Record<string, string> {
     return {
       ...options.requestOptions?.headers,
-      ...(this.oauthAccessToken && { Authorization: `Bearer ${this.oauthAccessToken}` }),
+      ...(this.oauthAccessToken && {
+        Authorization: `Bearer ${this.oauthAccessToken}`,
+      }),
       ...(options.apiKey && { Authorization: `Bearer ${options.apiKey}` }),
     };
   }

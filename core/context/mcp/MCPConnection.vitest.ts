@@ -156,7 +156,9 @@ describe("MCPConnection", () => {
         args: [],
       });
       const oldClient = conn.client;
-      const clientClose = vi.spyOn(oldClient, "close").mockResolvedValue(undefined);
+      const clientClose = vi
+        .spyOn(oldClient, "close")
+        .mockResolvedValue(undefined);
       const transportClose = vi.fn().mockResolvedValue(undefined);
       (conn as any).transport = { close: transportClose };
 
@@ -190,7 +192,9 @@ describe("MCPConnection", () => {
         Authorization: "Bearer oauth-token",
         "X-Request-Id": "request-1",
       });
-      expect(options.requestOptions?.headers?.Authorization).toBe("Bearer configured-token");
+      expect(options.requestOptions?.headers?.Authorization).toBe(
+        "Bearer configured-token",
+      );
     });
 
     it("uses explicit API keys after OAuth and retains configured headers when OAuth is absent", () => {
@@ -204,7 +208,9 @@ describe("MCPConnection", () => {
       };
       const conn = new MCPConnection(options);
       (conn as any).oauthAccessToken = "oauth-token";
-      expect((conn as any).getRequestHeaders(options).Authorization).toBe("Bearer api-key");
+      expect((conn as any).getRequestHeaders(options).Authorization).toBe(
+        "Bearer api-key",
+      );
 
       (conn as any).oauthAccessToken = undefined;
       expect((conn as any).getRequestHeaders(options)).toEqual({

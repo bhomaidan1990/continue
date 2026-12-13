@@ -17,14 +17,20 @@ describe("call_mcp_tool", () => {
       tools: [{ name: "list_items" }],
       client: { callTool: callToolMock },
     };
-    vi.spyOn(MCPManagerSingleton.getInstance(), "getConnection").mockReturnValue(connection as any);
+    vi.spyOn(
+      MCPManagerSingleton.getInstance(),
+      "getConnection",
+    ).mockReturnValue(connection as any);
 
     const targetTool = {
       type: "function" as const,
       function: {
         name: "inventory_list_items",
         description: "List items",
-        parameters: { type: "object", properties: { limit: { type: "number" } } },
+        parameters: {
+          type: "object",
+          properties: { limit: { type: "number" } },
+        },
       },
       displayTitle: "Inventory list_items",
       readonly: true,
@@ -34,8 +40,16 @@ describe("call_mcp_tool", () => {
     const result = await callTool(
       callMcpToolTool,
       {
-        id: "call-1", type: "function",
-        function: { name: "call_mcp_tool", arguments: JSON.stringify({ server_id: "inventory", tool_name: "list_items", arguments: { limit: 5 } }) },
+        id: "call-1",
+        type: "function",
+        function: {
+          name: "call_mcp_tool",
+          arguments: JSON.stringify({
+            server_id: "inventory",
+            tool_name: "list_items",
+            arguments: { limit: 5 },
+          }),
+        },
       } as any,
       { tool: callMcpToolTool, config: { tools: [targetTool] } } as any,
     );
@@ -53,8 +67,16 @@ describe("call_mcp_tool", () => {
     const result = await callTool(
       callMcpToolTool,
       {
-        id: "call-2", type: "function",
-        function: { name: "call_mcp_tool", arguments: JSON.stringify({ server_id: "inventory", tool_name: "deleted_tool", arguments: {} }) },
+        id: "call-2",
+        type: "function",
+        function: {
+          name: "call_mcp_tool",
+          arguments: JSON.stringify({
+            server_id: "inventory",
+            tool_name: "deleted_tool",
+            arguments: {},
+          }),
+        },
       } as any,
       { tool: callMcpToolTool, config: { tools: [] } } as any,
     );

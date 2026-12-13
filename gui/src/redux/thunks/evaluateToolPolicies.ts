@@ -23,7 +23,8 @@ interface EvaluatedPolicy {
  */
 function getMostRestrictivePolicy(...policies: ToolPolicy[]): ToolPolicy {
   if (policies.includes("disabled")) return "disabled";
-  if (policies.includes("allowedWithPermission")) return "allowedWithPermission";
+  if (policies.includes("allowedWithPermission"))
+    return "allowedWithPermission";
   return "allowedWithoutPermission";
 }
 
@@ -37,7 +38,9 @@ export async function evaluateToolPolicy(
   mode: string,
 ): Promise<EvaluatedPolicy> {
   const requestedName = toolCallState.toolCall.function.name;
-  const activeTool = activeTools.find((tool) => tool.function.name === requestedName);
+  const activeTool = activeTools.find(
+    (tool) => tool.function.name === requestedName,
+  );
   if (!activeTool) {
     return { policy: "disabled", displayValue: requestedName, toolCallState };
   }
@@ -46,34 +49,57 @@ export async function evaluateToolPolicy(
   let parsedArgs = toolCallState.parsedArgs;
   let processedArgs = toolCallState.processedArgs;
   let basePolicy =
-    toolPolicies[requestedName] ?? activeTool.defaultToolPolicy ?? DEFAULT_TOOL_SETTING;
+    toolPolicies[requestedName] ??
+    activeTool.defaultToolPolicy ??
+    DEFAULT_TOOL_SETTING;
   let displayValue: string | undefined;
 
   if (requestedName === BuiltInToolNames.CallMcpTool) {
     const wrapperArgs = toolCallState.parsedArgs ?? {};
-    const serverId = typeof wrapperArgs.server_id === "string" ? wrapperArgs.server_id : "";
-    const mcpToolName = typeof wrapperArgs.tool_name === "string" ? wrapperArgs.tool_name : "";
-    const targetUri = serverId && mcpToolName
-      ? `mcp://${encodeURIComponent(serverId)}/${encodeURIComponent(mcpToolName)}`
-      : "";
-    const targetTool = allTools.find((candidate) => candidate.uri === targetUri);
+    const serverId =
+      typeof wrapperArgs.server_id === "string" ? wrapperArgs.server_id : "";
+    const mcpToolName =
+      typeof wrapperArgs.tool_name === "string" ? wrapperArgs.tool_name : "";
+    const targetUri =
+      serverId && mcpToolName
+        ? `mcp://${encodeURIComponent(serverId)}/${encodeURIComponent(mcpToolName)}`
+        : "";
+    const targetTool = allTools.find(
+      (candidate) => candidate.uri === targetUri,
+    );
 
     if (!targetTool) {
-      return { policy: "disabled", displayValue: "Unknown or unavailable MCP tool", toolCallState };
+      return {
+        policy: "disabled",
+        displayValue: "Unknown or unavailable MCP tool",
+        toolCallState,
+      };
     }
     if (toolGroupSettings[targetTool.group] === "exclude") {
-      return { policy: "disabled", displayValue: `${targetTool.group}/${mcpToolName}`, toolCallState };
+      return {
+        policy: "disabled",
+        displayValue: `${targetTool.group}/${mcpToolName}`,
+        toolCallState,
+      };
     }
     if (mode === "plan" && !targetTool.readonly) {
-      return { policy: "disabled", displayValue: `${targetTool.group}/${mcpToolName} (not read-only)`, toolCallState };
+      return {
+        policy: "disabled",
+        displayValue: `${targetTool.group}/${mcpToolName} (not read-only)`,
+        toolCallState,
+      };
     }
 
     const targetPolicy =
-      toolPolicies[targetTool.function.name] ?? targetTool.defaultToolPolicy ?? DEFAULT_TOOL_SETTING;
+      toolPolicies[targetTool.function.name] ??
+      targetTool.defaultToolPolicy ??
+      DEFAULT_TOOL_SETTING;
     basePolicy = getMostRestrictivePolicy(basePolicy, targetPolicy);
     toolName = targetTool.function.name;
     parsedArgs =
-      wrapperArgs.arguments && typeof wrapperArgs.arguments === "object" && !Array.isArray(wrapperArgs.arguments)
+      wrapperArgs.arguments &&
+      typeof wrapperArgs.arguments === "object" &&
+      !Array.isArray(wrapperArgs.arguments)
         ? (wrapperArgs.arguments as Record<string, unknown>)
         : {};
     processedArgs = parsedArgs;
