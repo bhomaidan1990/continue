@@ -708,7 +708,8 @@
     "typescript": "^5.6.3",
     "vite": "^8.4.2",
     "vitest": "^5.1.2",
-    "vscode-extension-tester": "^8.14.1"
+    "vscode-extension-tester": "^8.14.1",
+    "minimatch": "^11.0.13"
   },
   "dependencies": {
     "@continuedev/config-types": "file:../../packages/config-types",
@@ -758,8 +759,7 @@
   "overrides": {
     "mocha": {
       "serialize-javascript": "^7.0.5",
-      "glob": "^15.0.3",
-      "minimatch": "^11.0.13"
+      "glob": "^15.0.3"
     },
     "diff": "$diff",
     "picomatch": "^4.0.2",
@@ -767,10 +767,10 @@
     "tar": "^8.1.8",
     "undici-types@~7.18.0": "7.18.1",
     "test-exclude": {
-      "glob": "^15.0.3",
-      "minimatch": "^11.0.13"
+      "glob": "^15.0.3"
     },
-    "@vscode/vsce": "4.1.2-5"
+    "@vscode/vsce": "4.1.2-5",
+    "minimatch": "$minimatch"
   },
   "allowScripts": {
     "@vscode/vsce-sign@2.1.1": true,
