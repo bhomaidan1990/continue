@@ -73,18 +73,51 @@ describe("MCP invocation tool policies", () => {
     expect(result.policy).toBe("allowedWithoutPermission");
   });
 
-  it("rejects write-capable MCP tools in Plan mode", async () => {
+  it("rejects terminal execution in Plan mode even if it is marked read-only", async () => {
+    const request = vi.fn();
+    const terminalTool = {
+      type: "function" as const,
+      function: { name: BuiltInToolNames.RunTerminalCommand },
+      readonly: true,
+      group: "Built-in",
+    };
+    const result = await evaluateToolPolicy(
+      { request } as any,
+      [terminalTool as any],
+      {
+        toolCallId: "terminal-call",
+        toolCall: {
+          function: {
+            name: BuiltInToolNames.RunTerminalCommand,
+            arguments: JSON.stringify({ command: "pwd" }),
+          },
+        },
+        parsedArgs: { command: "pwd" },
+      } as any,
+      {},
+      [terminalTool as any],
+      {},
+      "plan",
+    );
+
+    expect(result.policy).toBe("disabled");
+    expect(result.displayValue).toContain("Terminal commands are disabled");
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("rejects MCP invocation in Plan mode even when the server claims a tool is read-only", async () => {
     const request = vi.fn();
     const result = await evaluateToolPolicy(
       { request } as any,
       [callMcpToolTool],
       makeCallState(),
       {},
-      [targetTool(false)],
+      [targetTool(true)],
       {},
       "plan",
     );
     expect(result.policy).toBe("disabled");
+    expect(result.displayValue).toContain("MCP invocation is disabled");
     expect(request).not.toHaveBeenCalled();
   });
 

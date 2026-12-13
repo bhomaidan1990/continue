@@ -17,6 +17,42 @@ import { updateSelectedModelByRole } from "../thunks/updateSelectedModelByRole";
 
 const MAX_TITLE_LENGTH = 100;
 
+export function hasComposerDraft(value: unknown): boolean {
+  const content = (value as { content?: unknown[] } | undefined)?.content;
+  if (!Array.isArray(content)) return false;
+  return content.some((node: any) => {
+    if (node?.type !== "paragraph") return true;
+    return (
+      Array.isArray(node.content) &&
+      node.content.some((child: any) =>
+        typeof child?.text === "string"
+          ? child.text.trim().length > 0
+          : child?.type !== "text",
+      )
+    );
+  });
+}
+
+// Serialize session writes so a debounced autosave cannot finish after and
+// overwrite a newer explicit save.
+let sessionSaveQueue: Promise<void> = Promise.resolve();
+
+async function persistSession(
+  ideMessenger: IIdeMessenger,
+  session: Session,
+): Promise<void> {
+  const write = sessionSaveQueue
+    .catch(() => undefined)
+    .then(async () => {
+      const result = await ideMessenger.request("history/save", session);
+      if (result.status === "error") {
+        throw new Error(result.error);
+      }
+    });
+  sessionSaveQueue = write.catch(() => undefined);
+  await write;
+}
+
 // Async session functions live in thunks (because of IDE messaging mostly)
 // see sessionSlice for sync redux session functions
 
@@ -76,7 +112,7 @@ export const updateSession = createAsyncThunk<void, Session, ThunkApiType>(
         title: session.title,
       }),
     ); // optimistic session metadata update
-    await extra.ideMessenger.request("history/save", session);
+    await persistSession(extra.ideMessenger, session);
     await dispatch(refreshSessionMetadata({}));
   },
 );
@@ -95,20 +131,22 @@ export const loadSession = createAsyncThunk<
   "session/load",
   async ({ sessionId, saveCurrentSession: save }, { extra, dispatch }) => {
     if (save) {
-      // save the session in the background
-      void dispatch(
+      // A tab switch must not race a session load against a background save.
+      await dispatch(
         saveCurrentSession({
           openNewSession: false,
           generateTitle: true,
         }),
-      );
+      ).unwrap();
     }
     const session = await getSession(extra.ideMessenger, sessionId);
     dispatch(newSession(session));
 
-    // Restore selected chat model from session, if present
+    // Restore selected chat model before the tab is considered fully loaded.
     if (session.chatModelTitle) {
-      void dispatch(selectChatModelForProfile(session.chatModelTitle));
+      await dispatch(
+        selectChatModelForProfile(session.chatModelTitle),
+      ).unwrap();
     }
   },
 );
@@ -183,6 +221,40 @@ function getChatTitleFromMessage(message: ChatMessage) {
   return text;
 }
 
+/**
+ * Persist the current conversation without refreshing the complete history
+ * index. The chat view debounces this thunk while messages and tool results
+ * stream, so a webview reload does not depend on the user switching tabs.
+ */
+export const autosaveCurrentSession = createAsyncThunk<
+  void,
+  void,
+  ThunkApiType
+>("session/autosaveCurrent", async (_, { extra, getState }) => {
+  const state = getState();
+  const currentSession = state.session;
+  if (
+    currentSession.history.length === 0 &&
+    !hasComposerDraft(currentSession.composerDraft)
+  ) {
+    return;
+  }
+
+  const selectedChatModel = selectSelectedChatModel(state);
+  const updatedSession: Session = {
+    sessionId: currentSession.id,
+    title: currentSession.title,
+    workspaceDirectory: window.workspacePaths?.[0] || "",
+    history: currentSession.history,
+    mode: currentSession.mode,
+    chatModelTitle: selectedChatModel?.title ?? null,
+    plan: currentSession.plan,
+    composerState: currentSession.composerDraft,
+  };
+
+  await persistSession(extra.ideMessenger, updatedSession);
+});
+
 export const saveCurrentSession = createAsyncThunk<
   void,
   { openNewSession: boolean; generateTitle: boolean },
@@ -191,7 +263,10 @@ export const saveCurrentSession = createAsyncThunk<
   "session/saveCurrent",
   async ({ openNewSession, generateTitle }, { dispatch, extra, getState }) => {
     const session = getState().session; // assign to a variable so that even when current session changes, we have the reference to the old session
-    if (session.history.length === 0) {
+    if (
+      session.history.length === 0 &&
+      !hasComposerDraft(session.composerDraft)
+    ) {
       return;
     }
 
@@ -230,7 +305,7 @@ export const saveCurrentSession = createAsyncThunk<
         }
       }
       // Fallbacks if above doesn't work out or session titles disabled
-      if (title === NEW_SESSION_TITLE) {
+      if (title === NEW_SESSION_TITLE && session.history.length > 0) {
         title = getChatTitleFromMessage(session.history[0].message);
       }
     }
@@ -254,6 +329,8 @@ export const saveCurrentSession = createAsyncThunk<
       history: session.history,
       mode: session.mode,
       chatModelTitle: selectedChatModel?.title ?? null,
+      plan: session.plan,
+      composerState: session.composerDraft,
     };
 
     const result = await dispatch(updateSession(updatedSession));

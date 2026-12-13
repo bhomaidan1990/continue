@@ -21,3 +21,6 @@ export { viewRepoMapTool } from "./viewRepoMap";
 export { viewSubdirectoryTool } from "./viewSubdirectory";
 export { callMcpToolTool } from "./callMcpTool";
 export { searchMcpToolsTool } from "./searchMcpTools";
+
+export { createPlanTool } from "./createPlan";
+export { updatePlanTool } from "./updatePlan";

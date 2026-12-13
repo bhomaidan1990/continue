@@ -276,6 +276,36 @@ export interface SessionUsage extends Usage {
   totalCost: number;
 }
 
+export type PlanTaskStatus =
+  | "pending"
+  | "in_progress"
+  | "completed"
+  | "blocked";
+
+export type PlanStatus = "draft" | "approved" | "in_progress" | "completed";
+
+export interface PlanTask {
+  id: string;
+  title: string;
+  description: string;
+  files: string[];
+  status: PlanTaskStatus;
+}
+
+export interface PlanDocument {
+  id: string;
+  title: string;
+  objective: string;
+  summary: string;
+  tasks: PlanTask[];
+  risks: string[];
+  testStrategy: string[];
+  status: PlanStatus;
+  createdAt: number;
+  updatedAt: number;
+  approvedAt?: number;
+}
+
 export interface Session {
   sessionId: string;
   title: string;
@@ -285,6 +315,10 @@ export interface Session {
   mode?: MessageModes;
   /** Optional: title of the selected chat model for this session */
   chatModelTitle?: string | null;
+  /** Optional structured plan for Plan → Review → Implement workflows. */
+  plan?: PlanDocument;
+  /** Optional: unsent composer content, including attached context mentions and images. */
+  composerState?: any;
   /** Optional: cumulative usage and cost for all LLM API calls in this session */
   usage?: SessionUsage;
 }

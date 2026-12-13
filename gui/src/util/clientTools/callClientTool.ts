@@ -6,6 +6,7 @@ import { AppThunkDispatch, RootState } from "../../redux/store";
 import { editToolImpl } from "./editImpl";
 import { multiEditImpl } from "./multiEditImpl";
 import { singleFindAndReplaceImpl } from "./singleFindAndReplaceImpl";
+import { createPlanImpl, updatePlanImpl } from "./planImpl";
 
 export interface ClientToolExtras {
   getState: () => RootState;
@@ -48,6 +49,12 @@ export async function callClientTool(
         break;
       case BuiltInToolNames.MultiEdit:
         output = await multiEditImpl(parsedArgs, toolCall.id, extras);
+        break;
+      case BuiltInToolNames.CreatePlan:
+        output = await createPlanImpl(parsedArgs, toolCall.id, extras);
+        break;
+      case BuiltInToolNames.UpdatePlan:
+        output = await updatePlanImpl(parsedArgs, toolCall.id, extras);
         break;
       default:
         throw new Error(`Invalid client tool name ${toolCall.function.name}`);

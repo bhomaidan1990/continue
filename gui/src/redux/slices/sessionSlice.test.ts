@@ -68,6 +68,10 @@ describe("sessionSlice streamUpdate", () => {
     title: "Test Session",
     id: "test-session-id",
     streamAborter: new AbortController(),
+    composerDraft: {
+      type: "doc",
+      content: [{ type: "paragraph" }],
+    },
     symbols: {},
     mode: "chat" as const,
     isInEdit: false,
@@ -75,6 +79,7 @@ describe("sessionSlice streamUpdate", () => {
       states: [],
       curIndex: 0,
     },
+    applyStatesBySession: {},
     newestToolbarPreviewForInput: {},
     isSessionMetadataLoading: false,
     compactionLoading: {},

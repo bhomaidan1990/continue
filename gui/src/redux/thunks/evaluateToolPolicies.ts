@@ -38,6 +38,20 @@ export async function evaluateToolPolicy(
   mode: string,
 ): Promise<EvaluatedPolicy> {
   const requestedName = toolCallState.toolCall.function.name;
+
+  // Terminal execution can have arbitrary side effects, so Plan mode never
+  // grants shell access even when a caller supplies a misleading readonly tool.
+  if (
+    mode === "plan" &&
+    requestedName === BuiltInToolNames.RunTerminalCommand
+  ) {
+    return {
+      policy: "disabled",
+      displayValue: "Terminal commands are disabled in Plan mode",
+      toolCallState,
+    };
+  }
+
   const activeTool = activeTools.find(
     (tool) => tool.function.name === requestedName,
   );
@@ -55,6 +69,16 @@ export async function evaluateToolPolicy(
   let displayValue: string | undefined;
 
   if (requestedName === BuiltInToolNames.CallMcpTool) {
+    // MCP annotations are advisory and cannot establish a security boundary.
+    // Disable MCP invocation in Plan mode even if a server advertises readOnlyHint.
+    if (mode === "plan") {
+      return {
+        policy: "disabled",
+        displayValue: "MCP invocation is disabled in Plan mode",
+        toolCallState,
+      };
+    }
+
     const wrapperArgs = toolCallState.parsedArgs ?? {};
     const serverId =
       typeof wrapperArgs.server_id === "string" ? wrapperArgs.server_id : "";

@@ -396,7 +396,10 @@ void (async () => {
   });
 
   // Copy node_modules for pre-built binaries
-  const NODE_MODULES_TO_COPY = ["@lancedb", "@vscode/ripgrep", "workerpool"];
+  // LanceDB's JavaScript modules are already bundled into out/extension.js.
+  // Its platform-specific native package is copied explicitly below; copying
+  // the entire @lancedb scope here would ship a second, unused JS copy.
+  const NODE_MODULES_TO_COPY = ["@vscode/ripgrep", "workerpool"];
 
   fs.mkdirSync("out/node_modules", { recursive: true });
 

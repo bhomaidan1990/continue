@@ -17,6 +17,7 @@ import {
   FileSymbolMap,
   McpUiState,
   MessageModes,
+  PlanDocument,
   PromptLog,
   RuleMetadata,
   Session,
@@ -210,13 +211,21 @@ type SessionState = {
   id: string;
   streamAborter: AbortController;
   mainEditorContentTrigger?: JSONContent | undefined;
+  composerDraft: JSONContent;
   symbols: FileSymbolMap;
   mode: MessageModes;
+  plan?: PlanDocument;
   isInEdit: boolean;
   codeBlockApplyStates: {
     states: ApplyState[];
     curIndex: number;
   };
+  /**
+   * Pending editor diffs are runtime-only and scoped to their conversation.
+   * They must not be persisted because editor decorations cannot be restored
+   * safely after the extension host restarts.
+   */
+  applyStatesBySession: Record<string, ApplyState[]>;
   newestToolbarPreviewForInput: Record<string, string>;
   hasReasoningEnabled?: boolean;
   isPruned?: boolean;
@@ -233,13 +242,19 @@ export const INITIAL_SESSION_STATE: SessionState = {
   title: NEW_SESSION_TITLE,
   id: uuidv4(),
   streamAborter: new AbortController(),
+  composerDraft: {
+    type: "doc",
+    content: [{ type: "paragraph" }],
+  },
   symbols: {},
   mode: "agent",
+  plan: undefined,
   isInEdit: false,
   codeBlockApplyStates: {
     states: [],
     curIndex: 0,
   },
+  applyStatesBySession: {},
   lastSessionId: undefined,
   newestToolbarPreviewForInput: {},
   compactionLoading: {},
@@ -334,6 +349,13 @@ export const sessionSlice = createSlice({
       action: PayloadAction<JSONContent | undefined>,
     ) => {
       state.mainEditorContentTrigger = action.payload;
+    },
+    setComposerDraft: (state, action: PayloadAction<JSONContent>) => {
+      if (
+        JSON.stringify(state.composerDraft) !== JSON.stringify(action.payload)
+      ) {
+        state.composerDraft = action.payload;
+      }
     },
     updateFileSymbols: (state, action: PayloadAction<FileSymbolMap>) => {
       state.symbols = {
@@ -684,6 +706,19 @@ export const sessionSlice = createSlice({
       }
     },
     newSession: (state, { payload }: PayloadAction<Session | undefined>) => {
+      const previousSessionId = state.id;
+      const nextSessionId = payload?.sessionId ?? uuidv4();
+
+      // Keep unfinished/reviewable editor diffs with their owning chat tab.
+      // This cache is intentionally runtime-only; stale editor decorations
+      // must never be restored after VS Code or the extension host restarts.
+      state.applyStatesBySession[previousSessionId] =
+        state.codeBlockApplyStates.states;
+      state.codeBlockApplyStates = {
+        states: state.applyStatesBySession[nextSessionId] ?? [],
+        curIndex: 0,
+      };
+
       state.lastSessionId = state.id;
 
       state.streamAborter.abort();
@@ -691,22 +726,30 @@ export const sessionSlice = createSlice({
 
       state.isStreaming = false;
       state.symbols = {};
+      state.composerDraft = payload?.composerState ?? {
+        type: "doc",
+        content: [{ type: "paragraph" }],
+      };
+      // Restore or clear the single TipTap editor whenever the active session changes.
+      state.mainEditorContentTrigger = state.composerDraft;
+      state.isInEdit = false;
+      state.newestToolbarPreviewForInput = {};
+      state.compactionLoading = {};
 
       state.inlineErrorMessage = undefined;
       state.isPruned = false;
       state.contextPercentage = undefined;
+      state.mode = payload?.mode ?? "agent";
+      state.plan = payload?.plan;
 
       if (payload) {
         state.history = payload.history as any;
         state.title = payload.title;
         state.id = payload.sessionId;
-        if (payload.mode) {
-          state.mode = payload.mode;
-        }
       } else {
         state.history = [];
         state.title = NEW_SESSION_TITLE;
-        state.id = uuidv4();
+        state.id = nextSessionId;
       }
     },
     updateSessionTitle: (state, { payload }: PayloadAction<string>) => {
@@ -960,6 +1003,12 @@ export const sessionSlice = createSlice({
     setMode: (state, action: PayloadAction<MessageModes>) => {
       state.mode = action.payload;
     },
+    setPlan: (state, action: PayloadAction<PlanDocument | undefined>) => {
+      state.plan = action.payload;
+    },
+    clearPlan: (state) => {
+      state.plan = undefined;
+    },
     setIsInEdit: (state, action: PayloadAction<boolean>) => {
       state.isInEdit = action.payload;
     },
@@ -1064,6 +1113,7 @@ export const {
   updateHistoryItemAtIndex,
   clearDanglingMessages,
   setMainEditorContentTrigger,
+  setComposerDraft,
   deleteMessage,
   deleteCompaction,
   setIsGatheringContext,
@@ -1078,6 +1128,8 @@ export const {
   updateToolCallOutput,
   setProcessedToolCallArgs,
   setMode,
+  setPlan,
+  clearPlan,
   setIsSessionMetadataLoading,
   setAllSessionMetadata,
   addSessionMetadata,

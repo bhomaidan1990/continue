@@ -5,6 +5,7 @@ export interface Tab {
   title: string;
   isActive: boolean;
   sessionId?: string;
+  isCustomTitle?: boolean;
 }
 
 interface TabsState {
@@ -49,10 +50,30 @@ export const tabsSlice = createSlice({
       state.tabs = state.tabs.filter((tab) => tab.id !== action.payload);
     },
     setActiveTab: (state, action: PayloadAction<string>) => {
+      if (!state.tabs.some((tab) => tab.id === action.payload)) {
+        return;
+      }
       state.tabs = state.tabs.map((tab) => ({
         ...tab,
         isActive: tab.id === action.payload,
       }));
+    },
+    reorderTabs: (
+      state,
+      action: PayloadAction<{ sourceId: string; targetId: string }>,
+    ) => {
+      const { sourceId, targetId } = action.payload;
+      const sourceIndex = state.tabs.findIndex((tab) => tab.id === sourceId);
+      const targetIndex = state.tabs.findIndex((tab) => tab.id === targetId);
+      if (
+        sourceIndex === -1 ||
+        targetIndex === -1 ||
+        sourceIndex === targetIndex
+      ) {
+        return;
+      }
+      const [movedTab] = state.tabs.splice(sourceIndex, 1);
+      state.tabs.splice(targetIndex, 0, movedTab);
     },
     handleSessionChange: (
       state,
@@ -68,51 +89,48 @@ export const tabsSlice = createSlice({
       const activeTab = state.tabs.find((tab) => tab.isActive);
       if (!activeTab) return;
 
-      // Current session matches active tab's session
+      // Current session matches the active tab. Keep custom tab names intact.
       if (activeTab.sessionId === currentSessionId) {
         state.tabs = state.tabs.map((tab) =>
           tab.id === activeTab.id
-            ? { ...tab, title: currentSessionTitle }
+            ? {
+                ...tab,
+                title: tab.isCustomTitle ? tab.title : currentSessionTitle,
+              }
             : tab,
         );
         return;
       }
 
-      // Check if there's another tab with the same session ID
+      // Loading a session that already has a tab should activate that tab,
+      // but must not discard other unsaved/draft tabs.
       const existingTabWithSession = state.tabs.find(
         (tab) => tab.sessionId === currentSessionId,
       );
       if (existingTabWithSession) {
-        // Activate the existing tab and update its title
-        // Remove any unassigned tabs
-        state.tabs = state.tabs
-          .filter(
-            (tab) => tab.sessionId || tab.id === existingTabWithSession.id,
-          )
-          .map((tab) => ({
-            ...tab,
-            isActive: tab.id === existingTabWithSession.id,
-            title:
-              tab.sessionId === currentSessionId
-                ? currentSessionTitle
-                : tab.title,
-          }));
+        state.tabs = state.tabs.map((tab) => ({
+          ...tab,
+          isActive: tab.id === existingTabWithSession.id,
+          title:
+            tab.id === existingTabWithSession.id && !tab.isCustomTitle
+              ? currentSessionTitle
+              : tab.title,
+        }));
         return;
       }
 
-      // Active tab has no session ID
+      // Assign the new session to the active draft tab where possible.
       if (!activeTab.sessionId) {
         state.tabs = state.tabs.map((tab) =>
           tab.id === activeTab.id
             ? {
                 ...tab,
                 sessionId: currentSessionId,
-                title: currentSessionTitle,
+                title: tab.isCustomTitle ? tab.title : currentSessionTitle,
               }
             : tab,
         );
       } else {
-        // Active tab has a session ID, create new tab
         state.tabs = state.tabs
           .map((tab) => ({ ...tab, isActive: false }))
           .concat({
@@ -134,6 +152,7 @@ export const {
   addTab,
   removeTab,
   setActiveTab,
+  reorderTabs,
   handleSessionChange,
 } = tabsSlice.actions;
 

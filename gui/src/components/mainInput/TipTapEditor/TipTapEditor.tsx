@@ -14,6 +14,7 @@ import useIsOSREnabled from "../../../hooks/useIsOSREnabled";
 import useUpdatingRef from "../../../hooks/useUpdatingRef";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
 import { selectSelectedChatModel } from "../../../redux/slices/configSlice";
+import { setComposerDraft } from "../../../redux/slices/sessionSlice";
 import InputToolbar, { ToolbarOptions } from "../InputToolbar";
 import { ComboBoxItem } from "../types";
 import { DragOverlay } from "./components/DragOverlay";
@@ -62,6 +63,20 @@ function TipTapEditorInner(props: TipTapEditorProps) {
     ideMessenger,
     dispatch,
   });
+
+  // Keep the unsent prompt and its context attachments scoped to the active chat.
+  useEffect(() => {
+    if (!props.isMainInput || !editor) {
+      return;
+    }
+    const handleUpdate = ({ editor: updatedEditor }: { editor: Editor }) => {
+      dispatch(setComposerDraft(updatedEditor.getJSON()));
+    };
+    editor.on("update", handleUpdate);
+    return () => {
+      editor.off("update", handleUpdate);
+    };
+  }, [dispatch, editor, props.isMainInput]);
 
   // Register the main editor with the provider
   useEffect(() => {

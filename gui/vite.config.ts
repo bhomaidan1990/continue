@@ -3,6 +3,43 @@ import { resolve } from "path";
 import tailwindcss from "tailwindcss";
 import { defineConfig } from "vitest/config";
 
+// Keep large ESM-only dependencies in bounded chunks without applying a
+// generic vendor split to packages with CommonJS interop requirements.
+const modulePathPattern = (packages: string[]) =>
+  new RegExp(`node_modules[\\\\/](?:${packages.join("|")})[\\\\/]`);
+
+const mermaidModulePattern = modulePathPattern([
+  "mermaid",
+  "@mermaid-js",
+  "@chevrotain",
+  "chevrotain",
+  "regexp-to-ast",
+]);
+const editorModulePattern = modulePathPattern([
+  "@tiptap",
+  String.raw`prosemirror-[^\\/]+`,
+]);
+const markdownModulePattern = modulePathPattern([
+  "lowlight",
+  "highlight\\.js",
+  "rehype-[^\\\\/]+",
+  "remark(?:-[^\\\\/]+)?",
+  "react-remark",
+  "katex",
+  "micromark[^\\\\/]*",
+  "unist(?:-[^\\\\/]+)?",
+  "hast(?:-[^\\\\/]+)?",
+  "mdast(?:-[^\\\\/]+)?",
+  "vfile[^\\\\/]*",
+  "property-information",
+  "entities",
+  "bail",
+  "trough",
+  "zwitch",
+  "decode-named-character-reference",
+  "character-entities",
+]);
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -19,11 +56,32 @@ export default defineConfig({
         entryFileNames: `assets/[name].js`,
         chunkFileNames: `assets/[name].js`,
         assetFileNames: `assets/[name].[ext]`,
-        // NOTE: rolldown codeSplitting groups for node_modules ("vendor")
-        // split CJS packages across chunks and break their interop helpers
-        // at runtime in the webview ("Uncaught TypeError: i is not a
-        // function" on React imports), leaving the GUI blank. Keep the
-        // default chunking until that is fixed upstream.
+        // Group only the large ESM diagram/Markdown packages.
+        codeSplitting: {
+          groups: [
+            {
+              name: "editor",
+              test: editorModulePattern,
+              minSize: 20_000,
+              maxSize: 350_000,
+              priority: 30,
+            },
+            {
+              name: "mermaid",
+              test: mermaidModulePattern,
+              minSize: 20_000,
+              maxSize: 400_000,
+              priority: 20,
+            },
+            {
+              name: "markdown",
+              test: markdownModulePattern,
+              minSize: 20_000,
+              maxSize: 400_000,
+              priority: 10,
+            },
+          ],
+        },
       },
     },
   },

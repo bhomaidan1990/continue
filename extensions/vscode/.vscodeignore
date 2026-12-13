@@ -7,6 +7,10 @@ src/**
 vsc-extension-quickstart.md
 **/tsconfig.json
 **/.eslintrc.json
+eslint.config.mjs
+tsconfig.e2e.json
+entitlements.plist
+settings.json
 **/*.map
 **/*.ts
 **/.env
@@ -15,6 +19,17 @@ node_modules/**
 
 **/.pytest_cache
 **/__pycache__
+**/__tests__/**
+**/test/**
+**/tests/**
+**/docs/**
+**/examples/**
+**/benchmarks/**
+**/benchmark/**
+**/*.test.js
+**/*.spec.js
+**/README*
+**/CHANGELOG*
 
 manual-testing-sandbox
 esbuild.js
@@ -29,3 +44,23 @@ server/exe/**
 # Do not ship esbuild in VSIX
 out/node_modules/esbuild/**
 out/node_modules/@esbuild/**
+
+
+# Runtime package pruning. Keep Node entrypoints and native bindings, but do
+# not ship build tooling, platform-independent package duplicates, or docs.
+out/node_modules/**/README*
+out/node_modules/**/CHANGELOG*
+out/node_modules/**/CONTRIBUTING*
+out/node_modules/**/AGENTS.md
+out/node_modules/workerpool/dist/**
+out/node_modules/workerpool/types/**
+out/node_modules/workerpool/HISTORY.md
+out/node_modules/@vscode/ripgrep/README.md
+out/node_modules/@vscode/sqlite3/README.md
+out/node_modules/@vscode/sqlite3/binding.gyp
+out/node_modules/@vscode/sqlite3/deps/**
+out/node_modules/@vscode/sqlite3/src/**
+out/node_modules/@vscode/sqlite3/build/**
+!out/node_modules/@vscode/sqlite3/build/
+!out/node_modules/@vscode/sqlite3/build/Release/
+!out/node_modules/@vscode/sqlite3/build/Release/vscode-sqlite3.node

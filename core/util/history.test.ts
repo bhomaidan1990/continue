@@ -55,6 +55,38 @@ describe("Full session lifecycle", () => {
     expect(retrievedSession).toEqual(testSession);
   });
 
+  test("Persists unsent composer content and attached context", () => {
+    const composerState = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Inspect this file " },
+            {
+              type: "mention",
+              attrs: {
+                id: "/workspace/src/main.ts",
+                label: "main.ts",
+                itemType: "file",
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const sessionWithDraft: Session = {
+      ...testSession,
+      composerState,
+    };
+
+    historyManager.save(sessionWithDraft);
+
+    expect(historyManager.load(testSession.sessionId).composerState).toEqual(
+      composerState,
+    );
+  });
+
   test("Saving session with new title updates session", () => {
     const modifiedSession = { ...testSession };
     modifiedSession.title = `Edited: ${testSession.title}`;
@@ -62,6 +94,31 @@ describe("Full session lifecycle", () => {
     const session = historyManager.load(testSession.sessionId);
 
     expect(session.title).toBe(modifiedSession.title);
+  });
+
+  test("Persists structured plan data", () => {
+    const plan = {
+      id: "plan-history-test",
+      title: "Test plan",
+      objective: "Verify plan persistence",
+      summary: "Plan metadata survives a session save/load round trip.",
+      tasks: [
+        {
+          id: "task-history-test",
+          title: "Test persistence",
+          description: "Save and reload the structured plan.",
+          files: ["core/util/history.ts"],
+          status: "pending" as const,
+        },
+      ],
+      risks: [],
+      testStrategy: ["Run the core history tests"],
+      status: "draft" as const,
+      createdAt: 123,
+      updatedAt: 123,
+    };
+    historyManager.save({ ...testSession, plan });
+    expect(historyManager.load(testSession.sessionId).plan).toEqual(plan);
   });
 
   test("Deleting session", () => {

@@ -19,6 +19,8 @@ export enum BuiltInToolNames {
   ReadSkill = "read_skill",
   SearchMcpTools = "search_mcp_tools",
   CallMcpTool = "call_mcp_tool",
+  CreatePlan = "create_plan",
+  UpdatePlan = "update_plan",
 
   // excluded from allTools for now
   ViewRepoMap = "view_repo_map",
@@ -31,4 +33,6 @@ export const CLIENT_TOOLS_IMPLS = [
   BuiltInToolNames.EditExistingFile,
   BuiltInToolNames.SingleFindAndReplace,
   BuiltInToolNames.MultiEdit,
+  BuiltInToolNames.CreatePlan,
+  BuiltInToolNames.UpdatePlan,
 ];
