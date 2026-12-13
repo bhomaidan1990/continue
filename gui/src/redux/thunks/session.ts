@@ -17,6 +17,22 @@ import { updateSelectedModelByRole } from "../thunks/updateSelectedModelByRole";
 
 const MAX_TITLE_LENGTH = 100;
 
+export function hasComposerDraft(value: unknown): boolean {
+  const content = (value as { content?: unknown[] } | undefined)?.content;
+  if (!Array.isArray(content)) return false;
+  return content.some((node: any) => {
+    if (node?.type !== "paragraph") return true;
+    return (
+      Array.isArray(node.content) &&
+      node.content.some((child: any) =>
+        typeof child?.text === "string"
+          ? child.text.trim().length > 0
+          : child?.type !== "text",
+      )
+    );
+  });
+}
+
 // Serialize all history writes so a debounced autosave can never finish after
 // and overwrite a newer explicit save for the same or another conversation.
 let sessionSaveQueue: Promise<void> = Promise.resolve();
@@ -219,7 +235,10 @@ export const autosaveCurrentSession = createAsyncThunk<
 >("session/autosaveCurrent", async (_, { extra, getState }) => {
   const state = getState();
   const currentSession = state.session;
-  if (currentSession.history.length === 0) {
+  if (
+    currentSession.history.length === 0 &&
+    !hasComposerDraft(currentSession.composerDraft)
+  ) {
     return;
   }
 
@@ -231,6 +250,7 @@ export const autosaveCurrentSession = createAsyncThunk<
     history: currentSession.history,
     mode: currentSession.mode,
     chatModelTitle: selectedChatModel?.title ?? null,
+    composerState: currentSession.composerDraft,
   };
 
   await persistSession(extra.ideMessenger, updatedSession);
@@ -244,7 +264,10 @@ export const saveCurrentSession = createAsyncThunk<
   "session/saveCurrent",
   async ({ openNewSession, generateTitle }, { dispatch, extra, getState }) => {
     const session = getState().session; // assign to a variable so that even when current session changes, we have the reference to the old session
-    if (session.history.length === 0) {
+    if (
+      session.history.length === 0 &&
+      !hasComposerDraft(session.composerDraft)
+    ) {
       return;
     }
 
@@ -283,7 +306,7 @@ export const saveCurrentSession = createAsyncThunk<
         }
       }
       // Fallbacks if above doesn't work out or session titles disabled
-      if (title === NEW_SESSION_TITLE) {
+      if (title === NEW_SESSION_TITLE && session.history.length > 0) {
         title = getChatTitleFromMessage(session.history[0].message);
       }
     }
@@ -307,6 +330,7 @@ export const saveCurrentSession = createAsyncThunk<
       history: session.history,
       mode: session.mode,
       chatModelTitle: selectedChatModel?.title ?? null,
+      composerState: session.composerDraft,
     };
 
     const result = await dispatch(updateSession(updatedSession));
