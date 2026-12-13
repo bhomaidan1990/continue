@@ -338,35 +338,30 @@ void (async () => {
     );
   }
 
-  console.log("[info] Copying sqlite node binding from core");
+  // Keep sqlite3 as a real Node.js package at runtime. Bundling its JavaScript
+  // wrapper turns the native binding path into a string, which breaks the
+  // package's binding loader (and prevents the extension from activating).
+  console.log("[info] Copying @vscode/sqlite3 runtime package from core");
   await new Promise((resolve, reject) => {
     ncp(
-      path.join(__dirname, "../../../core/node_modules/@vscode/sqlite3/build"),
-      path.join(__dirname, "../out/build"),
+      path.join(__dirname, "../../../core/node_modules/@vscode/sqlite3"),
+      path.join(__dirname, "../out/node_modules/@vscode/sqlite3"),
       { dereference: true },
       (error) => {
         if (error) {
-          console.warn("[error] Error copying sqlite3 files", error);
+          console.error("[error] Error copying @vscode/sqlite3 runtime package", error);
           reject(error);
         } else {
-          resolve();
-        }
-      },
-    );
-  });
-
-  // Copied here as well for the VS Code test suite
-  await new Promise((resolve, reject) => {
-    ncp(
-      path.join(__dirname, "../../../core/node_modules/@vscode/sqlite3/build"),
-      path.join(__dirname, "../out"),
-      { dereference: true },
-      (error) => {
-        if (error) {
-          console.warn("[error] Error copying sqlite3 files", error);
-          reject(error);
-        } else {
-          resolve();
+          const packageJson = path.join(
+            __dirname,
+            "../out/node_modules/@vscode/sqlite3/package.json",
+          );
+          if (!fs.existsSync(packageJson)) {
+            reject(new Error("@vscode/sqlite3 package.json was not copied"));
+          } else {
+            console.log("[info] Copied @vscode/sqlite3 runtime package and native binding");
+            resolve();
+          }
         }
       },
     );

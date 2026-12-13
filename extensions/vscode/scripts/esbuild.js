@@ -10,7 +10,12 @@ const esbuildConfig = {
   entryPoints: ["src/extension.ts"],
   bundle: true,
   outfile: "out/extension.js",
-  external: ["vscode", "esbuild", "./xhr-sync-worker.js"],
+  external: [
+    "vscode",
+    "esbuild",
+    "@vscode/sqlite3",
+    "./xhr-sync-worker.js",
+  ],
   format: "cjs",
   platform: "node",
   sourcemap: flags.includes("--sourcemap"),
