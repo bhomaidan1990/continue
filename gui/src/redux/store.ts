@@ -11,7 +11,7 @@ import {
   persistStore,
 } from "redux-persist";
 import { createFilter } from "redux-persist-transform-filter";
-import autoMergeLevel2 from "redux-persist/lib/stateReconciler/autoMergeLevel2";
+import autoMergeLevel2 from "redux-persist/es/stateReconciler/autoMergeLevel2";
 import { IdeMessenger, IIdeMessenger } from "../context/IdeMessenger";
 import configReducer from "./slices/configSlice";
 import editModeStateReducer from "./slices/editState";
