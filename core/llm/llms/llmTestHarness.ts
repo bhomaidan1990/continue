@@ -25,9 +25,10 @@ export async function runLlmTest(testCase: LlmTestCase) {
     mockStream,
   } = testCase;
 
-  const mockFetch = jest.fn<
-    (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
-  >();
+  const mockFetch =
+    jest.fn<
+      (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+    >();
 
   if (mockStream) {
     const encoder = new TextEncoder();
