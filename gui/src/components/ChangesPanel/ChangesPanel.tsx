@@ -19,8 +19,10 @@ export function ChangesPanel() {
   const applyStates = useAppSelector(
     (state) => state.session.codeBlockApplyStates.states,
   );
-  const historyToolCalls = useAppSelector((state) =>
-    state.session.history.flatMap((item) => item.toolCallStates ?? []),
+  const history = useAppSelector((state) => state.session.history);
+  const historyToolCalls = useMemo(
+    () => history.flatMap((item) => item.toolCallStates ?? []),
+    [history],
   );
   const [expanded, setExpanded] = useState(true);
 
