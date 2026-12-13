@@ -217,6 +217,12 @@ type SessionState = {
     states: ApplyState[];
     curIndex: number;
   };
+  /**
+   * Pending editor diffs are runtime-only and scoped to their conversation.
+   * They must not be persisted because editor decorations cannot be restored
+   * safely after the extension host restarts.
+   */
+  applyStatesBySession: Record<string, ApplyState[]>;
   newestToolbarPreviewForInput: Record<string, string>;
   hasReasoningEnabled?: boolean;
   isPruned?: boolean;
@@ -240,6 +246,7 @@ export const INITIAL_SESSION_STATE: SessionState = {
     states: [],
     curIndex: 0,
   },
+  applyStatesBySession: {},
   lastSessionId: undefined,
   newestToolbarPreviewForInput: {},
   compactionLoading: {},
@@ -684,8 +691,20 @@ export const sessionSlice = createSlice({
       }
     },
     newSession: (state, { payload }: PayloadAction<Session | undefined>) => {
-      state.lastSessionId = state.id;
+      const previousSessionId = state.id;
+      const nextSessionId = payload?.sessionId ?? uuidv4();
 
+      // Keep unfinished/reviewable editor diffs with their owning chat tab.
+      // This cache is intentionally runtime-only; stale editor decorations
+      // must never be restored after VS Code or the extension host restarts.
+      state.applyStatesBySession[previousSessionId] =
+        state.codeBlockApplyStates.states;
+      state.codeBlockApplyStates = {
+        states: state.applyStatesBySession[nextSessionId] ?? [],
+        curIndex: 0,
+      };
+
+      state.lastSessionId = state.id;
       state.streamAborter.abort();
       state.streamAborter = new AbortController();
 
@@ -708,7 +727,7 @@ export const sessionSlice = createSlice({
       } else {
         state.history = [];
         state.title = NEW_SESSION_TITLE;
-        state.id = uuidv4();
+        state.id = nextSessionId;
       }
     },
     updateSessionTitle: (state, { payload }: PayloadAction<string>) => {
