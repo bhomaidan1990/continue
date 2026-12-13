@@ -16,7 +16,7 @@ import { fontSize, isMetaEquivalentKeyPressed } from "../util";
 import { ROUTES } from "../util/navigation";
 import { FatalErrorIndicator } from "./config/FatalErrorNotice";
 import TextDialog from "./dialogs";
-import { useMainEditor } from "./mainInput/TipTapEditor";
+import { useMainEditor } from "./mainInput/TipTapEditor/MainEditorProvider";
 import {
   isNewUserOnboarding,
   OnboardingCard,

@@ -6,13 +6,9 @@ import { VscThemeProvider } from "./context/VscTheme";
 import ParallelListeners from "./hooks/ParallelListeners";
 import ErrorPage from "./pages/error";
 import Chat from "./pages/gui";
+import { MainEditorProvider } from "./components/mainInput/TipTapEditor/MainEditorProvider";
 import { ROUTES } from "./util/navigation";
 
-const MainEditorProvider = lazy(() =>
-  import("./components/mainInput/TipTapEditor").then((module) => ({
-    default: module.MainEditorProvider,
-  })),
-);
 const ConfigPage = lazy(() => import("./pages/config"));
 const History = lazy(() => import("./pages/history"));
 const Stats = lazy(() => import("./pages/stats"));
