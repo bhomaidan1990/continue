@@ -28,7 +28,6 @@ describe("sessionSlice newSession", () => {
     expect(next.compactionLoading).toEqual({});
   });
 
-
   it("keeps pending editor diffs isolated by session when switching tabs", () => {
     const pendingApplyState = {
       streamId: "stream-session-a",
