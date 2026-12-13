@@ -75,6 +75,7 @@ describe("sessionSlice streamUpdate", () => {
       states: [],
       curIndex: 0,
     },
+    applyStatesBySession: {},
     newestToolbarPreviewForInput: {},
     isSessionMetadataLoading: false,
     compactionLoading: {},
