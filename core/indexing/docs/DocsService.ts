@@ -1,6 +1,6 @@
 import { ConfigResult } from "@continuedev/config-yaml";
 import { open, type Database } from "sqlite";
-import sqlite3 from "sqlite3";
+import * as sqlite3 from "@vscode/sqlite3";
 
 import {
   Chunk,
@@ -34,7 +34,7 @@ import {
 import DocsCrawler, { DocsCrawlerType, PageData } from "./crawlers/DocsCrawler";
 import { runLanceMigrations, runSqliteMigrations } from "./migrations";
 
-import type * as LanceType from "vectordb";
+import type * as LanceType from "@lancedb/lancedb";
 import { LLMError } from "../../llm";
 
 // Purposefully lowercase because lancedb converts
@@ -203,7 +203,7 @@ export default class DocsService {
 
     try {
       if (!DocsService.lance) {
-        DocsService.lance = await import("vectordb");
+        DocsService.lance = await import("@lancedb/lancedb");
       }
       return DocsService.lance;
     } catch (err) {
@@ -805,9 +805,9 @@ export default class DocsService {
         startUrl,
       });
       const rows = (await table
-        .filter(`starturl = '${startUrl}'`)
+        .query().where(`starturl = '${startUrl}'`)
         .limit(1000)
-        .execute()) as LanceDbDocsRow[];
+        .toArray()) as LanceDbDocsRow[];
 
       return {
         startUrl,
@@ -842,10 +842,10 @@ export default class DocsService {
     let docs: LanceDbDocsRow[] = [];
     try {
       docs = await table
-        .search(vector)
+        .vectorSearch(vector)
         .limit(nRetrieve)
         .where(`starturl = '${startUrl}'`)
-        .execute();
+        .toArray();
     } catch (e: any) {
       console.warn("Error retrieving chunks from LanceDB", e);
     }
@@ -861,10 +861,10 @@ export default class DocsService {
       });
 
       const rows = (await table
-        .filter(`starturl = '${startUrl}'`)
+        .query().where(`starturl = '${startUrl}'`)
         .select(["path"]) // Only select path to minimize data transfer
         .limit(99999999) // Default is 10, we want to show all
-        .execute()) as { path: string }[];
+        .toArray()) as { path: string }[];
 
       // Get unique paths (pages)
       return new Set(rows.map((row) => row.path));
@@ -1028,7 +1028,7 @@ export default class DocsService {
 
   // Lance DB Initialization
   private async createLanceDocsTable(
-    connection: LanceType.Connection,
+    connection: Awaited<ReturnType<typeof LanceType.connect>>,
     initializationVector: number[],
     tableName: string,
   ) {
