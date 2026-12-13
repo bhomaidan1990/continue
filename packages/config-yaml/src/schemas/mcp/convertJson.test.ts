@@ -440,8 +440,7 @@ describe("convertYamlMcpConfigToJsonMcpConfig", () => {
       invalid: "config",
     } as any;
 
-    const convert = () =>
-      convertYamlMcpConfigToJsonMcpConfig(invalidConfig);
+    const convert = () => convertYamlMcpConfigToJsonMcpConfig(invalidConfig);
     expect(convert).toThrow("Invalid MCP server configuration");
   });
 });
