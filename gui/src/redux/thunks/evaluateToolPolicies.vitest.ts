@@ -88,6 +88,26 @@ describe("MCP invocation tool policies", () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+  it("rejects malformed target arguments before dynamic policy evaluation", async () => {
+    for (const invalidArguments of [undefined, null, [], "not-an-object"]) {
+      const request = vi.fn();
+      const callState = makeCallState();
+      callState.parsedArgs.arguments = invalidArguments;
+      const result = await evaluateToolPolicy(
+        { request } as any,
+        [callMcpToolTool],
+        callState,
+        {},
+        [targetTool()],
+        {},
+        "agent",
+      );
+      expect(result.policy).toBe("disabled");
+      expect(result.displayValue).toContain("invalid arguments");
+      expect(request).not.toHaveBeenCalled();
+    }
+  });
+
   it("honors disabled target policies and excluded server groups", async () => {
     const request = vi.fn();
     const disabledTarget = await evaluateToolPolicy(
