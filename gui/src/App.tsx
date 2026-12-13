@@ -1,15 +1,17 @@
+import { lazy, Suspense } from "react";
 import { RouterProvider, createMemoryRouter } from "react-router-dom";
 import Layout from "./components/Layout";
 import { MainEditorProvider } from "./components/mainInput/TipTapEditor";
 import { SubmenuContextProvidersProvider } from "./context/SubmenuContextProviders";
 import { VscThemeProvider } from "./context/VscTheme";
 import ParallelListeners from "./hooks/ParallelListeners";
-import ConfigPage from "./pages/config";
 import ErrorPage from "./pages/error";
 import Chat from "./pages/gui";
-import History from "./pages/history";
-import Stats from "./pages/stats";
-import ThemePage from "./styles/ThemePage";
+
+const ConfigPage = lazy(() => import("./pages/config"));
+const History = lazy(() => import("./pages/history"));
+const Stats = lazy(() => import("./pages/stats"));
+const ThemePage = lazy(() => import("./styles/ThemePage"));
 import { ROUTES } from "./util/navigation";
 
 const router = createMemoryRouter([
@@ -55,7 +57,9 @@ function App() {
     <VscThemeProvider>
       <MainEditorProvider>
         <SubmenuContextProvidersProvider>
-          <RouterProvider router={router} />
+          <Suspense fallback={null}>
+            <RouterProvider router={router} />
+          </Suspense>
         </SubmenuContextProvidersProvider>
       </MainEditorProvider>
       <ParallelListeners />
