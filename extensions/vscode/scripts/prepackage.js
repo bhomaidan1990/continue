@@ -209,6 +209,26 @@ void (async () => {
     }
   }
   console.log("[info] Copied onnxruntime-node");
+  // The bundled onnxruntime_binding.node is emitted into out/ and dlopens
+  // libonnxruntime.so from its own directory, so ship the shared library
+  // next to it or local embeddings fail to load.
+  fs.mkdirSync(path.join(__dirname, "../out"), { recursive: true });
+  for (const file of fs.readdirSync(
+    path.join(__dirname, "../bin/napi-v3", process.platform, process.arch),
+  )) {
+    if (file.startsWith("libonnxruntime")) {
+      fs.copyFileSync(
+        path.join(
+          __dirname,
+          "../bin/napi-v3",
+          process.platform,
+          process.arch,
+          file,
+        ),
+        path.join(__dirname, "../out", file),
+      );
+    }
+  }
 
   // tree-sitter-wasm
   fs.mkdirSync("out", { recursive: true });
@@ -338,35 +358,38 @@ void (async () => {
     );
   }
 
-  console.log("[info] Copying sqlite node binding from core");
-  await new Promise((resolve, reject) => {
-    ncp(
-      path.join(__dirname, "../../../core/node_modules/@vscode/sqlite3/build"),
-      path.join(__dirname, "../out/build"),
-      { dereference: true },
-      (error) => {
-        if (error) {
-          console.warn("[error] Error copying sqlite3 files", error);
-          reject(error);
-        } else {
-          resolve();
-        }
-      },
-    );
+  // Keep sqlite3 as a real Node.js package at runtime. Bundling its JavaScript
+  // wrapper turns the native binding path into a string, which breaks the
+  // package's binding loader (and prevents the extension from activating).
+  console.log("[info] Copying @vscode/sqlite3 runtime package from core");
+  fs.mkdirSync(path.join(__dirname, "../out/node_modules/@vscode"), {
+    recursive: true,
   });
-
-  // Copied here as well for the VS Code test suite
   await new Promise((resolve, reject) => {
     ncp(
-      path.join(__dirname, "../../../core/node_modules/@vscode/sqlite3/build"),
-      path.join(__dirname, "../out"),
+      path.join(__dirname, "../../../core/node_modules/@vscode/sqlite3"),
+      path.join(__dirname, "../out/node_modules/@vscode/sqlite3"),
       { dereference: true },
       (error) => {
         if (error) {
-          console.warn("[error] Error copying sqlite3 files", error);
+          console.error(
+            "[error] Error copying @vscode/sqlite3 runtime package",
+            error,
+          );
           reject(error);
         } else {
-          resolve();
+          const packageJson = path.join(
+            __dirname,
+            "../out/node_modules/@vscode/sqlite3/package.json",
+          );
+          if (!fs.existsSync(packageJson)) {
+            reject(new Error("@vscode/sqlite3 package.json was not copied"));
+          } else {
+            console.log(
+              "[info] Copied @vscode/sqlite3 runtime package and native binding",
+            );
+            resolve();
+          }
         }
       },
     );
@@ -513,7 +536,7 @@ void (async () => {
     // Worker required by jsdom
     "out/xhr-sync-worker.js",
     // SQLite3 Node native module
-    "out/build/Release/vscode-sqlite3.node",
+    "out/node_modules/@vscode/sqlite3/build/Release/vscode-sqlite3.node",
 
     // out/node_modules (to be accessed by extension.js)
     `out/node_modules/@vscode/ripgrep/bin/rg${exe}`,

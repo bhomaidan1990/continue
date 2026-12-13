@@ -12,7 +12,6 @@ import {
 } from "redux-persist";
 import { createFilter } from "redux-persist-transform-filter";
 import autoMergeLevel2 from "redux-persist/lib/stateReconciler/autoMergeLevel2";
-import storage from "redux-persist/lib/storage";
 import { IdeMessenger, IIdeMessenger } from "../context/IdeMessenger";
 import configReducer from "./slices/configSlice";
 import editModeStateReducer from "./slices/editState";
@@ -86,6 +85,17 @@ const migrations: MigrationManifest = {
       _persist: oldState?._persist,
     };
   },
+};
+
+// redux-persist/lib/storage relies on CJS default-export interop that breaks
+// in the Vite bundle (storage.getItem is not a function), which prevents the
+// persistor from bootstrapping and leaves the GUI blank. Use an explicit
+// localStorage adapter instead.
+const storage = {
+  getItem: (key: string) => Promise.resolve(localStorage.getItem(key)),
+  setItem: (key: string, value: string) =>
+    Promise.resolve(localStorage.setItem(key, value)),
+  removeItem: (key: string) => Promise.resolve(localStorage.removeItem(key)),
 };
 
 const persistConfig = {
