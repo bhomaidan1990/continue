@@ -12,7 +12,7 @@ const { continueDir } = require("./utils");
 
 async function generateConfigYamlSchema() {
   process.chdir(path.join(continueDir, "packages", "config-yaml"));
-  execCmdSync("npm install");
+  execCmdSync("npm ci");
   execCmdSync("npm run build");
   execCmdSync("npm run generate-schema");
   fs.copyFileSync(
