@@ -1,0 +1,52 @@
+name: Temporary dependency lock refresh
+
+on:
+  push:
+    branches:
+      - maintenance/fix-modernized-dependencies
+    paths:
+      - package.json
+      - core/package.json
+      - gui/package.json
+      - extensions/vscode/package.json
+      - .github/workflows/refresh-dependency-locks.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-locks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - name: Regenerate lockfiles
+        run: |
+          set -euo pipefail
+          for directory in . core gui extensions/vscode; do
+            echo "Refreshing $directory/package-lock.json"
+            rm -f "$directory/package-lock.json"
+            (cd "$directory" && npm install --package-lock-only --ignore-scripts --no-audit --no-fund)
+          done
+      - name: Commit refreshed lockfiles
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json core/package-lock.json gui/package-lock.json extensions/vscode/package-lock.json
+          if git diff --cached --quiet; then
+            echo "Lockfiles already match manifests."
+            exit 0
+          fi
+          git commit -m "chore(deps): refresh npm lockfiles"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
