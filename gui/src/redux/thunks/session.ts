@@ -17,6 +17,26 @@ import { updateSelectedModelByRole } from "../thunks/updateSelectedModelByRole";
 
 const MAX_TITLE_LENGTH = 100;
 
+// Serialize all history writes so a debounced autosave can never finish after
+// and overwrite a newer explicit save for the same or another conversation.
+let sessionSaveQueue: Promise<void> = Promise.resolve();
+
+async function persistSession(
+  ideMessenger: IIdeMessenger,
+  session: Session,
+): Promise<void> {
+  const write = sessionSaveQueue.catch(() => undefined).then(async () => {
+    const result = await ideMessenger.request("history/save", session);
+    if (result.status === "error") {
+      throw new Error(result.error);
+    }
+  });
+  // Keep the queue usable after a failed write; the caller still receives the
+  // original rejection and can surface/log it.
+  sessionSaveQueue = write.catch(() => undefined);
+  await write;
+}
+
 // Async session functions live in thunks (because of IDE messaging mostly)
 // see sessionSlice for sync redux session functions
 
@@ -76,7 +96,7 @@ export const updateSession = createAsyncThunk<void, Session, ThunkApiType>(
         title: session.title,
       }),
     ); // optimistic session metadata update
-    await extra.ideMessenger.request("history/save", session);
+    await persistSession(extra.ideMessenger, session);
     await dispatch(refreshSessionMetadata({}));
   },
 );
@@ -211,13 +231,7 @@ export const autosaveCurrentSession = createAsyncThunk<
     chatModelTitle: selectedChatModel?.title ?? null,
   };
 
-  const result = await extra.ideMessenger.request(
-    "history/save",
-    updatedSession,
-  );
-  if (result.status === "error") {
-    throw new Error(result.error);
-  }
+  await persistSession(extra.ideMessenger, updatedSession);
 });
 
 export const saveCurrentSession = createAsyncThunk<
