@@ -128,7 +128,7 @@
     "node": ">=22.14.0"
   },
   "overrides": {
-    "tar": "^7.5.13",
+    "tar": "^8.1.8",
     "adf-to-md": {
       "eslint-config-nodebb": {
         "eslint": "^10.17.0"
