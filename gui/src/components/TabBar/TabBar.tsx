@@ -1,5 +1,5 @@
-import { XMarkIcon } from "@heroicons/react/24/outline";
-import React, { useCallback, useEffect } from "react";
+import { PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import styled from "styled-components";
 import { defaultBorderRadius } from "..";
@@ -8,72 +8,61 @@ import {
   addTab,
   handleSessionChange,
   removeTab,
+  reorderTabs,
   setActiveTab,
   setTabs,
+  updateTab,
 } from "../../redux/slices/tabsSlice";
 import { AppDispatch, RootState } from "../../redux/store";
 import { loadSession, saveCurrentSession } from "../../redux/thunks/session";
 import { varWithFallback } from "../../styles/theme";
 
-// Haven't set up theme colors for tabs yet
-// Will keep it simple and choose from existing ones. Comments show vars we could use
-const tabBorderVar = varWithFallback("border"); // --vscode-tab-border
-const tabBackgroundVar = varWithFallback("background"); // --vscode-tab-inactiveBackground
-const tabForegroundVar = varWithFallback("foreground"); // --vscode-tab-inactiveForeground
-const tabHoverBackgroundVar = varWithFallback("list-hover"); // --vscode-tab-hoverBackground
-const tabHoverForegroundVar = varWithFallback("foreground"); // --vscode-tab-hoverForeground
-const tabSelectedBackgroundVar = varWithFallback("background"); // --vscode-tab-activeBackground
-const tabSelectedForegroundVar = varWithFallback("foreground"); // --vscode-tab-activeForeground
-const tabAccentVar = varWithFallback("accent"); // --vscode-tab-activeBorderTop
+const tabBorderVar = varWithFallback("border");
+const tabBackgroundVar = varWithFallback("background");
+const tabForegroundVar = varWithFallback("foreground");
+const tabHoverBackgroundVar = varWithFallback("list-hover");
+const tabHoverForegroundVar = varWithFallback("foreground");
+const tabSelectedBackgroundVar = varWithFallback("background");
+const tabSelectedForegroundVar = varWithFallback("foreground");
+const tabAccentVar = varWithFallback("accent");
 
 const TabBarContainer = styled.div`
   display: flex;
-  flex-wrap: wrap;
-  flex-shrink: 0;
-  flex-grow: 0;
+  align-items: stretch;
+  flex: 0 0 auto;
+  min-width: 0;
   background-color: ${tabBackgroundVar};
-  border-bottom: none;
+  border-bottom: 1px solid ${tabBorderVar};
   position: relative;
   margin-top: 2px;
-  max-height: 100px;
-  overflow: auto;
-
-  /* Hide scrollbar but keep functionality */
-  scrollbar-width: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
   &::-webkit-scrollbar {
-    display: none;
+    height: 3px;
   }
 `;
 
-const Tab = styled.div<{ isActive: boolean }>`
+const Tab = styled.div<{ isActive: boolean; isDragging: boolean }>`
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  padding: 0 5px 0 12px;
-  flex-grow: 1;
-  width: 100px;
-  max-width: 150px;
-  height: 25px;
+  flex: 0 1 150px;
+  min-width: 92px;
+  max-width: 190px;
+  height: 32px;
+  padding: 0 6px 0 10px;
   background-color: ${(props) =>
     props.isActive ? tabSelectedBackgroundVar : tabBackgroundVar};
   color: ${(props) =>
     props.isActive ? tabSelectedForegroundVar : tabForegroundVar};
   cursor: pointer;
-  border: 1px solid ${tabBorderVar};
-  border-bottom: ${(props) =>
-    props.isActive ? "none" : `1px solid ${tabBorderVar}`};
-  user-select: none;
-  position: relative;
-  transition: background-color 0.2s;
+  border-right: 1px solid ${tabBorderVar};
   border-top: ${(props) =>
-    props.isActive ? `1px solid ${tabAccentVar}` : `1px solid ${tabBorderVar}`};
-  &:first-child {
-    border-left: none;
-  }
-  & + & {
-    border-left: none;
-  }
-
+    props.isActive ? `2px solid ${tabAccentVar}` : "2px solid transparent"};
+  opacity: ${(props) => (props.isDragging ? 0.45 : 1)};
+  user-select: none;
+  transition: background-color 0.15s;
   &:hover {
     background-color: ${(props) =>
       props.isActive ? tabSelectedBackgroundVar : tabHoverBackgroundVar};
@@ -84,48 +73,63 @@ const Tab = styled.div<{ isActive: boolean }>`
 
 const TabTitle = styled.span`
   flex: 1;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 13px;
+  font-size: 12px;
 `;
 
-const CloseButton = styled.button`
-  display: flex;
+const TabTitleInput = styled.input`
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid ${tabAccentVar};
+  border-radius: 3px;
+  outline: none;
+  padding: 1px 3px;
+  background: ${tabSelectedBackgroundVar};
+  color: ${tabSelectedForegroundVar};
+  font-size: 12px;
+`;
+
+const IconButton = styled.button`
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
-  margin-left: 4px;
+  width: 20px;
+  height: 20px;
+  margin-left: 3px;
+  padding: 2px;
+  flex: 0 0 auto;
   border: none;
+  border-radius: ${defaultBorderRadius};
   background: transparent;
   color: inherit;
   opacity: 0.7;
   cursor: pointer;
-  border-radius: ${defaultBorderRadius};
-  padding: 2px;
-  visibility: hidden;
-
   &:hover {
     opacity: 1;
-    background-color: ${tabHoverBackgroundVar};
+    background: ${tabHoverBackgroundVar};
   }
-
-  ${Tab}:hover & {
-    visibility: visible;
+  &:disabled {
+    opacity: 0.25;
+    cursor: not-allowed;
   }
-
-  &[disabled] {
-    display: none !important;
+  ${Tab}:not(:hover) &.tab-close {
+    visibility: hidden;
   }
 `;
 
 const TabBarSpace = styled.div`
-  flex: 1;
-  display: flex;
-  border-bottom: 1px solid ${tabBorderVar};
-  background-color: ${tabBackgroundVar};
+  flex: 1 0 6px;
+  border-left: none;
+  background: ${tabBackgroundVar};
 `;
+
+function createTabId() {
+  return Date.now().toString(36) + Math.random().toString(36).substring(2);
+}
 
 export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
   const dispatch = useDispatch<AppDispatch>();
@@ -136,132 +140,282 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
   const hasHistory = useSelector(
     (state: RootState) => state.session.history.length > 0,
   );
+  const isStreaming = useSelector(
+    (state: RootState) => state.session.isStreaming,
+  );
   const tabs = useSelector((state: RootState) => state.tabs.tabs);
 
-  // Simple UUID generator for our needs
-  const generateId = useCallback(() => {
-    return Date.now().toString(36) + Math.random().toString(36).substring(2);
-  }, []);
+  const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [draggedTabId, setDraggedTabId] = useState<string | null>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+  const didRestoreActiveTab = useRef(false);
+
+  const generateId = useCallback(() => createTabId(), []);
+
+  // The persisted tab list contains session IDs, while conversation history is
+  // intentionally loaded from the extension's session store after webview boot.
+  useEffect(() => {
+    if (didRestoreActiveTab.current || tabs.length === 0) {
+      return;
+    }
+    didRestoreActiveTab.current = true;
+    const activeTab = tabs.find((tab) => tab.isActive);
+    if (activeTab?.sessionId) {
+      void dispatch(
+        loadSession({
+          sessionId: activeTab.sessionId,
+          saveCurrentSession: false,
+        }),
+      )
+        .unwrap()
+        .catch((error) => {
+          console.error("Failed to restore active chat tab", error);
+        });
+    }
+  }, [dispatch, tabs]);
 
   useEffect(() => {
     if (!currentSessionId) return;
-
     dispatch(
       handleSessionChange({
         currentSessionId,
         currentSessionTitle,
-        newTabId: generateId(), // Pass the ID generator result
+        newTabId: generateId(),
       }),
     );
-  }, [currentSessionId, currentSessionTitle]);
+  }, [currentSessionId, currentSessionTitle, dispatch, generateId]);
 
-  const handleNewTab = async () => {
-    // Save current session before creating new one
+  useEffect(() => {
+    if (renamingTabId) {
+      renameInputRef.current?.focus();
+      renameInputRef.current?.select();
+    }
+  }, [renamingTabId]);
+
+  const saveOutgoingSession = async () => {
     if (hasHistory) {
       await dispatch(
         saveCurrentSession({ openNewSession: false, generateTitle: true }),
-      );
+      ).unwrap();
     }
+  };
 
+  const handleNewTab = async () => {
+    if (isStreaming) return;
+    await saveOutgoingSession();
     dispatch(newSession());
-
     dispatch(
       addTab({
         id: generateId(),
-        title: `Chat ${tabs.length + 1}`,
+        title: "New Chat",
         isActive: true,
         sessionId: undefined,
       }),
     );
   };
 
-  useEffect(() => {
-    if (!tabs.length) {
-      handleNewTab();
-    }
-  }, [tabs.map((t) => t.id).join(",")]);
-
   const handleTabClick = async (id: string) => {
+    if (isStreaming) return;
     const targetTab = tabs.find((tab) => tab.id === id);
-    if (!targetTab) return;
+    if (!targetTab || targetTab.isActive) return;
 
     if (targetTab.sessionId) {
-      // Switch to existing session
       await dispatch(
         loadSession({
           sessionId: targetTab.sessionId,
           saveCurrentSession: hasHistory,
         }),
-      );
+      ).unwrap();
+    } else {
+      await saveOutgoingSession();
+      dispatch(newSession());
     }
-
     dispatch(setActiveTab(id));
   };
 
   const handleTabClose = async (id: string) => {
-    //if (tabs.length <= 1) return;
+    if (isStreaming) return;
+    const closingIndex = tabs.findIndex((tab) => tab.id === id);
+    if (closingIndex === -1) return;
+    const closingTab = tabs[closingIndex];
+    const remainingTabs = tabs.filter((tab) => tab.id !== id);
 
-    const isClosingActive = tabs.find((t) => t.id === id)?.isActive;
-    const filtered = tabs.filter((t) => t.id !== id);
-
-    if (isClosingActive) {
-      const lastTab = filtered[filtered.length - 1];
-      if (filtered.length) {
-        await handleTabClick(lastTab.id);
-        dispatch(
-          setTabs(
-            filtered.map((tab, i) => ({
-              ...tab,
-              isActive: i === filtered.length - 1,
-            })),
-          ),
-        );
-      } else {
-        dispatch(setTabs([]));
-        dispatch(newSession());
-      }
-    } else {
+    if (!closingTab.isActive) {
       dispatch(removeTab(id));
+      return;
     }
+
+    await saveOutgoingSession();
+
+    if (remainingTabs.length === 0) {
+      dispatch(newSession());
+      dispatch(
+        setTabs([
+          {
+            id: generateId(),
+            title: "New Chat",
+            isActive: true,
+          },
+        ]),
+      );
+      return;
+    }
+
+    const nextTab = remainingTabs[Math.min(closingIndex, remainingTabs.length - 1)];
+    if (nextTab.sessionId) {
+      await dispatch(
+        loadSession({
+          sessionId: nextTab.sessionId,
+          saveCurrentSession: false,
+        }),
+      ).unwrap();
+    } else {
+      dispatch(newSession());
+    }
+    dispatch(
+      setTabs(
+        remainingTabs.map((tab) => ({
+          ...tab,
+          isActive: tab.id === nextTab.id,
+        })),
+      ),
+    );
   };
 
+  const beginRename = (tabId: string, title: string) => {
+    if (isStreaming) return;
+    setRenameValue(title);
+    setRenamingTabId(tabId);
+  };
+
+  const commitRename = () => {
+    if (!renamingTabId) return;
+    const title = renameValue.trim();
+    if (title) {
+      dispatch(
+        updateTab({
+          id: renamingTabId,
+          updates: { title, isCustomTitle: true },
+        }),
+      );
+    }
+    setRenamingTabId(null);
+  };
+
+  useEffect(() => {
+    const handleShortcuts = (event: KeyboardEvent) => {
+      const modifier = event.metaKey || event.ctrlKey;
+      if (!modifier) return;
+
+      if (event.key.toLowerCase() === "t") {
+        event.preventDefault();
+        void handleNewTab();
+        return;
+      }
+
+      if (event.key.toLowerCase() === "w") {
+        event.preventDefault();
+        const activeTab = tabs.find((tab) => tab.isActive);
+        if (activeTab) void handleTabClose(activeTab.id);
+        return;
+      }
+
+      if (event.key === "PageDown" || event.key === "PageUp") {
+        event.preventDefault();
+        if (tabs.length < 2) return;
+        const activeIndex = tabs.findIndex((tab) => tab.isActive);
+        const delta = event.key === "PageDown" ? 1 : -1;
+        const nextIndex = (activeIndex + delta + tabs.length) % tabs.length;
+        void handleTabClick(tabs[nextIndex].id);
+      }
+    };
+    window.addEventListener("keydown", handleShortcuts);
+    return () => window.removeEventListener("keydown", handleShortcuts);
+  }, [tabs, hasHistory, isStreaming]);
+
   return (
-    <TabBarContainer
-      ref={ref}
-      style={{
-        display: tabs.length === 1 ? "none" : "flex",
-      }}
-    >
+    <TabBarContainer ref={ref} role="tablist" aria-label="Chat sessions">
       {tabs.map((tab) => (
         <Tab
           key={tab.id}
+          role="tab"
+          aria-selected={tab.isActive}
+          aria-disabled={isStreaming}
+          title={
+            isStreaming
+              ? "Finish or stop the active response before switching chats"
+              : tab.title
+          }
           isActive={tab.isActive}
-          onClick={() => handleTabClick(tab.id)}
-          onAuxClick={(e) => {
-            // Middle mouse button
-            if (e.button === 1) {
-              e.preventDefault();
-              handleTabClose(tab.id);
-            }
+          isDragging={draggedTabId === tab.id}
+          draggable={!isStreaming && renamingTabId !== tab.id}
+          onClick={() => void handleTabClick(tab.id)}
+          onDoubleClick={() => beginRename(tab.id, tab.title)}
+          onDragStart={(event) => {
+            setDraggedTabId(tab.id);
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("text/plain", tab.id);
           }}
+          onDragOver={(event) => {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            const sourceId = event.dataTransfer.getData("text/plain") || draggedTabId;
+            if (sourceId) {
+              dispatch(reorderTabs({ sourceId, targetId: tab.id }));
+            }
+            setDraggedTabId(null);
+          }}
+          onDragEnd={() => setDraggedTabId(null)}
         >
-          <TabTitle>{tab.title}</TabTitle>
-          <CloseButton
-            /* disabled={tabs.length === 1} */
-            onClick={(e) => {
-              e.stopPropagation();
-              handleTabClose(tab.id);
+          {renamingTabId === tab.id ? (
+            <TabTitleInput
+              ref={renameInputRef}
+              value={renameValue}
+              onChange={(event) => setRenameValue(event.target.value)}
+              onClick={(event) => event.stopPropagation()}
+              onBlur={commitRename}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  commitRename();
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  setRenamingTabId(null);
+                }
+              }}
+              aria-label="Rename chat tab"
+            />
+          ) : (
+            <TabTitle>{tab.title}</TabTitle>
+          )}
+          <IconButton
+            className="tab-close"
+            type="button"
+            aria-label={`Close ${tab.title}`}
+            disabled={isStreaming}
+            onClick={(event) => {
+              event.stopPropagation();
+              void handleTabClose(tab.id);
             }}
           >
-            <XMarkIcon width={12} height={12} />
-          </CloseButton>
+            <XMarkIcon width={13} height={13} />
+          </IconButton>
         </Tab>
       ))}
-      <TabBarSpace>
-        {/* <NewTabButton onClick={handleNewTab}>
-          <PlusIcon width={16} height={16} />
-        </NewTabButton> */}
-      </TabBarSpace>
+      <IconButton
+        type="button"
+        aria-label="New chat tab"
+        title="New chat (Ctrl/Cmd+T)"
+        disabled={isStreaming}
+        onClick={() => void handleNewTab()}
+      >
+        <PlusIcon width={15} height={15} />
+      </IconButton>
+      <TabBarSpace />
     </TabBarContainer>
   );
 });
