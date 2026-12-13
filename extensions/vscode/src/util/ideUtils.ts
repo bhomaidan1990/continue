@@ -1,6 +1,5 @@
 import { EXTENSION_NAME } from "core/util/constants";
 import { findUriInDirs } from "core/util/uri";
-import _ from "lodash";
 import * as URI from "uri-js";
 import * as vscode from "vscode";
 
@@ -444,7 +443,7 @@ export class VsCodeIdeUtils {
             const scope = scopeResponse.scopes[0];
 
             return await this.retrieveSource(
-              scope.source && !_.isEmpty(scope.source) ? scope : stackFrame,
+              scope.source && Object.keys(scope.source).length > 0 ? scope : stackFrame,
             );
           }),
       );

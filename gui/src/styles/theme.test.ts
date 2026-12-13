@@ -1,4 +1,4 @@
-import { getRecursiveVar } from "./theme";
+import { getRecursiveVar, THEME_COLORS } from "./theme";
 
 test("getRecursiveVar returns single var with default for one variable", () => {
   const vars = ["--test-var"];
@@ -21,4 +21,11 @@ test("getRecursiveVar handles empty vars array", () => {
   const defaultColor = "#123456";
   const result = getRecursiveVar(vars, defaultColor);
   expect(result).toBe("#123456");
+});
+
+
+test("all theme variable fallbacks use valid CSS custom property names", () => {
+  const variableNames = Object.values(THEME_COLORS).flatMap(({ vars }) => vars);
+
+  expect(variableNames.every((name) => name.startsWith("--"))).toBe(true);
 });
