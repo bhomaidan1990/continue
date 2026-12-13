@@ -402,6 +402,41 @@ void (async () => {
 
   console.log(`[info] Copied ${NODE_MODULES_TO_COPY.join(", ")}`);
 
+  // @vscode/ripgrep >= 1.16 ships the binary in a platform package
+  // (@vscode/ripgrep-<os>-<arch>/bin/rg); the extension spawns it from
+  // out/node_modules/@vscode/ripgrep/bin/rg, so place it there.
+  const ripgrepBinarySource = path.join(
+    __dirname,
+    "..",
+    "node_modules",
+    "@vscode",
+    `ripgrep-${os}-${arch}`,
+    "bin",
+    `rg${exe}`,
+  );
+  const ripgrepBinaryDest = path.join(
+    __dirname,
+    "..",
+    "out",
+    "node_modules",
+    "@vscode",
+    "ripgrep",
+    "bin",
+    `rg${exe}`,
+  );
+  if (!fs.existsSync(ripgrepBinaryDest)) {
+    if (!fs.existsSync(ripgrepBinarySource)) {
+      throw new Error(
+        `Ripgrep binary not found at ${ripgrepBinarySource}. ` +
+          `Ensure @vscode/ripgrep-${os}-${arch} is installed.`,
+      );
+    }
+    fs.mkdirSync(path.dirname(ripgrepBinaryDest), { recursive: true });
+    fs.copyFileSync(ripgrepBinarySource, ripgrepBinaryDest);
+    fs.chmodSync(ripgrepBinaryDest, 0o755);
+    console.log(`[info] Copied ripgrep binary to ${ripgrepBinaryDest}`);
+  }
+
   if (packageDirName && expectedPackagePath) {
     const expectedOutPackagePath = path.join(
       __dirname,
@@ -413,7 +448,7 @@ void (async () => {
     );
     const expectedOutIndexPath = path.join(
       expectedOutPackagePath,
-      "index.node",
+      `lancedb.${lancedbTarget}.node`,
     );
     if (!fs.existsSync(expectedOutIndexPath)) {
       rimrafSync(expectedOutPackagePath);
@@ -471,9 +506,6 @@ void (async () => {
     "models/all-MiniLM-L6-v2/vocab.txt",
     "models/all-MiniLM-L6-v2/onnx/model_quantized.onnx",
 
-    // node_modules (it's a bit confusing why this is necessary)
-    `node_modules/@vscode/ripgrep/bin/rg${exe}`,
-
     // out directory (where the extension.js lives)
     // "out/extension.js", This is generated afterward by vsce
     // web-tree-sitter
@@ -485,7 +517,7 @@ void (async () => {
 
     // out/node_modules (to be accessed by extension.js)
     `out/node_modules/@vscode/ripgrep/bin/rg${exe}`,
-    `out/node_modules/@lancedb/lancedb-${lancedbTarget}/index.node`,
+    `out/node_modules/@lancedb/lancedb-${lancedbTarget}/lancedb.${lancedbTarget}.node`,
   ]);
 
   console.log(

@@ -8,6 +8,12 @@ import {
   vi,
 } from "vitest";
 
+type RegisteredCommandCall = [
+  command: string,
+  callback: (...args: any[]) => any,
+  ...additionalArgs: unknown[],
+];
+
 // Mock all modules FIRST with inline factories (no external references)
 vi.mock("vscode", () => ({
   commands: {
@@ -827,7 +833,7 @@ describe("NextEditWindowManager", () => {
       // Get the accept command callback
       const registerCalls = (
         mockVscode.commands.registerCommand as MockedFunction<any>
-      ).mock.calls;
+      ).mock.calls as RegisteredCommandCall[];
       const acceptCall = registerCalls.find(
         (call) => call[0] === ACCEPT_NEXT_EDIT_SUGGESTION_COMMAND,
       );
@@ -850,7 +856,7 @@ describe("NextEditWindowManager", () => {
       // Get the accept command callback
       const registerCalls = (
         mockVscode.commands.registerCommand as MockedFunction<any>
-      ).mock.calls;
+      ).mock.calls as RegisteredCommandCall[];
       const acceptCall = registerCalls.find(
         (call) => call[0] === ACCEPT_NEXT_EDIT_SUGGESTION_COMMAND,
       );
@@ -880,7 +886,7 @@ describe("NextEditWindowManager", () => {
       // Get the hide command callback
       const registerCalls = (
         mockVscode.commands.registerCommand as MockedFunction<any>
-      ).mock.calls;
+      ).mock.calls as RegisteredCommandCall[];
       const hideCall = registerCalls.find(
         (call) => call[0] === HIDE_NEXT_EDIT_SUGGESTION_COMMAND,
       );
