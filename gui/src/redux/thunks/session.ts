@@ -108,7 +108,9 @@ export const loadSession = createAsyncThunk<
 
     // Restore selected chat model before the tab is considered fully loaded.
     if (session.chatModelTitle) {
-      await dispatch(selectChatModelForProfile(session.chatModelTitle)).unwrap();
+      await dispatch(
+        selectChatModelForProfile(session.chatModelTitle),
+      ).unwrap();
     }
   },
 );
@@ -210,7 +212,10 @@ export const autosaveCurrentSession = createAsyncThunk<
     chatModelTitle: selectedChatModel?.title ?? null,
   };
 
-  const result = await extra.ideMessenger.request("history/save", updatedSession);
+  const result = await extra.ideMessenger.request(
+    "history/save",
+    updatedSession,
+  );
   if (result.status === "error") {
     throw new Error(result.error);
   }

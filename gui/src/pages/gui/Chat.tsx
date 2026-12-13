@@ -23,8 +23,8 @@ import ThinkingBlockPeek from "../../components/mainInput/belowMainInput/Thinkin
 import ContinueInputBox from "../../components/mainInput/ContinueInputBox";
 import { useOnboardingCard } from "../../components/OnboardingCard";
 import StepContainer from "../../components/StepContainer";
-import { TabBar } from "../../components/TabBar/TabBar";
 import { ChangesPanel } from "../../components/ChangesPanel/ChangesPanel";
+import { TabBar } from "../../components/TabBar/TabBar";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useWebviewListener } from "../../hooks/useWebviewListener";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
@@ -153,13 +153,7 @@ export function Chat() {
       });
     }, 1500);
     return () => clearTimeout(timeout);
-  }, [
-    dispatch,
-    history,
-    currentSessionId,
-    currentSessionTitle,
-    currentSessionMode,
-  ]);
+  }, [dispatch, history, currentSessionId, currentSessionTitle, currentSessionMode]);
 
   useEffect(() => {
     // Cmd + Backspace to delete current step

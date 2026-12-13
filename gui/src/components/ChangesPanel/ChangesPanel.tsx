@@ -79,7 +79,8 @@ export function ChangesPanel() {
           {files.map((file) => {
             const reviewable = getReviewableApplyStates(file.applyStates);
             const isApplying = file.applyStates.some(
-              (state) => state.status === "streaming" || state.status === "not-started",
+              (state) =>
+                state.status === "streaming" || state.status === "not-started",
             );
             return (
               <div
@@ -92,7 +93,11 @@ export function ChangesPanel() {
                   onClick={() => void openFile(file.filepath)}
                   title={file.filepath}
                 >
-                  <FileIcon filename={file.filepath} height="16px" width="16px" />
+                  <FileIcon
+                    filename={file.filepath}
+                    height="16px"
+                    width="16px"
+                  />
                   <span className="truncate">
                     {getUriPathBasename(file.filepath)}
                   </span>

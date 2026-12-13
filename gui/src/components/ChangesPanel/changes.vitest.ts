@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
 import { ApplyState } from "core";
+import { describe, expect, it } from "vitest";
 import {
   getReviewableApplyStates,
   groupPendingFileChanges,
@@ -8,10 +8,30 @@ import {
 describe("Changes panel grouping", () => {
   it("groups pending operations by filepath and preserves their stream IDs", () => {
     const states: ApplyState[] = [
-      { streamId: "a", filepath: "/workspace/src/a.ts", status: "done", numDiffs: 2 },
-      { streamId: "b", filepath: "/workspace/src/b.ts", status: "streaming", numDiffs: 1 },
-      { streamId: "c", filepath: "/workspace/src/a.ts", status: "done", numDiffs: 3 },
-      { streamId: "d", filepath: "/workspace/src/old.ts", status: "closed", numDiffs: 4 },
+      {
+        streamId: "a",
+        filepath: "/workspace/src/a.ts",
+        status: "done",
+        numDiffs: 2,
+      },
+      {
+        streamId: "b",
+        filepath: "/workspace/src/b.ts",
+        status: "streaming",
+        numDiffs: 1,
+      },
+      {
+        streamId: "c",
+        filepath: "/workspace/src/a.ts",
+        status: "done",
+        numDiffs: 3,
+      },
+      {
+        streamId: "d",
+        filepath: "/workspace/src/old.ts",
+        status: "closed",
+        numDiffs: 4,
+      },
     ];
 
     const groups = groupPendingFileChanges(states);
@@ -35,8 +55,8 @@ describe("Changes panel grouping", () => {
       { streamId: "closed", filepath: "c.ts", status: "closed" },
     ];
 
-    expect(getReviewableApplyStates(states).map((state) => state.streamId)).toEqual([
-      "done",
-    ]);
+    expect(
+      getReviewableApplyStates(states).map((state) => state.streamId),
+    ).toEqual(["done"]);
   });
 });

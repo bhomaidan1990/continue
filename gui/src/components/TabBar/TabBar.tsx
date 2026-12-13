@@ -133,7 +133,9 @@ function createTabId() {
 
 export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
   const dispatch = useDispatch<AppDispatch>();
-  const currentSessionId = useSelector((state: RootState) => state.session.id);
+  const currentSessionId = useSelector(
+    (state: RootState) => state.session.id,
+  );
   const currentSessionTitle = useSelector(
     (state: RootState) => state.session.title,
   );
@@ -193,15 +195,15 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
     }
   }, [renamingTabId]);
 
-  const saveOutgoingSession = async () => {
+  const saveOutgoingSession = useCallback(async () => {
     if (hasHistory) {
       await dispatch(
         saveCurrentSession({ openNewSession: false, generateTitle: true }),
       ).unwrap();
     }
-  };
+  }, [dispatch, hasHistory]);
 
-  const handleNewTab = async () => {
+  const handleNewTab = useCallback(async () => {
     if (isStreaming) return;
     await saveOutgoingSession();
     dispatch(newSession());
@@ -213,9 +215,9 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
         sessionId: undefined,
       }),
     );
-  };
+  }, [dispatch, generateId, isStreaming, saveOutgoingSession]);
 
-  const handleTabClick = async (id: string) => {
+  const handleTabClick = useCallback(async (id: string) => {
     if (isStreaming) return;
     const targetTab = tabs.find((tab) => tab.id === id);
     if (!targetTab || targetTab.isActive) return;
@@ -232,9 +234,9 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
       dispatch(newSession());
     }
     dispatch(setActiveTab(id));
-  };
+  }, [dispatch, hasHistory, isStreaming, saveOutgoingSession, tabs]);
 
-  const handleTabClose = async (id: string) => {
+  const handleTabClose = useCallback(async (id: string) => {
     if (isStreaming) return;
     const closingIndex = tabs.findIndex((tab) => tab.id === id);
     if (closingIndex === -1) return;
@@ -262,7 +264,8 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
       return;
     }
 
-    const nextTab = remainingTabs[Math.min(closingIndex, remainingTabs.length - 1)];
+    const nextTab =
+      remainingTabs[Math.min(closingIndex, remainingTabs.length - 1)];
     if (nextTab.sessionId) {
       await dispatch(
         loadSession({
@@ -281,7 +284,7 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
         })),
       ),
     );
-  };
+  }, [dispatch, generateId, isStreaming, saveOutgoingSession, tabs]);
 
   const beginRename = (tabId: string, title: string) => {
     if (isStreaming) return;
@@ -332,7 +335,7 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
     };
     window.addEventListener("keydown", handleShortcuts);
     return () => window.removeEventListener("keydown", handleShortcuts);
-  }, [tabs, hasHistory, isStreaming]);
+  }, [tabs, handleNewTab, handleTabClick, handleTabClose]);
 
   return (
     <TabBarContainer ref={ref} role="tablist" aria-label="Chat sessions">
@@ -363,7 +366,8 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
           }}
           onDrop={(event) => {
             event.preventDefault();
-            const sourceId = event.dataTransfer.getData("text/plain") || draggedTabId;
+            const sourceId =
+              event.dataTransfer.getData("text/plain") || draggedTabId;
             if (sourceId) {
               dispatch(reorderTabs({ sourceId, targetId: tab.id }));
             }

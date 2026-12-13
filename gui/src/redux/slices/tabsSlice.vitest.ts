@@ -9,9 +9,19 @@ describe("tabsSlice", () => {
   it("preserves draft tabs when activating a previously opened session", () => {
     const initial = {
       tabs: [
-        { id: "current", title: "Current", isActive: true, sessionId: "session-a" },
+        {
+          id: "current",
+          title: "Current",
+          isActive: true,
+          sessionId: "session-a",
+        },
         { id: "draft", title: "Draft chat", isActive: false },
-        { id: "target", title: "Target", isActive: false, sessionId: "session-b" },
+        {
+          id: "target",
+          title: "Target",
+          isActive: false,
+          sessionId: "session-b",
+        },
       ],
     };
 
