@@ -47,12 +47,21 @@ for (const root of roots) {
       readFileSync(join(root, "package-lock.json"), "utf8"),
     );
     deprecatedDomException = Object.entries(lockfile.packages ?? {})
-      .filter(
-        ([path, pkg]) =>
-          path.endsWith("node_modules/node-domexception") &&
-          pkg.resolved &&
-          !pkg.resolved.startsWith("file:"),
-      )
+      .filter(([path, pkg]) => {
+        if (!path.endsWith("node_modules/node-domexception")) {
+          return false;
+        }
+
+        const localTarget =
+          pkg.link === true && typeof pkg.resolved === "string"
+            ? lockfile.packages?.[pkg.resolved]
+            : undefined;
+        const isValidLocalShim =
+          localTarget?.name === "node-domexception" &&
+          localTarget.version === "1.0.0";
+
+        return !isValidLocalShim;
+      })
       .map(([path]) => path);
   } catch (error) {
     audit.error = `Unable to inspect package-lock.json: ${error.message}`;
