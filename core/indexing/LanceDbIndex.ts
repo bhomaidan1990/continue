@@ -69,9 +69,7 @@ export class LanceDbIndex implements CodebaseIndex {
     }
 
     try {
-      const importedLance = (await import(
-        "@lancedb/lancedb"
-      )) as ImportedLance;
+      const importedLance = (await import("@lancedb/lancedb")) as ImportedLance;
       const lance =
         typeof importedLance.connect === "function"
           ? importedLance
