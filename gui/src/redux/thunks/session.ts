@@ -95,20 +95,20 @@ export const loadSession = createAsyncThunk<
   "session/load",
   async ({ sessionId, saveCurrentSession: save }, { extra, dispatch }) => {
     if (save) {
-      // save the session in the background
-      void dispatch(
+      // A tab switch must not race a session load against a background save.
+      await dispatch(
         saveCurrentSession({
           openNewSession: false,
           generateTitle: true,
         }),
-      );
+      ).unwrap();
     }
     const session = await getSession(extra.ideMessenger, sessionId);
     dispatch(newSession(session));
 
-    // Restore selected chat model from session, if present
+    // Restore selected chat model before the tab is considered fully loaded.
     if (session.chatModelTitle) {
-      void dispatch(selectChatModelForProfile(session.chatModelTitle));
+      await dispatch(selectChatModelForProfile(session.chatModelTitle)).unwrap();
     }
   },
 );
@@ -182,6 +182,39 @@ function getChatTitleFromMessage(message: ChatMessage) {
   }
   return text;
 }
+
+
+/**
+ * Persist the current conversation without refreshing the complete history
+ * index. The chat view debounces this thunk while messages and tool results
+ * stream, so a webview reload does not depend on the user switching tabs.
+ */
+export const autosaveCurrentSession = createAsyncThunk<
+  void,
+  void,
+  ThunkApiType
+>("session/autosaveCurrent", async (_, { extra, getState }) => {
+  const state = getState();
+  const currentSession = state.session;
+  if (currentSession.history.length === 0) {
+    return;
+  }
+
+  const selectedChatModel = selectSelectedChatModel(state);
+  const updatedSession: Session = {
+    sessionId: currentSession.id,
+    title: currentSession.title,
+    workspaceDirectory: window.workspacePaths?.[0] || "",
+    history: currentSession.history,
+    mode: currentSession.mode,
+    chatModelTitle: selectedChatModel?.title ?? null,
+  };
+
+  const result = await extra.ideMessenger.request("history/save", updatedSession);
+  if (result.status === "error") {
+    throw new Error(result.error);
+  }
+});
 
 export const saveCurrentSession = createAsyncThunk<
   void,

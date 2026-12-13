@@ -24,6 +24,7 @@ import ContinueInputBox from "../../components/mainInput/ContinueInputBox";
 import { useOnboardingCard } from "../../components/OnboardingCard";
 import StepContainer from "../../components/StepContainer";
 import { TabBar } from "../../components/TabBar/TabBar";
+import { ChangesPanel } from "../../components/ChangesPanel/ChangesPanel";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useWebviewListener } from "../../hooks/useWebviewListener";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
@@ -38,7 +39,10 @@ import {
   updateToolCallOutput,
 } from "../../redux/slices/sessionSlice";
 import { streamEditThunk } from "../../redux/thunks/edit";
-import { loadLastSession } from "../../redux/thunks/session";
+import {
+  autosaveCurrentSession,
+  loadLastSession,
+} from "../../redux/thunks/session";
 import { streamResponseThunk } from "../../redux/thunks/streamResponse";
 import { isJetBrains, isMetaEquivalentKeyPressed } from "../../util";
 import { ToolCallDiv } from "./ToolCallDiv";
@@ -132,6 +136,30 @@ export function Chat() {
   }, []);
 
   useAutoScroll(stepsDivRef, history);
+
+  const currentSessionId = useAppSelector((state) => state.session.id);
+  const currentSessionTitle = useAppSelector((state) => state.session.title);
+  const currentSessionMode = useAppSelector((state) => state.session.mode);
+
+  // Save incrementally while a response is streaming. The short debounce keeps
+  // disk writes bounded while preserving recent messages/context on reload.
+  useEffect(() => {
+    if (history.length === 0) {
+      return;
+    }
+    const timeout = setTimeout(() => {
+      void dispatch(autosaveCurrentSession()).unwrap().catch((error) => {
+        console.error("Failed to autosave chat session", error);
+      });
+    }, 1500);
+    return () => clearTimeout(timeout);
+  }, [
+    dispatch,
+    history,
+    currentSessionId,
+    currentSessionTitle,
+    currentSessionMode,
+  ]);
 
   useEffect(() => {
     // Cmd + Backspace to delete current step
@@ -382,6 +410,7 @@ export function Chat() {
   return (
     <>
       {!!showSessionTabs && !isInEdit && <TabBar ref={tabsRef} />}
+      {!isInEdit && <ChangesPanel />}
       {widget}
 
       <StepsDiv
