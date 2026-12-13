@@ -6,6 +6,8 @@ on:
       - maintenance/clean-dependency-warnings
     paths:
       - ".github/workflows/temporary-security-audit.yml"
+      - "core/package-lock.json"
+      - "extensions/vscode/package-lock.json"
 
 permissions:
   contents: read
