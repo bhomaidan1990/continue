@@ -26,7 +26,12 @@ export const getConfigDependentToolDefinitions = async (
 
   // Web search and semantic codebase retrieval are core agent capabilities,
   // not experimental features.
-  tools.push(toolDefinitions.searchWebTool, toolDefinitions.codebaseTool);
+  tools.push(
+    toolDefinitions.searchWebTool,
+    toolDefinitions.codebaseTool,
+    toolDefinitions.searchMcpToolsTool,
+    toolDefinitions.callMcpToolTool,
+  );
 
   if (enableExperimentalTools) {
     tools.push(

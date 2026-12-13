@@ -121,6 +121,40 @@ describe("MCPManagerSingleton", () => {
     });
   });
 
+  describe("compareTransportOptions", () => {
+    it("detects stdio cwd and timeout changes", () => {
+      expect(
+        (manager as any).compareTransportOptions(
+          { ...testOptions, cwd: "/workspace/one" },
+          { ...testOptions, cwd: "/workspace/two" },
+        ),
+      ).toBe(false);
+      expect(
+        (manager as any).compareTransportOptions(
+          { ...testOptions, timeout: 1000 },
+          { ...testOptions, timeout: 2000 },
+        ),
+      ).toBe(false);
+    });
+
+    it("detects HTTP authentication and request header changes", () => {
+      const first: InternalMcpOptions = {
+        id: "http",
+        name: "HTTP",
+        type: "streamable-http",
+        url: "https://example.com/mcp",
+        requestOptions: { headers: { Authorization: "Bearer first" } },
+      };
+      const second: InternalMcpOptions = {
+        ...first,
+        requestOptions: { headers: { Authorization: "Bearer second" } },
+      };
+      expect((manager as any).compareTransportOptions(first, second)).toBe(
+        false,
+      );
+    });
+  });
+
   describe("refreshConnection", () => {
     it("should refresh specific connection", async () => {
       const connection = manager.createConnection(

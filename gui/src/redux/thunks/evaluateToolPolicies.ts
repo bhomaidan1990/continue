@@ -1,9 +1,14 @@
 import { ToolPolicy } from "@continuedev/terminal-security";
 import { Tool, ToolCallState } from "core";
+import { BuiltInToolNames } from "core/tools/builtIn";
 import { IIdeMessenger } from "../../context/IdeMessenger";
 import { isEditTool } from "../../util/toolCallState";
 import { errorToolCall, updateToolCallOutput } from "../slices/sessionSlice";
-import { DEFAULT_TOOL_SETTING, ToolPolicies } from "../slices/uiSlice";
+import {
+  DEFAULT_TOOL_SETTING,
+  ToolGroupPolicies,
+  ToolPolicies,
+} from "../slices/uiSlice";
 import { AppThunkDispatch } from "../store";
 
 interface EvaluatedPolicy {
@@ -16,30 +21,108 @@ interface EvaluatedPolicy {
  * Evaluates the tool policy for a tool call, including dynamic policy evaluation
  * Note that tool group policies are not considered here because activeTools already excludes disabled groups
  */
-async function evaluateToolPolicy(
+function getMostRestrictivePolicy(...policies: ToolPolicy[]): ToolPolicy {
+  if (policies.includes("disabled")) return "disabled";
+  if (policies.includes("allowedWithPermission"))
+    return "allowedWithPermission";
+  return "allowedWithoutPermission";
+}
+
+export async function evaluateToolPolicy(
   ideMessenger: IIdeMessenger,
   activeTools: Tool[],
   toolCallState: ToolCallState,
   toolPolicies: ToolPolicies,
+  allTools: Tool[],
+  toolGroupSettings: ToolGroupPolicies,
+  mode: string,
 ): Promise<EvaluatedPolicy> {
+  const requestedName = toolCallState.toolCall.function.name;
+  const activeTool = activeTools.find(
+    (tool) => tool.function.name === requestedName,
+  );
+  if (!activeTool) {
+    return { policy: "disabled", displayValue: requestedName, toolCallState };
+  }
+
+  let toolName = requestedName;
+  let parsedArgs = toolCallState.parsedArgs;
+  let processedArgs = toolCallState.processedArgs;
+  let basePolicy =
+    toolPolicies[requestedName] ??
+    activeTool.defaultToolPolicy ??
+    DEFAULT_TOOL_SETTING;
+  let displayValue: string | undefined;
+
+  if (requestedName === BuiltInToolNames.CallMcpTool) {
+    const wrapperArgs = toolCallState.parsedArgs ?? {};
+    const serverId =
+      typeof wrapperArgs.server_id === "string" ? wrapperArgs.server_id : "";
+    const mcpToolName =
+      typeof wrapperArgs.tool_name === "string" ? wrapperArgs.tool_name : "";
+    const targetUri =
+      serverId && mcpToolName
+        ? `mcp://${encodeURIComponent(serverId)}/${encodeURIComponent(mcpToolName)}`
+        : "";
+    const targetTool = allTools.find(
+      (candidate) => candidate.uri === targetUri,
+    );
+
+    if (!targetTool) {
+      return {
+        policy: "disabled",
+        displayValue: "Unknown or unavailable MCP tool",
+        toolCallState,
+      };
+    }
+    const targetArgs = wrapperArgs.arguments;
+    if (
+      targetArgs === null ||
+      typeof targetArgs !== "object" ||
+      Array.isArray(targetArgs)
+    ) {
+      return {
+        policy: "disabled",
+        displayValue: `${targetTool.group}/${mcpToolName} (invalid arguments)`,
+        toolCallState,
+      };
+    }
+    if (toolGroupSettings[targetTool.group] === "exclude") {
+      return {
+        policy: "disabled",
+        displayValue: `${targetTool.group}/${mcpToolName}`,
+        toolCallState,
+      };
+    }
+    if (mode === "plan" && !targetTool.readonly) {
+      return {
+        policy: "disabled",
+        displayValue: `${targetTool.group}/${mcpToolName} (not read-only)`,
+        toolCallState,
+      };
+    }
+
+    const targetPolicy =
+      toolPolicies[targetTool.function.name] ??
+      targetTool.defaultToolPolicy ??
+      DEFAULT_TOOL_SETTING;
+    basePolicy = getMostRestrictivePolicy(basePolicy, targetPolicy);
+    toolName = targetTool.function.name;
+    parsedArgs = targetArgs as Record<string, unknown>;
+    processedArgs = parsedArgs;
+    displayValue = `${targetTool.group}/${mcpToolName}`;
+  }
+
   // allow edit tool calls without permission
   if (isEditTool(toolCallState.toolCall.function.name)) {
     return { policy: "allowedWithoutPermission", toolCallState };
   }
 
-  const basePolicy =
-    toolPolicies[toolCallState.toolCall.function.name] ??
-    activeTools.find(
-      (tool) => tool.function.name === toolCallState.toolCall.function.name,
-    )?.defaultToolPolicy ??
-    DEFAULT_TOOL_SETTING;
-
-  const toolName = toolCallState.toolCall.function.name;
   const result = await ideMessenger.request("tools/evaluatePolicy", {
     toolName,
     basePolicy,
-    parsedArgs: toolCallState.parsedArgs,
-    processedArgs: toolCallState.processedArgs,
+    parsedArgs: parsedArgs ?? {},
+    processedArgs,
   });
 
   // Evaluate the policy dynamically
@@ -49,7 +132,7 @@ async function evaluateToolPolicy(
   }
 
   const dynamicPolicy = result.content.policy;
-  const displayValue = result.content.displayValue;
+  displayValue ??= result.content.displayValue;
 
   // Ensure dynamic policy cannot be more lenient than base policy
   // Policy hierarchy (most restrictive to least): disabled > allowedWithPermission > allowedWithoutPermission
@@ -77,6 +160,9 @@ export async function evaluateToolPolicies(
   activeTools: Tool[],
   generatedToolCalls: ToolCallState[],
   toolPolicies: ToolPolicies,
+  allTools: Tool[],
+  toolGroupSettings: ToolGroupPolicies,
+  mode: string,
 ): Promise<EvaluatedPolicy[]> {
   // Check if ALL tool calls are auto-approved using dynamic evaluation
   const policyResults = await Promise.all(
@@ -86,6 +172,9 @@ export async function evaluateToolPolicies(
         activeTools,
         toolCallState,
         toolPolicies,
+        allTools,
+        toolGroupSettings,
+        mode,
       ),
     ),
   );

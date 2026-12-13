@@ -1391,6 +1391,13 @@ export interface MCPTool {
     properties?: Record<string, any>;
   };
   _meta?: Record<string, unknown> | undefined;
+  annotations?: {
+    title?: string;
+    readOnlyHint?: boolean;
+    destructiveHint?: boolean;
+    idempotentHint?: boolean;
+    openWorldHint?: boolean;
+  };
 }
 
 type BaseInternalMCPOptions = {

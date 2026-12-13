@@ -19,3 +19,5 @@ export { singleFindAndReplaceTool } from "./singleFindAndReplace";
 export { viewDiffTool } from "./viewDiff";
 export { viewRepoMapTool } from "./viewRepoMap";
 export { viewSubdirectoryTool } from "./viewSubdirectory";
+export { callMcpToolTool } from "./callMcpTool";
+export { searchMcpToolsTool } from "./searchMcpTools";

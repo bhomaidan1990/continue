@@ -4,6 +4,7 @@ import { MCPManagerSingleton } from "../context/mcp/MCPManagerSingleton";
 import { ContinueError, ContinueErrorReason } from "../util/errors";
 import { canParseUrl } from "../util/url";
 import { BuiltInToolNames } from "./builtIn";
+import { searchMcpToolsImpl } from "./implementations/searchMcpTools";
 
 import { codebaseToolImpl } from "./implementations/codebaseTool";
 import { createNewFileImpl } from "./implementations/createNewFile";
@@ -218,6 +219,8 @@ export async function callBuiltInTool(
       return await requestRuleImpl(args, extras);
     case BuiltInToolNames.CodebaseTool:
       return await codebaseToolImpl(args, extras);
+    case BuiltInToolNames.SearchMcpTools:
+      return await searchMcpToolsImpl(args, extras);
     case BuiltInToolNames.ReadSkill:
       return await readSkillImpl(args, extras);
     case BuiltInToolNames.ViewRepoMap:
@@ -244,11 +247,63 @@ export async function callTool(
 }> {
   try {
     const args = safeParseToolCallArgs(toolCall);
-    const { contextItems, mcpUiState } = tool.uri
-      ? await callToolFromUri(tool.uri, args, extras)
-      : {
-          contextItems: await callBuiltInTool(tool.function.name, args, extras),
-        };
+    let contextItems: ContextItem[];
+    let mcpUiState: McpUiState | undefined;
+
+    if (tool.function.name === BuiltInToolNames.CallMcpTool) {
+      const serverId = typeof args.server_id === "string" ? args.server_id : "";
+      const toolName = typeof args.tool_name === "string" ? args.tool_name : "";
+      const toolArgs = args.arguments;
+      if (
+        toolArgs === null ||
+        typeof toolArgs !== "object" ||
+        Array.isArray(toolArgs)
+      ) {
+        throw new Error(
+          "call_mcp_tool requires arguments to be a JSON object returned for the discovered tool",
+        );
+      }
+
+      if (!serverId || !toolName) {
+        throw new Error(
+          "call_mcp_tool requires a server_id and tool_name returned by search_mcp_tools",
+        );
+      }
+
+      const targetUri = `mcp://${encodeURIComponent(serverId)}/${encodeURIComponent(toolName)}`;
+      const targetTool = extras.config.tools.find(
+        (candidate) => candidate.uri === targetUri,
+      );
+      if (!targetTool) {
+        throw new Error(
+          "The requested MCP tool is no longer configured. Search MCP tools again.",
+        );
+      }
+
+      const connection =
+        MCPManagerSingleton.getInstance().getConnection(serverId);
+      if (!connection || connection.status !== "connected") {
+        throw new Error(`MCP server "${serverId}" is not connected`);
+      }
+      if (!connection.tools.some((candidate) => candidate.name === toolName)) {
+        throw new Error(
+          `MCP tool "${toolName}" is no longer available on server "${serverId}". Search MCP tools again.`,
+        );
+      }
+
+      const result = await callToolFromUri(targetTool.uri!, toolArgs, {
+        ...extras,
+        tool: targetTool,
+      });
+      contextItems = result.contextItems;
+      mcpUiState = result.mcpUiState;
+    } else if (tool.uri) {
+      const result = await callToolFromUri(tool.uri, args, extras);
+      contextItems = result.contextItems;
+      mcpUiState = result.mcpUiState;
+    } else {
+      contextItems = await callBuiltInTool(tool.function.name, args, extras);
+    }
     if (tool.faviconUrl) {
       contextItems.forEach((item) => {
         item.icon = tool.faviconUrl;
