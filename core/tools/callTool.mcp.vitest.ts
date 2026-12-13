@@ -63,6 +63,29 @@ describe("call_mcp_tool", () => {
     );
   });
 
+  it("rejects non-object arguments instead of silently invoking the tool with an empty object", async () => {
+    const result = await callTool(
+      callMcpToolTool,
+      {
+        id: "call-invalid-args",
+        type: "function",
+        function: {
+          name: "call_mcp_tool",
+          arguments: JSON.stringify({
+            server_id: "inventory",
+            tool_name: "list_items",
+            arguments: [],
+          }),
+        },
+      } as any,
+      { tool: callMcpToolTool, config: { tools: [] } } as any,
+    );
+
+    expect(result.errorMessage).toContain(
+      "call_mcp_tool requires arguments to be a JSON object",
+    );
+  });
+
   it("fails closed when the requested server tool is no longer configured", async () => {
     const result = await callTool(
       callMcpToolTool,
