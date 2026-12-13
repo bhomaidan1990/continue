@@ -19,24 +19,11 @@ export default defineConfig({
         entryFileNames: `assets/[name].js`,
         chunkFileNames: `assets/[name].js`,
         assetFileNames: `assets/[name].[ext]`,
-        codeSplitting: {
-          groups: [
-            {
-              name: "mermaid",
-              test: /node_modules[\\/]mermaid[\\/]/,
-              minSize: 20_000,
-              maxSize: 300_000,
-              priority: 20,
-            },
-            {
-              name: "vendor",
-              test: /node_modules/,
-              minSize: 50_000,
-              maxSize: 300_000,
-              priority: 10,
-            },
-          ],
-        },
+        // NOTE: rolldown codeSplitting groups for node_modules ("vendor")
+        // split CJS packages across chunks and break their interop helpers
+        // at runtime in the webview ("Uncaught TypeError: i is not a
+        // function" on React imports), leaving the GUI blank. Keep the
+        // default chunking until that is fixed upstream.
       },
     },
   },
