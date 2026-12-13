@@ -49,7 +49,6 @@ export function getReviewableApplyStates(
   return applyStates.filter((state) => state.status === "done");
 }
 
-
 /**
  * Includes successfully created files alongside files with pending editor
  * diffs. Creation is performed directly by the existing create_new_file tool,
@@ -60,10 +59,7 @@ export function groupConversationFileChanges(
   toolCallStates: ToolCallState[],
 ): PendingFileChanges[] {
   const grouped = new Map(
-    groupPendingFileChanges(applyStates).map((file) => [
-      file.filepath,
-      file,
-    ]),
+    groupPendingFileChanges(applyStates).map((file) => [file.filepath, file]),
   );
 
   for (const toolCallState of toolCallStates) {
