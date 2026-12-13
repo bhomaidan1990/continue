@@ -8,7 +8,17 @@ import { defineConfig } from "vitest/config";
 const modulePathPattern = (packages: string[]) =>
   new RegExp(`node_modules[\\\\/](?:${packages.join("|")})[\\\\/]`);
 
-const mermaidModulePattern = modulePathPattern(["mermaid", "@mermaid-js"]);
+const mermaidModulePattern = modulePathPattern([
+  "mermaid",
+  "@mermaid-js",
+  "@chevrotain",
+  "chevrotain",
+  "regexp-to-ast",
+]);
+const editorModulePattern = modulePathPattern([
+  "@tiptap",
+  String.raw`prosemirror-[^\\/]+`,
+]);
 const markdownModulePattern = modulePathPattern([
   "lowlight",
   "highlight\\.js",
@@ -49,6 +59,13 @@ export default defineConfig({
         // Group only the large ESM diagram/Markdown packages.
         codeSplitting: {
           groups: [
+            {
+              name: "editor",
+              test: editorModulePattern,
+              minSize: 20_000,
+              maxSize: 350_000,
+              priority: 30,
+            },
             {
               name: "mermaid",
               test: mermaidModulePattern,
