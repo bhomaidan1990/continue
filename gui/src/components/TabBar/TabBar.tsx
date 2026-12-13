@@ -14,7 +14,11 @@ import {
   updateTab,
 } from "../../redux/slices/tabsSlice";
 import { AppDispatch, RootState } from "../../redux/store";
-import { loadSession, saveCurrentSession } from "../../redux/thunks/session";
+import {
+  hasComposerDraft,
+  loadSession,
+  saveCurrentSession,
+} from "../../redux/thunks/session";
 import { varWithFallback } from "../../styles/theme";
 
 const tabBorderVar = varWithFallback("border");
@@ -141,6 +145,11 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
     (state: RootState) => state.session.isStreaming,
   );
   const tabs = useSelector((state: RootState) => state.tabs.tabs);
+  const hasSessionContent = useSelector(
+    (state: RootState) =>
+      state.session.history.length > 0 ||
+      hasComposerDraft(state.session.composerDraft),
+  );
 
   const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -173,7 +182,9 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
   }, [dispatch, tabs]);
 
   useEffect(() => {
-    if (!currentSessionId) return;
+    // Do not assign a persistent session ID to a brand-new empty tab. Once it
+    // has history or an unsent composer draft, it can be linked and autosaved.
+    if (!currentSessionId || !hasSessionContent) return;
     dispatch(
       handleSessionChange({
         currentSessionId,
@@ -181,7 +192,13 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
         newTabId: generateId(),
       }),
     );
-  }, [currentSessionId, currentSessionTitle, dispatch, generateId]);
+  }, [
+    currentSessionId,
+    currentSessionTitle,
+    dispatch,
+    generateId,
+    hasSessionContent,
+  ]);
 
   useEffect(() => {
     if (renamingTabId) {
