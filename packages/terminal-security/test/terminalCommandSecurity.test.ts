@@ -20,7 +20,10 @@ describe("evaluateTerminalCommandSecurity", () => {
 
     it("still requires permission for unknown commands", () => {
       expect(
-        evaluateTerminalCommandSecurity("allowedWithoutPermission", "some-custom-command"),
+        evaluateTerminalCommandSecurity(
+          "allowedWithoutPermission",
+          "some-custom-command",
+        ),
       ).toBe("allowedWithPermission");
     });
   });

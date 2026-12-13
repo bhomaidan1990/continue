@@ -4,8 +4,8 @@ import {
 } from "@continuedev/config-yaml";
 import { IContextProvider, IdeType } from "..";
 import { contextProviderClassFromName } from "../context/providers";
-import CurrentFileContextProvider from "../context/providers/CurrentFileContextProvider";
 import CodebaseContextProvider from "../context/providers/CodebaseContextProvider";
+import CurrentFileContextProvider from "../context/providers/CurrentFileContextProvider";
 import DiffContextProvider from "../context/providers/DiffContextProvider";
 import DocsContextProvider from "../context/providers/DocsContextProvider";
 import FileContextProvider from "../context/providers/FileContextProvider";

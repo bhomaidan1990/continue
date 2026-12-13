@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, MockedFunction, vi } from "vitest";
 import { contextProviderClassFromName } from "../context/providers";
-import CurrentFileContextProvider from "../context/providers/CurrentFileContextProvider";
 import CodebaseContextProvider from "../context/providers/CodebaseContextProvider";
+import CurrentFileContextProvider from "../context/providers/CurrentFileContextProvider";
 import DiffContextProvider from "../context/providers/DiffContextProvider";
 import FileContextProvider from "../context/providers/FileContextProvider";
 import ProblemsContextProvider from "../context/providers/ProblemsContextProvider";
