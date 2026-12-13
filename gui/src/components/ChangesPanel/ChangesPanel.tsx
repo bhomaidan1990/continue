@@ -9,18 +9,24 @@ import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppSelector } from "../../redux/hooks";
 import AcceptRejectDiffButtons from "../AcceptRejectDiffButtons";
 import FileIcon from "../FileIcon";
-import { getReviewableApplyStates, groupPendingFileChanges } from "./changes";
+import {
+  getReviewableApplyStates,
+  groupConversationFileChanges,
+} from "./changes";
 
 export function ChangesPanel() {
   const ideMessenger = useContext(IdeMessengerContext);
   const applyStates = useAppSelector(
     (state) => state.session.codeBlockApplyStates.states,
   );
+  const historyToolCalls = useAppSelector((state) =>
+    state.session.history.flatMap((item) => item.toolCallStates ?? []),
+  );
   const [expanded, setExpanded] = useState(true);
 
   const files = useMemo(
-    () => groupPendingFileChanges(applyStates),
-    [applyStates],
+    () => groupConversationFileChanges(applyStates, historyToolCalls),
+    [applyStates, historyToolCalls],
   );
   const reviewableStates = useMemo(
     () => getReviewableApplyStates(applyStates),
@@ -44,7 +50,7 @@ export function ChangesPanel() {
   return (
     <section
       className="border-border bg-vsc-input-background mx-1.5 mb-1 rounded-md border"
-      aria-label="Pending file changes"
+      aria-label="Workspace changes"
       data-testid="changes-panel"
     >
       <div className="flex min-h-9 items-center gap-2 px-2 py-1">
@@ -101,6 +107,11 @@ export function ChangesPanel() {
                     {file.diffCount}
                   </span>
                 </button>
+                {file.created && (
+                  <span className="text-success text-2xs flex-shrink-0">
+                    New
+                  </span>
+                )}
                 {isApplying && (
                   <span className="text-description text-2xs flex-shrink-0">
                     Applying
