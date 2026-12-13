@@ -1,4 +1,5 @@
-import { Editor, EditorContent, JSONContent } from "@tiptap/react";
+import { EditorContent } from "@tiptap/react";
+import type { Editor, JSONContent } from "@tiptap/react";
 import { ContextProviderDescription, InputModifiers } from "core";
 import { modelSupportsImages } from "core/llm/autodetect";
 import {
@@ -20,6 +21,7 @@ import { ComboBoxItem } from "../types";
 import { DragOverlay } from "./components/DragOverlay";
 import { InputBoxDiv } from "./components/StyledComponents";
 import { useMainEditor } from "./MainEditorProvider";
+import { TIPPY_DIV_ID } from "./constants";
 import "./TipTapEditor.css";
 import { createEditorConfig, getPlaceholderText } from "./utils/editorConfig";
 import { handleImageFile } from "./utils/imageUtils";
@@ -43,8 +45,6 @@ export interface TipTapEditorProps {
   // to be pulled into some of our TipTap extensions.
   inputId: string;
 }
-
-export const TIPPY_DIV_ID = "tippy-js-div";
 
 function TipTapEditorInner(props: TipTapEditorProps) {
   const dispatch = useAppDispatch();

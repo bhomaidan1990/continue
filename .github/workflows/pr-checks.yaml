@@ -14,6 +14,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  dependency-security-audit:
+    name: Dependency security audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Audit every independently locked dependency tree
+        run: node .github/scripts/dependency-audit.mjs
+      - name: Upload machine-readable and Markdown reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dependency-security-audit
+          path: |
+            dependency-audit-report.md
+            dependency-audit/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Add audit summary to workflow
+        if: always()
+        run: |
+          if [ -f dependency-audit-report.md ]; then
+            cat dependency-audit-report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Audit report was not generated." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   prettier-check:
     name: Formatting
     runs-on: ubuntu-latest
@@ -83,7 +114,7 @@ jobs:
   release:
     name: Tag and publish VSIX release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [prettier-check, vscode-checks, vscode-package]
+    needs: [prettier-check, vscode-checks, vscode-package, dependency-security-audit]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:

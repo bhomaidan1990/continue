@@ -1,11 +1,11 @@
-import { Editor, JSONContent } from "@tiptap/react";
+import type { Editor, JSONContent } from "@tiptap/react";
 import {
   ContextItemWithId,
   InputModifiers,
   RuleMetadata,
   SlashCommandSource,
 } from "core";
-import { memo, useMemo } from "react";
+import { lazy, memo, Suspense, useMemo } from "react";
 import { defaultBorderRadius, vscBackground } from "..";
 import { useAppSelector } from "../../redux/hooks";
 import { selectSlashCommandComboBoxInputs } from "../../redux/selectors";
@@ -14,7 +14,11 @@ import { RulesPeek } from "./belowMainInput/RulesPeek";
 import { GradientBorder } from "./GradientBorder";
 import { ToolbarOptions } from "./InputToolbar";
 import { Lump } from "./Lump";
-import { TipTapEditor } from "./TipTapEditor";
+const TipTapEditor = lazy(() =>
+  import("./TipTapEditor/TipTapEditor").then((module) => ({
+    default: module.TipTapEditor,
+  })),
+);
 
 interface ContinueInputBoxProps {
   isLastUserInput: boolean;
@@ -123,17 +127,19 @@ function ContinueInputBox(props: ContinueInputBoxProps) {
           }
           borderRadius={defaultBorderRadius}
         >
-          <TipTapEditor
-            editorState={props.editorState}
-            onEnter={props.onEnter}
-            placeholder={placeholder}
-            isMainInput={props.isMainInput ?? false}
-            availableContextProviders={filteredContextProviders}
-            availableSlashCommands={filteredSlashCommands}
-            historyKey={historyKey}
-            toolbarOptions={toolbarOptions}
-            inputId={props.inputId}
-          />
+          <Suspense fallback={<div className="min-h-12" />}>
+            <TipTapEditor
+              editorState={props.editorState}
+              onEnter={props.onEnter}
+              placeholder={placeholder}
+              isMainInput={props.isMainInput ?? false}
+              availableContextProviders={filteredContextProviders}
+              availableSlashCommands={filteredSlashCommands}
+              historyKey={historyKey}
+              toolbarOptions={toolbarOptions}
+              inputId={props.inputId}
+            />
+          </Suspense>
         </GradientBorder>
       </div>
 

@@ -10,7 +10,7 @@ import { IIdeMessenger } from "../../../../context/IdeMessenger";
 import { AppDispatch } from "../../../../redux/store";
 import AtMentionDropdown from "../../AtMentionDropdown";
 import { ComboBoxItem, ComboBoxItemType, ComboBoxSubAction } from "../../types";
-import { TIPPY_DIV_ID } from "../TipTapEditor";
+import { TIPPY_DIV_ID } from "../constants";
 import { SlashCommand } from "../extensions";
 
 function getSuggestion(

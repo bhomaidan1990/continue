@@ -770,7 +770,8 @@
       "glob": "^15.0.3"
     },
     "@vscode/vsce": "4.1.2-5",
-    "minimatch": "$minimatch"
+    "minimatch": "$minimatch",
+    "node-domexception": "file:../../packages/node-domexception-shim"
   },
   "allowScripts": {
     "@vscode/vsce-sign@2.1.1": true,
