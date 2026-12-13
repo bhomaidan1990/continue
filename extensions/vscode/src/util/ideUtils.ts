@@ -443,7 +443,9 @@ export class VsCodeIdeUtils {
             const scope = scopeResponse.scopes[0];
 
             return await this.retrieveSource(
-              scope.source && Object.keys(scope.source).length > 0 ? scope : stackFrame,
+              scope.source && Object.keys(scope.source).length > 0
+                ? scope
+                : stackFrame,
             );
           }),
       );
