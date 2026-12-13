@@ -981,6 +981,8 @@ function isSafeCommand(baseCommand: string, args: string[]): boolean {
   const infoCommands = [
     "ls",
     "dir",
+    // cd only changes the working directory of this one-shot shell invocation.
+    "cd",
     "pwd",
     "whoami",
     "id",

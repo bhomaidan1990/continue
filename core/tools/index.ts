@@ -24,13 +24,14 @@ export const getConfigDependentToolDefinitions = async (
   tools.push(await toolDefinitions.requestRuleTool(params));
   tools.push(await toolDefinitions.readSkillTool(params));
 
-  tools.push(toolDefinitions.searchWebTool);
+  // Web search and semantic codebase retrieval are core agent capabilities,
+  // not experimental features.
+  tools.push(toolDefinitions.searchWebTool, toolDefinitions.codebaseTool);
 
   if (enableExperimentalTools) {
     tools.push(
       toolDefinitions.viewRepoMapTool,
       toolDefinitions.viewSubdirectoryTool,
-      toolDefinitions.codebaseTool,
       toolDefinitions.readFileRangeTool,
     );
   }

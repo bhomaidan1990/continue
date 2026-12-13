@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, MockedFunction, vi } from "vitest";
 import { contextProviderClassFromName } from "../context/providers";
+import CodebaseContextProvider from "../context/providers/CodebaseContextProvider";
 import CurrentFileContextProvider from "../context/providers/CurrentFileContextProvider";
 import DiffContextProvider from "../context/providers/DiffContextProvider";
 import FileContextProvider from "../context/providers/FileContextProvider";
@@ -14,6 +15,13 @@ vi.mock("../context/providers", () => ({
 }));
 
 // Mock all provider classes
+vi.mock("../context/providers/CodebaseContextProvider", () => ({
+  default: vi.fn().mockImplementation((options) => ({
+    description: { title: "codebase" },
+    options,
+  })),
+}));
+
 vi.mock("../context/providers/CurrentFileContextProvider", () => ({
   default: vi.fn().mockImplementation((options) => ({
     description: { title: "current-file" },
@@ -75,10 +83,11 @@ describe("loadConfigContextProviders", () => {
       const result = loadConfigContextProviders(undefined, false, "vscode");
 
       expect(result.errors).toEqual([]);
-      expect(result.providers).toHaveLength(6);
+      expect(result.providers).toHaveLength(7);
 
       // Verify all default providers are included
       const providerTitles = result.providers.map((p) => p.description.title);
+      expect(providerTitles).toContain("codebase");
       expect(providerTitles).toEqual(
         expect.arrayContaining([
           "file",
@@ -95,7 +104,7 @@ describe("loadConfigContextProviders", () => {
       const result = loadConfigContextProviders([], false, "vscode");
 
       expect(result.errors).toEqual([]);
-      expect(result.providers).toHaveLength(6);
+      expect(result.providers).toHaveLength(7);
 
       const providerTitles = result.providers.map((p) => p.description.title);
       expect(providerTitles).toEqual(
@@ -114,7 +123,7 @@ describe("loadConfigContextProviders", () => {
       const result = loadConfigContextProviders([], false, "jetbrains");
 
       expect(result.errors).toEqual([]);
-      expect(result.providers).toHaveLength(4);
+      expect(result.providers).toHaveLength(5);
 
       const providerTitles = result.providers.map((p) => p.description.title);
       expect(providerTitles).toEqual(
@@ -127,7 +136,7 @@ describe("loadConfigContextProviders", () => {
     const result = loadConfigContextProviders([], true, "vscode");
 
     expect(result.errors).toEqual([]);
-    expect(result.providers).toHaveLength(7);
+    expect(result.providers).toHaveLength(8);
 
     const providerTitles = result.providers.map((p) => p.description.title);
     expect(providerTitles).toEqual(
@@ -177,7 +186,7 @@ describe("with valid config", () => {
     });
 
     // Should have custom provider + all defaults
-    expect(result.providers).toHaveLength(7);
+    expect(result.providers).toHaveLength(8);
 
     const customProvider = result.providers.find(
       (p) => p.description.title === "custom-provider",
@@ -221,7 +230,7 @@ describe("with valid config", () => {
     const result = loadConfigContextProviders(config, false, "vscode");
 
     expect(result.errors).toEqual([]);
-    expect(result.providers).toHaveLength(8); // 2 custom + 6 defaults
+    expect(result.providers).toHaveLength(9); // 2 custom + 7 defaults
 
     expect(mockProvider1).toHaveBeenCalledWith({
       name: "first-provider",
@@ -304,7 +313,7 @@ describe("error handling", () => {
     ]);
 
     // Should still have default providers
-    expect(result.providers).toHaveLength(6);
+    expect(result.providers).toHaveLength(7);
     expect(mockedContextProviderClassFromName).toHaveBeenCalledWith(
       "unknown-provider",
     );
@@ -339,7 +348,7 @@ describe("error handling", () => {
       },
     ]);
 
-    expect(result.providers).toHaveLength(6); // Only defaults
+    expect(result.providers).toHaveLength(7); // Only defaults
   });
 
   it("should handle mix of valid and invalid providers", () => {
@@ -375,7 +384,7 @@ describe("error handling", () => {
     ]);
 
     // Should have valid provider + defaults
-    expect(result.providers).toHaveLength(7);
+    expect(result.providers).toHaveLength(8);
     expect(mockValidProvider).toHaveBeenCalledWith({
       name: "valid",
       key: "value",
@@ -401,7 +410,7 @@ describe("default provider merging", () => {
     expect(result.errors).toEqual([]);
 
     // Should have configured file provider + other defaults (not duplicate file)
-    expect(result.providers).toHaveLength(6);
+    expect(result.providers).toHaveLength(7);
 
     const fileProviders = result.providers.filter(
       (p) => p.description.title === "file",
@@ -434,7 +443,7 @@ describe("default provider merging", () => {
     const result = loadConfigContextProviders(config, false, "vscode");
 
     expect(result.errors).toEqual([]);
-    expect(result.providers).toHaveLength(7); // 1 custom + 6 defaults
+    expect(result.providers).toHaveLength(8); // 1 custom + 7 defaults
 
     // All defaults should be present
     const providerTitles = result.providers.map((p) => p.description.title);

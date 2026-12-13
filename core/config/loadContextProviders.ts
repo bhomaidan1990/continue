@@ -4,6 +4,7 @@ import {
 } from "@continuedev/config-yaml";
 import { IContextProvider, IdeType } from "..";
 import { contextProviderClassFromName } from "../context/providers";
+import CodebaseContextProvider from "../context/providers/CodebaseContextProvider";
 import CurrentFileContextProvider from "../context/providers/CurrentFileContextProvider";
 import DiffContextProvider from "../context/providers/DiffContextProvider";
 import DocsContextProvider from "../context/providers/DocsContextProvider";
@@ -32,6 +33,8 @@ export function loadConfigContextProviders(
 
   const defaultProviders: IContextProvider[] = [
     new FileContextProvider({}),
+    // Retrieve relevant snippets from the opened workspace for every chat turn.
+    new CodebaseContextProvider({}),
     new CurrentFileContextProvider({}),
     new DiffContextProvider({}),
     new TerminalContextProvider({}),
