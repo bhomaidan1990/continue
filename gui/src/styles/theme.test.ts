@@ -23,7 +23,6 @@ test("getRecursiveVar handles empty vars array", () => {
   expect(result).toBe("#123456");
 });
 
-
 test("all theme variable fallbacks use valid CSS custom property names", () => {
   const variableNames = Object.values(THEME_COLORS).flatMap(({ vars }) => vars);
 
