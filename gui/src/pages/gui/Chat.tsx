@@ -409,7 +409,7 @@ export function Chat() {
 
   return (
     <>
-      {!!showSessionTabs && !isInEdit && <TabBar ref={tabsRef} />}
+      {showSessionTabs !== false && !isInEdit && <TabBar ref={tabsRef} />}
       {!isInEdit && <ChangesPanel />}
       {widget}
 

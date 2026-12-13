@@ -691,18 +691,20 @@ export const sessionSlice = createSlice({
 
       state.isStreaming = false;
       state.symbols = {};
+      state.mainEditorContentTrigger = undefined;
+      state.isInEdit = false;
+      state.newestToolbarPreviewForInput = {};
+      state.compactionLoading = {};
 
       state.inlineErrorMessage = undefined;
       state.isPruned = false;
       state.contextPercentage = undefined;
+      state.mode = payload?.mode ?? "agent";
 
       if (payload) {
         state.history = payload.history as any;
         state.title = payload.title;
         state.id = payload.sessionId;
-        if (payload.mode) {
-          state.mode = payload.mode;
-        }
       } else {
         state.history = [];
         state.title = NEW_SESSION_TITLE;
