@@ -209,6 +209,26 @@ void (async () => {
     }
   }
   console.log("[info] Copied onnxruntime-node");
+  // The bundled onnxruntime_binding.node is emitted into out/ and dlopens
+  // libonnxruntime.so from its own directory, so ship the shared library
+  // next to it or local embeddings fail to load.
+  fs.mkdirSync(path.join(__dirname, "../out"), { recursive: true });
+  for (const file of fs.readdirSync(
+    path.join(__dirname, "../bin/napi-v3", process.platform, process.arch),
+  )) {
+    if (file.startsWith("libonnxruntime")) {
+      fs.copyFileSync(
+        path.join(
+          __dirname,
+          "../bin/napi-v3",
+          process.platform,
+          process.arch,
+          file,
+        ),
+        path.join(__dirname, "../out", file),
+      );
+    }
+  }
 
   // tree-sitter-wasm
   fs.mkdirSync("out", { recursive: true });
@@ -342,6 +362,9 @@ void (async () => {
   // wrapper turns the native binding path into a string, which breaks the
   // package's binding loader (and prevents the extension from activating).
   console.log("[info] Copying @vscode/sqlite3 runtime package from core");
+  fs.mkdirSync(path.join(__dirname, "../out/node_modules/@vscode"), {
+    recursive: true,
+  });
   await new Promise((resolve, reject) => {
     ncp(
       path.join(__dirname, "../../../core/node_modules/@vscode/sqlite3"),
@@ -513,7 +536,7 @@ void (async () => {
     // Worker required by jsdom
     "out/xhr-sync-worker.js",
     // SQLite3 Node native module
-    "out/build/Release/vscode-sqlite3.node",
+    "out/node_modules/@vscode/sqlite3/build/Release/vscode-sqlite3.node",
 
     // out/node_modules (to be accessed by extension.js)
     `out/node_modules/@vscode/ripgrep/bin/rg${exe}`,
