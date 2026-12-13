@@ -1,4 +1,6 @@
+const crypto = require("crypto");
 const fs = require("fs");
+const path = require("path");
 
 const { writeBuildTimestamp } = require("./utils");
 
@@ -10,27 +12,84 @@ const esbuildConfig = {
   entryPoints: ["src/extension.ts"],
   bundle: true,
   outfile: "out/extension.js",
-  external: [
-    "vscode",
-    "esbuild",
-    "@vscode/sqlite3",
-    "./xhr-sync-worker.js",
-  ],
+  external: ["vscode", "esbuild", "@vscode/sqlite3", "./xhr-sync-worker.js"],
   format: "cjs",
   platform: "node",
   sourcemap: flags.includes("--sourcemap"),
-  loader: {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
-    ".node": "file",
-  },
 
   // To allow import.meta.path for transformers.js
   // https://github.com/evanw/esbuild/issues/1492#issuecomment-893144483
   inject: ["./scripts/importMetaUrl.js"],
   define: { "import.meta.url": "importMetaUrl" },
+  loader: { ".node": "file" },
   supported: { "dynamic-import": false },
   metafile: true,
   plugins: [
+    {
+      // Native .node addons must be required at runtime so Node loads the
+      // binary and returns its exports. esbuild's "file" loader instead
+      // returns the emitted filename as a string, which breaks packages
+      // like @vscode/sqlite3 that attach properties to the binding object
+      // ("Cannot create property cached on string ...").
+      name: "native-node",
+      setup(build) {
+        build.onResolve({ filter: /\.node$|crypt32-/ }, (args) => {
+          if (args.namespace === "native-node") {
+            return { path: args.path, external: true };
+          }
+          const resolved = path.resolve(args.resolveDir, args.path);
+          const withExt = resolved.endsWith(".node")
+            ? resolved
+            : resolved + ".node";
+          if (!fs.existsSync(withExt)) {
+            // NAPI-RS packages (e.g. @lancedb/lancedb) require
+            // ./lancedb.<target>.node from dist/, but the binary actually
+            // lives in the sibling platform package
+            // @lancedb/lancedb-<target>/. Resolve it there; otherwise
+            // esbuild file loader returns a filename string and the
+            // require "succeeds" with a string instead of the binding.
+            const base = path.basename(withExt, ".node");
+            const dot = base.indexOf(".");
+            if (dot > 0) {
+              const candidate = path.join(
+                args.resolveDir,
+                "..",
+                "..",
+                base.slice(0, dot) + "-" + base.slice(dot + 1),
+                path.basename(withExt),
+              );
+              if (fs.existsSync(candidate)) {
+                return { path: candidate, namespace: "native-node" };
+              }
+            }
+            return undefined;
+          }
+          return { path: withExt, namespace: "native-node" };
+        });
+        build.onLoad({ filter: /.*/, namespace: "native-node" }, (args) => {
+          const contents = fs.readFileSync(args.path);
+          const hash = crypto
+            .createHash("sha256")
+            .update(contents)
+            .digest("hex")
+            .slice(0, 8)
+            .toUpperCase();
+          const base = path.basename(args.path, ".node");
+          const filename = base + "-" + hash + ".node";
+          fs.mkdirSync(path.join(__dirname, "..", "out"), {
+            recursive: true,
+          });
+          fs.writeFileSync(
+            path.join(__dirname, "..", "out", filename),
+            contents,
+          );
+          return {
+            contents: 'module.exports = require("./' + filename + '");',
+            loader: "js",
+          };
+        });
+      },
+    },
     {
       name: "on-end-plugin",
       setup(build) {
