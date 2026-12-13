@@ -55,6 +55,38 @@ describe("Full session lifecycle", () => {
     expect(retrievedSession).toEqual(testSession);
   });
 
+  test("Persists unsent composer content and attached context", () => {
+    const composerState = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Inspect this file " },
+            {
+              type: "mention",
+              attrs: {
+                id: "/workspace/src/main.ts",
+                label: "main.ts",
+                itemType: "file",
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const sessionWithDraft: Session = {
+      ...testSession,
+      composerState,
+    };
+
+    historyManager.save(sessionWithDraft);
+
+    expect(historyManager.load(testSession.sessionId).composerState).toEqual(
+      composerState,
+    );
+  });
+
   test("Saving session with new title updates session", () => {
     const modifiedSession = { ...testSession };
     modifiedSession.title = `Edited: ${testSession.title}`;
