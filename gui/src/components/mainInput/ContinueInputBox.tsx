@@ -129,14 +129,14 @@ function ContinueInputBox(props: ContinueInputBoxProps) {
         >
           <Suspense fallback={<div className="min-h-12" />}>
             <TipTapEditor
-            editorState={props.editorState}
-            onEnter={props.onEnter}
-            placeholder={placeholder}
-            isMainInput={props.isMainInput ?? false}
-            availableContextProviders={filteredContextProviders}
-            availableSlashCommands={filteredSlashCommands}
-            historyKey={historyKey}
-            toolbarOptions={toolbarOptions}
+              editorState={props.editorState}
+              onEnter={props.onEnter}
+              placeholder={placeholder}
+              isMainInput={props.isMainInput ?? false}
+              availableContextProviders={filteredContextProviders}
+              availableSlashCommands={filteredSlashCommands}
+              historyKey={historyKey}
+              toolbarOptions={toolbarOptions}
               inputId={props.inputId}
             />
           </Suspense>
