@@ -75,6 +75,18 @@ export async function evaluateToolPolicy(
         toolCallState,
       };
     }
+    const targetArgs = wrapperArgs.arguments;
+    if (
+      targetArgs === null ||
+      typeof targetArgs !== "object" ||
+      Array.isArray(targetArgs)
+    ) {
+      return {
+        policy: "disabled",
+        displayValue: `${targetTool.group}/${mcpToolName} (invalid arguments)`,
+        toolCallState,
+      };
+    }
     if (toolGroupSettings[targetTool.group] === "exclude") {
       return {
         policy: "disabled",
@@ -96,12 +108,7 @@ export async function evaluateToolPolicy(
       DEFAULT_TOOL_SETTING;
     basePolicy = getMostRestrictivePolicy(basePolicy, targetPolicy);
     toolName = targetTool.function.name;
-    parsedArgs =
-      wrapperArgs.arguments &&
-      typeof wrapperArgs.arguments === "object" &&
-      !Array.isArray(wrapperArgs.arguments)
-        ? (wrapperArgs.arguments as Record<string, unknown>)
-        : {};
+    parsedArgs = targetArgs as Record<string, unknown>;
     processedArgs = parsedArgs;
     displayValue = `${targetTool.group}/${mcpToolName}`;
   }
