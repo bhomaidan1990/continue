@@ -41,6 +41,7 @@ import {
 import { streamEditThunk } from "../../redux/thunks/edit";
 import {
   autosaveCurrentSession,
+  hasComposerDraft,
   loadLastSession,
 } from "../../redux/thunks/session";
 import { streamResponseThunk } from "../../redux/thunks/streamResponse";
@@ -140,11 +141,12 @@ export function Chat() {
   const currentSessionId = useAppSelector((state) => state.session.id);
   const currentSessionTitle = useAppSelector((state) => state.session.title);
   const currentSessionMode = useAppSelector((state) => state.session.mode);
+  const composerDraft = useAppSelector((state) => state.session.composerDraft);
 
   // Save incrementally while a response is streaming. The short debounce keeps
   // disk writes bounded while preserving recent messages/context on reload.
   useEffect(() => {
-    if (history.length === 0) {
+    if (history.length === 0 && !hasComposerDraft(composerDraft)) {
       return;
     }
     const timeout = setTimeout(() => {
@@ -161,6 +163,7 @@ export function Chat() {
     currentSessionId,
     currentSessionTitle,
     currentSessionMode,
+    composerDraft,
   ]);
 
   useEffect(() => {
