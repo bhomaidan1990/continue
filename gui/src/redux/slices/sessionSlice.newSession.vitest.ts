@@ -28,6 +28,54 @@ describe("sessionSlice newSession", () => {
     expect(next.compactionLoading).toEqual({});
   });
 
+
+  it("keeps pending editor diffs isolated by session when switching tabs", () => {
+    const pendingApplyState = {
+      streamId: "stream-session-a",
+      filepath: "/workspace/src/a.ts",
+      status: "done" as const,
+    };
+    const sessionA = {
+      ...INITIAL_SESSION_STATE,
+      id: "session-a",
+      codeBlockApplyStates: {
+        states: [pendingApplyState],
+        curIndex: 1,
+      },
+      applyStatesBySession: {},
+    };
+
+    const sessionB = sessionSlice.reducer(
+      sessionA,
+      newSession({
+        sessionId: "session-b",
+        title: "Session B",
+        workspaceDirectory: "/workspace",
+        history: [],
+      }),
+    );
+
+    expect(sessionB.codeBlockApplyStates.states).toEqual([]);
+    expect(sessionB.applyStatesBySession["session-a"]).toEqual([
+      pendingApplyState,
+    ]);
+
+    const restoredSessionA = sessionSlice.reducer(
+      sessionB,
+      newSession({
+        sessionId: "session-a",
+        title: "Session A",
+        workspaceDirectory: "/workspace",
+        history: [],
+      }),
+    );
+
+    expect(restoredSessionA.codeBlockApplyStates.states).toEqual([
+      pendingApplyState,
+    ]);
+    expect(restoredSessionA.codeBlockApplyStates.curIndex).toBe(0);
+  });
+
   it("restores the saved mode when loading a session", () => {
     const next = sessionSlice.reducer(
       { ...INITIAL_SESSION_STATE, mode: "agent" as const },
