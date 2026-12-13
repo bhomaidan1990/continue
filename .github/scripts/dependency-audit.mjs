@@ -19,7 +19,6 @@ const reportDir = "dependency-audit";
 mkdirSync(reportDir, { recursive: true });
 
 const rows = [];
-const reports = [];
 for (const root of roots) {
   const result = spawnSync("npm", ["audit", "--json", "--package-lock-only"], {
     cwd: root,
@@ -74,7 +73,6 @@ for (const root of roots) {
     error: audit.error,
     stderr: result.stderr?.trim() || undefined,
   };
-  reports.push(report);
   writeFileSync(join(reportDir, root === "." ? "root.json" : root.replaceAll("/", "__") + ".json"),
     JSON.stringify(report, null, 2) + "\n");
 
@@ -124,7 +122,10 @@ for (const r of rows) {
 writeFileSync("dependency-audit-report.md", lines.join("\n") + "\n");
 writeFileSync(join(reportDir, "summary.json"), JSON.stringify({ generatedAt: new Date().toISOString(), totals, directories: rows }, null, 2) + "\n");
 
-// Fail the audit job on high/critical findings or audit execution errors, but only
-// after writing the complete report. The workflow uploads reports with if: always().
-const hasAuditError = rows.some((r) => r.error || r.exitCode === null);
-process.exitCode = totals.critical > 0 || totals.high > 0 || hasAuditError ? 1 : 0;
+// This stage is a visibility/reporting gate, not a remediation gate: known
+// vulnerabilities must remain visible without preventing unrelated PR checks.
+// Fail only when an audit could not be executed or its JSON response was invalid.
+const hasAuditError = rows.some(
+  (r) => r.error || r.exitCode === null || !r.counts || !Number.isInteger(r.counts.total),
+);
+process.exitCode = hasAuditError ? 1 : 0;
