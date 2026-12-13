@@ -3,6 +3,11 @@ import { resolve } from "path";
 import tailwindcss from "tailwindcss";
 import { defineConfig } from "vitest/config";
 
+// Keep large ESM-only dependencies in bounded chunks without applying a
+// generic vendor split to packages with CommonJS interop requirements.
+const mermaidModulePattern = /node_modules[\\/](?:mermaid|@mermaid-js)[\\/]/;
+const markdownModulePattern = /node_modules[\\/](?:lowlight|highlight\\.js|rehype-[^\\/]+|remark(?:-[^\\/]+)?|react-remark|katex|micromark[^\\/]*|unist(?:-[^\\/]+)?|hast(?:-[^\\/]+)?|mdast(?:-[^\\/]+)?|vfile[^\\/]*|property-information|entities|bail|trough|zwitch|decode-named-character-reference|character-entities)[\\/]/;
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -19,22 +24,19 @@ export default defineConfig({
         entryFileNames: `assets/[name].js`,
         chunkFileNames: `assets/[name].js`,
         assetFileNames: `assets/[name].[ext]`,
-        // Group only the large ESM diagram/Markdown packages. A generic
-        // node_modules vendor group previously split CommonJS interop helpers
-        // across chunks and broke React at runtime in the webview.
+        // Group only the large ESM diagram/Markdown packages.
         codeSplitting: {
           groups: [
             {
               name: "mermaid",
-              test: /node_modules[\\/](?:mermaid|@mermaid-js)[\\/]/,
+              test: mermaidModulePattern,
               minSize: 20_000,
               maxSize: 400_000,
               priority: 20,
             },
             {
               name: "markdown",
-              test:
-                /node_modules[\\/](?:lowlight|highlight\\.js|rehype-[^\\/]+|remark(?:-[^\\/]+)?|react-remark|katex|micromark[^\\/]*|unist(?:-[^\\/]+)?|hast(?:-[^\\/]+)?|mdast(?:-[^\\/]+)?|vfile[^\\/]*|property-information|entities|bail|trough|zwitch|decode-named-character-reference|character-entities)[\\/]/,
+              test: markdownModulePattern,
               minSize: 20_000,
               maxSize: 400_000,
               priority: 10,
