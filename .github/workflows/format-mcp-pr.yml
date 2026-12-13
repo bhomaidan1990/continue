@@ -1,0 +1,60 @@
+name: Format MCP PR files
+
+on:
+  push:
+    branches:
+      - feat/mcp-lazy-tool-discovery-runtime
+
+permissions:
+  contents: write
+
+jobs:
+  prettier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install formatter dependencies
+        run: npm ci --ignore-scripts
+      - name: Format changed MCP files
+        run: |
+          npx prettier --write \
+            core/context/mcp/MCPConnection.ts \
+            core/context/mcp/MCPConnection.vitest.ts \
+            core/context/mcp/MCPManagerSingleton.ts \
+            core/context/mcp/MCPManagerSingleton.vitest.ts \
+            core/tools/callTool.mcp.vitest.ts \
+            core/tools/callTool.ts \
+            core/tools/implementations/searchMcpTools.ts \
+            core/tools/implementations/searchMcpTools.vitest.ts \
+            gui/src/redux/selectors/selectActiveTools.vitest.ts \
+            gui/src/redux/thunks/evaluateToolPolicies.ts \
+            gui/src/redux/thunks/evaluateToolPolicies.vitest.ts
+      - name: Commit formatting changes
+        run: |
+          if git diff --quiet; then
+            echo "All files are already formatted."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add \
+            core/context/mcp/MCPConnection.ts \
+            core/context/mcp/MCPConnection.vitest.ts \
+            core/context/mcp/MCPManagerSingleton.ts \
+            core/context/mcp/MCPManagerSingleton.vitest.ts \
+            core/tools/callTool.mcp.vitest.ts \
+            core/tools/callTool.ts \
+            core/tools/implementations/searchMcpTools.ts \
+            core/tools/implementations/searchMcpTools.vitest.ts \
+            gui/src/redux/selectors/selectActiveTools.vitest.ts \
+            gui/src/redux/thunks/evaluateToolPolicies.ts \
+            gui/src/redux/thunks/evaluateToolPolicies.vitest.ts
+          git commit -m "Apply Prettier formatting to MCP changes"
+          git push origin "HEAD:${{ github.ref_name }}"
