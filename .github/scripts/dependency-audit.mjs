@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const roots = [
@@ -41,6 +41,19 @@ for (const root of roots) {
 
   const metadata = audit.metadata?.vulnerabilities ?? {};
   const vulnerabilities = Object.values(audit.vulnerabilities ?? {});
+  let deprecatedDomException = [];
+  try {
+    const lockfile = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
+    deprecatedDomException = Object.entries(lockfile.packages ?? {})
+      .filter(([path, pkg]) =>
+        path.endsWith("node_modules/node-domexception") &&
+        pkg.resolved &&
+        !pkg.resolved.startsWith("file:")
+      )
+      .map(([path]) => path);
+  } catch (error) {
+    audit.error = `Unable to inspect package-lock.json: ${error.message}`;
+  }
   const report = {
     directory: root,
     lockfileAudit: true,
@@ -71,6 +84,7 @@ for (const root of roots) {
       fixAvailable: v.fixAvailable ?? false,
     })),
     error: audit.error,
+    deprecatedDomException,
     stderr: result.stderr?.trim() || undefined,
   };
   writeFileSync(join(reportDir, root === "." ? "root.json" : root.replaceAll("/", "__") + ".json"),
@@ -105,6 +119,9 @@ const lines = [
 ];
 for (const r of rows) {
   lines.push("", `### ${r.directory}`, "");
+  if (r.deprecatedDomException.length) {
+    lines.push(`Deprecated node-domexception registry dependency found at: ${r.deprecatedDomException.join(", ")}`);
+  }
   if (!r.vulnerabilities.length) {
     lines.push(r.error ? `Audit error: ${r.error}` : "No known vulnerabilities reported.");
     continue;
@@ -126,6 +143,11 @@ writeFileSync(join(reportDir, "summary.json"), JSON.stringify({ generatedAt: new
 // vulnerabilities must remain visible without preventing unrelated PR checks.
 // Fail only when an audit could not be executed or its JSON response was invalid.
 const hasAuditError = rows.some(
-  (r) => r.error || r.exitCode === null || !r.counts || !Number.isInteger(r.counts.total),
+  (r) =>
+    r.error ||
+    r.deprecatedDomException.length > 0 ||
+    r.exitCode === null ||
+    !r.counts ||
+    !Number.isInteger(r.counts.total),
 );
 process.exitCode = hasAuditError ? 1 : 0;
