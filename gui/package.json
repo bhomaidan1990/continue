@@ -101,17 +101,18 @@
     "@vitest/coverage-v8": "^5.1.2",
     "@vitest/ui": "^5.1.2",
     "autoprefixer": "^10.4.13",
-    "eslint": "^10.16.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-no-barrel-files": "^2.3.0",
-    "jsdom": "^25.0.1",
+    "jsdom": "^31.0.1",
     "postcss": "^8.4.21",
     "tailwindcss": "^3.2.7",
     "typescript": "^5.6.3",
     "vite": "^8.4.2",
     "vitest": "^5.1.2",
-    "@typescript-eslint/eslint-plugin": "^8.69.0",
-    "@typescript-eslint/parser": "^8.69.0",
-    "esbuild": "^0.28.2"
+    "@typescript-eslint/eslint-plugin": "^8.75.0",
+    "@typescript-eslint/parser": "^8.75.0",
+    "esbuild": "^0.28.2",
+    "@types/jsdom": "^30.0.0"
   },
   "engine-strict": true,
   "engines": {
