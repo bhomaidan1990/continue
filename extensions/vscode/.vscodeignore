@@ -7,6 +7,10 @@ src/**
 vsc-extension-quickstart.md
 **/tsconfig.json
 **/.eslintrc.json
+eslint.config.mjs
+tsconfig.e2e.json
+entitlements.plist
+settings.json
 **/*.map
 **/*.ts
 **/.env
@@ -15,6 +19,17 @@ node_modules/**
 
 **/.pytest_cache
 **/__pycache__
+**/__tests__/**
+**/test/**
+**/tests/**
+**/docs/**
+**/examples/**
+**/benchmarks/**
+**/benchmark/**
+**/*.test.js
+**/*.spec.js
+**/README*
+**/CHANGELOG*
 
 manual-testing-sandbox
 esbuild.js
