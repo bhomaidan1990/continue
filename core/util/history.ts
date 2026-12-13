@@ -127,6 +127,9 @@ export class HistoryManager {
     if (session.usage !== undefined) {
       orderedSession.usage = session.usage;
     }
+    if (session.composerState !== undefined) {
+      orderedSession.composerState = session.composerState;
+    }
 
     fs.writeFileSync(
       getSessionFilePath(session.sessionId),
