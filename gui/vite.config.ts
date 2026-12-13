@@ -6,21 +6,21 @@ import { defineConfig } from "vitest/config";
 // Keep large ESM-only dependencies in bounded chunks without applying a
 // generic vendor split to packages with CommonJS interop requirements.
 const modulePathPattern = (packages: string[]) =>
-  new RegExp(String.raw`node_modules[\\\\/](?:${packages.join("|")})[\\\\/]`);
+  new RegExp(`node_modules[\\\\/](?:${packages.join("|")})[\\\\/]`);
 
 const mermaidModulePattern = modulePathPattern(["mermaid", "@mermaid-js"]);
 const markdownModulePattern = modulePathPattern([
   "lowlight",
-  String.raw`highlight\\.js`,
-  String.raw`rehype-[^\\\\/]+`,
-  String.raw`remark(?:-[^\\\\/]+)?`,
+  "highlight\\.js",
+  "rehype-[^\\\\/]+",
+  "remark(?:-[^\\\\/]+)?",
   "react-remark",
   "katex",
-  String.raw`micromark[^\\\\/]*`,
-  String.raw`unist(?:-[^\\\\/]+)?`,
-  String.raw`hast(?:-[^\\\\/]+)?`,
-  String.raw`mdast(?:-[^\\\\/]+)?`,
-  String.raw`vfile[^\\\\/]*`,
+  "micromark[^\\\\/]*",
+  "unist(?:-[^\\\\/]+)?",
+  "hast(?:-[^\\\\/]+)?",
+  "mdast(?:-[^\\\\/]+)?",
+  "vfile[^\\\\/]*",
   "property-information",
   "entities",
   "bail",
