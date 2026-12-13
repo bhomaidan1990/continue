@@ -805,7 +805,8 @@ export default class DocsService {
         startUrl,
       });
       const rows = (await table
-        .query().where(`starturl = '${startUrl}'`)
+        .query()
+        .where(`starturl = '${startUrl}'`)
         .limit(1000)
         .toArray()) as LanceDbDocsRow[];
 
@@ -861,7 +862,8 @@ export default class DocsService {
       });
 
       const rows = (await table
-        .query().where(`starturl = '${startUrl}'`)
+        .query()
+        .where(`starturl = '${startUrl}'`)
         .select(["path"]) // Only select path to minimize data transfer
         .limit(99999999) // Default is 10, we want to show all
         .toArray()) as { path: string }[];
