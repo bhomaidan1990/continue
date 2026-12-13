@@ -1,6 +1,9 @@
+import { z } from "zod";
 import { editOutcomeEventAllSchema } from "./index.js";
 
-export const editOutcomeEventSchema_0_2_0 = editOutcomeEventAllSchema.pick({
+export const editOutcomeEventSchema_0_2_0: z.ZodObject<
+  Record<string, z.ZodType>
+> = editOutcomeEventAllSchema.pick({
   // base
   timestamp: true,
   userId: true,
@@ -24,10 +27,11 @@ export const editOutcomeEventSchema_0_2_0 = editOutcomeEventAllSchema.pick({
   filepath: true,
 });
 
-export const editOutcomeEventSchema_0_2_0_noCode =
-  editOutcomeEventSchema_0_2_0.omit({
-    prompt: true,
-    completion: true,
-    previousCode: true,
-    newCode: true,
-  });
+export const editOutcomeEventSchema_0_2_0_noCode: z.ZodObject<
+  Record<string, z.ZodType>
+> = editOutcomeEventSchema_0_2_0.omit({
+  prompt: true,
+  completion: true,
+  previousCode: true,
+  newCode: true,
+});

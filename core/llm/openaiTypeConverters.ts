@@ -979,7 +979,7 @@ function sanitizeResponsesInput(input: ResponseInput): ResponseInput {
       )
     )
       return true;
-    return validCallIds.has(item.call_id);
+    return item.call_id != null && validCallIds.has(item.call_id);
   });
 }
 

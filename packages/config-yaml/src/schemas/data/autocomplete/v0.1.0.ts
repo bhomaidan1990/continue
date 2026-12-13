@@ -1,6 +1,9 @@
+import { z } from "zod";
 import { autocompleteEventAllSchema } from "./index.js";
 
-export const autocompleteEventSchema_0_1_0 = autocompleteEventAllSchema.pick({
+export const autocompleteEventSchema_0_1_0: z.ZodObject<
+  Record<string, z.ZodType>
+> = autocompleteEventAllSchema.pick({
   disable: true,
   useFileSuffix: true,
   maxPromptTokens: true,
@@ -34,10 +37,11 @@ export const autocompleteEventSchema_0_1_0 = autocompleteEventAllSchema.pick({
   timestamp: true,
 });
 
-export const autocompleteEventSchema_0_1_0_noCode =
-  autocompleteEventSchema_0_1_0.omit({
-    prefix: true,
-    suffix: true,
-    prompt: true,
-    completion: true,
-  });
+export const autocompleteEventSchema_0_1_0_noCode: z.ZodObject<
+  Record<string, z.ZodType>
+> = autocompleteEventSchema_0_1_0.omit({
+  prefix: true,
+  suffix: true,
+  prompt: true,
+  completion: true,
+});

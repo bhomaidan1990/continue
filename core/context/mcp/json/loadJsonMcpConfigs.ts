@@ -112,7 +112,10 @@ export async function loadJsonMcpConfigs(
           );
         }
         const projectServers = Object.values(
-          claudeCodeFileParsed.data.projects,
+          claudeCodeFileParsed.data.projects as Record<
+            string,
+            { mcpServers?: Record<string, McpJsonConfig> }
+          >,
         ).map((v) => v.mcpServers);
         for (const mcpServers of projectServers) {
           if (mcpServers) {

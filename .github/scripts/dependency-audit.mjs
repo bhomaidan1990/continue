@@ -170,9 +170,8 @@ for (const r of rows) {
 writeFileSync("dependency-audit-report.md", lines.join("\n") + "\n");
 writeFileSync(join(reportDir, "summary.json"), JSON.stringify({ generatedAt: new Date().toISOString(), totals, directories: rows }, null, 2) + "\n");
 
-// This stage is a visibility/reporting gate, not a remediation gate: known
-// vulnerabilities must remain visible without preventing unrelated PR checks.
-// Fail only when an audit could not be executed or its JSON response was invalid.
+// Security is a merge gate: a successfully generated report is not a
+// successful audit when any independently installed tree still has findings.
 const hasAuditError = rows.some(
   (r) =>
     r.error ||
@@ -181,4 +180,13 @@ const hasAuditError = rows.some(
     !r.counts ||
     !Number.isInteger(r.counts.total),
 );
-process.exitCode = hasAuditError ? 1 : 0;
+const hasVulnerabilities = rows.some((r) => r.counts.total > 0);
+if (hasVulnerabilities) {
+  console.error(
+    `Dependency audit failed: ${totals.total} finding(s) remain across ${rows.length} dependency trees.`,
+  );
+}
+if (hasAuditError) {
+  console.error("Dependency audit failed because at least one tree could not be audited cleanly.");
+}
+process.exitCode = hasAuditError || hasVulnerabilities ? 1 : 0;
