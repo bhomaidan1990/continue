@@ -5,6 +5,7 @@ import {
 import { IContextProvider, IdeType } from "..";
 import { contextProviderClassFromName } from "../context/providers";
 import CurrentFileContextProvider from "../context/providers/CurrentFileContextProvider";
+import CodebaseContextProvider from "../context/providers/CodebaseContextProvider";
 import DiffContextProvider from "../context/providers/DiffContextProvider";
 import DocsContextProvider from "../context/providers/DocsContextProvider";
 import FileContextProvider from "../context/providers/FileContextProvider";
@@ -32,6 +33,8 @@ export function loadConfigContextProviders(
 
   const defaultProviders: IContextProvider[] = [
     new FileContextProvider({}),
+    // Retrieve relevant snippets from the opened workspace for every chat turn.
+    new CodebaseContextProvider({}),
     new CurrentFileContextProvider({}),
     new DiffContextProvider({}),
     new TerminalContextProvider({}),

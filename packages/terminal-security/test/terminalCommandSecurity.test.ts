@@ -2,6 +2,29 @@ import { describe, it, expect } from "vitest";
 import { evaluateTerminalCommandSecurity, ToolPolicy } from "../src/index.js";
 
 describe("evaluateTerminalCommandSecurity", () => {
+  describe("Safe workspace navigation and inspection", () => {
+    it("allows cd without prompting", () => {
+      expect(
+        evaluateTerminalCommandSecurity("allowedWithPermission", "cd src"),
+      ).toBe("allowedWithoutPermission");
+    });
+
+    it("allows common read-only shell commands without prompting", () => {
+      expect(
+        evaluateTerminalCommandSecurity(
+          "allowedWithPermission",
+          "cd src && ls && cat README.md",
+        ),
+      ).toBe("allowedWithoutPermission");
+    });
+
+    it("still requires permission for unknown commands", () => {
+      expect(
+        evaluateTerminalCommandSecurity("allowedWithoutPermission", "some-custom-command"),
+      ).toBe("allowedWithPermission");
+    });
+  });
+
   describe("Critical Risk - Always Disabled", () => {
     describe("System Destruction", () => {
       it("should disable rm -rf on root", () => {

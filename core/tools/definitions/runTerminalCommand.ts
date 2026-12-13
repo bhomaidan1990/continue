@@ -25,7 +25,9 @@ function getPreferredShell(): string {
 
 const PLATFORM_INFO = `Choose terminal commands and scripts optimized for ${os.platform()} and ${os.arch()} and shell ${getPreferredShell()}.`;
 
-const RUN_COMMAND_NOTES = `The shell is not stateful and will not remember any previous commands.\
+const RUN_COMMAND_NOTES = `The shell is not stateful and will not remember any previous commands.\\
+      Use normal platform shell commands directly (for example: pwd, ls, cd, cat, find, grep, head, tail, git).\\
+      Because each invocation starts in the workspace root, combine directory changes and follow-up commands in one call (for example: cd src && ls).\
       When a command is run in the background ALWAYS suggest using shell commands to stop it; NEVER suggest using Ctrl+C.\
       When suggesting subsequent shell commands ALWAYS format them in shell command blocks.\
       Do NOT perform actions requiring special/admin privileges.\

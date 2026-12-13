@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, MockedFunction, vi } from "vitest";
 import { contextProviderClassFromName } from "../context/providers";
 import CurrentFileContextProvider from "../context/providers/CurrentFileContextProvider";
+import CodebaseContextProvider from "../context/providers/CodebaseContextProvider";
 import DiffContextProvider from "../context/providers/DiffContextProvider";
 import FileContextProvider from "../context/providers/FileContextProvider";
 import ProblemsContextProvider from "../context/providers/ProblemsContextProvider";
@@ -14,6 +15,13 @@ vi.mock("../context/providers", () => ({
 }));
 
 // Mock all provider classes
+vi.mock("../context/providers/CodebaseContextProvider", () => ({
+  default: vi.fn().mockImplementation((options) => ({
+    description: { title: "codebase" },
+    options,
+  })),
+}));
+
 vi.mock("../context/providers/CurrentFileContextProvider", () => ({
   default: vi.fn().mockImplementation((options) => ({
     description: { title: "current-file" },
@@ -75,13 +83,14 @@ describe("loadConfigContextProviders", () => {
       const result = loadConfigContextProviders(undefined, false, "vscode");
 
       expect(result.errors).toEqual([]);
-      expect(result.providers).toHaveLength(6);
+      expect(result.providers).toHaveLength(9);
 
       // Verify all default providers are included
       const providerTitles = result.providers.map((p) => p.description.title);
       expect(providerTitles).toEqual(
         expect.arrayContaining([
           "file",
+          "codebase",
           "current-file",
           "diff",
           "terminal",
@@ -95,12 +104,13 @@ describe("loadConfigContextProviders", () => {
       const result = loadConfigContextProviders([], false, "vscode");
 
       expect(result.errors).toEqual([]);
-      expect(result.providers).toHaveLength(6);
+      expect(result.providers).toHaveLength(8);
 
       const providerTitles = result.providers.map((p) => p.description.title);
       expect(providerTitles).toEqual(
         expect.arrayContaining([
           "file",
+          "codebase",
           "current-file",
           "diff",
           "terminal",
@@ -114,11 +124,12 @@ describe("loadConfigContextProviders", () => {
       const result = loadConfigContextProviders([], false, "jetbrains");
 
       expect(result.errors).toEqual([]);
-      expect(result.providers).toHaveLength(4);
+      expect(result.providers).toHaveLength(5);
 
       const providerTitles = result.providers.map((p) => p.description.title);
       expect(providerTitles).toEqual(
-        expect.arrayContaining(["file", "current-file", "diff", "rules"]),
+        expect.arrayContaining(["file",
+          "codebase", "current-file", "diff", "rules"]),
       );
     });
   });
@@ -133,6 +144,7 @@ describe("loadConfigContextProviders", () => {
     expect(providerTitles).toEqual(
       expect.arrayContaining([
         "file",
+          "codebase",
         "current-file",
         "diff",
         "terminal",
@@ -221,7 +233,7 @@ describe("with valid config", () => {
     const result = loadConfigContextProviders(config, false, "vscode");
 
     expect(result.errors).toEqual([]);
-    expect(result.providers).toHaveLength(8); // 2 custom + 6 defaults
+    expect(result.providers).toHaveLength(8); // 2 custom + 7 defaults
 
     expect(mockProvider1).toHaveBeenCalledWith({
       name: "first-provider",
@@ -391,6 +403,7 @@ describe("default provider merging", () => {
     const config = [
       {
         provider: "file",
+          "codebase",
         name: "custom-file-provider",
         params: { maxFiles: 100 },
       },
@@ -405,6 +418,7 @@ describe("default provider merging", () => {
 
     const fileProviders = result.providers.filter(
       (p) => p.description.title === "file",
+          "codebase",
     );
     expect(fileProviders).toHaveLength(1);
 
@@ -442,6 +456,7 @@ describe("default provider merging", () => {
       expect.arrayContaining([
         "custom-only",
         "file",
+          "codebase",
         "current-file",
         "diff",
         "terminal",
@@ -477,6 +492,7 @@ describe("default provider merging", () => {
       .map((p) => p.description.title);
     expect(defaultTitles).toEqual([
       "file",
+          "codebase",
       "current-file",
       "diff",
       "terminal",
@@ -553,6 +569,7 @@ describe("edge cases", () => {
     // Should not duplicate - custom implementation should be used
     const fileProviders = result.providers.filter(
       (p) => p.description.title === "file",
+          "codebase",
     );
     expect(fileProviders).toHaveLength(1);
 
