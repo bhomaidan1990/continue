@@ -75,6 +75,42 @@ describe("sessionSlice newSession", () => {
     expect(restoredSessionA.codeBlockApplyStates.curIndex).toBe(0);
   });
 
+  it("restores the unsent composer draft when loading a session", () => {
+    const composerState = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Inspect this file " },
+            {
+              type: "mention",
+              attrs: {
+                id: "/workspace/src/main.ts",
+                label: "main.ts",
+                itemType: "file",
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    const next = sessionSlice.reducer(
+      INITIAL_SESSION_STATE,
+      newSession({
+        sessionId: "session-with-draft",
+        title: "Draft session",
+        workspaceDirectory: "/workspace",
+        history: [],
+        composerState,
+      }),
+    );
+
+    expect(next.composerDraft).toEqual(composerState);
+    expect(next.mainEditorContentTrigger).toEqual(composerState);
+  });
+
   it("restores the saved mode when loading a session", () => {
     const next = sessionSlice.reducer(
       { ...INITIAL_SESSION_STATE, mode: "agent" as const },
