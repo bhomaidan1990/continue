@@ -210,6 +210,7 @@ type SessionState = {
   id: string;
   streamAborter: AbortController;
   mainEditorContentTrigger?: JSONContent | undefined;
+  composerDraft: JSONContent;
   symbols: FileSymbolMap;
   mode: MessageModes;
   isInEdit: boolean;
@@ -239,6 +240,10 @@ export const INITIAL_SESSION_STATE: SessionState = {
   title: NEW_SESSION_TITLE,
   id: uuidv4(),
   streamAborter: new AbortController(),
+  composerDraft: {
+    type: "doc",
+    content: [{ type: "paragraph" }],
+  },
   symbols: {},
   mode: "agent",
   isInEdit: false,
@@ -341,6 +346,13 @@ export const sessionSlice = createSlice({
       action: PayloadAction<JSONContent | undefined>,
     ) => {
       state.mainEditorContentTrigger = action.payload;
+    },
+    setComposerDraft: (state, action: PayloadAction<JSONContent>) => {
+      if (
+        JSON.stringify(state.composerDraft) !== JSON.stringify(action.payload)
+      ) {
+        state.composerDraft = action.payload;
+      }
     },
     updateFileSymbols: (state, action: PayloadAction<FileSymbolMap>) => {
       state.symbols = {
@@ -710,7 +722,12 @@ export const sessionSlice = createSlice({
 
       state.isStreaming = false;
       state.symbols = {};
-      state.mainEditorContentTrigger = undefined;
+      state.composerDraft = payload?.composerState ?? {
+        type: "doc",
+        content: [{ type: "paragraph" }],
+      };
+      // Restore or clear the single TipTap editor whenever the active session changes.
+      state.mainEditorContentTrigger = state.composerDraft;
       state.isInEdit = false;
       state.newestToolbarPreviewForInput = {};
       state.compactionLoading = {};
@@ -1085,6 +1102,7 @@ export const {
   updateHistoryItemAtIndex,
   clearDanglingMessages,
   setMainEditorContentTrigger,
+  setComposerDraft,
   deleteMessage,
   deleteCompaction,
   setIsGatheringContext,
