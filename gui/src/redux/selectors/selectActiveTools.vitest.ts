@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { BuiltInToolNames } from "core/tools/builtIn";
 import { callMcpToolTool } from "core/tools/definitions/callMcpTool";
+import { createPlanTool } from "core/tools/definitions/createPlan";
+import { updatePlanTool } from "core/tools/definitions/updatePlan";
 import { searchMcpToolsTool } from "core/tools/definitions/searchMcpTools";
+
 import { selectActiveTools } from "./selectActiveTools";
+
+const terminalTool = {
+  type: "function" as const,
+  function: { name: BuiltInToolNames.RunTerminalCommand },
+  displayTitle: "Run Terminal Command",
+  readonly: true,
+  group: "Built-in",
+};
 
 const mcpTool = {
   type: "function" as const,
@@ -13,11 +24,46 @@ const mcpTool = {
   group: "GitHub",
 };
 
-function select(mode: string) {
+const customWriteTool = {
+  type: "function" as const,
+  function: { name: "custom_write" },
+  displayTitle: "Custom Write",
+  readonly: false,
+  group: "Custom",
+};
+
+const customReadTool = {
+  type: "function" as const,
+  function: { name: "custom_read" },
+  displayTitle: "Custom Read",
+  readonly: true,
+  group: "Custom",
+};
+
+const existingPlan = {
+  id: "plan-1",
+  title: "Test plan",
+  objective: "Test objective",
+  summary: "Test summary",
+  tasks: [],
+};
+
+function select(mode: string, withPlan = true) {
   return selectActiveTools({
-    session: { mode },
+    session: { mode, plan: withPlan ? existingPlan : undefined },
     config: {
-      config: { tools: [mcpTool, searchMcpToolsTool, callMcpToolTool] },
+      config: {
+        tools: [
+          mcpTool,
+          searchMcpToolsTool,
+          callMcpToolTool,
+          createPlanTool,
+          updatePlanTool,
+          terminalTool,
+          customWriteTool,
+          customReadTool,
+        ],
+      },
     },
     ui: { toolSettings: {}, toolGroupSettings: {} },
   } as any);
@@ -29,12 +75,29 @@ describe("selectActiveTools with MCP discovery", () => {
     expect(names).not.toContain("github_create_pull_request");
     expect(names).toContain(BuiltInToolNames.SearchMcpTools);
     expect(names).toContain(BuiltInToolNames.CallMcpTool);
+    expect(names).toContain(BuiltInToolNames.RunTerminalCommand);
+    expect(names).toContain(BuiltInToolNames.UpdatePlan);
+    expect(names).not.toContain(BuiltInToolNames.CreatePlan);
   });
 
-  it("keeps the discovery and guarded invocation tools available in Plan mode", () => {
+  it("does not expose plan progress controls before a plan exists", () => {
+    const names = select("agent", false).map((tool) => tool.function.name);
+    expect(names).not.toContain(BuiltInToolNames.UpdatePlan);
+  });
+
+  it("exposes only explicitly read-only custom tools in Plan mode", () => {
+    const names = select("plan").map((tool) => tool.function.name);
+    expect(names).toContain("custom_read");
+    expect(names).not.toContain("custom_write");
+  });
+
+  it("exposes plan controls but never MCP invocation in Plan mode", () => {
     const names = select("plan").map((tool) => tool.function.name);
     expect(names).not.toContain("github_create_pull_request");
-    expect(names).toContain(BuiltInToolNames.SearchMcpTools);
-    expect(names).toContain(BuiltInToolNames.CallMcpTool);
+    expect(names).not.toContain(BuiltInToolNames.SearchMcpTools);
+    expect(names).not.toContain(BuiltInToolNames.CallMcpTool);
+    expect(names).not.toContain(BuiltInToolNames.RunTerminalCommand);
+    expect(names).toContain(BuiltInToolNames.CreatePlan);
+    expect(names).toContain(BuiltInToolNames.UpdatePlan);
   });
 });

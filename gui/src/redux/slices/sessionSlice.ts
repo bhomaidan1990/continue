@@ -17,6 +17,7 @@ import {
   FileSymbolMap,
   McpUiState,
   MessageModes,
+  PlanDocument,
   PromptLog,
   RuleMetadata,
   Session,
@@ -213,6 +214,7 @@ type SessionState = {
   composerDraft: JSONContent;
   symbols: FileSymbolMap;
   mode: MessageModes;
+  plan?: PlanDocument;
   isInEdit: boolean;
   codeBlockApplyStates: {
     states: ApplyState[];
@@ -246,6 +248,7 @@ export const INITIAL_SESSION_STATE: SessionState = {
   },
   symbols: {},
   mode: "agent",
+  plan: undefined,
   isInEdit: false,
   codeBlockApplyStates: {
     states: [],
@@ -717,6 +720,7 @@ export const sessionSlice = createSlice({
       };
 
       state.lastSessionId = state.id;
+
       state.streamAborter.abort();
       state.streamAborter = new AbortController();
 
@@ -736,6 +740,7 @@ export const sessionSlice = createSlice({
       state.isPruned = false;
       state.contextPercentage = undefined;
       state.mode = payload?.mode ?? "agent";
+      state.plan = payload?.plan;
 
       if (payload) {
         state.history = payload.history as any;
@@ -998,6 +1003,12 @@ export const sessionSlice = createSlice({
     setMode: (state, action: PayloadAction<MessageModes>) => {
       state.mode = action.payload;
     },
+    setPlan: (state, action: PayloadAction<PlanDocument | undefined>) => {
+      state.plan = action.payload;
+    },
+    clearPlan: (state) => {
+      state.plan = undefined;
+    },
     setIsInEdit: (state, action: PayloadAction<boolean>) => {
       state.isInEdit = action.payload;
     },
@@ -1117,6 +1128,8 @@ export const {
   updateToolCallOutput,
   setProcessedToolCallArgs,
   setMode,
+  setPlan,
+  clearPlan,
   setIsSessionMetadataLoading,
   setAllSessionMetadata,
   addSessionMetadata,

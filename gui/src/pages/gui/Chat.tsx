@@ -24,6 +24,7 @@ import ContinueInputBox from "../../components/mainInput/ContinueInputBox";
 import { useOnboardingCard } from "../../components/OnboardingCard";
 import StepContainer from "../../components/StepContainer";
 import { ChangesPanel } from "../../components/ChangesPanel/ChangesPanel";
+import { PlanPanel } from "../../components/PlanPanel/PlanPanel";
 import { TabBar } from "../../components/TabBar/TabBar";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useWebviewListener } from "../../hooks/useWebviewListener";
@@ -141,6 +142,7 @@ export function Chat() {
   const currentSessionId = useAppSelector((state) => state.session.id);
   const currentSessionTitle = useAppSelector((state) => state.session.title);
   const currentSessionMode = useAppSelector((state) => state.session.mode);
+  const currentPlan = useAppSelector((state) => state.session.plan);
   const composerDraft = useAppSelector((state) => state.session.composerDraft);
 
   // Save incrementally while a response is streaming. The short debounce keeps
@@ -163,6 +165,7 @@ export function Chat() {
     currentSessionId,
     currentSessionTitle,
     currentSessionMode,
+    currentPlan,
     composerDraft,
   ]);
 
@@ -415,6 +418,7 @@ export function Chat() {
   return (
     <>
       {showSessionTabs !== false && !isInEdit && <TabBar ref={tabsRef} />}
+      {!isInEdit && <PlanPanel />}
       {!isInEdit && <ChangesPanel />}
       {widget}
 

@@ -31,6 +31,8 @@ export const getConfigDependentToolDefinitions = async (
     toolDefinitions.codebaseTool,
     toolDefinitions.searchMcpToolsTool,
     toolDefinitions.callMcpToolTool,
+    toolDefinitions.createPlanTool,
+    toolDefinitions.updatePlanTool,
   );
 
   if (enableExperimentalTools) {

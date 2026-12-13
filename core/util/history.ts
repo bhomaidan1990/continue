@@ -127,6 +127,9 @@ export class HistoryManager {
     if (session.usage !== undefined) {
       orderedSession.usage = session.usage;
     }
+    if (session.plan !== undefined) {
+      orderedSession.plan = session.plan;
+    }
     if (session.composerState !== undefined) {
       orderedSession.composerState = session.composerState;
     }
