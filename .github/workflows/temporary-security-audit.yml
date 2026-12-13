@@ -42,8 +42,11 @@ jobs:
             report="$RUNNER_TEMP/npm-audit-$(echo "$directory" | tr '/.' '__').json"
             error_file="$report.stderr"
             echo "::group::npm audit: $directory"
-            npm --prefix "$directory" audit --json > "$report" 2> "$error_file"
-            audit_status=$?
+            if npm --prefix "$directory" audit --json > "$report" 2> "$error_file"; then
+              audit_status=0
+            else
+              audit_status=$?
+            fi
             node - "$directory" "$report" <<'NODE'
           const fs = require("node:fs");
           const [directory, reportPath] = process.argv.slice(2);
