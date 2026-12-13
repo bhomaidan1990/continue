@@ -82,7 +82,9 @@ if (isLinuxTarget) {
   const hostUsesGlibc = Boolean(runtimeReport?.header?.glibcVersionRuntime);
   if (isAlpineTarget === hostUsesGlibc) {
     throw new Error(
-      `Linux target libc does not match the build host (target: ${isAlpineTarget ? "musl" : "glibc"}).`,
+      `Linux target libc does not match the build host (target: ${
+        isAlpineTarget ? "musl" : "glibc"
+      }).`,
     );
   }
 }
