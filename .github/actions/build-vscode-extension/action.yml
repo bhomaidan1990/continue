@@ -104,7 +104,7 @@ runs:
       shell: bash
       run: |
         cd gui
-        npm run build --max-old-space-size=4096
+        npm run build
       env:
         NODE_OPTIONS: "--max-old-space-size=4096"
 
