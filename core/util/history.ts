@@ -92,7 +92,16 @@ export class HistoryManager {
     try {
       const sessionFile = getSessionFilePath(sessionId);
       if (!fs.existsSync(sessionFile)) {
-        throw new Error(`Session file ${sessionFile} does not exist`);
+        // Stale ID from persisted GUI state: heal by creating a fresh
+        // empty session file so future loads succeed silently.
+        const fresh: Session = {
+          history: [],
+          title: NEW_SESSION_TITLE,
+          workspaceDirectory: "",
+          sessionId,
+        };
+        this.save(fresh);
+        return fresh;
       }
       const session: Session = JSON.parse(fs.readFileSync(sessionFile, "utf8"));
       session.sessionId = sessionId;

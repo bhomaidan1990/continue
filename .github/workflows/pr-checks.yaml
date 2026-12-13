@@ -114,7 +114,8 @@ jobs:
   release:
     name: Tag and publish VSIX release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [prettier-check, vscode-checks, vscode-package, dependency-security-audit]
+    needs:
+      [prettier-check, vscode-checks, vscode-package, dependency-security-audit]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -134,11 +135,22 @@ jobs:
           dry_run: true
           custom_release_rules: "feat:minor,fix:patch,perf:patch,build:patch,ci:patch,chore:patch,docs:patch,refactor:patch,revert:patch,test:patch"
 
+      - name: Floor major version at 2
+        id: version
+        if: steps.tag.outputs.new_tag != ''
+        env:
+          CALCULATED_TAG: ${{ steps.tag.outputs.new_tag }}
+        run: |
+          ver="${CALCULATED_TAG#v}"; major="${ver%%.*}"; rest="${ver#*.}"
+          if [ "$major" -lt 2 ]; then tag="v2.$rest"; else tag="$CALCULATED_TAG"; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
       - name: Set extension version to release version
         if: steps.tag.outputs.new_tag != ''
         working-directory: extensions/vscode
         env:
-          RELEASE_VERSION: ${{ steps.tag.outputs.new_version }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: npm version "$RELEASE_VERSION" --no-git-tag-version
 
       - name: Build release VSIX
@@ -159,6 +171,7 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           release_branches: main
           fetch_all_tags: true
+          custom_tag: ${{ steps.version.outputs.tag }}
           custom_release_rules: "feat:minor,fix:patch,perf:patch,build:patch,ci:patch,chore:patch,docs:patch,refactor:patch,revert:patch,test:patch"
 
       - name: Publish GitHub Release with VSIX

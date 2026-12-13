@@ -44,9 +44,15 @@ const markdownModulePattern = modulePathPattern([
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  // Webview assets must resolve relative to the script URL, not origin root.
+  base: "./",
   plugins: [react(), tailwindcss()],
   build: {
     sourcemap: true,
+    // Webview preload deps resolve against the document root, not the
+    // script URL, so preloaded chunks/CSS 401. Static/dynamic imports
+    // are relative and load fine without preload hints.
+    modulePreload: false,
 
     // Change the output .js filename to not include a hash
     rolldownOptions: {

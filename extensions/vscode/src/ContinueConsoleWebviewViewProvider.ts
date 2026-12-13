@@ -189,12 +189,16 @@ export class ContinueConsoleWebviewViewProvider
     };
 
     const nonce = getNonce();
+    const vscMediaUrl: string = panel.webview
+      .asWebviewUri(vscode.Uri.joinPath(extensionUri, "gui"))
+      .toString();
 
     return `<!DOCTYPE html>
     <html lang="en">
       <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <base href="${vscMediaUrl}/">
         <script>const vscode = acquireVsCodeApi();</script>
         <link href="${styleMainUri}" rel="stylesheet">
 

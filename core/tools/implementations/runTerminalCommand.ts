@@ -6,6 +6,16 @@ import { ContinueError, ContinueErrorReason } from "../../util/errors";
 // Default timeout for terminal commands (2 minutes)
 const DEFAULT_TOOL_TIMEOUT_MS = 120_000;
 
+// Strip ANSI escape sequences (colors, cursor movement) so tool output
+// returned to the model and shown in the GUI is plain text. Commands
+// like tree and ls --color otherwise leak raw escape codes into context.
+const ANSI_ESCAPE_REGEX =
+  // eslint-disable-next-line no-control-regex
+  /\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007]*(?:\u0007|\u001b\\)|\u001b[@-Z\\-_]/g;
+export function stripAnsiEscapes(text: string): string {
+  return text.replace(ANSI_ESCAPE_REGEX, "");
+}
+
 // Automatically decode the buffer according to the platform to avoid garbled Chinese
 function getDecodedOutput(data: Buffer): string {
   if (process.platform === "win32") {
@@ -206,7 +216,7 @@ export const runTerminalCommandImpl: ToolImpl = async (args, extras) => {
             // Skip if this process has been backgrounded
             if (isProcessBackgrounded(toolCallId)) return;
 
-            const newOutput = getDecodedOutput(data);
+            const newOutput = stripAnsiEscapes(getDecodedOutput(data));
             terminalOutput += newOutput;
 
             // Update the tracked output for potential cancellation notifications
@@ -237,7 +247,7 @@ export const runTerminalCommandImpl: ToolImpl = async (args, extras) => {
             // Skip if this process has been backgrounded
             if (isProcessBackgrounded(toolCallId)) return;
 
-            const newOutput = getDecodedOutput(data);
+            const newOutput = stripAnsiEscapes(getDecodedOutput(data));
             terminalOutput += newOutput;
 
             // Update the tracked output for potential cancellation notifications
