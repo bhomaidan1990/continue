@@ -1,7 +1,11 @@
 import { lazy, Suspense } from "react";
 import { RouterProvider, createMemoryRouter } from "react-router-dom";
 import Layout from "./components/Layout";
-import { MainEditorProvider } from "./components/mainInput/TipTapEditor";
+const MainEditorProvider = lazy(() =>
+  import("./components/mainInput/TipTapEditor").then((module) => ({
+    default: module.MainEditorProvider,
+  })),
+);
 import { SubmenuContextProvidersProvider } from "./context/SubmenuContextProviders";
 import { VscThemeProvider } from "./context/VscTheme";
 import ParallelListeners from "./hooks/ParallelListeners";
@@ -55,13 +59,13 @@ const router = createMemoryRouter([
 function App() {
   return (
     <VscThemeProvider>
-      <MainEditorProvider>
-        <SubmenuContextProvidersProvider>
-          <Suspense fallback={null}>
+      <Suspense fallback={null}>
+        <MainEditorProvider>
+          <SubmenuContextProvidersProvider>
             <RouterProvider router={router} />
-          </Suspense>
-        </SubmenuContextProvidersProvider>
-      </MainEditorProvider>
+          </SubmenuContextProvidersProvider>
+        </MainEditorProvider>
+      </Suspense>
       <ParallelListeners />
     </VscThemeProvider>
   );
