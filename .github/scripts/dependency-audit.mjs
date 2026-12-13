@@ -43,12 +43,15 @@ for (const root of roots) {
   const vulnerabilities = Object.values(audit.vulnerabilities ?? {});
   let deprecatedDomException = [];
   try {
-    const lockfile = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
+    const lockfile = JSON.parse(
+      readFileSync(join(root, "package-lock.json"), "utf8"),
+    );
     deprecatedDomException = Object.entries(lockfile.packages ?? {})
-      .filter(([path, pkg]) =>
-        path.endsWith("node_modules/node-domexception") &&
-        pkg.resolved &&
-        !pkg.resolved.startsWith("file:")
+      .filter(
+        ([path, pkg]) =>
+          path.endsWith("node_modules/node-domexception") &&
+          pkg.resolved &&
+          !pkg.resolved.startsWith("file:"),
       )
       .map(([path]) => path);
   } catch (error) {
@@ -87,8 +90,13 @@ for (const root of roots) {
     deprecatedDomException,
     stderr: result.stderr?.trim() || undefined,
   };
-  writeFileSync(join(reportDir, root === "." ? "root.json" : root.replaceAll("/", "__") + ".json"),
-    JSON.stringify(report, null, 2) + "\n");
+  writeFileSync(
+    join(
+      reportDir,
+      root === "." ? "root.json" : root.replaceAll("/", "__") + ".json",
+    ),
+    JSON.stringify(report, null, 2) + "\n",
+  );
 
   rows.push(report);
   console.log(
@@ -120,20 +128,34 @@ const lines = [
 for (const r of rows) {
   lines.push("", `### ${r.directory}`, "");
   if (r.deprecatedDomException.length) {
-    lines.push(`Deprecated node-domexception registry dependency found at: ${r.deprecatedDomException.join(", ")}`);
+    lines.push(
+      `Deprecated node-domexception registry dependency found at: ${r.deprecatedDomException.join(", ")}`,
+    );
   }
   if (!r.vulnerabilities.length) {
     lines.push(r.error ? `Audit error: ${r.error}` : "No known vulnerabilities reported.");
     continue;
   }
-  lines.push("| Package | Severity | Direct? | Affected range | Fix available? | Advisory / dependency path |",
-    "|---|---|---:|---|---|");
+  lines.push(
+    "| Package | Severity | Direct? | Affected range | Fix available? | Advisory / dependency path |",
+    "|---|---|---:|---|---|",
+  );
   for (const v of r.vulnerabilities) {
-    const via = v.via.map((item) =>
-      typeof item === "string" ? item : (item.url ? `[${item.title ?? item.name}](${item.url})` : item.title ?? item.name)
-    ).join("<br>");
-    lines.push(`| ${v.name} | ${v.severity} | ${v.direct ? "yes" : "no"} | ${v.range ?? "—"} | ${v.fixAvailable ? JSON.stringify(v.fixAvailable) : "no"} | ${via || "—"} |`);
-    if (v.nodes.length) lines.push(`| ↳ installed at | | | | | ${v.nodes.join("<br>")} |`);
+    const via = v.via
+      .map((item) =>
+        typeof item === "string"
+          ? item
+          : item.url
+            ? `[${item.title ?? item.name}](${item.url})`
+            : (item.title ?? item.name),
+      )
+      .join("<br>");
+    lines.push(
+      `| ${v.name} | ${v.severity} | ${v.direct ? "yes" : "no"} | ${v.range ?? "—"} | ${v.fixAvailable ? JSON.stringify(v.fixAvailable) : "no"} | ${via || "—"} |`,
+    );
+    if (v.nodes.length) {
+      lines.push(`| ↳ installed at | | | | | ${v.nodes.join("<br>")} |`);
+    }
   }
 }
 writeFileSync("dependency-audit-report.md", lines.join("\n") + "\n");
