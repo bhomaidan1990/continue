@@ -5,8 +5,30 @@ import { defineConfig } from "vitest/config";
 
 // Keep large ESM-only dependencies in bounded chunks without applying a
 // generic vendor split to packages with CommonJS interop requirements.
-const mermaidModulePattern = /node_modules[\\/](?:mermaid|@mermaid-js)[\\/]/;
-const markdownModulePattern = /node_modules[\\/](?:lowlight|highlight\\.js|rehype-[^\\/]+|remark(?:-[^\\/]+)?|react-remark|katex|micromark[^\\/]*|unist(?:-[^\\/]+)?|hast(?:-[^\\/]+)?|mdast(?:-[^\\/]+)?|vfile[^\\/]*|property-information|entities|bail|trough|zwitch|decode-named-character-reference|character-entities)[\\/]/;
+const modulePathPattern = (packages: string[]) =>
+  new RegExp(String.raw`node_modules[\\\\/](?:${packages.join("|")})[\\\\/]`);
+
+const mermaidModulePattern = modulePathPattern(["mermaid", "@mermaid-js"]);
+const markdownModulePattern = modulePathPattern([
+  "lowlight",
+  String.raw`highlight\\.js`,
+  String.raw`rehype-[^\\\\/]+`,
+  String.raw`remark(?:-[^\\\\/]+)?`,
+  "react-remark",
+  "katex",
+  String.raw`micromark[^\\\\/]*`,
+  String.raw`unist(?:-[^\\\\/]+)?`,
+  String.raw`hast(?:-[^\\\\/]+)?`,
+  String.raw`mdast(?:-[^\\\\/]+)?`,
+  String.raw`vfile[^\\\\/]*`,
+  "property-information",
+  "entities",
+  "bail",
+  "trough",
+  "zwitch",
+  "decode-named-character-reference",
+  "character-entities",
+]);
 
 // https://vitejs.dev/config/
 export default defineConfig({
