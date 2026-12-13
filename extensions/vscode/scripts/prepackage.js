@@ -349,7 +349,10 @@ void (async () => {
       { dereference: true },
       (error) => {
         if (error) {
-          console.error("[error] Error copying @vscode/sqlite3 runtime package", error);
+          console.error(
+            "[error] Error copying @vscode/sqlite3 runtime package",
+            error,
+          );
           reject(error);
         } else {
           const packageJson = path.join(
@@ -359,7 +362,9 @@ void (async () => {
           if (!fs.existsSync(packageJson)) {
             reject(new Error("@vscode/sqlite3 package.json was not copied"));
           } else {
-            console.log("[info] Copied @vscode/sqlite3 runtime package and native binding");
+            console.log(
+              "[info] Copied @vscode/sqlite3 runtime package and native binding",
+            );
             resolve();
           }
         }
