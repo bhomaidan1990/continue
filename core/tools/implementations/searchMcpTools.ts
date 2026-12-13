@@ -55,16 +55,47 @@ export const searchMcpToolsImpl: ToolImpl = async (
   const queryTokens = tokenize(query);
   const broadDiscoveryTokens = new Set([
     "all",
+    "are",
     "available",
+    "can",
+    "connected",
+    "do",
+    "have",
+    "i",
+    "is",
     "list",
+    "me",
+    "mcp",
+    "my",
+    "of",
+    "please",
+    "show",
+    "tell",
+    "the",
+    "there",
+    "to",
+    "tool",
+    "tools",
+    "use",
+    "what",
+    "which",
+    "you",
+  ]);
+  const broadDiscoveryIntentTokens = new Set([
+    "all",
+    "available",
+    "connected",
+    "list",
+    "mcp",
     "show",
     "tool",
     "tools",
-    "mcp",
-    "what",
-    "me",
   ]);
+  const hasDiscoveryIntent = queryTokens.some((token) =>
+    broadDiscoveryIntentTokens.has(token),
+  );
   const isBroadDiscovery =
+    hasDiscoveryIntent &&
     queryTokens.length > 0 &&
     queryTokens.every((token) => broadDiscoveryTokens.has(token));
   const candidates = (extras.config.mcpServerStatuses ?? [])

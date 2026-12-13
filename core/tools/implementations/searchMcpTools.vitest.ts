@@ -77,6 +77,32 @@ describe("searchMcpToolsImpl", () => {
     expect(results[0].content).toContain("No connected MCP tools matched");
   });
 
+  it("supports natural-language questions about available MCP tools", async () => {
+    const results = await searchMcpToolsImpl(
+      { query: "what MCP tools are available to me" },
+      makeExtras([
+        {
+          id: "server",
+          name: "Custom",
+          status: "connected",
+          tools: [
+            {
+              name: "do_one",
+              description: "First action",
+              inputSchema: { type: "object" },
+            },
+            {
+              name: "do_two",
+              description: "Second action",
+              inputSchema: { type: "object" },
+            },
+          ],
+        },
+      ]),
+    );
+    expect(JSON.parse(results[0].content).tools).toHaveLength(2);
+  });
+
   it("supports broad discovery requests such as listing available tools", async () => {
     const results = await searchMcpToolsImpl(
       { query: "show all available tools" },
