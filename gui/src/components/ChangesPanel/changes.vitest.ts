@@ -1,6 +1,11 @@
-import { ApplyState } from "core";
+import { ApplyState, ToolCallState } from "core";
+import { BuiltInToolNames } from "core/tools/builtIn";
 import { describe, expect, it } from "vitest";
-import { getReviewableApplyStates, groupPendingFileChanges } from "./changes";
+import {
+  getReviewableApplyStates,
+  groupConversationFileChanges,
+  groupPendingFileChanges,
+} from "./changes";
 
 describe("Changes panel grouping", () => {
   it("groups pending operations by filepath and preserves their stream IDs", () => {
@@ -43,6 +48,37 @@ describe("Changes panel grouping", () => {
       filepath: "/workspace/src/b.ts",
       diffCount: 1,
     });
+  });
+
+  it("includes successfully created files without inventing review actions", () => {
+    const createdFileToolCall = {
+      status: "done",
+      toolCall: {
+        function: { name: BuiltInToolNames.CreateNewFile },
+      },
+      output: [
+        {
+          name: "newFeature.ts",
+          description: "/workspace/src/newFeature.ts",
+          content: "File created successfully",
+          uri: {
+            type: "file",
+            value: "/workspace/src/newFeature.ts",
+          },
+        },
+      ],
+    } as unknown as ToolCallState;
+
+    const files = groupConversationFileChanges([], [createdFileToolCall]);
+
+    expect(files).toEqual([
+      {
+        filepath: "/workspace/src/newFeature.ts",
+        applyStates: [],
+        diffCount: 1,
+        created: true,
+      },
+    ]);
   });
 
   it("exposes only completed diffs to accept/reject controls", () => {
