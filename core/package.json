@@ -151,7 +151,8 @@
     "cheerio": {
       "encoding-sniffer": "^1.0.2"
     },
-    "minimatch": "$minimatch"
+    "minimatch": "$minimatch",
+    "node-domexception": "file:../packages/node-domexception-shim"
   },
   "allowScripts": {
     "@parcel/watcher@2.6.0": true,
