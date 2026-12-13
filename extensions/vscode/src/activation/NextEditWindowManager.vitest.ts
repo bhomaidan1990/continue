@@ -330,7 +330,7 @@ describe("NextEditWindowManager", () => {
       executeCommand.mockClear();
 
       // Make executeCommand take random time and track completions
-      executeCommand.mockImplementation((cmd, key, value) => {
+      executeCommand.mockImplementation((cmd: string, key: string, value: unknown) => {
         const operationId = `${value ? "reserve" : "free"}-${Date.now()}-${Math.random()}`;
         return new Promise((resolve) => {
           setTimeout(() => {
@@ -442,10 +442,10 @@ describe("NextEditWindowManager", () => {
 
       // Track actual VS Code context values set
       const contextValues: boolean[] = [];
-      executeCommand.mockImplementation((cmd, key, value) => {
+      executeCommand.mockImplementation((cmd: string, key: string, value: unknown) => {
         if (cmd === "setContext") {
           //@ts-ignore
-          contextValues.push(value);
+          contextValues.push(Boolean(value));
         }
         return Promise.resolve(undefined);
       });
@@ -473,10 +473,10 @@ describe("NextEditWindowManager", () => {
 
       // Track all setContext calls
       const contextCalls: boolean[] = [];
-      executeCommand.mockImplementation((cmd, key, value) => {
+      executeCommand.mockImplementation((cmd: string, key: string, value: unknown) => {
         if (cmd === "setContext" && key === "nextEditWindowActive") {
           //@ts-ignore
-          contextCalls.push(value);
+          contextCalls.push(Boolean(value));
         }
         return Promise.resolve();
       });
@@ -504,10 +504,10 @@ describe("NextEditWindowManager", () => {
 
       // Track all setContext calls
       const contextCalls: boolean[] = [];
-      executeCommand.mockImplementation((cmd, key, value) => {
+      executeCommand.mockImplementation((cmd: string, key: string, value: unknown) => {
         if (cmd === "setContext" && key === "nextEditWindowActive") {
           //@ts-ignore
-          contextCalls.push(value);
+          contextCalls.push(Boolean(value));
         }
         return Promise.resolve();
       });
@@ -543,10 +543,10 @@ describe("NextEditWindowManager", () => {
 
       // Track all setContext calls
       const contextCalls: boolean[] = [];
-      executeCommand.mockImplementation((cmd, key, value) => {
+      executeCommand.mockImplementation((cmd: string, key: string, value: unknown) => {
         if (cmd === "setContext" && key === "nextEditWindowActive") {
           //@ts-ignore
-          contextCalls.push(value);
+          contextCalls.push(Boolean(value));
           // Add small delay to simulate real async behavior
           return new Promise((resolve) => setTimeout(resolve, 5));
         }
