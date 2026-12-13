@@ -46,7 +46,6 @@ export interface TipTapEditorProps {
   inputId: string;
 }
 
-
 function TipTapEditorInner(props: TipTapEditorProps) {
   const dispatch = useAppDispatch();
   const mainEditorContext = useMainEditor();
