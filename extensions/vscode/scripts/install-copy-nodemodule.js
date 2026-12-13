@@ -34,7 +34,9 @@ async function installNodeModuleInTempDirAndCopyToCurrent(packageName, toCopy) {
     process.chdir(tempDir);
 
     // Initialize a new package.json and install the package
-    execCmdSync(`npm init -y && npm i ${packageName} --no-save --no-audit --no-fund`);
+    execCmdSync(
+      `npm init -y && npm i ${packageName} --no-save --no-audit --no-fund`,
+    );
 
     console.log(
       `Contents of: ${packageName}`,
@@ -46,7 +48,8 @@ async function installNodeModuleInTempDirAndCopyToCurrent(packageName, toCopy) {
 
     // Remove existing destination directory to ensure fresh copy
     // ncp's clobber option doesn't reliably overwrite cached files
-    const packageSubdir = packageName.replace("@lancedb/", "");
+    const packageBaseName = packageName.replace(/@[^@]+$/, "");
+    const packageSubdir = packageBaseName.replace("@lancedb/", "");
     const destDir = path.join(
       currentDir,
       "node_modules",

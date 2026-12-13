@@ -1,7 +1,7 @@
 import fs from "fs";
 
 import { open } from "sqlite";
-import sqlite3 from "sqlite3";
+import * as sqlite3 from "@vscode/sqlite3";
 
 import { DatabaseConnection } from "../indexing/refreshIndex.js";
 

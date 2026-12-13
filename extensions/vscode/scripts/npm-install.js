@@ -12,13 +12,13 @@ const { continueDir } = require("./utils");
 async function installNodeModulesInGui() {
   process.chdir(path.join(continueDir, "gui"));
   execCmdSync("npm ci");
-  console.log("[info] npm install in gui completed");
+  console.log("[info] npm ci in gui completed");
 }
 
 async function installNodeModulesInVscode() {
   process.chdir(path.join(continueDir, "extensions", "vscode"));
   execCmdSync("npm ci");
-  console.log("[info] npm install in extensions/vscode completed");
+  console.log("[info] npm ci in extensions/vscode completed");
 }
 
 process.on("message", (msg) => {

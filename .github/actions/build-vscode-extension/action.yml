@@ -104,7 +104,7 @@ runs:
       shell: bash
       run: |
         cd gui
-        npm run build --max-old-space-size=4096
+        npm run build
       env:
         NODE_OPTIONS: "--max-old-space-size=4096"
 
@@ -112,13 +112,11 @@ runs:
       shell: bash
       env:
         CONTINUE_VSCODE_TARGET: ${{ steps.set-target.outputs.target }}
-      env:
         SKIP_NPM_INSTALLS: "true"
       run: |
         cd extensions/vscode
         export CONTINUE_VSCODE_TARGET="${{ steps.set-target.outputs.target }}"
         npm run prepackage -- --target ${{ steps.set-target.outputs.target }}
-
 
     - name: Modify package.json version with commit SHA
       if: inputs.commit-sha != ''

@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 
 import plimit from "p-limit";
 import { open, type Database } from "sqlite";
-import sqlite3 from "sqlite3";
+import * as sqlite3 from "@vscode/sqlite3";
 
 import { FileStatsMap, IndexTag, IndexingProgressUpdate } from "../index.js";
 import { getIndexSqlitePath } from "../util/paths.js";

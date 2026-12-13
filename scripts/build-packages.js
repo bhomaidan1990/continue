@@ -10,10 +10,11 @@ function runCommand(command, cwd, packageName) {
     console.log(`Starting ${packageName}: ${command}`);
 
     const [cmd, ...args] = command.split(" ");
-    const child = spawn(cmd, args, {
+    const executable =
+      process.platform === "win32" && cmd === "npm" ? "npm.cmd" : cmd;
+    const child = spawn(executable, args, {
       cwd,
       stdio: "pipe",
-      shell: true,
     });
 
     let stdout = "";

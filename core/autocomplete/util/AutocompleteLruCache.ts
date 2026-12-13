@@ -1,6 +1,6 @@
 import { Mutex } from "async-mutex";
 import { open } from "sqlite";
-import sqlite3 from "sqlite3";
+import * as sqlite3 from "@vscode/sqlite3";
 import {
   DatabaseConnection,
   truncateSqliteLikePattern,

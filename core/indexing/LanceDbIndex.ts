@@ -1,4 +1,4 @@
-import { RunResult } from "sqlite3";
+import type { RunResult } from "@vscode/sqlite3";
 import { v4 as uuidv4 } from "uuid";
 
 import { isSupportedLanceDbCpuTargetForLinux } from "../config/util";
@@ -40,6 +40,7 @@ type ItemWithChunks = { item: PathAndCacheKey; chunks: Chunk[] };
 type ChunkMap = Map<string, ItemWithChunks>;
 type LanceDatabase = Awaited<ReturnType<typeof LanceType.connect>>;
 type LanceTable = Awaited<ReturnType<LanceDatabase["openTable"]>>;
+type ImportedLance = typeof LanceType & { default?: typeof LanceType };
 
 export class LanceDbIndex implements CodebaseIndex {
   private static lance: typeof LanceType | null = null;
@@ -68,9 +69,7 @@ export class LanceDbIndex implements CodebaseIndex {
     }
 
     try {
-      const importedLance = (await import("@lancedb/lancedb")) as typeof LanceType & {
-        default?: typeof LanceType;
-      };
+      const importedLance = (await import("@lancedb/lancedb")) as ImportedLance;
       const lance =
         typeof importedLance.connect === "function"
           ? importedLance

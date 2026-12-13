@@ -810,7 +810,6 @@ declare global {
     | "folder"
     | "jira"
     | "postgres"
-    | "database"
     | "code"
     | "docs"
     | "gitlab-mr"
