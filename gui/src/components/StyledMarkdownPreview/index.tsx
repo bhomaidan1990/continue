@@ -1,5 +1,5 @@
 import { ctxItemToRifWithContents } from "core/commands/util";
-import { memo, useEffect, useMemo, useRef } from "react";
+import { lazy, memo, Suspense, useEffect, useMemo, useRef } from "react";
 import { useRemark } from "react-remark";
 import rehypeKatex from "rehype-katex";
 import remarkMath from "remark-math";
@@ -21,7 +21,7 @@ import { ToolTip } from "../gui/Tooltip";
 import FilenameLink from "./FilenameLink";
 import "./katex.css";
 import "./markdown.css";
-import MermaidBlock from "./MermaidBlock";
+const MermaidBlock = lazy(() => import("./MermaidBlock"));
 import { rehypeHighlightPlugin } from "./rehypeHighlightPlugin";
 import { SecureImageComponent } from "./SecureImageComponent";
 import { StepContainerPreToolbar } from "./StepContainerPreToolbar";
@@ -353,7 +353,17 @@ const StyledMarkdownPreview = memo(function StyledMarkdownPreview(
           }
           if (codeProps.className?.includes("language-mermaid")) {
             const codeText = String(codeProps.children || "");
-            return <MermaidBlock code={codeText} />;
+            return (
+              <Suspense
+                fallback={
+                  <div className="text-vsc-foreground text-xs">
+                    Loading Mermaid renderer...
+                  </div>
+                }
+              >
+                <MermaidBlock code={codeText} />
+              </Suspense>
+            );
           }
           return <code {...codeProps}>{codeProps.children}</code>;
         },
