@@ -145,6 +145,9 @@
     },
     "test-exclude": {
       "glob": "^15.0.3"
+    },
+    "cheerio": {
+      "encoding-sniffer": "^1.0.2"
     }
   },
   "allowScripts": {
