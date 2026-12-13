@@ -185,7 +185,6 @@ function getChatTitleFromMessage(message: ChatMessage) {
   return text;
 }
 
-
 /**
  * Persist the current conversation without refreshing the complete history
  * index. The chat view debounces this thunk while messages and tool results

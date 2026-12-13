@@ -148,9 +148,11 @@ export function Chat() {
       return;
     }
     const timeout = setTimeout(() => {
-      void dispatch(autosaveCurrentSession()).unwrap().catch((error) => {
-        console.error("Failed to autosave chat session", error);
-      });
+      void dispatch(autosaveCurrentSession())
+        .unwrap()
+        .catch((error) => {
+          console.error("Failed to autosave chat session", error);
+        });
     }, 1500);
     return () => clearTimeout(timeout);
   }, [

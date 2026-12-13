@@ -9,10 +9,7 @@ import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppSelector } from "../../redux/hooks";
 import AcceptRejectDiffButtons from "../AcceptRejectDiffButtons";
 import FileIcon from "../FileIcon";
-import {
-  getReviewableApplyStates,
-  groupPendingFileChanges,
-} from "./changes";
+import { getReviewableApplyStates, groupPendingFileChanges } from "./changes";
 
 export function ChangesPanel() {
   const ideMessenger = useContext(IdeMessengerContext);
@@ -64,8 +61,8 @@ export function ChangesPanel() {
           )}
           <span>Changes</span>
           <span className="text-description font-normal">
-            {files.length} {files.length === 1 ? "file" : "files"} · {totalDiffs}{" "}
-            {totalDiffs === 1 ? "change" : "changes"}
+            {files.length} {files.length === 1 ? "file" : "files"} ·{" "}
+            {totalDiffs} {totalDiffs === 1 ? "change" : "changes"}
           </span>
         </button>
         {reviewableStates.length > 0 && (
@@ -105,7 +102,7 @@ export function ChangesPanel() {
                   </span>
                 </button>
                 {isApplying && (
-                  <span className="text-description flex-shrink-0 text-2xs">
+                  <span className="text-description text-2xs flex-shrink-0">
                     Applying
                   </span>
                 )}
@@ -115,7 +112,7 @@ export function ChangesPanel() {
               </div>
             );
           })}
-          <div className="text-description flex items-center gap-1 px-2 py-1 text-2xs">
+          <div className="text-description text-2xs flex items-center gap-1 px-2 py-1">
             <FolderOpenIcon className="h-3 w-3" />
             Review changes in the editor before accepting them.
           </div>

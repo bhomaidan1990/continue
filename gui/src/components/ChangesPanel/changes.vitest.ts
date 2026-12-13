@@ -1,9 +1,6 @@
 import { ApplyState } from "core";
 import { describe, expect, it } from "vitest";
-import {
-  getReviewableApplyStates,
-  groupPendingFileChanges,
-} from "./changes";
+import { getReviewableApplyStates, groupPendingFileChanges } from "./changes";
 
 describe("Changes panel grouping", () => {
   it("groups pending operations by filepath and preserves their stream IDs", () => {

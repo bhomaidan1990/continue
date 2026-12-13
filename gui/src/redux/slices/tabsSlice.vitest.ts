@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  handleSessionChange,
-  reorderTabs,
-  tabsSlice,
-} from "./tabsSlice";
+import { handleSessionChange, reorderTabs, tabsSlice } from "./tabsSlice";
 
 describe("tabsSlice", () => {
   it("preserves draft tabs when activating a previously opened session", () => {

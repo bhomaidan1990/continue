@@ -133,9 +133,7 @@ function createTabId() {
 
 export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
   const dispatch = useDispatch<AppDispatch>();
-  const currentSessionId = useSelector(
-    (state: RootState) => state.session.id,
-  );
+  const currentSessionId = useSelector((state: RootState) => state.session.id);
   const currentSessionTitle = useSelector(
     (state: RootState) => state.session.title,
   );
@@ -217,74 +215,80 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
     );
   }, [dispatch, generateId, isStreaming, saveOutgoingSession]);
 
-  const handleTabClick = useCallback(async (id: string) => {
-    if (isStreaming) return;
-    const targetTab = tabs.find((tab) => tab.id === id);
-    if (!targetTab || targetTab.isActive) return;
+  const handleTabClick = useCallback(
+    async (id: string) => {
+      if (isStreaming) return;
+      const targetTab = tabs.find((tab) => tab.id === id);
+      if (!targetTab || targetTab.isActive) return;
 
-    if (targetTab.sessionId) {
-      await dispatch(
-        loadSession({
-          sessionId: targetTab.sessionId,
-          saveCurrentSession: hasHistory,
-        }),
-      ).unwrap();
-    } else {
+      if (targetTab.sessionId) {
+        await dispatch(
+          loadSession({
+            sessionId: targetTab.sessionId,
+            saveCurrentSession: hasHistory,
+          }),
+        ).unwrap();
+      } else {
+        await saveOutgoingSession();
+        dispatch(newSession());
+      }
+      dispatch(setActiveTab(id));
+    },
+    [dispatch, hasHistory, isStreaming, saveOutgoingSession, tabs],
+  );
+
+  const handleTabClose = useCallback(
+    async (id: string) => {
+      if (isStreaming) return;
+      const closingIndex = tabs.findIndex((tab) => tab.id === id);
+      if (closingIndex === -1) return;
+      const closingTab = tabs[closingIndex];
+      const remainingTabs = tabs.filter((tab) => tab.id !== id);
+
+      if (!closingTab.isActive) {
+        dispatch(removeTab(id));
+        return;
+      }
+
       await saveOutgoingSession();
-      dispatch(newSession());
-    }
-    dispatch(setActiveTab(id));
-  }, [dispatch, hasHistory, isStreaming, saveOutgoingSession, tabs]);
 
-  const handleTabClose = useCallback(async (id: string) => {
-    if (isStreaming) return;
-    const closingIndex = tabs.findIndex((tab) => tab.id === id);
-    if (closingIndex === -1) return;
-    const closingTab = tabs[closingIndex];
-    const remainingTabs = tabs.filter((tab) => tab.id !== id);
+      if (remainingTabs.length === 0) {
+        dispatch(newSession());
+        dispatch(
+          setTabs([
+            {
+              id: generateId(),
+              title: "New Chat",
+              isActive: true,
+            },
+          ]),
+        );
+        return;
+      }
 
-    if (!closingTab.isActive) {
-      dispatch(removeTab(id));
-      return;
-    }
-
-    await saveOutgoingSession();
-
-    if (remainingTabs.length === 0) {
-      dispatch(newSession());
+      const nextTab =
+        remainingTabs[Math.min(closingIndex, remainingTabs.length - 1)];
+      if (nextTab.sessionId) {
+        await dispatch(
+          loadSession({
+            sessionId: nextTab.sessionId,
+            saveCurrentSession: false,
+          }),
+        ).unwrap();
+      } else {
+        dispatch(newSession());
+      }
       dispatch(
-        setTabs([
-          {
-            id: generateId(),
-            title: "New Chat",
-            isActive: true,
-          },
-        ]),
+        setTabs(
+          remainingTabs.map((tab) => ({
+            ...tab,
+            isActive: tab.id === nextTab.id,
+          })),
+        ),
       );
-      return;
-    }
-
-    const nextTab =
-      remainingTabs[Math.min(closingIndex, remainingTabs.length - 1)];
-    if (nextTab.sessionId) {
-      await dispatch(
-        loadSession({
-          sessionId: nextTab.sessionId,
-          saveCurrentSession: false,
-        }),
-      ).unwrap();
-    } else {
-      dispatch(newSession());
-    }
-    dispatch(
-      setTabs(
-        remainingTabs.map((tab) => ({
-          ...tab,
-          isActive: tab.id === nextTab.id,
-        })),
-      ),
-    );
-  }, [dispatch, generateId, isStreaming, saveOutgoingSession, tabs]);
+    },
+    [dispatch, generateId, isStreaming, saveOutgoingSession, tabs],
+  );
 
   const beginRename = (tabId: string, title: string) => {
     if (isStreaming) return;
