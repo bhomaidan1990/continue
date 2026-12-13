@@ -1,9 +1,11 @@
-import { ApplyState } from "core";
+import { ApplyState, ToolCallState } from "core";
+import { BuiltInToolNames } from "core/tools/builtIn";
 
 export interface PendingFileChanges {
   filepath: string;
   applyStates: ApplyState[];
   diffCount: number;
+  created: boolean;
 }
 
 /**
@@ -36,6 +38,7 @@ export function groupPendingFileChanges(
         (total, state) => total + (state.numDiffs ?? 1),
         0,
       ),
+      created: false,
     }))
     .sort((a, b) => a.filepath.localeCompare(b.filepath));
 }
@@ -44,4 +47,55 @@ export function getReviewableApplyStates(
   applyStates: ApplyState[],
 ): ApplyState[] {
   return applyStates.filter((state) => state.status === "done");
+}
+
+
+/**
+ * Includes successfully created files alongside files with pending editor
+ * diffs. Creation is performed directly by the existing create_new_file tool,
+ * so those files do not produce ApplyState records.
+ */
+export function groupConversationFileChanges(
+  applyStates: ApplyState[],
+  toolCallStates: ToolCallState[],
+): PendingFileChanges[] {
+  const grouped = new Map(
+    groupPendingFileChanges(applyStates).map((file) => [
+      file.filepath,
+      file,
+    ]),
+  );
+
+  for (const toolCallState of toolCallStates) {
+    if (
+      toolCallState.status !== "done" ||
+      toolCallState.toolCall.function.name !== BuiltInToolNames.CreateNewFile
+    ) {
+      continue;
+    }
+
+    for (const output of toolCallState.output ?? []) {
+      const filepath =
+        output.uri?.type === "file" ? output.uri.value : undefined;
+      if (!filepath) {
+        continue;
+      }
+
+      const existing = grouped.get(filepath);
+      if (existing) {
+        existing.created = true;
+      } else {
+        grouped.set(filepath, {
+          filepath,
+          applyStates: [],
+          diffCount: 1,
+          created: true,
+        });
+      }
+    }
+  }
+
+  return Array.from(grouped.values()).sort((a, b) =>
+    a.filepath.localeCompare(b.filepath),
+  );
 }
