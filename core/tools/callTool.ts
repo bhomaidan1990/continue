@@ -253,12 +253,16 @@ export async function callTool(
     if (tool.function.name === BuiltInToolNames.CallMcpTool) {
       const serverId = typeof args.server_id === "string" ? args.server_id : "";
       const toolName = typeof args.tool_name === "string" ? args.tool_name : "";
-      const toolArgs =
-        args.arguments &&
-        typeof args.arguments === "object" &&
-        !Array.isArray(args.arguments)
-          ? args.arguments
-          : {};
+      const toolArgs = args.arguments;
+      if (
+        toolArgs === null ||
+        typeof toolArgs !== "object" ||
+        Array.isArray(toolArgs)
+      ) {
+        throw new Error(
+          "call_mcp_tool requires arguments to be a JSON object returned for the discovered tool",
+        );
+      }
 
       if (!serverId || !toolName) {
         throw new Error(
