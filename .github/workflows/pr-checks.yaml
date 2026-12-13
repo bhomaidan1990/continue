@@ -18,42 +18,14 @@ jobs:
     name: Formatting
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v6
-        with:
-          ref: ${{ github.head_ref || github.ref }}
       - uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
           cache: npm
       - name: Install root dependencies
         run: npm ci
-      - name: Apply Prettier formatting and commit the source fixes
-        env:
-          GH_HEAD_REF: ${{ github.head_ref }}
-        run: |
-          npx prettier --write \
-            "core/index.d.ts" \
-            "core/tools/definitions/createPlan.ts" \
-            "gui/src/components/PlanPanel/PlanPanel.tsx" \
-            "gui/src/pages/gui/Chat.tsx" \
-            "gui/src/redux/selectors/selectActiveTools.vitest.ts" \
-            "gui/src/util/clientTools/planImpl.ts"
-          if ! git diff --quiet; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add \
-              "core/index.d.ts" \
-              "core/tools/definitions/createPlan.ts" \
-              "gui/src/components/PlanPanel/PlanPanel.tsx" \
-              "gui/src/pages/gui/Chat.tsx" \
-              "gui/src/redux/selectors/selectActiveTools.vitest.ts" \
-              "gui/src/util/clientTools/planImpl.ts"
-            git commit -m "style: format structured plan workflow"
-            git push origin "HEAD:${GH_HEAD_REF}"
-          fi
       - name: Check formatting
         run: npx prettier --check "**/*.{js,jsx,ts,tsx,json,css,md}" --ignore-path .gitignore --ignore-path .prettierignore
 
