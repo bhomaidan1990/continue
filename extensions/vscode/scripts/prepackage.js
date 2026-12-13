@@ -338,7 +338,6 @@ void (async () => {
     );
   }
 
-
   console.log("[info] Copying sqlite node binding from core");
   await new Promise((resolve, reject) => {
     ncp(
