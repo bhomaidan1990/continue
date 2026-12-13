@@ -42,7 +42,6 @@
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "jest": "^30.5.2",
-    "jest-environment-jsdom": "^30.5.2",
     "myers-diff": "^2.1.0",
     "onnxruntime-common": "1.14.0",
     "onnxruntime-web": "1.14.0",
@@ -134,6 +133,29 @@
       "eslint-config-nodebb": {
         "eslint": "^10.17.0"
       }
+    },
+    "@jest/reporters": {
+      "glob": "^15.0.3"
+    },
+    "jest-config": {
+      "glob": "^15.0.3"
+    },
+    "jest-runtime": {
+      "glob": "^15.0.3"
+    },
+    "test-exclude": {
+      "glob": "^15.0.3"
     }
+  },
+  "allowScripts": {
+    "@parcel/watcher@2.6.0": true,
+    "@vscode/sqlite3@5.1.14-vscode": true,
+    "esbuild@0.28.2": true,
+    "onnxruntime-node@1.30.0": true,
+    "protobufjs@6.11.6": true,
+    "protobufjs@7.6.6": true,
+    "puppeteer@26.1.0": true,
+    "puppeteer-chromium-resolver@25.0.0": true,
+    "win-ca@3.5.1": true
   }
 }

@@ -12,8 +12,8 @@ const { continueDir } = require("./utils");
 
 async function generateConfigYamlSchema() {
   process.chdir(path.join(continueDir, "packages", "config-yaml"));
-  execCmdSync("npm ci");
-  execCmdSync("npm run build");
+  // scripts/build-packages.js installs/builds config-yaml before prepackaging.
+  // generate-schema already invokes tsc, so reinstalling/rebuilding here is redundant.
   execCmdSync("npm run generate-schema");
   fs.copyFileSync(
     path.join("schema", "config-yaml-schema.json"),

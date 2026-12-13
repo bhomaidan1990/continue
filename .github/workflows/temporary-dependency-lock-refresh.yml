@@ -1,0 +1,48 @@
+name: Temporary dependency lockfile refresh
+
+on:
+  push:
+    branches:
+      - maintenance/clean-dependency-warnings
+    paths:
+      - "core/package.json"
+      - "gui/package.json"
+      - "extensions/vscode/package.json"
+      - "packages/config-yaml/package.json"
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-lockfiles:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout maintenance branch
+        uses: actions/checkout@v6
+        with:
+          ref: maintenance/clean-dependency-warnings
+          persist-credentials: true
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Refresh component lockfiles
+        run: |
+          set -euo pipefail
+          for directory in core gui extensions/vscode packages/config-yaml; do
+            echo "::group::Refreshing ${directory}/package-lock.json"
+            npm --prefix "${directory}" install --package-lock-only --ignore-scripts --no-audit --no-fund
+            echo "::endgroup::"
+          done
+      - name: Commit refreshed lockfiles
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add core/package-lock.json gui/package-lock.json extensions/vscode/package-lock.json packages/config-yaml/package-lock.json
+          if git diff --cached --quiet; then
+            echo "Lockfiles already match the manifests."
+            exit 0
+          fi
+          git commit -m "chore(deps): refresh component lockfiles"
+          git push origin HEAD:maintenance/clean-dependency-warnings

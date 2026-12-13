@@ -12,8 +12,8 @@ export default defineConfig({
     // Change the output .js filename to not include a hash
     rollupOptions: {
       input: {
-        index: resolve(__dirname, "index.html"),
-        indexConsole: resolve(__dirname, "indexConsole.html"),
+        index: resolve(import.meta.dirname, "index.html"),
+        indexConsole: resolve(import.meta.dirname, "indexConsole.html"),
       },
       output: {
         entryFileNames: `assets/[name].js`,
