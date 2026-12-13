@@ -15,6 +15,7 @@ import { renderChatMessage } from "../../util/messageContent.js";
 import { getRemoteModelInfo } from "../../util/ollamaHelper.js";
 import { extractBase64FromDataUrl } from "../../util/url.js";
 import { BaseLLM } from "../index.js";
+import { parseXmlToolCalls } from "./parseXmlToolCalls.js";
 
 type OllamaChatMessage = {
   role: ChatMessageRole;
@@ -511,7 +512,7 @@ class Ollama extends BaseLLM implements ModelInstaller {
       stream: options.stream,
       // format: options.format, // Not currently in base completion options
     };
-    if (options.tools?.length && ollamaMessages.at(-1)?.role === "user") {
+    if (options.tools?.length) {
       chatOptions.tools = options.tools.map((tool) => ({
         type: "function",
         function: {
@@ -595,6 +596,13 @@ class Ollama extends BaseLLM implements ModelInstaller {
         // Either not thinking, or not streaming
         const chatMessage: ChatMessage = { role: "assistant", content };
 
+        if (!toolCalls?.length && typeof content === "string") {
+          const parsed = parseXmlToolCalls(content);
+          if (parsed.toolCalls.length) {
+            chatMessage.content = parsed.text;
+            chatMessage.toolCalls = parsed.toolCalls;
+          }
+        }
         if (toolCalls?.length) {
           // Continue handles the response as a tool call delta but
           // But ollama returns the full object in one response with no streaming
@@ -626,6 +634,21 @@ class Ollama extends BaseLLM implements ModelInstaller {
       }
     } else {
       let buffer = "";
+      // Buffer XML text tool calls that arrive split across stream chunks
+      let xmlPending = "";
+      const flushXml = function* (): Generator<ChatMessage> {
+        const parsed = parseXmlToolCalls(xmlPending);
+        xmlPending = "";
+        if (parsed.toolCalls.length) {
+          yield {
+            role: "assistant",
+            content: parsed.text,
+            toolCalls: parsed.toolCalls,
+          };
+        } else if (parsed.text) {
+          yield { role: "assistant", content: parsed.text };
+        }
+      };
       for await (const value of streamResponse(response)) {
         // Append the received chunk to the buffer
         buffer += value;
@@ -639,6 +662,20 @@ class Ollama extends BaseLLM implements ModelInstaller {
             try {
               const j = JSON.parse(chunk) as OllamaChatResponse;
               for (const msg of convertChatMessage(j)) {
+                if (
+                  msg.role === "assistant" &&
+                  typeof msg.content === "string" &&
+                  !msg.toolCalls?.length &&
+                  (xmlPending ||
+                    msg.content.includes("<tool_call") ||
+                    /<t(o(o(l(_(c(a(l(l)?)?)?)?)?)?)?)?$/.test(msg.content))
+                ) {
+                  xmlPending += msg.content;
+                  if (xmlPending.includes("</tool_call>")) {
+                    yield* flushXml();
+                  }
+                  continue;
+                }
                 yield msg;
               }
             } catch (e) {
@@ -646,6 +683,9 @@ class Ollama extends BaseLLM implements ModelInstaller {
             }
           }
         }
+      }
+      if (xmlPending) {
+        yield* flushXml();
       }
     }
   }
