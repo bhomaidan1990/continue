@@ -7,12 +7,12 @@ import { VscThemeProvider } from "./context/VscTheme";
 import ParallelListeners from "./hooks/ParallelListeners";
 import ErrorPage from "./pages/error";
 import Chat from "./pages/gui";
+import { ROUTES } from "./util/navigation";
 
 const ConfigPage = lazy(() => import("./pages/config"));
 const History = lazy(() => import("./pages/history"));
 const Stats = lazy(() => import("./pages/stats"));
 const ThemePage = lazy(() => import("./styles/ThemePage"));
-import { ROUTES } from "./util/navigation";
 
 const router = createMemoryRouter([
   {
