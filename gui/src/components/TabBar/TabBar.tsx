@@ -137,9 +137,6 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
   const currentSessionTitle = useSelector(
     (state: RootState) => state.session.title,
   );
-  const hasHistory = useSelector(
-    (state: RootState) => state.session.history.length > 0,
-  );
   const isStreaming = useSelector(
     (state: RootState) => state.session.isStreaming,
   );
@@ -194,12 +191,10 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
   }, [renamingTabId]);
 
   const saveOutgoingSession = useCallback(async () => {
-    if (hasHistory) {
-      await dispatch(
-        saveCurrentSession({ openNewSession: false, generateTitle: true }),
-      ).unwrap();
-    }
-  }, [dispatch, hasHistory]);
+    await dispatch(
+      saveCurrentSession({ openNewSession: false, generateTitle: true }),
+    ).unwrap();
+  }, [dispatch]);
 
   const handleNewTab = useCallback(async () => {
     if (isStreaming) return;
@@ -225,7 +220,7 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
         await dispatch(
           loadSession({
             sessionId: targetTab.sessionId,
-            saveCurrentSession: hasHistory,
+            saveCurrentSession: true,
           }),
         ).unwrap();
       } else {
@@ -234,7 +229,7 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
       }
       dispatch(setActiveTab(id));
     },
-    [dispatch, hasHistory, isStreaming, saveOutgoingSession, tabs],
+    [dispatch, isStreaming, saveOutgoingSession, tabs],
   );
 
   const handleTabClose = useCallback(
