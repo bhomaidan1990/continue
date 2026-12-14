@@ -64,9 +64,6 @@ jobs:
           - name: windows-x64
             os: windows-latest
             files: apps/desktop/dist/*.exe
-          - name: macos-arm64
-            os: macos-latest
-            files: apps/desktop/dist/*.dmg
     defaults:
       run:
         shell: bash
@@ -151,4 +148,3 @@ jobs:
           files: |
             dist/*.deb
             dist/*.exe
-            dist/*.dmg

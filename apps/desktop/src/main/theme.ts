@@ -183,6 +183,7 @@ input:focus, textarea:focus { border-color: #7c8cff99 !important; box-shadow: 0 
 
 pre, code { border-radius: 10px; }
 a { text-decoration-color: #7c8cff66; text-underline-offset: 2px; }
+aside[class*="4xl:flex"] { display: none !important; }
 `;
 
 export const guiTheme = `

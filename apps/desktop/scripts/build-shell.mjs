@@ -58,5 +58,10 @@ copyFileSync(
   join(appDir, "src", "workbench", "index.html"),
   join(workbenchOut, "index.html"),
 );
+copyFileSync(
+  join(appDir, "src", "workbench", "icon.svg"),
+  join(workbenchOut, "icon.svg"),
+);
+copyFileSync(join(appDir, "resources", "icon.png"), join(outDir, "icon.png"));
 
 cpSync(guiDist, join(outDir, "gui"), { recursive: true });
