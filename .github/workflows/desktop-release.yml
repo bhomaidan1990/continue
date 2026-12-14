@@ -1,0 +1,112 @@
+name: Desktop package and release
+
+on:
+  pull_request:
+    branches: [devel]
+    paths:
+      - "apps/desktop/**"
+      - "core/**"
+      - "gui/**"
+      - "packages/**"
+      - ".github/workflows/desktop-release.yml"
+  push:
+    branches: [devel]
+    paths:
+      - "apps/desktop/**"
+      - "core/**"
+      - "gui/**"
+      - "packages/**"
+      - ".github/workflows/desktop-release.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  package:
+    name: Package and release desktop app
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Calculate desktop version
+        id: tag
+        uses: mathieudutour/github-tag-action@v7
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          release_branches: devel
+          tag_prefix: desktop-v
+          fetch_all_tags: true
+          dry_run: true
+          default_bump: patch
+          custom_release_rules: "feat:minor,fix:patch,perf:patch,build:patch,ci:patch,chore:patch,docs:patch,refactor:patch,revert:patch,test:patch"
+
+      - name: Install dependencies
+        run: |
+          for directory in . packages/config-types packages/config-yaml packages/fetch packages/llm-info packages/openai-adapters packages/terminal-security core gui apps/desktop; do
+            (cd "$directory" && npm ci --no-fund)
+          done
+
+      - name: Build packages and GUI
+        run: |
+          for directory in packages/config-types packages/config-yaml packages/fetch packages/llm-info packages/openai-adapters packages/terminal-security; do
+            (cd "$directory" && npm run build --if-present)
+          done
+          (cd core && npm run build)
+          (cd gui && npm run build)
+
+      - name: Set desktop version
+        working-directory: apps/desktop
+        env:
+          DESKTOP_VERSION: ${{ steps.tag.outputs.new_version }}
+        run: npm version "${DESKTOP_VERSION}" --no-git-tag-version --allow-same-version
+
+      - name: Build AppImage and deb
+        working-directory: apps/desktop
+        run: npm run dist
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: continue-desktop-linux-x64
+          path: |
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.deb
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Create desktop tag
+        if: github.event_name == 'push' && steps.tag.outputs.new_tag != ''
+        id: publish-tag
+        uses: mathieudutour/github-tag-action@v7
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          release_branches: devel
+          tag_prefix: desktop-v
+          fetch_all_tags: true
+          custom_tag: ${{ steps.tag.outputs.new_version }}
+
+      - name: Publish desktop release
+        if: steps.publish-tag.outputs.new_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.publish-tag.outputs.new_tag }}
+          name: Continue Desktop ${{ steps.publish-tag.outputs.new_tag }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          files: |
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.deb

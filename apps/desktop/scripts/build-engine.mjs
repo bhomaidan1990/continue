@@ -29,6 +29,7 @@ await esbuild.build({
   bundle: true,
   external: [
     "@vscode/sqlite3",
+    "@vscode/ripgrep",
     "@lancedb/lancedb",
     "onnxruntime-node",
     "@parcel/watcher",

@@ -120,12 +120,17 @@ before(async () => {
       "",
     ].join("\n"),
   );
+  const launcher = process.env.DESKTOP_EXECUTABLE
+    ? [process.env.DESKTOP_EXECUTABLE]
+    : [
+        join(appDir, "node_modules", ".bin", "electron"),
+        join(appDir, "out", "main.cjs"),
+      ];
   const electronArgs = [
-    join(appDir, "node_modules", ".bin", "electron"),
+    ...launcher,
     "--no-sandbox",
     `--remote-debugging-port=${port}`,
     `--user-data-dir=${join(root, "user-data")}`,
-    join(appDir, "out", "main.cjs"),
     workspace,
   ];
   const [command, ...args] = headless
