@@ -50,7 +50,25 @@ function writeTrustedServers(hashes: string[], storePath: string) {
  * hash and requires trusting it again.
  */
 export function mcpServerTrustHash(server: InternalMcpOptions) {
-  return createHash("sha256").update(JSON.stringify(server)).digest("hex");
+  // Hash only the definition fields. Callers also pass live status
+  // objects (tools, errors, the MCP client), which are neither part of
+  // the trusted definition nor JSON-serializable (the client graph is
+  // circular) and must not change the hash once a server connects.
+  const definition = {
+    id: server.id,
+    name: server.name,
+    type: server.type,
+    timeout: server.timeout,
+    sourceFile: server.sourceFile,
+    requestOptions: server.requestOptions,
+    command: "command" in server ? server.command : undefined,
+    args: "command" in server ? server.args : undefined,
+    env: "command" in server ? server.env : undefined,
+    cwd: "command" in server ? server.cwd : undefined,
+    url: "url" in server ? server.url : undefined,
+    apiKey: "apiKey" in server ? server.apiKey : undefined,
+  };
+  return createHash("sha256").update(JSON.stringify(definition)).digest("hex");
 }
 
 export function isWorkspaceMcpServer(

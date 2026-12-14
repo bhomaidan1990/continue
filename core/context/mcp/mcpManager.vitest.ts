@@ -243,6 +243,35 @@ describe("workspace trust store", () => {
     ).toBe("not-required");
     fs.rmSync(dir, { recursive: true, force: true });
   });
+
+  it("trust hash ignores live status/client fields on connected servers", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-trust-"));
+    const store = path.join(dir, "trusted.json");
+    const workspaceDirs = ["file:///ws"];
+    const server: InternalMcpOptions = {
+      id: "echo",
+      name: "echo",
+      command: "node",
+      args: ["echo.mjs"],
+      sourceFile: "file:///ws/.mcp.json",
+    };
+    trustWorkspaceServer(server, store);
+    // listManagedMcpServers passes the live status object (incl. the MCP
+    // client, whose graph is circular) through getMcpTrustState.
+    const client: any = { name: "client" };
+    client.self = client;
+    const liveStatus = {
+      ...server,
+      status: "connected",
+      tools: [{ name: "echo" }],
+      errors: [],
+      client,
+    } as unknown as InternalMcpOptions;
+    expect(getMcpTrustState(liveStatus, workspaceDirs, store)).toBe(
+      "trusted",
+    );
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 describe("disabled store", () => {

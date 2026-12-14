@@ -8,6 +8,7 @@ import {
   ManagedMcpServer,
   MCPServerStatus,
 } from "../..";
+import { walkDirCache } from "../../indexing/walkDir";
 import { getContinueGlobalPath } from "../../util/paths";
 import { localPathToUri } from "../../util/pathToUri";
 import { joinPathsToUri } from "../../util/uri";
@@ -210,6 +211,9 @@ export async function addMcpServers(
     );
     written.push(fileUri);
   }
+  // loadJsonMcpConfigs walks the mcpServers dirs through a 30s directory
+  // cache; without this a just-added server is invisible on reload.
+  walkDirCache.invalidate();
   return written;
 }
 
@@ -343,6 +347,7 @@ export async function updateMcpServer(
     options.sourceFile,
     JSONC.stringify(located.root, null, 2) + "\n",
   );
+  walkDirCache.invalidate();
 }
 
 /** Remove a JSON-defined server. YAML/config servers are left alone. */
@@ -367,6 +372,7 @@ export async function removeMcpServer(ide: IDE, id: string): Promise<void> {
       JSONC.stringify(located.root, null, 2) + "\n",
     );
   }
+  walkDirCache.invalidate();
   const connection = MCPManagerSingleton.getInstance().getConnection(id);
   if (connection) {
     await connection.disconnect().catch(() => undefined);
