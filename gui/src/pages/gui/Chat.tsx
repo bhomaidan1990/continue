@@ -28,7 +28,9 @@ import { PlanPanel } from "../../components/PlanPanel/PlanPanel";
 import { TabBar } from "../../components/TabBar/TabBar";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useWebviewListener } from "../../hooks/useWebviewListener";
+import { AgentActivityBar } from "../../components/AgentActivityBar";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
+import { selectSelectedChatModel } from "../../redux/slices/configSlice";
 import {
   selectDoneApplyStates,
   selectPendingToolCalls,
@@ -187,6 +189,14 @@ export function Chat() {
     };
   }, [isStreaming, jetbrains, isInEdit]);
 
+  const [pendingSend, setPendingSend] = useState<{
+    editorState: JSONContent;
+    modifiers: InputModifiers;
+    index?: number;
+    editorToClearOnSend?: Editor;
+  } | null>(null);
+  const selectedChatModel = useAppSelector(selectSelectedChatModel);
+
   const { widget, highlights } = useFindWidget(
     stepsDivRef,
     tabsRef,
@@ -229,6 +239,7 @@ export function Chat() {
         : selectedModelByRole.chat;
 
       if (!model) {
+        setPendingSend({ editorState, modifiers, index, editorToClearOnSend });
         return;
       }
 
@@ -265,6 +276,18 @@ export function Chat() {
     },
     [dispatch, ideMessenger, reduxStore],
   );
+
+  useEffect(() => {
+    if (pendingSend && selectedChatModel) {
+      setPendingSend(null);
+      sendInput(
+        pendingSend.editorState,
+        pendingSend.modifiers,
+        pendingSend.index,
+        pendingSend.editorToClearOnSend,
+      );
+    }
+  }, [pendingSend, selectedChatModel, sendInput]);
 
   useWebviewListener(
     "newSession",
@@ -450,6 +473,7 @@ export function Chat() {
           ))}
       </StepsDiv>
       <div className={"relative shrink-0"}>
+        <AgentActivityBar waitingForModel={!!pendingSend} />
         <ContinueInputBox
           isMainInput
           isLastUserInput={false}

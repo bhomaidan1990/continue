@@ -1,6 +1,6 @@
-# Continue for VS Code
+# Continue for VS Code and Desktop
 
-This fork contains the Continue Visual Studio Code extension.
+This fork contains the Continue Visual Studio Code extension and a standalone desktop app (`apps/desktop`).
 
 ## Download a release
 
@@ -8,7 +8,7 @@ Download the latest prebuilt Linux x64 VSIX from [GitHub Releases](https://githu
 
 ## Build locally
 
-Requirements: Node.js **20.20.1** (see `.nvmrc`), npm, and Git.
+Requirements: Node.js **24.24.0** (see `.nvmrc`), npm, and Git.
 
 From the repository root:
 
@@ -40,3 +40,17 @@ code --install-extension extensions/vscode/build/continue-*.vsix
 ```
 
 Restart or reload VS Code after installation.
+
+## Desktop app
+
+The standalone Electron app lives in `apps/desktop`. See [apps/desktop/README.md](apps/desktop/README.md) for how to build, run and test it.
+
+Desktop releases are separate from the extension: they are tagged `desktop-v*` and built from `devel`, while extension releases use `v*` tags from `main`. Each desktop release ships a Linux AppImage and deb.
+
+## MCP servers
+
+Besides the Continue config, MCP servers are loaded from `.mcp.json` and `.cursor/mcp.json` in the workspace. Only add workspace MCP files you trust: they start local commands.
+
+## Removed context providers and slash commands
+
+These context providers were removed: `clipboard`, `discord`, `gitCommit`, `github-issues`, `gitlab-mr`, `google`, `greptile` and `postgres`. The legacy slash commands are removed as well. A config that still lists a removed provider keeps working, but shows the non-fatal error `Unknown context provider <name>`. Remove the entry to clear it.

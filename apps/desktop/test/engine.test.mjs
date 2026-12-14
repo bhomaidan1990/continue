@@ -26,8 +26,10 @@ async function listOllamaModels() {
 }
 
 const models = await listOllamaModels();
-const embedModel = models.find((name) => name.includes("embed"));
-const chatModel = models.find((name) => !name.includes("embed"));
+const embedModel =
+  process.env.TEST_EMBED_MODEL ?? models.find((name) => name.includes("embed"));
+const chatModel =
+  process.env.TEST_CHAT_MODEL ?? models.find((name) => !name.includes("embed"));
 const skip =
   !chatModel || !embedModel
     ? "needs a running Ollama with a chat and an embedding model"

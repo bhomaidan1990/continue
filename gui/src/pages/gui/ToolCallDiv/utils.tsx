@@ -20,17 +20,28 @@ export function getStatusIntro(
 
   switch (status) {
     case "generating":
-      return "will";
+      return "Preparing to";
     case "generated":
-      return "wants to";
+      return "Waiting for approval to";
     case "calling":
-      return "is";
+      return "";
     case "canceled":
+      return "Canceled:";
     case "errored":
-      return "tried to";
+      return "Failed to";
     default:
       return "";
   }
+}
+
+export function getToolCallError(toolCallState: ToolCallState) {
+  if (toolCallState.status !== "errored") {
+    return undefined;
+  }
+  const error = toolCallState.output?.find(
+    (item) => item.name === "Tool Call Error",
+  );
+  return error?.content.split("\n\n")[0];
 }
 
 // Helper function to get the appropriate verb for group actions

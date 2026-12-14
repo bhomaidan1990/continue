@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; img-src 'self' data:"
+    />
+    <title>Continue</title>
+    <link rel="stylesheet" href="./workbench.css" />
+  </head>
+  <body>
+    <div id="app" class="no-editor">
+      <header id="topbar">
+        <div class="brand"><span class="mark"></span>Continue</div>
+        <div class="crumbs">
+          <span id="workspace-name"></span>
+          <span id="branch" class="chip" hidden></span>
+        </div>
+        <div class="spacer"></div>
+        <span id="ollama" class="chip"></span>
+        <button
+          id="toggle-explorer"
+          class="icon-button"
+          title="Toggle explorer (Ctrl+B)"
+        >
+          <svg viewBox="0 0 16 16">
+            <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" />
+            <path d="M6 2.75v10.5" />
+          </svg>
+        </button>
+        <button
+          id="toggle-editor"
+          class="icon-button"
+          title="Toggle editor (Ctrl+E)"
+        >
+          <svg viewBox="0 0 16 16">
+            <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" />
+            <path d="M10 2.75v10.5" />
+          </svg>
+        </button>
+      </header>
+      <aside id="explorer">
+        <div class="section-title">
+          Explorer
+          <button id="refresh" class="icon-button small" title="Refresh">
+            <svg viewBox="0 0 16 16">
+              <path d="M13 8a5 5 0 1 1-1.5-3.5M13 2v3h-3" />
+            </svg>
+          </button>
+        </div>
+        <div id="tree" role="tree"></div>
+      </aside>
+      <main id="chat-slot"></main>
+      <section id="editor-pane">
+        <div id="tabs"></div>
+        <div id="review-bar" hidden>
+          <span class="review-label">Review changes</span>
+          <span id="review-file"></span>
+          <span id="review-stats"></span>
+          <div class="spacer"></div>
+          <button id="reject" class="button secondary">Reject</button>
+          <button id="accept" class="button primary">Accept</button>
+        </div>
+        <div id="editor"></div>
+        <div id="empty-editor">
+          <p>
+            Open a file from the explorer, or let the agent propose an edit.
+          </p>
+          <p class="hint">Ctrl+S saves the open file.</p>
+        </div>
+      </section>
+    </div>
+    <script src="./workbench.js"></script>
+  </body>
+</html>

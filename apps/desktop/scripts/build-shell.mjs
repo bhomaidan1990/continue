@@ -1,4 +1,4 @@
-import { cpSync, existsSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,6 +17,7 @@ await esbuild.build({
   entryPoints: {
     main: join(appDir, "src", "main", "main.ts"),
     preload: join(appDir, "src", "main", "preload.ts"),
+    "workbench-preload": join(appDir, "src", "main", "workbench-preload.ts"),
   },
   outdir: outDir,
   outExtension: { ".js": ".cjs" },
@@ -28,5 +29,34 @@ await esbuild.build({
   sourcemap: true,
   logLevel: "warning",
 });
+
+const workbenchOut = join(outDir, "workbench");
+mkdirSync(workbenchOut, { recursive: true });
+await esbuild.build({
+  entryPoints: {
+    workbench: join(appDir, "src", "workbench", "workbench.ts"),
+    "editor.worker": join(
+      appDir,
+      "node_modules",
+      "monaco-editor",
+      "esm",
+      "vs",
+      "editor",
+      "editor.worker.js",
+    ),
+  },
+  outdir: workbenchOut,
+  bundle: true,
+  format: "iife",
+  platform: "browser",
+  target: "chrome140",
+  loader: { ".ttf": "file" },
+  minify: true,
+  logLevel: "warning",
+});
+copyFileSync(
+  join(appDir, "src", "workbench", "index.html"),
+  join(workbenchOut, "index.html"),
+);
 
 cpSync(guiDist, join(outDir, "gui"), { recursive: true });

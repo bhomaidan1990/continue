@@ -193,9 +193,8 @@ export function LumpToolbar() {
     );
   }
 
-  // Regular streaming (non-terminal)
   if (isStreaming) {
-    return <StreamingToolbar onStop={() => dispatch(cancelStream())} />;
+    return null;
   }
 
   if (pendingToolCalls.length > 0) {

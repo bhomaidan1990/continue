@@ -7,6 +7,10 @@ interface ToolCallStatusMessageProps {
   toolCallState: ToolCallState;
 }
 
+function capitalize(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export function ToolCallStatusMessage({
   tool,
   toolCallState,
@@ -56,7 +60,7 @@ export function ToolCallStatusMessage({
       className="text-description line-clamp-4 min-w-0 break-words"
       data-testid="tool-call-title"
     >
-      {`Continue ${intro} ${message}`}
+      {capitalize([intro, message].filter(Boolean).join(" "))}
     </div>
   );
 }
