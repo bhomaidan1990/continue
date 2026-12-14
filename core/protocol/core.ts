@@ -54,6 +54,12 @@ import { AutocompleteCodeSnippet } from "../autocomplete/snippets/types";
 import { GetLspDefinitionsFunction } from "../autocomplete/types";
 import { ConfigHandler } from "../config/ConfigHandler";
 import { ProcessedItem } from "../nextEdit/NextEditPrefetchQueue";
+import type {
+  CreateScheduleInput,
+  Schedule,
+  ScheduleRun,
+  SchedulerState,
+} from "../scheduler/types";
 import type { Recipe, RecipeListResult, RecipeSource } from "../recipes/types";
 import type { SessionLike } from "../recipes/sessionToRecipe";
 import { NextEditOutcome } from "../nextEdit/types";
@@ -382,6 +388,22 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   "process/isBackgrounded": [{ toolCallId: string }, boolean];
   "process/killTerminalProcess": [{ toolCallId: string }, void];
   "mdm/setLicenseKey": [{ licenseKey: string }, boolean];
+  // Scheduler + headless runs (PR-G; design adapted from
+  // aaif-goose/goose scheduler, Apache-2.0, reimplemented)
+  "scheduler/list": [undefined, SchedulerState];
+  "scheduler/create": [CreateScheduleInput, Schedule];
+  "scheduler/update": [
+    { id: string; patch: Partial<CreateScheduleInput> & { enabled?: boolean } },
+    Schedule,
+  ];
+  "scheduler/delete": [{ id: string }, void];
+  "scheduler/setEnabled": [{ enabled: boolean }, SchedulerState];
+  "scheduler/runNow": [{ id: string }, ScheduleRun];
+  "scheduler/history": [
+    { limit?: number; scheduleId?: string } | undefined,
+    ScheduleRun[],
+  ];
+
   "models/fetch": [
     { provider: string; apiKey?: string; apiBase?: string },
     {
