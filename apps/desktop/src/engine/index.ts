@@ -4,6 +4,9 @@ import { pathToFileURL } from "node:url";
 
 import { Core } from "core/core";
 import { FromCoreProtocol, ToCoreProtocol } from "core/protocol";
+import { ReverseMessageIde } from "core/protocol/messenger/reverseMessageIde";
+
+import { registerApplyHandlers } from "./applyEdits";
 
 import { IpcMessenger } from "./IpcMessenger";
 import { NodeIde } from "./NodeIde";
@@ -33,4 +36,7 @@ class EngineMessenger extends IpcMessenger<ToCoreProtocol, FromCoreProtocol> {
   }
 }
 
-new Core(new EngineMessenger(), ide);
+const messenger = new EngineMessenger();
+const core = new Core(messenger, ide);
+new ReverseMessageIde(messenger.on.bind(messenger) as any, ide);
+registerApplyHandlers(messenger as any, core, ide);

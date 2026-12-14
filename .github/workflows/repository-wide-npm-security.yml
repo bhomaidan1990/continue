@@ -112,12 +112,13 @@ jobs:
           )
           echo "::endgroup::"
 
-          echo "::group::Desktop engine checks"
+          echo "::group::Desktop checks"
           (
             cd apps/desktop
             npm run typecheck
-            npm run build:engine
+            npm run build
             npm run test:engine
+            npm run test:shell
           )
           echo "::endgroup::"
 

@@ -75,3 +75,8 @@ cpSync(
   join(outDir, "tree-sitter-wasms"),
   { recursive: true, dereference: true },
 );
+cpSync(
+  join(repoDir, "extensions", "vscode", "models", "all-MiniLM-L6-v2"),
+  join(appDir, "models", "all-MiniLM-L6-v2"),
+  { recursive: true },
+);

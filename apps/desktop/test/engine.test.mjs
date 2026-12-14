@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ollamaUrl = process.env.OLLAMA_HOST ?? "http://localhost:11434";
@@ -313,3 +313,47 @@ test(
     assert.ok(existsSync(join(workspace, "fixed.py")));
   },
 );
+
+test("engine answers IDE requests from the GUI", { skip }, async () => {
+  const [content] = await client.request("readFile", {
+    filepath: pathToFileURL(join(workspace, "calc.py")).href,
+  });
+  assert.match(content, /def add/);
+});
+
+test("engine applies, accepts and rejects edits", { skip }, async () => {
+  const file = join(workspace, "calc.py");
+  const original = readFileSync(file, "utf8");
+  const fixed = original.replace("a - b", "a + b");
+  const states = (streamId, status) =>
+    client.waitForEvent(
+      (m) =>
+        m.messageType === "updateApplyState" &&
+        m.data.streamId === streamId &&
+        m.data.status === status,
+    );
+
+  await client.request("applyToFile", {
+    streamId: "accept",
+    filepath: "calc.py",
+    text: fixed,
+    isSearchAndReplace: true,
+  });
+  const done = await states("accept", "done");
+  assert.equal(done.data.fileContent, fixed);
+  assert.equal(readFileSync(file, "utf8"), original);
+  await client.request("acceptDiff", { streamId: "accept" });
+  await states("accept", "closed");
+  assert.equal(readFileSync(file, "utf8"), fixed);
+
+  await client.request("applyToFile", {
+    streamId: "reject",
+    filepath: "calc.py",
+    text: "broken\n",
+    isSearchAndReplace: true,
+  });
+  await states("reject", "done");
+  await client.request("rejectDiff", { streamId: "reject" });
+  await states("reject", "closed");
+  assert.equal(readFileSync(file, "utf8"), fixed);
+});
