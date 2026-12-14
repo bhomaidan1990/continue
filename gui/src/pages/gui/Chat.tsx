@@ -29,6 +29,7 @@ import { TabBar } from "../../components/TabBar/TabBar";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useWebviewListener } from "../../hooks/useWebviewListener";
 import { AgentActivityBar } from "../../components/AgentActivityBar";
+import { SubagentPanel } from "../../components/BackgroundMode/SubagentPanel";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { selectSelectedChatModel } from "../../redux/slices/configSlice";
 import {
@@ -473,6 +474,7 @@ export function Chat() {
           ))}
       </StepsDiv>
       <div className={"relative shrink-0"}>
+        <SubagentPanel />
         <AgentActivityBar waitingForModel={!!pendingSend} />
         <ContinueInputBox
           isMainInput

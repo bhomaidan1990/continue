@@ -1275,6 +1275,24 @@ export class Core {
       toolCallId: toolCall.id,
       onPartialOutput,
       codeBaseIndexer: this.codeBaseIndexer,
+      // Subagent session spawning (PR-F): the delegate tool runs isolated
+      // sessions in core; live events and approval requests go to the GUI,
+      // which applies the parent's exact mode/tool policy (never more
+      // permissive) and asks the user in Manual mode.
+      subagentDepth: 0,
+      onSubagentEvent: (event) => {
+        this.messenger.send("subagent/event", event);
+      },
+      subagentToolExecutor: (tool, toolCall, extras) =>
+        callTool(tool, toolCall, extras),
+      requestSubagentApproval: async (request) => {
+        const result = await this.messenger.request(
+          "subagent/requestApproval",
+          request,
+        );
+        // Fail closed if no GUI handler answered (e.g. headless engine).
+        return result ?? { approved: false, reason: "No approval handler" };
+      },
     });
 
     return result;

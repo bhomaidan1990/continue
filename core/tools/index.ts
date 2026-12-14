@@ -18,7 +18,8 @@ export const getBaseToolDefinitions = () => [
 export const getConfigDependentToolDefinitions = async (
   params: ConfigDependentToolParams,
 ): Promise<Tool[]> => {
-  const { modelName, enableExperimentalTools, isRemote } = params;
+  const { modelName, enableExperimentalTools, enableSubagents, isRemote } =
+    params;
   const tools: Tool[] = [];
 
   tools.push(await toolDefinitions.requestRuleTool(params));
@@ -34,6 +35,12 @@ export const getConfigDependentToolDefinitions = async (
     toolDefinitions.createPlanTool,
     toolDefinitions.updatePlanTool,
   );
+
+  // Subagents are default-off/manual-enable: the delegate tool is only
+  // exposed when the user turned it on in Settings (experimental).
+  if (enableSubagents) {
+    tools.push(toolDefinitions.delegateTool);
+  }
 
   if (enableExperimentalTools) {
     tools.push(
