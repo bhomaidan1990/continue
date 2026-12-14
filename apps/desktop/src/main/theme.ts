@@ -112,7 +112,7 @@ div.cursor-text:has(.ProseMirror):focus-within {
   border-color: #7c8cff99 !important;
   box-shadow: 0 0 0 3px #7c8cff26, 0 10px 32px -14px #7c8cff55;
 }
-.ProseMirror { font-size: 14px; line-height: 1.55; }
+.ProseMirror { font-size: 14px; line-height: 1.55; min-height: 48px; }
 div.cursor-text:has(.ProseMirror) svg { width: 16px !important; height: 16px !important; }
 div.cursor-text:has(.ProseMirror) button:not([data-testid="submit-input-button"]):hover { background: ${p.raised} !important; color: ${p.text} !important; }
 
