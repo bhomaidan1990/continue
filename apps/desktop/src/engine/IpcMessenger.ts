@@ -2,6 +2,12 @@ import { IProtocol } from "core/protocol/index.js";
 import { IMessenger, type Message } from "core/protocol/messenger";
 import { randomUUID } from "node:crypto";
 
+import {
+  PendingRequests,
+  stampEnvelope,
+  validateEnvelope,
+} from "../ipc/envelope";
+
 class IPCMessengerBase<
   ToProtocol extends IProtocol,
   FromProtocol extends IProtocol,
@@ -14,12 +20,24 @@ class IPCMessengerBase<
   typeListeners = new Map<keyof ToProtocol, ((message: Message) => any)[]>();
   idListeners = new Map<string, (message: Message) => any>();
 
+  /** Generation assigned by main via env; absent = headless/CLI mode. */
+  readonly engineGeneration = process.env.CONTINUE_ENGINE_GENERATION
+    ? Number(process.env.CONTINUE_ENGINE_GENERATION)
+    : undefined;
+  readonly pending = new PendingRequests<any>();
+
   private _handleLine(line: string) {
     try {
-      const msg: Message = JSON.parse(line);
-      if (msg.messageType === undefined || msg.messageId === undefined) {
-        throw new Error("Invalid message sent: " + JSON.stringify(msg));
+      const checked = validateEnvelope(line, {
+        engineGeneration: this.engineGeneration,
+      });
+      if (!checked.ok) {
+        console.error(
+          `Dropping IPC message (${checked.reason}): ${checked.detail}`,
+        );
+        return;
       }
+      const msg: Message = checked.message;
 
       const listeners = this.typeListeners.get(msg.messageType as any);
       listeners?.forEach(async (handler) => {
@@ -118,14 +136,18 @@ class IPCMessengerBase<
     data: FromProtocol[T][0],
   ): Promise<FromProtocol[T][1]> {
     const messageId = randomUUID();
-    return new Promise((resolve) => {
-      const handler = (msg: Message) => {
-        resolve(msg.data);
-        this.idListeners.delete(messageId);
-      };
-      this.idListeners.set(messageId, handler);
-      this.send(messageType, data, messageId);
-    });
+    const promise = this.pending.register(messageId, this.engineGeneration);
+    const handler = (msg: Message) => {
+      this.pending.settle(
+        messageId,
+        msg.data,
+        (msg as any).engineGeneration,
+      );
+      this.idListeners.delete(messageId);
+    };
+    this.idListeners.set(messageId, handler);
+    this.send(messageType, data, messageId);
+    return promise;
   }
 
   mock(data: any) {
@@ -139,11 +161,10 @@ class IPCMessengerBase<
     messageId?: string,
   ): string {
     messageId = messageId ?? randomUUID();
-    const msg: Message = {
-      messageType: messageType as string,
-      data,
-      messageId,
-    };
+    const msg: Message = stampEnvelope(
+      { messageType: messageType as string, data, messageId },
+      { engineGeneration: this.engineGeneration },
+    );
     this._sendMsg(msg);
     return messageId;
   }
@@ -182,7 +203,10 @@ export class IpcMessenger<
   constructor() {
     super();
     process.stdin.on("data", (data) => this._handleData(data));
-    process.stdin.on("close", () => process.exit(0));
+    process.stdin.on("close", () => {
+      this.pending.rejectAll("engine-exit", "Engine stdin closed");
+      process.exit(0);
+    });
   }
 
   _sendMsg(msg: Message) {

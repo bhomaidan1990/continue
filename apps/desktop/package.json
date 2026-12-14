@@ -13,7 +13,8 @@
     "build": "npm run build:engine && npm run build:shell",
     "start": "electron out/main.cjs",
     "test:shell": "node --test test/shell.test.mjs",
-    "dist": "npm run build && electron-builder --publish never"
+    "dist": "npm run build && electron-builder --publish never",
+    "test:ipc": "node --test test/ipcEnvelope.test.ts"
   },
   "dependencies": {
     "@lancedb/lancedb": "^0.42.1",
@@ -22,7 +23,8 @@
     "apache-arrow": "^21.2.0",
     "node-domexception": "file:../../packages/node-domexception-shim",
     "onnxruntime-node": "1.14.0",
-    "puppeteer-chromium-resolver": "^25.0.0"
+    "puppeteer-chromium-resolver": "^25.0.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
