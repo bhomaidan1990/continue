@@ -1,5 +1,6 @@
 import {
   ArrowLeftIcon,
+  BookmarkIcon,
   CircleStackIcon,
   Cog6ToothIcon,
   CubeIcon,
@@ -14,6 +15,7 @@ import { ConfigsSection } from "./sections/ConfigsSection";
 import { HelpSection } from "./sections/HelpSection";
 import { IndexingSettingsSection } from "./sections/IndexingSettingsSection";
 import { McpSection } from "./sections/McpSection";
+import { MemorySection } from "./sections/MemorySection";
 import { ModelsSection } from "./sections/ModelsSection";
 import { RulesSection } from "./sections/RulesSection";
 import { ToolsSection } from "./sections/ToolsSection";
@@ -92,6 +94,18 @@ export const topTabSections: TabSection[] = [
         ),
         icon: (
           <ServerStackIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
+        ),
+      },
+      {
+        id: "memory",
+        label: "Memory",
+        component: (
+          <ConfigSection>
+            <MemorySection />
+          </ConfigSection>
+        ),
+        icon: (
+          <BookmarkIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
         ),
       },
     ],

@@ -24,9 +24,10 @@ import Ollama from "./llm/llms/Ollama";
 import { EditAggregator } from "./nextEdit/context/aggregateEdits";
 import { createNewPromptFileV2 } from "./promptFiles/createNewPromptFile";
 import { callTool } from "./tools/callTool";
-import { ChatDescriber } from "./util/chatDescriber";
+import { ChatDescriber, pickTitleModel } from "./util/chatDescriber";
 import { compactConversation } from "./util/conversationCompaction";
 import { GlobalContext } from "./util/GlobalContext";
+import { getMemoryStore } from "./memory/memoryStore";
 import historyManager from "./util/history";
 import { editConfigFile, migrateV1DevDataFiles } from "./util/paths";
 
@@ -348,6 +349,35 @@ export class Core {
 
     on("history/clear", (msg) => {
       historyManager.clearAll();
+    });
+
+    on("history/search", (msg) => {
+      return historyManager.search(msg.data.query, msg.data.limit);
+    });
+
+    on("history/export", (msg) => {
+      return historyManager.export(msg.data.id, msg.data.format);
+    });
+
+    // Memory (persistent facts, ~/.continue/memory.json)
+    on("memory/list", (msg) => {
+      return getMemoryStore().list(msg.data?.query);
+    });
+
+    on("memory/add", (msg) => {
+      return getMemoryStore().add(msg.data.text, msg.data.source ?? "gui");
+    });
+
+    on("memory/update", (msg) => {
+      return getMemoryStore().update(msg.data.id, msg.data.text);
+    });
+
+    on("memory/delete", (msg) => {
+      return getMemoryStore().delete(msg.data.id);
+    });
+
+    on("memory/clear", () => {
+      getMemoryStore().clear();
     });
 
     on("devdata/log", async (msg) => {
@@ -672,8 +702,10 @@ export class Core {
     });
 
     on("chatDescriber/describe", async (msg) => {
-      const currentModel = (await this.configHandler.loadConfig()).config
-        ?.selectedModelByRole.chat;
+      // Prefer a small summarize-role model for auto titles (PR-H).
+      const currentModel = pickTitleModel(
+        (await this.configHandler.loadConfig()).config,
+      );
 
       if (!currentModel) {
         throw new Error("No chat model selected");

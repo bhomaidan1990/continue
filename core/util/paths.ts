@@ -99,6 +99,10 @@ export function getSharedConfigFilePath(): string {
   return path.join(getContinueGlobalPath(), "sharedConfig.json");
 }
 
+export function getMemoryFilePath(): string {
+  return path.join(getContinueGlobalPath(), "memory.json");
+}
+
 export function getSessionFilePath(sessionId: string): string {
   return path.join(getSessionsFolderPath(), `${sessionId}.json`);
 }

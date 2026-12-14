@@ -37,6 +37,9 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
     "file:///Users/user/workspace2",
   ],
   "history/list": [],
+  "history/search": [],
+  "history/export": { filename: "session.md", content: "# Session\n" },
+  "memory/list": [],
   "docs/getIndexedPages": [],
   "history/save": undefined,
   "config/getSerializedProfileInfo": {

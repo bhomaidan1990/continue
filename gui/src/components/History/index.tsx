@@ -1,4 +1,5 @@
 import { BaseSessionMetadata } from "core";
+import type { SessionSearchResult } from "core/util/sessionSearchExport";
 import MiniSearch from "minisearch";
 import React, {
   Fragment,
@@ -34,6 +35,34 @@ export function History() {
   const ideMessenger = useContext(IdeMessengerContext);
 
   const [searchTerm, setSearchTerm] = useState("");
+  // Full-text (title + message body) results from core, debounced.
+  // Null = not searched yet for the current term; title search below
+  // covers the instant-feedback gap.
+  const [fullTextResults, setFullTextResults] = useState<
+    SessionSearchResult[] | null
+  >(null);
+
+  useEffect(() => {
+    const query = searchTerm.trim();
+    if (!query) {
+      setFullTextResults(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const result = await ideMessenger.request("history/search", {
+        query,
+        limit: 50,
+      });
+      if (!cancelled && result.status === "success") {
+        setFullTextResults(result.content);
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchTerm, ideMessenger]);
 
   const minisearch = useRef<MiniSearch>(
     new MiniSearch({
@@ -66,7 +95,32 @@ export function History() {
 
   const platform = useMemo(() => getPlatform(), []);
 
+  const snippetBySessionId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const result of fullTextResults ?? []) {
+      map.set(result.sessionId, result.snippet);
+    }
+    return map;
+  }, [fullTextResults]);
+
   const filteredAndSortedSessions: BaseSessionMetadata[] = useMemo(() => {
+    // Full-text results (title + body) win once core has answered;
+    // they arrive ranked by score.
+    if (searchTerm.trim() && fullTextResults) {
+      const byId = new Map(
+        allSessionMetadata.map((session) => [session.sessionId, session]),
+      );
+      return fullTextResults.map(
+        (result) =>
+          byId.get(result.sessionId) ?? {
+            sessionId: result.sessionId,
+            title: result.title,
+            dateCreated: result.dateCreated,
+            workspaceDirectory: result.workspaceDirectory,
+            messageCount: result.messageCount,
+          },
+      );
+    }
     // 1. Exact phrase matching
     const exactResults = minisearch.search(searchTerm, {
       fuzzy: false,
@@ -113,7 +167,7 @@ export function History() {
           parseDate(b.dateCreated).getTime() -
           parseDate(a.dateCreated).getTime(),
       );
-  }, [allSessionMetadata, searchTerm, minisearch]);
+  }, [allSessionMetadata, searchTerm, minisearch, fullTextResults]);
 
   const sessionGroups = useMemo(() => {
     return groupSessionsByDate(filteredAndSortedSessions);
@@ -152,7 +206,7 @@ export function History() {
         <input
           className="bg-vsc-input-background text-vsc-foreground flex-1 rounded-md border border-none py-1 pl-2 pr-8 text-sm outline-none focus:outline-none"
           ref={searchInputRef}
-          placeholder="Search past sessions"
+          placeholder="Search past sessions (titles and messages)"
           type="text"
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
@@ -201,6 +255,7 @@ export function History() {
                     key={session.sessionId}
                     sessionMetadata={session}
                     index={sessionIndex}
+                    snippet={snippetBySessionId.get(session.sessionId)}
                   />
                 ))}
               </Fragment>

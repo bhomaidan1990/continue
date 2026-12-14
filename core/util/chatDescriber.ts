@@ -7,6 +7,30 @@ import type { IMessenger } from "../protocol/messenger";
 import { renderChatMessage } from "./messageContent";
 import { convertFromUnifiedHistory } from "./messageConversion";
 
+/**
+ * Pick the model for auto session titles: prefer a distinct
+ * `summarize`-role model (the small/cheap model a user configured for
+ * summarization) over the main chat model, so titling does not burn
+ * the big model's context. Falls back to the selected chat model.
+ * Note every chat model also carries the summarize role by default,
+ * so only a summarize model different from the chat model counts.
+ */
+export function pickTitleModel(config: {
+  selectedModelByRole?: { chat?: ILLM | null; summarize?: ILLM | null };
+  modelsByRole?: { summarize?: ILLM[] };
+} | null | undefined): ILLM | undefined {
+  const chat = config?.selectedModelByRole?.chat ?? undefined;
+  const selectedSummarize =
+    config?.selectedModelByRole?.summarize ?? undefined;
+  if (selectedSummarize) {
+    return selectedSummarize;
+  }
+  const summarize = config?.modelsByRole?.summarize?.find(
+    (model) => model.title !== chat?.title,
+  );
+  return summarize ?? chat ?? config?.modelsByRole?.summarize?.[0];
+}
+
 export class ChatDescriber {
   static maxTokens = 16; // Increased from 12 to meet GPT-5 minimum requirement
   static prompt: string | undefined =
