@@ -23,6 +23,8 @@ import { fetchModels } from "./llm/fetchModels";
 import Ollama from "./llm/llms/Ollama";
 import { EditAggregator } from "./nextEdit/context/aggregateEdits";
 import { createNewPromptFileV2 } from "./promptFiles/createNewPromptFile";
+import { listRecipes, saveRecipe } from "./recipes/loadRecipes";
+import { sessionToRecipe } from "./recipes/sessionToRecipe";
 import { callTool } from "./tools/callTool";
 import { ChatDescriber } from "./util/chatDescriber";
 import { compactConversation } from "./util/conversationCompaction";
@@ -500,6 +502,31 @@ export class Core {
         "Selected model update (config/updateSelectedModel message)",
       );
       return newSelectedModels;
+    });
+
+    // Recipes: list/save are inert; launching happens in the GUI through
+    // the normal chat/agent path after an explicit user action.
+    on("recipes/list", async () => {
+      return listRecipes(this.ide);
+    });
+    on("recipes/save", async (msg) => {
+      const path = await saveRecipe(
+        this.ide,
+        msg.data.recipe,
+        msg.data.scope,
+        msg.data.overwrite ?? false,
+      );
+      return { path };
+    });
+    on("recipes/saveSession", async (msg) => {
+      const recipe = sessionToRecipe(msg.data.session, msg.data.name);
+      const path = await saveRecipe(
+        this.ide,
+        recipe,
+        msg.data.scope ?? "global",
+        msg.data.overwrite ?? false,
+      );
+      return { path, recipe };
     });
 
     on("mcp/reloadServer", async (msg) => {

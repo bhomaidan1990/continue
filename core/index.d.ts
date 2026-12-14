@@ -1023,7 +1023,8 @@ export type SlashCommandSource =
   | "mcp-prompt"
   | "prompt-file-v1"
   | "prompt-file-v2"
-  | "invokable-rule";
+  | "invokable-rule"
+  | "recipe";
 
 export interface SlashCommandDescWithSource extends SlashCommandDescription {
   isLegacy: boolean; // Maps to if slashcommand.run exists

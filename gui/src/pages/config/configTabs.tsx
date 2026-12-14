@@ -5,11 +5,13 @@ import {
   CubeIcon,
   DocumentIcon,
   PencilIcon,
+  PlayCircleIcon,
   ShieldCheckIcon,
   QuestionMarkCircleIcon,
   ServerStackIcon,
   WrenchScrewdriverIcon,
 } from "@heroicons/react/24/outline";
+import { RecipesSection } from "../../components/Recipes/RecipesSection";
 import { ConfigSection } from "./components/ConfigSection";
 import { ConfigsSection } from "./sections/ConfigsSection";
 import { HelpSection } from "./sections/HelpSection";
@@ -71,6 +73,18 @@ export const topTabSections: TabSection[] = [
           </ConfigSection>
         ),
         icon: <PencilIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />,
+      },
+      {
+        id: "recipes",
+        label: "Recipes",
+        component: (
+          <ConfigSection>
+            <RecipesSection />
+          </ConfigSection>
+        ),
+        icon: (
+          <PlayCircleIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
+        ),
       },
       {
         id: "tools",

@@ -36,6 +36,11 @@ type UIState = {
   ruleSettings: RulePolicies;
   reasoningSettings: ReasoningSettings;
   ttsActive: boolean;
+  /**
+   * MCP server names the active recipe restricts the session to.
+   * null = inherit current access. Runtime-only (not persisted).
+   */
+  activeRecipeMcpServers: string[] | null;
   permissionMode: PermissionMode;
   permissionRules: PermissionRule[];
   permissionAuditLog: PermissionAuditEntry[];
@@ -81,6 +86,7 @@ export const DEFAULT_UI_SLICE: UIState = {
   },
   ruleSettings: {},
   reasoningSettings: {},
+  activeRecipeMcpServers: null,
   // Smart preserves prior defaults: reads auto-approve, write/shell ask.
   permissionMode: "smart",
   permissionRules: [],
@@ -186,6 +192,12 @@ export const uiSlice = createSlice({
     setTTSActive: (state, { payload }: PayloadAction<boolean>) => {
       state.ttsActive = payload;
     },
+    setActiveRecipeMcpServers: (
+      state,
+      action: PayloadAction<string[] | null>,
+    ) => {
+      state.activeRecipeMcpServers = action.payload;
+    },
     setPermissionMode: (state, action: PayloadAction<PermissionMode>) => {
       state.permissionMode = action.payload;
       if (action.payload !== "autonomous") {
@@ -256,6 +268,7 @@ export const {
   toggleRuleSetting,
   setTTSActive,
   setReasoningSetting,
+  setActiveRecipeMcpServers,
   setPermissionMode,
   optInAutonomous,
   clearAutonomousOptIn,
