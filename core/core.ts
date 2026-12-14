@@ -66,6 +66,13 @@ import {
   createNewGlobalRuleFile,
   createNewWorkspaceBlockFile,
 } from "./config/workspace/workspaceBlocks";
+import {
+  addMcpServers,
+  listManagedMcpServers,
+  removeMcpServer,
+  setMcpServerTrust,
+  updateMcpServer,
+} from "./context/mcp/mcpManager";
 import { MCPManagerSingleton } from "./context/mcp/MCPManagerSingleton";
 import { performAuth, removeMCPAuth } from "./context/mcp/MCPOauth";
 import { myersDiff } from "./diff/myers";
@@ -479,6 +486,32 @@ export class Core {
     on("mcp/setServerEnabled", async (msg) => {
       const { id, enabled } = msg.data;
       await MCPManagerSingleton.getInstance().setEnabled(id, enabled);
+    });
+    on("mcp/listServers", async (msg) => {
+      if (msg.data?.reload) {
+        await this.configHandler.reloadConfig("MCP manager refresh");
+      }
+      return listManagedMcpServers(this.ide);
+    });
+    on("mcp/addServers", async (msg) => {
+      await addMcpServers(this.ide, msg.data.servers, msg.data.scope);
+      await this.configHandler.reloadConfig("MCP server added");
+      return listManagedMcpServers(this.ide);
+    });
+    on("mcp/updateServer", async (msg) => {
+      await updateMcpServer(this.ide, msg.data.id, msg.data.server);
+      await this.configHandler.reloadConfig("MCP server updated");
+      return listManagedMcpServers(this.ide);
+    });
+    on("mcp/removeServer", async (msg) => {
+      await removeMcpServer(this.ide, msg.data.id);
+      await this.configHandler.reloadConfig("MCP server removed");
+      return listManagedMcpServers(this.ide);
+    });
+    on("mcp/setServerTrust", async (msg) => {
+      await setMcpServerTrust(msg.data.id, msg.data.trusted);
+      await this.configHandler.reloadConfig("MCP server trust changed");
+      return listManagedMcpServers(this.ide);
     });
     on("mcp/getPrompt", async (msg) => {
       const { serverName, promptName, args } = msg.data;

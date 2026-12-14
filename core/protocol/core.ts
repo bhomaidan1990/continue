@@ -14,9 +14,12 @@ import { ProfileDescription } from "../config/ProfileLifecycleManager";
 import { SharedConfigSchema } from "../config/sharedConfig";
 import { GlobalContextModelSelections } from "../util/GlobalContext";
 
+import type { McpServerInput } from "../context/mcp/mcpServerInput";
+import type { McpServerScope } from "../context/mcp/mcpManager";
 import {
   BaseSessionMetadata,
   BrowserSerializedContinueConfig,
+  ManagedMcpServer,
   ChatMessage,
   CompiledMessagesResult,
   CompleteOnboardingPayload,
@@ -138,6 +141,19 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     void,
   ];
   "mcp/setServerEnabled": [{ id: string; enabled: boolean }, void];
+  // MCP server manager GUI. Mutations reload config and return the fresh
+  // list; connection itself still goes through workspace trust (#24).
+  "mcp/listServers": [{ reload?: boolean } | undefined, ManagedMcpServer[]];
+  "mcp/addServers": [
+    { servers: McpServerInput[]; scope: McpServerScope },
+    ManagedMcpServer[],
+  ];
+  "mcp/updateServer": [
+    { id: string; server: McpServerInput },
+    ManagedMcpServer[],
+  ];
+  "mcp/removeServer": [{ id: string }, ManagedMcpServer[]];
+  "mcp/setServerTrust": [{ id: string; trusted: boolean }, ManagedMcpServer[]];
   "mcp/getPrompt": [
     {
       serverName: string;

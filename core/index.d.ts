@@ -1483,7 +1483,54 @@ export type MCPServerStatus = InternalMcpOptions & {
   resources: MCPResource[];
   resourceTemplates: MCPResourceTemplate[];
   sourceFile?: string;
+  /** Tail of the stdio server's stderr from the last connection attempt. */
+  lastStderr?: string;
 };
+
+/** Where an MCP server definition was loaded from (MCP manager GUI). */
+export type McpServerOrigin =
+  | "global"
+  | "workspace-continue"
+  | "workspace-mcp-json"
+  | "workspace-cursor"
+  | "workspace-config"
+  | "config"
+  | "unknown";
+
+/** Workspace-trust state (#24). Global/config servers need no trust. */
+export type McpTrustState = "trusted" | "untrusted" | "not-required";
+
+/**
+ * One row of the MCP server manager: every known server, including
+ * workspace servers that were not started because they are untrusted.
+ * Sensitive plaintext env/header values are masked before this is sent
+ * to the GUI; secret references (${{ secrets.X }}) are shown as-is.
+ */
+export interface ManagedMcpServer {
+  id: string;
+  name: string;
+  origin: McpServerOrigin;
+  sourceFile?: string;
+  status: MCPConnectionStatus | "untrusted";
+  trust: McpTrustState;
+  enabled: boolean;
+  /** True when the definition lives in a JSON file the manager can rewrite. */
+  editable: boolean;
+  transport: "stdio" | "sse" | "streamable-http" | "websocket";
+  command?: string;
+  args?: string[];
+  cwd?: string;
+  url?: string;
+  env?: Record<string, string>;
+  headers?: Record<string, string>;
+  tools: MCPTool[];
+  prompts: MCPPrompt[];
+  resources: MCPResource[];
+  errors: string[];
+  infos: string[];
+  lastStderr?: string;
+  isProtectedResource: boolean;
+}
 
 export interface ContinueUIConfig {
   codeBlockToolbarPosition?: "top" | "bottom";

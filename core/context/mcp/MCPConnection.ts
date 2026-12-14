@@ -32,6 +32,11 @@ import {
 import { resolveRelativePathInDir } from "../../util/ideUtils";
 import { getEnvPathFromUserShell } from "../../util/shellPath";
 import { getOauthToken } from "./MCPOauth";
+import {
+  mcpSecretLookup,
+  resolveMcpSecretRecord,
+  resolveMcpSecretRefs,
+} from "./resolveMcpSecrets";
 
 const DEFAULT_MCP_TIMEOUT = 20_000; // 20 seconds
 
@@ -115,6 +120,13 @@ class MCPConnection {
     }
     await Promise.allSettled(closeOperations);
     this.transport = undefined;
+    if (disable) {
+      // A disabled server must not keep advertising tools/prompts.
+      this.tools = [];
+      this.prompts = [];
+      this.resources = [];
+      this.resourceTemplates = [];
+    }
     // A closed MCP Client cannot be reused when the user re-enables or refreshes
     // this server. Create a fresh client after every disconnect.
     this.client = new Client(
@@ -135,6 +147,9 @@ class MCPConnection {
       tools: this.tools,
       status: this.status,
       isProtectedResource: this.isProtectedResource,
+      lastStderr: this.stdioOutput.stderr
+        ? this.stdioOutput.stderr.slice(-8000)
+        : undefined,
     };
   }
 
@@ -180,20 +195,26 @@ class MCPConnection {
       this.isProtectedResource = !!this.oauthAccessToken;
     }
 
+    // ${{ secrets.X }} in env/args/headers is resolved at connect time
+    // from ~/.continue/.env or the process environment (see
+    // resolveMcpSecrets). Only references that resolve nowhere are errors.
+    const lookup = mcpSecretLookup();
     const vars = getTemplateVariables(JSON.stringify(this.options));
-    const unrendered = vars.map((v) => {
-      const stripped = v.replace("secrets.", "");
-      try {
-        return decodeSecretLocation(stripped).secretName;
-      } catch {
-        return stripped;
-      }
-    });
+    const unrendered = vars
+      .map((v) => {
+        const stripped = v.replace("secrets.", "");
+        try {
+          return decodeSecretLocation(stripped).secretName;
+        } catch {
+          return stripped;
+        }
+      })
+      .filter((name) => lookup(name) === undefined);
 
     if (unrendered.length > 0) {
       this.errors.push(
         `${this.options.name} MCP Server has unresolved secrets: ${unrendered.join(", ")}.
-For personal use you can set the secret in the hub at https://continue.dev/settings/secrets.
+Set them in ~/.continue/.env or the process environment.
 Org-level secrets can only be used for MCP by Background Agents (https://docs.continue.dev/hub/agents/overview) when \"Include in Env\" is enabled.`,
       );
     }
@@ -566,9 +587,10 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
       ),
     );
 
+    const lookup = mcpSecretLookup();
     const env = {
       ...commonEnvVars,
-      ...(options.env ?? {}),
+      ...(resolveMcpSecretRecord(options.env, lookup).record ?? {}),
     };
 
     if (process.env.PATH !== undefined) {
@@ -595,7 +617,9 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
 
     const { command, args } = await this.resolveCommandForPlatform(
       options.command,
-      options.args || [],
+      (options.args || []).map(
+        (arg) => resolveMcpSecretRefs(arg, lookup).value,
+      ),
     );
 
     const cwd = await this.resolveCwd(options.cwd);
@@ -608,9 +632,12 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
       stderr: "pipe",
     });
 
-    // Capture stdio output for better error reporting
+    // Capture stdio output for better error reporting (tail only, so a
+    // chatty server cannot grow this without bound).
     transport.stderr?.on("data", (data: Buffer) => {
-      this.stdioOutput.stderr += data.toString();
+      this.stdioOutput.stderr = (
+        this.stdioOutput.stderr + data.toString()
+      ).slice(-16384);
     });
 
     return transport;
@@ -658,12 +685,15 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
     requestOptions?: InternalSseMcpOptions["requestOptions"];
     apiKey?: string;
   }): Record<string, string> {
+    const lookup = mcpSecretLookup();
     return {
-      ...options.requestOptions?.headers,
+      ...resolveMcpSecretRecord(options.requestOptions?.headers, lookup).record,
       ...(this.oauthAccessToken && {
         Authorization: `Bearer ${this.oauthAccessToken}`,
       }),
-      ...(options.apiKey && { Authorization: `Bearer ${options.apiKey}` }),
+      ...(options.apiKey && {
+        Authorization: `Bearer ${resolveMcpSecretRefs(options.apiKey, lookup).value}`,
+      }),
     };
   }
 

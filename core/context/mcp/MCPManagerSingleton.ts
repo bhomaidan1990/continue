@@ -2,6 +2,10 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 
 import { InternalMcpOptions, MCPServerStatus } from "../..";
 import MCPConnection, { MCPExtras } from "./MCPConnection";
+import {
+  readDisabledMcpServers,
+  setMcpServerDisabled,
+} from "./mcpDisabledStore";
 
 export class MCPManagerSingleton {
   private static instance: MCPManagerSingleton;
@@ -21,6 +25,9 @@ export class MCPManagerSingleton {
   }
 
   async setEnabled(serverId: string, enabled: boolean) {
+    // Persist first so a config reload cannot silently re-enable a
+    // server the user turned off (or vice versa).
+    setMcpServerDisabled(serverId, !enabled);
     const conn = this.connections.get(serverId);
     if (conn) {
       if (enabled) {
@@ -32,6 +39,9 @@ export class MCPManagerSingleton {
         } catch (e) {
           console.error(`Error disconnecting from MCP server ${serverId}`, e);
         }
+        // Tools from this server must disappear from the config right
+        // away, not only after the next unrelated reload.
+        this.onConnectionsRefreshed?.();
       }
     }
   }
@@ -100,6 +110,26 @@ export class MCPManagerSingleton {
         this.connections.set(server.id, new MCPConnection(server, extras));
       }
     });
+
+    // Apply persisted enable/disable choices. Disabled connections stay
+    // in the map (so the manager GUI can list and re-enable them) but
+    // connectClient() refuses to start them.
+    const disabled = new Set(readDisabledMcpServers());
+    for (const [id, connection] of this.connections) {
+      if (disabled.has(id) && connection.status !== "disabled") {
+        void connection.disconnect(true).catch((error) => {
+          console.error(`Error disabling MCP server ${id}`, error);
+        });
+        connection.status = "disabled";
+        connection.tools = [];
+        connection.prompts = [];
+        connection.resources = [];
+        connection.resourceTemplates = [];
+      } else if (!disabled.has(id) && connection.status === "disabled") {
+        connection.status = "not-connected";
+        refresh = true;
+      }
+    }
 
     // NOTE the id is made by stringifying the options
     if (refresh) {

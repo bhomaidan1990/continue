@@ -35,6 +35,33 @@ describe("convertJsonMcpConfigToYamlMcpConfig", () => {
       expect(result.warnings).toHaveLength(0);
     });
 
+    test("passes through cwd and leaves ${{ secrets.X }} env refs intact", () => {
+      const jsonConfig: StdioMcpJsonConfig = {
+        command: "node",
+        cwd: "/path/to/dir",
+        env: {
+          FROM_JSON: "${MY_TOKEN}",
+          ALREADY_TEMPLATED: "${{ secrets.MY_TOKEN }}",
+        },
+      };
+
+      const result = convertJsonMcpConfigToYamlMcpConfig(
+        "cwd-server",
+        jsonConfig,
+      );
+
+      expect(result.yamlConfig).toEqual({
+        name: "cwd-server",
+        type: "stdio",
+        command: "node",
+        cwd: "/path/to/dir",
+        env: {
+          FROM_JSON: "${{ secrets.MY_TOKEN }}",
+          ALREADY_TEMPLATED: "${{ secrets.MY_TOKEN }}",
+        },
+      });
+    });
+
     test("converts stdio config with all fields", () => {
       const jsonConfig: StdioMcpJsonConfig = {
         type: "stdio",
