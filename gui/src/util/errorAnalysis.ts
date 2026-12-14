@@ -132,13 +132,15 @@ export function analyzeError(
     customErrorMessage =
       "This error usually happens when the API key is actually invalid. Check your API key value or try a new one.";
 
-    // Check if the key contains "secrets." indicating failed secret templating
+    // UI payloads carry hasKey only; a secret-location apiKey means the
+    // reference could not be resolved (keychain/env missing).
     if (
-      selectedModel?.apiKey &&
-      String(selectedModel.apiKey).includes("secrets.")
+      selectedModel &&
+      !selectedModel.hasKey &&
+      String(selectedModel.apiKeyLocation ?? "").includes("secrets")
     ) {
       customErrorMessage =
-        "API key secret not found. Add the apiKey to your secrets or set it directly in your config.";
+        "API key secret not found. Re-add the key so it is stored in the system keychain, or set the referenced environment variable.";
     }
   }
 

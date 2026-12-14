@@ -356,7 +356,9 @@ export function AddModelForm({ onDone }: AddModelFormProps) {
                     >
                       Click here
                     </a>{" "}
-                    to create a {selectedProvider.title} API key
+                    to create a {selectedProvider.title} API key. Stored in your
+                    system keychain, never in config files; without a keychain
+                    it is kept for this session only.
                   </span>
                 </>
               </div>

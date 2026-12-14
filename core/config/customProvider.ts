@@ -5,7 +5,6 @@ import * as YAML from "yaml";
 import {
   editConfigFile,
   getConfigYamlPath,
-  getContinueGlobalPath,
   setConfigFilePermissions,
 } from "../util/paths";
 
@@ -18,10 +17,14 @@ import {
  * This is a clean-room TypeScript reimplementation in Continue's own
  * config/secrets model; no goose code or branding is used.
  *
- * Security invariant: a token entered in the GUI is written only to
- * `~/.continue/.env` (mode 0600 where supported). `config.yaml` receives
- * a `${{ secrets.NAME }}` reference, never the plaintext token, so the
- * existing LocalPlatformClient secret resolution picks it up on load.
+ * Security invariant (PR-1.3 / ADR-06): a token entered in the GUI is
+ * stored by the desktop main-process SecretStore (Electron safeStorage,
+ * no plaintext fallback). This module only ever receives a
+ * `${{ secrets.NAME }}` reference for config.yaml; a plaintext token
+ * without a reference is refused rather than written to `.env`.
+ * LocalPlatformClient resolves the reference from the engine env
+ * injected by main (or an externally managed env var / legacy .env
+ * entry awaiting explicit migration).
  */
 
 export type CustomProviderErrorKind =
@@ -50,8 +53,16 @@ export interface AddCustomProviderModelInput {
   /** Display name for the model entry in config.yaml. */
   name: string;
   apiBase: string;
-  /** Plaintext token from the GUI; stored in ~/.continue/.env only. */
+  /**
+   * Plaintext token. Desktop main strips this before the engine sees it
+   * and passes secretName/secretRef instead; if a plaintext token does
+   * arrive here without a reference it is refused (no .env fallback).
+   */
   apiKey?: string;
+  /** SecretStore name supplied by desktop main, e.g. CUSTOM_X_ABC123_API_KEY. */
+  secretName?: string;
+  /** `${{ secrets.NAME }}` reference written to config. */
+  secretRef?: string;
   model: string;
   contextLength?: number;
 }
@@ -60,7 +71,7 @@ export interface AddCustomProviderModelResult {
   added: boolean;
   /** Final (possibly de-duplicated) display name in config. */
   name: string;
-  /** Name of the secret in ~/.continue/.env, if a token was stored. */
+  /** Name of the secret in the SecretStore, if a token was stored. */
   secretName?: string;
   /** `${{ secrets.NAME }}` reference written to config, if any. */
   secretRef?: string;
@@ -262,48 +273,6 @@ export async function testCustomProviderConnection(
   }
 }
 
-/**
- * Insert or replace KEY=value in .env file content, preserving other
- * lines (including comments and unrelated secrets).
- */
-export function upsertDotEnvContent(
-  content: string,
-  key: string,
-  value: string,
-): string {
-  if (/[\r\n]/.test(value)) {
-    throw new Error("Secret value must not contain newlines");
-  }
-  // Quote when needed so dotenv parses the exact value back.
-  const rendered = /^[A-Za-z0-9_\-./:=+@]+$/.test(value)
-    ? value
-    : `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
-  const line = `${key}=${rendered}`;
-  const pattern = new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=.*$`, "m");
-  if (pattern.test(content)) {
-    return content.replace(pattern, line);
-  }
-  const prefix =
-    content === "" || content.endsWith("\n") ? content : `${content}\n`;
-  return `${prefix}${line}\n`;
-}
-
-/** Write a secret to ~/.continue/.env with owner-only permissions. */
-export function writeSecretToDotEnv(
-  secretName: string,
-  value: string,
-  globalDir: string = getContinueGlobalPath(),
-): void {
-  const envPath = path.join(globalDir, ".env");
-  const existing = fs.existsSync(envPath)
-    ? fs.readFileSync(envPath, "utf8")
-    : "";
-  fs.writeFileSync(envPath, upsertDotEnvContent(existing, secretName, value), {
-    mode: 0o600,
-  });
-  setConfigFilePermissions(envPath);
-}
-
 function uniqueName(base: string, taken: Set<string>): string {
   if (!taken.has(base)) return base;
   let i = 1;
@@ -314,8 +283,8 @@ function uniqueName(base: string, taken: Set<string>): string {
 /**
  * Add a custom OpenAI-compatible model to config.yaml (preferred,
  * comments/order preserved via the YAML document API) or config.json.
- * The token, if given, goes to ~/.continue/.env; config only ever
- * receives the `${{ secrets.NAME }}` reference.
+ * Config only ever receives the `${{ secrets.NAME }}` reference; the
+ * token itself lives in the desktop SecretStore.
  */
 export function addCustomProviderModel(
   input: AddCustomProviderModelInput,
@@ -337,12 +306,29 @@ export function addCustomProviderModel(
 
   let secretName: string | undefined;
   let secretRef: string | undefined;
-  if (input.apiKey) {
-    secretName = secretNameForProvider(requestedName, apiBase);
-    secretRef = secretRefForName(secretName);
-    // Store the secret first: config must never reference a missing
-    // secret because the .env write failed afterwards.
-    writeSecretToDotEnv(secretName, input.apiKey);
+  if (input.secretRef) {
+    // Desktop main already stored the token in SecretStore; config
+    // receives only the reference (PR-A secret-ref behavior, kept).
+    secretName =
+      input.secretName ?? secretNameForProvider(requestedName, apiBase);
+    if (input.secretRef !== secretRefForName(secretName)) {
+      return {
+        added: false,
+        name: requestedName,
+        error: "secretRef does not match secretName; model not added",
+      };
+    }
+    secretRef = input.secretRef;
+  } else if (input.apiKey) {
+    // Deny: no plaintext fallback to .env or config (ADR-06).
+    return {
+      added: false,
+      name: requestedName,
+      error:
+        "Refusing to store a plaintext API token. Add the provider from " +
+        "the desktop app so the token goes to the system keychain, or " +
+        "reference an environment variable with ${{ secrets.NAME }}.",
+    };
   }
 
   const modelEntry: Record<string, unknown> = {
@@ -377,7 +363,9 @@ export function addCustomProviderModel(
         secretRef,
         error:
           "This model from this API base is already in config.yaml" +
-          (secretName ? "; the stored token was updated." : "."),
+          (secretName
+            ? "; the stored token was updated in the keychain."
+            : "."),
       };
     }
     modelEntry.name = uniqueName(

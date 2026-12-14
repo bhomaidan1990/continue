@@ -134,6 +134,13 @@ export function setupProviderConfig(
   provider: string,
   apiKey: string,
 ): ConfigYaml {
+  // PR-1.3: onboarding receives only a secret reference from desktop
+  // main (key in SecretStore); never write a plaintext key to config.
+  if (!/^\$\{\{\s*secrets\.[A-Za-z0-9_./-]+\s*\}\}$/.test(apiKey.trim())) {
+    throw new Error(
+      "Refusing to write a plaintext API key to config during onboarding",
+    );
+  }
   let newModels: OnboardingModel[];
 
   switch (provider) {

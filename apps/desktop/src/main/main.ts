@@ -33,6 +33,17 @@ import {
   shell,
 } from "electron";
 
+import {
+  SecretStore,
+  applyPlaintextMigration,
+  interceptSecretMessage,
+  scanPlaintextSecrets,
+  secretRef,
+  toUiPlaintextItems,
+  type InterceptedSecret,
+  type PlaintextContents,
+  type PlaintextSource,
+} from "./secretStore";
 import { guiTheme, palette } from "./theme";
 
 interface Message {
@@ -47,6 +58,9 @@ interface Provider {
   title: string;
   models: string[];
   apiBase?: string;
+  /** Only a `${{ secrets.NAME }}` reference; the value lives in SecretStore. */
+  secretRef?: string;
+  /** Legacy pre-SecretStore safeStorage ciphertext; imported then stripped. */
   key?: string;
 }
 
@@ -104,16 +118,52 @@ function loadSettings(): Settings {
 }
 
 let settings: Settings;
+let secretStore: SecretStore;
 
 function saveSettings() {
   mkdirSync(dirname(settingsPath()), { recursive: true });
-  writeFileSync(settingsPath(), JSON.stringify(settings, null, 2));
+  // Defense in depth: never persist a legacy key field, only secretRefs.
+  const safe: Settings = {
+    ...settings,
+    providers: settings.providers.map(({ key: _key, ...rest }) => rest),
+  };
+  writeFileSync(settingsPath(), JSON.stringify(safe, null, 2), { mode: 0o600 });
+}
+
+function globalDir() {
+  return process.env.CONTINUE_GLOBAL_DIR ?? join(homedir(), ".continue");
 }
 
 function configPath() {
+  return join(globalDir(), "config.yaml");
+}
+
+function plaintextContents(): PlaintextContents {
+  const read = (name: string) => {
+    const path = join(globalDir(), name);
+    return existsSync(path) ? readFileSync(path, "utf8") : undefined;
+  };
+  return {
+    dotEnv: read(".env"),
+    configYaml: read("config.yaml"),
+    configJson: read("config.json"),
+  };
+}
+
+function plaintextFile(source: PlaintextSource) {
   return join(
-    process.env.CONTINUE_GLOBAL_DIR ?? join(homedir(), ".continue"),
-    "config.yaml",
+    globalDir(),
+    source === "dotEnv"
+      ? ".env"
+      : source === "configYaml"
+        ? "config.yaml"
+        : "config.json",
+  );
+}
+
+function listPlaintextSecrets() {
+  return toUiPlaintextItems(
+    scanPlaintextSecrets(plaintextContents(), secretStore),
   );
 }
 
@@ -152,8 +202,8 @@ function writeManagedConfig() {
       if (provider.apiBase) {
         lines.push(`    apiBase: ${JSON.stringify(provider.apiBase)}`);
       }
-      if (provider.key) {
-        lines.push(`    apiKey: \${{ secrets.${secretName(provider)} }}`);
+      if (secretStore.hasKey(secretName(provider))) {
+        lines.push(`    apiKey: ${secretRef(secretName(provider))}`);
       }
     }
   }
@@ -162,19 +212,15 @@ function writeManagedConfig() {
 }
 
 function engineEnv() {
-  const env: NodeJS.ProcessEnv = {
+  // SecretStore values (keychain-decrypted or session-only) are injected
+  // by name into the engine env; config only holds secret references.
+  // Externally supplied env vars remain visible for names not in the store.
+  return {
     ...process.env,
+    ...secretStore.envForEngine(),
     ELECTRON_RUN_AS_NODE: "1",
     OLLAMA_HOST: settings.ollamaUrl,
   };
-  for (const provider of settings.providers) {
-    if (provider.key) {
-      env[secretName(provider)] = safeStorage.decryptString(
-        Buffer.from(provider.key, "base64"),
-      );
-    }
-  }
-  return env;
 }
 
 function insideWorkspace(workspace: string, target: string) {
@@ -232,6 +278,17 @@ function folderFromArgs() {
 
 function sendEngine(project: Project, msg: Message) {
   project.engine?.stdin?.write(JSON.stringify(msg) + "\r\n");
+}
+
+/** Inject just-stored secrets into a running engine's env (main-only). */
+function injectSecrets(project: Project, stored: InterceptedSecret[]) {
+  for (const secret of stored) {
+    sendEngine(project, {
+      messageType: "secrets/setEnv",
+      messageId: randomUUID(),
+      data: { name: secret.name, value: secret.value },
+    });
+  }
 }
 
 function sendGui(project: Project, msg: Message) {
@@ -508,6 +565,41 @@ function createWindow() {
     if (!project) {
       return;
     }
+    // PR-1.3: strip plaintext provider secrets in main, before anything
+    // reaches the engine or a config file. Config gets a secretRef only.
+    let intercepted;
+    try {
+      intercepted = interceptSecretMessage(secretStore, msg);
+    } catch (error) {
+      // Never echo the payload: it may contain a secret.
+      sendGui(project, {
+        ...msg,
+        data: {
+          done: true,
+          status: "error",
+          error:
+            error instanceof Error ? error.message : "Secret storage failed",
+        },
+      });
+      return;
+    }
+    injectSecrets(project, intercepted.stored);
+    for (const warning of intercepted.warnings) {
+      void dialog.showMessageBox(window, {
+        type: "warning",
+        message: "API key cannot be persisted",
+        detail: warning,
+        buttons: ["OK"],
+      });
+    }
+    if (intercepted.action === "drop") {
+      sendGui(project, {
+        ...msg,
+        data: { done: true, status: "error", error: intercepted.reason },
+      });
+      return;
+    }
+    msg = intercepted.message;
     const handler = hostHandlers(window, project)[msg.messageType];
     if (!handler) {
       sendEngine(project, msg);
@@ -584,11 +676,12 @@ function createWindow() {
     ollamaUrl: settings.ollamaUrl,
     managesConfig: managesConfig(),
     configPath: configPath(),
-    canStoreKeys: safeStorage.isEncryptionAvailable(),
-    providers: settings.providers.map(({ key, ...rest }) => ({
-      ...rest,
-      hasKey: !!key,
-    })),
+    canStoreKeys: secretStore.canPersist,
+    // hasKey only in UI payloads: no value, no secretRef.
+    providers: settings.providers.map((provider) => {
+      const { key: _key, secretRef: _ref, ...rest } = provider;
+      return { ...rest, hasKey: secretStore.hasKey(secretName(provider)) };
+    }),
   }));
   ipcMain.handle("settings:setOllama", (_event, url: string) => {
     settings.ollamaUrl = normalizeUrl(new URL(normalizeUrl(url)).href);
@@ -619,32 +712,84 @@ function createWindow() {
         ? normalizeUrl(new URL(input.apiBase.trim()).href)
         : undefined;
       const existing = settings.providers.find((p) => p.id === input.id);
-      let key = existing?.key;
-      if (input.apiKey?.trim()) {
-        if (!safeStorage.isEncryptionAvailable()) {
-          throw new Error("No system keychain is available to store the key");
-        }
-        key = safeStorage.encryptString(input.apiKey.trim()).toString("base64");
-      }
       const provider: Provider = {
         id: existing?.id ?? randomUUID().slice(0, 8),
         provider: input.provider,
         title: input.title.trim() || input.provider,
         models,
         apiBase,
-        key,
+        secretRef: existing?.secretRef,
       };
+      let warning: string | undefined;
+      if (input.apiKey?.trim()) {
+        // No plaintext fallback: keychain, or session-only with a
+        // user-visible warning (persistence disabled).
+        const result = secretStore.set(secretName(provider), input.apiKey);
+        provider.secretRef = result.secretRef;
+        if (!result.persisted) {
+          warning =
+            "No system keychain is available, so persistence is disabled: " +
+            "this key is kept for this session only (or set the " +
+            `${secretName(provider)} environment variable). ` +
+            "No plaintext fallback was written.";
+        }
+      } else if (secretStore.hasKey(secretName(provider))) {
+        provider.secretRef = secretRef(secretName(provider));
+      }
       settings.providers = existing
         ? settings.providers.map((p) => (p === existing ? provider : p))
         : [...settings.providers, provider];
       saveSettings();
       restartEngines();
+      return {
+        hasKey: secretStore.hasKey(secretName(provider)),
+        persisted: secretStore.hasPersisted(secretName(provider)),
+        ...(warning ? { warning } : {}),
+      };
     },
   );
   ipcMain.handle("settings:removeProvider", (_event, id: string) => {
+    const removed = settings.providers.find((p) => p.id === id);
     settings.providers = settings.providers.filter((p) => p.id !== id);
+    if (removed) {
+      secretStore.delete(secretName(removed));
+    }
     saveSettings();
     restartEngines();
+  });
+  // Explicit per-item migration of legacy plaintext (.env / preset
+  // config apiKey). Listing never returns values; migrating one item
+  // requires a keychain and leaves plaintext untouched on failure.
+  ipcMain.handle("secrets:listPlaintext", () => listPlaintextSecrets());
+  ipcMain.handle("secrets:migratePlaintext", (_event, id: string) => {
+    const contents = plaintextContents();
+    const item = scanPlaintextSecrets(contents, secretStore).find(
+      (candidate) => candidate.id === id,
+    );
+    if (!item) {
+      throw new Error(
+        "That plaintext secret is no longer present; nothing changed",
+      );
+    }
+    // Throws SecretStoreUnavailableError when no keychain: plaintext
+    // stays exactly as it was, flagged in Settings.
+    secretStore.set(item.secretName, item.value, { requirePersistence: true });
+    const path = plaintextFile(item.source);
+    const before =
+      item.source === "dotEnv"
+        ? contents.dotEnv
+        : item.source === "configYaml"
+          ? contents.configYaml
+          : contents.configJson;
+    writeFileSync(path, applyPlaintextMigration(item, before ?? ""), {
+      mode: 0o600,
+    });
+    for (const project of projects) {
+      injectSecrets(project, [
+        { name: item.secretName, value: item.value, persisted: true },
+      ]);
+    }
+    return { migrated: item.label, remaining: listPlaintextSecrets() };
   });
   ipcMain.handle("settings:openConfig", () => shell.openPath(configPath()));
 
@@ -686,6 +831,26 @@ function createWindow() {
 async function main() {
   await app.whenReady();
   settings = loadSettings();
+  secretStore = new SecretStore(
+    join(app.getPath("userData"), "secrets.json"),
+    safeStorage,
+  );
+  // Import legacy provider ciphertext into SecretStore and strip it
+  // from settings.json; settings then holds only a secretRef.
+  let strippedLegacy = false;
+  for (const provider of settings.providers) {
+    if (provider.key) {
+      secretStore.importCiphertext(secretName(provider), provider.key);
+      delete provider.key;
+      strippedLegacy = true;
+    }
+    if (secretStore.hasKey(secretName(provider))) {
+      provider.secretRef = secretRef(secretName(provider));
+    }
+  }
+  if (strippedLegacy) {
+    saveSettings();
+  }
   writeManagedConfig();
   const { window, openProject } = createWindow();
   app.on("window-all-closed", () => app.quit());

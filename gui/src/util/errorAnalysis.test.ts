@@ -610,7 +610,8 @@ describe("errorAnalysis", () => {
         const selectedModel = {
           title: "GPT-4",
           underlyingProviderName: "openai",
-          apiKey: "secrets.OPENAI_API_KEY",
+          hasKey: false,
+          apiKeyLocation: "secrets.OPENAI_API_KEY",
         };
         const result = analyzeError(error, selectedModel);
 

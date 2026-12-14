@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -21,9 +27,13 @@ function fakeSafeStorage(available = true) {
   return {
     isEncryptionAvailable: () => available,
     encryptString: (s) =>
-      Buffer.from([...s].map((c) => String.fromCharCode(c.charCodeAt(0) ^ 0x5a)).join("")),
+      Buffer.from(
+        [...s].map((c) => String.fromCharCode(c.charCodeAt(0) ^ 0x5a)).join(""),
+      ),
     decryptString: (b) =>
-      [...b.toString()].map((c) => String.fromCharCode(c.charCodeAt(0) ^ 0x5a)).join(""),
+      [...b.toString()]
+        .map((c) => String.fromCharCode(c.charCodeAt(0) ^ 0x5a))
+        .join(""),
   };
 }
 
@@ -106,7 +116,10 @@ test("intercept strips plaintext from provider forms, forwards only secretRef", 
     });
     assert.equal(add.action, "forward");
     assert.ok(!JSON.stringify(add.message).includes(DUMMY));
-    assert.match(add.message.data.model.apiKey, /^\$\{\{ secrets\.[A-Z0-9_]+ \}\}$/);
+    assert.match(
+      add.message.data.model.apiKey,
+      /^\$\{\{ secrets\.[A-Z0-9_]+ \}\}$/,
+    );
     assert.match(
       add.message.data.model.requestOptions.headers.Authorization,
       /^\$\{\{ secrets\./,
@@ -118,7 +131,10 @@ test("intercept strips plaintext from provider forms, forwards only secretRef", 
       messageId: "2",
       data: { mode: "apiKey", provider: "anthropic", apiKey: DUMMY },
     });
-    assert.equal(onboarding.message.data.apiKey, "${{ secrets.ANTHROPIC_API_KEY }}");
+    assert.equal(
+      onboarding.message.data.apiKey,
+      "${{ secrets.ANTHROPIC_API_KEY }}",
+    );
     assert.ok(!JSON.stringify(onboarding.message).includes(DUMMY));
 
     const custom = interceptSecretMessage(store, {
@@ -145,7 +161,9 @@ test("intercept strips plaintext from provider forms, forwards only secretRef", 
     const autocomplete = interceptSecretMessage(store, {
       messageType: "addAutocompleteModel",
       messageId: "4",
-      data: { model: { provider: "mistral", model: "codestral", apiKey: DUMMY } },
+      data: {
+        model: { provider: "mistral", model: "codestral", apiKey: DUMMY },
+      },
     });
     assert.ok(!JSON.stringify(autocomplete.message).includes(DUMMY));
 
@@ -153,10 +171,19 @@ test("intercept strips plaintext from provider forms, forwards only secretRef", 
     const ref = interceptSecretMessage(store, {
       messageType: "config/addModel",
       messageId: "5",
-      data: { model: { provider: "openai", model: "m", apiKey: "${{ secrets.OPENAI_API_KEY }}" } },
+      data: {
+        model: {
+          provider: "openai",
+          model: "m",
+          apiKey: "${{ secrets.OPENAI_API_KEY }}",
+        },
+      },
     });
     assert.equal(ref.stored.length, 0);
-    assert.equal(ref.message.data.model.apiKey, "${{ secrets.OPENAI_API_KEY }}");
+    assert.equal(
+      ref.message.data.model.apiKey,
+      "${{ secrets.OPENAI_API_KEY }}",
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -216,8 +243,13 @@ test("migration scan is per-item, hasKey-only for UI, rewrite removes plaintext"
   const items = scanPlaintextSecrets({ dotEnv, configYaml });
   assert.equal(items.length, 2);
   const ui = toUiPlaintextItems(items);
-  assert.ok(!JSON.stringify(ui).includes(DUMMY), "UI items must not carry values");
-  assert.ok(ui.every((i) => i.hasKey === true && i.secretRef.includes("secrets.")));
+  assert.ok(
+    !JSON.stringify(ui).includes(DUMMY),
+    "UI items must not carry values",
+  );
+  assert.ok(
+    ui.every((i) => i.hasKey === true && i.secretRef.includes("secrets.")),
+  );
 
   const envItem = items.find((i) => i.source === "dotEnv");
   const newEnv = applyPlaintextMigration(envItem, dotEnv);
@@ -233,7 +265,11 @@ test("migration scan is per-item, hasKey-only for UI, rewrite removes plaintext"
 
 test("migration scan covers config.json literal apiKey", () => {
   const configJson = JSON.stringify(
-    { models: [{ title: "GPT", provider: "openai", model: "gpt-test", apiKey: DUMMY }] },
+    {
+      models: [
+        { title: "GPT", provider: "openai", model: "gpt-test", apiKey: DUMMY },
+      ],
+    },
     null,
     2,
   );

@@ -86,7 +86,11 @@ function slugify(value: string): string {
 
 /** Deterministic non-cryptographic hash (naming only, never of a value). */
 function shortHash(value: string): string {
-  return createHash("sha256").update(value).digest("hex").slice(0, 6).toUpperCase();
+  return createHash("sha256")
+    .update(value)
+    .digest("hex")
+    .slice(0, 6)
+    .toUpperCase();
 }
 
 /**
@@ -178,9 +182,14 @@ export class SecretStore {
   private load(): void {
     try {
       if (!existsSync(this.filePath)) return;
-      const parsed = JSON.parse(readFileSync(this.filePath, "utf8")) as StoreFile;
+      const parsed = JSON.parse(
+        readFileSync(this.filePath, "utf8"),
+      ) as StoreFile;
       for (const [name, entry] of Object.entries(parsed.secrets ?? {})) {
-        if (SECRET_NAME_RE.test(name) && typeof entry?.ciphertext === "string") {
+        if (
+          SECRET_NAME_RE.test(name) &&
+          typeof entry?.ciphertext === "string"
+        ) {
           this.persisted.set(name, entry);
         }
       }
@@ -250,7 +259,12 @@ export class SecretStore {
         throw new SecretStoreUnavailableError(name);
       }
       this.session.set(name, trimmed);
-      return { name, secretRef: secretRef(name), persisted: false, hasKey: true };
+      return {
+        name,
+        secretRef: secretRef(name),
+        persisted: false,
+        hasKey: true,
+      };
     }
     const ciphertext = this.safeStorage
       .encryptString(trimmed)
@@ -331,7 +345,12 @@ export type InterceptResult =
       /** Session-only warnings the UI must show (persistence disabled). */
       warnings: string[];
     }
-  | { action: "drop"; reason: string; stored: InterceptedSecret[]; warnings: string[] };
+  | {
+      action: "drop";
+      reason: string;
+      stored: InterceptedSecret[];
+      warnings: string[];
+    };
 
 const SECRET_FIELD_RE =
   /^(apiKey|api_key|accessToken|authToken|token|secret|password|clientSecret)$/i;
@@ -413,7 +432,9 @@ export function interceptSecretMessage(
       return forward({ ...data, model: scrubModel(data?.model) });
     case "onboarding/complete": {
       if (isPlaintextSecret(data?.apiKey)) {
-        const name = secretNameForOnboarding(String(data.provider ?? "provider"));
+        const name = secretNameForOnboarding(
+          String(data.provider ?? "provider"),
+        );
         return forward({ ...data, apiKey: put(name, data.apiKey) });
       }
       return forward(data);
@@ -488,7 +509,12 @@ function isMigratableValue(value: string): boolean {
   return v !== "" && !isSecretRef(v) && !PLACEHOLDER_RE.test(v);
 }
 
-function itemId(source: string, secretName: string, label: string, occurrence: number): string {
+function itemId(
+  source: string,
+  secretName: string,
+  label: string,
+  occurrence: number,
+): string {
   return createHash("sha256")
     .update(`${source}\n${secretName}\n${label}\n${occurrence}`)
     .digest("hex")
@@ -578,15 +604,18 @@ export function scanPlaintextSecrets(
       if (!match) return;
       const value = unquote(match[1].replace(/,\s*$/, ""));
       if (isMigratableValue(value)) {
-        const context = lines.slice(Math.max(0, index - 8), index + 1).join("\n");
+        const context = lines
+          .slice(Math.max(0, index - 8), index + 1)
+          .join("\n");
         const provider =
           /(?:provider|\"provider\")\s*[:=]\s*"?([\w.-]+)/.exec(context)?.[1] ??
           "provider";
         const model =
           /(?:model|\"model\")\s*[:=]\s*"?([\w./:-]+)/.exec(context)?.[1] ?? "";
         const name =
-          /(?:name|title|\"name\"|\"title\")\s*[:=]\s*"?([^"\n]+)/.exec(context)?.[1]?.trim() ??
-          provider;
+          /(?:name|title|\"name\"|\"title\")\s*[:=]\s*"?([^"\n]+)/
+            .exec(context)?.[1]
+            ?.trim() ?? provider;
         const secretName = secretNameForPreset(provider, model || name);
         push(
           source,
@@ -601,7 +630,11 @@ export function scanPlaintextSecrets(
   };
 
   scanConfig("configYaml", contents.configYaml, /^\s*apiKey:\s*(.+?)\s*$/);
-  scanConfig("configJson", contents.configJson, /"apiKey"\s*:\s*("(?:[^"\\]|\\.)*")/);
+  scanConfig(
+    "configJson",
+    contents.configJson,
+    /"apiKey"\s*:\s*("(?:[^"\\]|\\.)*")/,
+  );
 
   return items;
 }
@@ -610,7 +643,9 @@ export function scanPlaintextSecrets(
 export function toUiPlaintextItems(
   items: ScannedPlaintextSecret[],
 ): PlaintextSecretItem[] {
-  return items.map(({ value: _value, occurrence: _occurrence, ...rest }) => rest);
+  return items.map(
+    ({ value: _value, occurrence: _occurrence, ...rest }) => rest,
+  );
 }
 
 /**
@@ -629,12 +664,15 @@ export function applyPlaintextMigration(
     const kept = lines.filter((line) => {
       const match = /^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=/.exec(line);
       if (!match) return true;
-      const isTarget = occurrence === item.occurrence && match[1] === item.secretName;
+      const isTarget =
+        occurrence === item.occurrence && match[1] === item.secretName;
       occurrence++;
       return !isTarget;
     });
     if (kept.length === lines.length) {
-      throw new Error(`Plaintext secret ${item.secretName} no longer found in .env`);
+      throw new Error(
+        `Plaintext secret ${item.secretName} no longer found in .env`,
+      );
     }
     return kept.join("\n");
   }
