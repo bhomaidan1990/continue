@@ -48,7 +48,7 @@ jobs:
         run: |
           set -uo pipefail
           directories=(
-            "." "gui" "core" "extensions/vscode"
+            "." "gui" "core"
             "packages/config-types" "packages/config-yaml"
             "packages/fetch" "packages/llm-info"
             "packages/openai-adapters" "packages/terminal-security"
@@ -94,23 +94,12 @@ jobs:
 
           # Core and GUI test suites are red on main for unrelated reasons
           # (jsdom ESM cycle, missing sqlite3 in jest setup, stale GUI
-          # tool-policy expectations), so this gate builds them and runs
-          # the VS Code extension checks that pr-checks.yaml runs.
+          # tool-policy expectations), so this gate builds them.
           for directory in core gui; do
             echo "::group::Build ${directory}"
             (cd "${directory}" && npm run build)
             echo "::endgroup::"
           done
-
-          echo "::group::VS Code extension checks"
-          (
-            cd extensions/vscode
-            npm run write-build-timestamp
-            npx tsc --noEmit
-            npm run lint
-            npm run vitest
-          )
-          echo "::endgroup::"
 
           echo "::group::Desktop checks"
           (
@@ -150,7 +139,7 @@ jobs:
             failed=1
           fi
           if [[ "${{ steps.validation.conclusion }}" != "success" ]]; then
-            echo "Internal package, core, GUI, or extension build/test validation failed."
+            echo "Internal package, core, GUI, or desktop build/test validation failed."
             failed=1
           fi
           if [[ "${{ steps.audit.conclusion }}" != "success" ]]; then
