@@ -1,53 +1,33 @@
-# Continue for VS Code and Desktop
+# Continue Desktop
 
-This fork contains the Continue Visual Studio Code extension and a standalone desktop app (`apps/desktop`).
+This fork is the standalone Continue desktop app (`apps/desktop`), built on the Continue core (`core`) and GUI (`gui`). The VS Code extension was dropped from `devel`; it remains on `main`.
+
+![Continue Desktop](apps/desktop/media/workbench.png)
 
 ## Download a release
 
-Download the latest prebuilt Linux x64 VSIX from [GitHub Releases](https://github.com/bhomaidan1990/continue/releases/latest), then install it using **Extensions** → **…** → **Install from VSIX…**. Merged PRs are tagged and released from their Conventional Commit titles: `feat:` creates a minor release, `fix:`/`ci:`/`docs:` create a patch release, and `BREAKING CHANGE:` creates a major release.
+Desktop releases are tagged `desktop-v*` and built from `devel`. Each release ships a Linux deb and a Windows installer (.exe) — see [GitHub Releases](https://github.com/bhomaidan1990/continue/releases).
 
 ## Build locally
 
 Requirements: Node.js **24.24.0** (see `.nvmrc`), npm, and Git.
 
-From the repository root:
-
 ```bash
-# Build shared packages
+# Build shared packages (parallel)
 node scripts/build-packages.js
 
-# Install core dependencies
-cd core && npm ci && cd ..
+# Install core and build the GUI
+(cd core && npm ci)
+(cd gui && npm ci && npm run build)
 
-# Build the webview
-cd gui && npm ci && npm run build && cd ..
-
-# Prepare and package the VS Code extension
-cd extensions/vscode
+# Desktop app: install, typecheck, build, test
+cd apps/desktop
 npm ci
-npm run prepackage
-npm run package
+npm run typecheck
+npm run build
 ```
 
-The VSIX is created in `extensions/vscode/build/`.
-
-## Install in VS Code
-
-In VS Code, open **Extensions** → **…** → **Install from VSIX…**, then select the generated `.vsix` file. Alternatively, from the repository root:
-
-```bash
-code --install-extension extensions/vscode/build/continue-*.vsix
-```
-
-Restart or reload VS Code after installation.
-
-## Desktop app
-
-![Continue Desktop](apps/desktop/media/workbench.png)
-
-The standalone Electron app lives in `apps/desktop`. It runs with local or remote Ollama models (see [Use Ollama on another machine](apps/desktop/README.md#use-ollama-on-another-machine)) and your own API keys. See [apps/desktop/README.md](apps/desktop/README.md) for how to build, run and test it.
-
-Desktop releases are separate from the extension: they are tagged `desktop-v*` and built from `devel`, while extension releases use `v*` tags from `main`. The VSIX is only built for pull requests into `main` and pushes to `main`. Each desktop release ships a Linux deb and a Windows installer (.exe).
+See [apps/desktop/README.md](apps/desktop/README.md) for how to run, package and test the app, including using Ollama on another machine.
 
 ## MCP servers
 

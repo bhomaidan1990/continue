@@ -79,43 +79,20 @@ npm install
 Write-Host "`nBuilding packages (fetch, openai-adapters, config-yaml)..." -ForegroundColor White
 node ./scripts/build-packages.js
 
-Write-Host "`nInstalling Core extension dependencies..." -ForegroundColor White
+Write-Host "`nInstalling core dependencies..." -ForegroundColor White
 Push-Location core
 npm install
 npm link
 Pop-Location
 
-Write-Output "`nInstalling GUI extension dependencies..." -ForegroundColor White
+Write-Output "`nInstalling GUI dependencies..." -ForegroundColor White
 Push-Location gui
 npm install
 npm link @continuedev/core
 npm run build
 Pop-Location
 
-# VSCode Extension (will also package GUI)
-Write-Output "`nInstalling VSCode extension dependencies..." -ForegroundColor White
-Push-Location extensions/vscode
-
-# This does way too many things inline but is the common denominator between many of the scripts
+Write-Output "`nInstalling desktop app dependencies..." -ForegroundColor White
+Push-Location apps/desktop
 npm install
-npm link @continuedev/core
-npm run prepackage
-npm run package
-
-Pop-Location
-
-
-Write-Output "`nInstalling binary dependencies..." -ForegroundColor White
-Push-Location binary
-
-npm install
-npm run build
-
-Pop-Location
-
-Write-Output "`nInstalling docs dependencies..." -ForegroundColor White
-Push-Location docs
-
-npm install
-
 Pop-Location

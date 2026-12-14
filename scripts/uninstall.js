@@ -8,11 +8,6 @@ const directories = [
   // core
   "./core/node_modules",
   "./core/dist",
-  // extensions/vscode
-  "./extensions/vscode/node_modules",
-  "./extensions/vscode/bin",
-  "./extensions/vscode/build",
-  "./extensions/vscode/out",
   // binary
   "./binary/node_modules",
   "./binary/bin",

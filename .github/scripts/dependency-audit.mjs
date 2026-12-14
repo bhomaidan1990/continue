@@ -7,7 +7,6 @@ const roots = [
   ".",
   "core",
   "gui",
-  "extensions/vscode",
   "packages/config-types",
   "packages/config-yaml",
   "packages/fetch",

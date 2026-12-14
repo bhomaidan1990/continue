@@ -35,7 +35,7 @@ updates:
           - "*"
 
   - package-ecosystem: npm
-    directory: "/extensions/vscode"
+    directory: "/apps/desktop"
     schedule:
       interval: weekly
     groups:

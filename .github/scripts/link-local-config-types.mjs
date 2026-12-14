@@ -29,7 +29,6 @@ const directories = [
   ".",
   "gui",
   "core",
-  "extensions/vscode",
   "packages/config-yaml",
   "packages/fetch",
   "packages/llm-info",
