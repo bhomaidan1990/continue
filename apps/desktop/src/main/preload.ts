@@ -3,6 +3,8 @@ import { contextBridge, ipcRenderer } from "electron";
 const hostInfo = ipcRenderer.sendSync("host-info");
 
 localStorage.setItem("ide", '"vscode"');
+localStorage.setItem("hasDismissedOnboardingCard", "true");
+localStorage.setItem("onboardingStatus", '"Completed"');
 localStorage.setItem("extensionVersion", JSON.stringify(hostInfo.version));
 
 contextBridge.exposeInMainWorld("vscode", {

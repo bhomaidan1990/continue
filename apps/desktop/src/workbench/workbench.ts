@@ -1,6 +1,7 @@
 import * as monaco from "monaco-editor";
 
 import "./workbench.css";
+import { fileIcon, folderIcon } from "./icons";
 
 interface Entry {
   name: string;
@@ -15,18 +16,58 @@ interface ApplyState {
   originalFileContent?: string;
 }
 
+interface ProjectInfo {
+  id: string;
+  path: string;
+  name: string;
+}
+
+interface ProjectState {
+  activeId: string | null;
+  projects: ProjectInfo[];
+}
+
+interface ProviderInfo {
+  id: string;
+  provider: string;
+  title: string;
+  models: string[];
+  apiBase?: string;
+  hasKey: boolean;
+}
+
+interface SettingsInfo {
+  ollamaUrl: string;
+  managesConfig: boolean;
+  configPath: string;
+  canStoreKeys: boolean;
+  providers: ProviderInfo[];
+}
+
 interface Desktop {
-  info(): Promise<{
-    path: string;
-    name: string;
-    branch: string;
-    ollamaModels: number | null;
-  }>;
+  info(): Promise<{ path: string; name: string; branch: string }>;
   list(dir: string): Promise<Entry[]>;
   read(path: string): Promise<string>;
   write(path: string, content: string): Promise<void>;
   layout(rect: { x: number; y: number; width: number; height: number }): void;
+  setChatVisible(visible: boolean): void;
+  sendToChat(messageType: string, data: unknown): void;
   settleDiff(accept: boolean, streamId: string): void;
+  projects(): Promise<ProjectState>;
+  activate(id: string | null): Promise<void>;
+  closeProject(id: string): Promise<void>;
+  openFolder(): Promise<void>;
+  openRecent(path: string): Promise<void>;
+  recent(): Promise<{ path: string; name: string; exists: boolean }[]>;
+  forgetRecent(path: string): Promise<void>;
+  ollamaStatus(url?: string): Promise<{ url: string; models: string[] | null }>;
+  settings(): Promise<SettingsInfo>;
+  setOllama(url: string): Promise<void>;
+  saveProvider(provider: unknown): Promise<void>;
+  removeProvider(id: string): Promise<void>;
+  openConfig(): Promise<void>;
+  onProjects(handler: (state: ProjectState) => void): void;
+  onCommand(handler: (command: string) => void): void;
   onOpenFile(handler: (path: string) => void): void;
   onApplyState(handler: (state: ApplyState) => void): void;
 }
@@ -80,9 +121,11 @@ const app = byId<HTMLDivElement>("app");
 const editorHost = byId<HTMLDivElement>("editor");
 const tabsEl = byId<HTMLDivElement>("tabs");
 const reviewBar = byId<HTMLDivElement>("review-bar");
-const tabs: Tab[] = [];
+let tabs: Tab[] = [];
 let workspacePath = "";
 let activeTab: Tab | undefined;
+let activeProjectId: string | null = null;
+const projectTabs = new Map<string, { tabs: Tab[]; activeTab?: Tab }>();
 let review: ApplyState | undefined;
 let editor: monaco.editor.IStandaloneCodeEditor | undefined;
 let diffEditor: monaco.editor.IStandaloneDiffEditor | undefined;
@@ -284,40 +327,6 @@ async function closeReview(state: ApplyState) {
 }
 
 const chevronIcon = '<svg viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" /></svg>';
-const folderIcon =
-  '<svg viewBox="0 0 16 16"><path d="M1.75 4.25a1 1 0 0 1 1-1h3.2l1.5 1.5h5.8a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z" /></svg>';
-const fileIcon =
-  '<svg viewBox="0 0 16 16"><path d="M4 1.75h5.25L12.5 5v9.25H4z" /><path d="M9.25 1.75V5h3.25" /></svg>';
-
-const extensionColors: Record<string, string> = {
-  py: "#5aa9f0",
-  ts: "#4f8ff7",
-  tsx: "#4f8ff7",
-  js: "#f0c94a",
-  jsx: "#f0c94a",
-  mjs: "#f0c94a",
-  cjs: "#f0c94a",
-  json: "#e8a64b",
-  md: "#8b93a7",
-  yaml: "#c678dd",
-  yml: "#c678dd",
-  rs: "#e07b53",
-  go: "#4fc3d8",
-  java: "#e06c5a",
-  c: "#7f9cf5",
-  cpp: "#7f9cf5",
-  h: "#a78bfa",
-  hpp: "#a78bfa",
-  sh: "#3ecf8e",
-  css: "#56b6f2",
-  html: "#ef7f53",
-  toml: "#b0b7c6",
-  lock: "#5b6273",
-};
-
-function colorFor(name: string) {
-  return extensionColors[name.split(".").pop()!.toLowerCase()] ?? "#9aa3b5";
-}
 
 async function renderDir(dir: string, container: HTMLElement, depth: number) {
   const entries = await desktop.list(dir);
@@ -334,8 +343,9 @@ async function renderDir(dir: string, container: HTMLElement, depth: number) {
       twisty.innerHTML = entry.isDir ? chevronIcon : "";
       const icon = document.createElement("span");
       icon.className = "icon";
-      icon.innerHTML = entry.isDir ? folderIcon : fileIcon;
-      icon.style.color = entry.isDir ? "#c9a86a" : colorFor(entry.name);
+      icon.innerHTML = entry.isDir
+        ? folderIcon(entry.name, false)
+        : fileIcon(entry.name);
       const label = document.createElement("span");
       label.className = "label";
       label.textContent = entry.name;
@@ -348,6 +358,7 @@ async function renderDir(dir: string, container: HTMLElement, depth: number) {
         node.onclick = async () => {
           const opening = children.hidden;
           node.classList.toggle("open", opening);
+          icon.innerHTML = folderIcon(entry.name, opening);
           children.hidden = !opening;
           if (opening) {
             await renderDir(path, children, depth + 1);
@@ -361,7 +372,205 @@ async function renderDir(dir: string, container: HTMLElement, depth: number) {
   );
 }
 
-async function init() {
+const providerLabels: Record<string, string> = {
+  openai: "OpenAI",
+  anthropic: "Anthropic",
+  gemini: "Google Gemini",
+  openrouter: "OpenRouter",
+  mistral: "Mistral",
+  deepseek: "DeepSeek",
+  groq: "Groq",
+  "openai-compatible": "OpenAI-compatible",
+};
+
+const modelPlaceholders: Record<string, string> = {
+  openai: "gpt-5-mini, gpt-5",
+  anthropic: "claude-sonnet-5-5, claude-haiku-5-5",
+  gemini: "gemini-3-pro",
+  openrouter: "qwen/qwen3-coder",
+  mistral: "codestral-latest",
+  deepseek: "deepseek-chat",
+  groq: "llama-4-scout",
+  "openai-compatible": "my-model",
+};
+
+const tree = byId("tree");
+const overlays = ["settings", "palette"].map((id) => byId(id));
+
+function element<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className = "",
+  text = "",
+) {
+  const el = document.createElement(tag);
+  el.className = className;
+  el.textContent = text;
+  return el;
+}
+
+function setOverlay(overlay: HTMLElement | undefined) {
+  for (const el of overlays) {
+    el.hidden = el !== overlay;
+  }
+  desktop.setChatVisible(!overlay);
+}
+
+function closeOverlays() {
+  setOverlay(undefined);
+}
+
+async function refreshOllama() {
+  const status = await desktop.ollamaStatus();
+  const chip = byId("ollama");
+  const online = status.models !== null;
+  chip.className = `status ${online ? "ok" : "off"}`;
+  const host = new URL(status.url).host;
+  chip.replaceChildren(
+    element("span", "dot"),
+    element(
+      "span",
+      "",
+      online
+        ? `Ollama · ${status.models!.length} model${status.models!.length === 1 ? "" : "s"}`
+        : "Ollama offline",
+    ),
+    element("span", "host", host),
+  );
+  const box = byId("welcome-models");
+  if (!online) {
+    box.replaceChildren(
+      element("p", "muted", `No Ollama server answers at ${status.url}.`),
+      Object.assign(
+        element("button", "button secondary", "Set server address"),
+        {
+          onclick: () => void openSettings(),
+        },
+      ),
+    );
+    return;
+  }
+  const list = element("ul", "model-list");
+  list.append(
+    ...status.models!.map((name) => {
+      const item = element("li");
+      item.append(element("span", "dot ok"), element("span", "", name));
+      return item;
+    }),
+  );
+  box.replaceChildren(
+    element(
+      "p",
+      "muted",
+      `Connected to ${host}. Pick a model from the menu under the chat box.`,
+    ),
+    list,
+  );
+}
+
+async function renderRecent() {
+  const recent = await desktop.recent();
+  const list = byId("recent");
+  if (!recent.length) {
+    list.replaceChildren(
+      element("li", "muted empty", "Folders you open appear here."),
+    );
+    return;
+  }
+  list.replaceChildren(
+    ...recent.map((entry) => {
+      const item = element("li", entry.exists ? "" : "missing");
+      const open = element("button", "recent-open");
+      const icon = element("span", "icon");
+      icon.innerHTML = folderIcon(entry.name, false);
+      const text = element("span", "recent-text");
+      text.append(
+        element("span", "recent-name", entry.name),
+        element("span", "recent-path", entry.path),
+      );
+      open.append(icon, text);
+      open.disabled = !entry.exists;
+      open.onclick = () => void desktop.openRecent(entry.path);
+      const forget = element("button", "icon-button small forget");
+      forget.title = "Remove from list";
+      forget.innerHTML =
+        '<svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" /></svg>';
+      forget.onclick = async () => {
+        await desktop.forgetRecent(entry.path);
+        await renderRecent();
+      };
+      item.append(open, forget);
+      return item;
+    }),
+  );
+}
+
+function renderProjectTabs(state: ProjectState) {
+  byId("project-tabs").replaceChildren(
+    ...state.projects.map((project) => {
+      const tab = element(
+        "div",
+        `project-tab${project.id === state.activeId ? " active" : ""}`,
+      );
+      tab.setAttribute("role", "tab");
+      tab.title = project.path;
+      const icon = element("span", "icon");
+      icon.innerHTML = folderIcon(project.name, project.id === state.activeId);
+      const close = element("button", "close");
+      close.title = "Close folder";
+      close.innerHTML =
+        '<svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>';
+      close.onclick = (event) => {
+        event.stopPropagation();
+        const dirty = (
+          projectTabs.get(project.id)?.tabs ??
+          (project.id === activeProjectId ? tabs : [])
+        ).some((t) => t.model.getAlternativeVersionId() !== t.savedVersion);
+        if (
+          dirty &&
+          !confirm(`${project.name} has unsaved files. Close it anyway?`)
+        ) {
+          return;
+        }
+        void desktop.closeProject(project.id);
+      };
+      tab.append(icon, element("span", "name", project.name), close);
+      tab.onclick = () => void desktop.activate(project.id);
+      return tab;
+    }),
+  );
+  byId("home").classList.toggle("active", !state.activeId);
+}
+
+async function switchProject(state: ProjectState) {
+  if (state.activeId === activeProjectId) {
+    return;
+  }
+  if (activeProjectId) {
+    projectTabs.set(activeProjectId, { tabs, activeTab });
+  }
+  const live = new Set(state.projects.map((p) => p.id));
+  for (const [id, saved] of projectTabs) {
+    if (!live.has(id)) {
+      saved.tabs.forEach((tab) => tab.model.dispose());
+      projectTabs.delete(id);
+    }
+  }
+  activeProjectId = state.activeId;
+  const restored = activeProjectId
+    ? projectTabs.get(activeProjectId)
+    : undefined;
+  tabs = restored?.tabs ?? [];
+  activeTab = restored?.activeTab;
+  app.classList.toggle("home", !activeProjectId);
+  if (!activeProjectId) {
+    workspacePath = "";
+    document.title = "Continue";
+    tree.replaceChildren();
+    editor?.setModel(null);
+    renderTabs();
+    await Promise.all([renderRecent(), refreshOllama()]);
+    return;
+  }
   const info = await desktop.info();
   workspacePath = info.path;
   document.title = `${info.name} - Continue`;
@@ -369,36 +578,314 @@ async function init() {
   const branch = byId("branch");
   branch.hidden = !info.branch;
   branch.textContent = info.branch;
-  const ollama = byId("ollama");
-  ollama.className = `chip ${info.ollamaModels === null ? "off" : "ok"}`;
-  ollama.innerHTML = `<span class="dot"></span>${
-    info.ollamaModels === null
-      ? "Ollama offline"
-      : `Ollama - ${info.ollamaModels} model${info.ollamaModels === 1 ? "" : "s"}`
-  }`;
-
-  const tree = byId("tree");
+  if (activeTab) {
+    activate(activeTab);
+  } else {
+    editor?.setModel(null);
+  }
+  setEditorVisible(tabs.length > 0);
+  renderTabs();
   await renderDir("", tree, 0);
-  byId("refresh").onclick = () => void renderDir("", tree, 0);
+  syncChatBounds();
+}
 
-  const toggleExplorer = () => {
-    app.classList.toggle("no-explorer");
-    syncChatBounds();
+async function renderProviders() {
+  const info = await desktop.settings();
+  const list = byId("provider-list");
+  list.replaceChildren(
+    ...info.providers.map((provider) => {
+      const row = element("div", "provider");
+      const text = element("div", "provider-text");
+      text.append(
+        element(
+          "span",
+          "provider-name",
+          providerLabels[
+            provider.apiBase && provider.provider === "openai"
+              ? "openai-compatible"
+              : provider.provider
+          ] ?? provider.title,
+        ),
+        element("span", "muted", provider.models.join(", ")),
+      );
+      const key = element(
+        "span",
+        `pill ${provider.hasKey ? "" : "subtle"}`,
+        provider.hasKey ? "Key in keychain" : "No key",
+      );
+      const remove = element("button", "button secondary small", "Disconnect");
+      remove.onclick = async () => {
+        await desktop.removeProvider(provider.id);
+        await renderProviders();
+      };
+      row.append(element("span", "dot ok"), text, key, remove);
+      return row;
+    }),
+  );
+  const note = byId("config-note");
+  note.hidden = info.managesConfig && info.canStoreKeys;
+  note.replaceChildren();
+  if (!info.managesConfig) {
+    note.append(
+      element(
+        "span",
+        "",
+        `You maintain ${info.configPath} yourself, so providers added here are not written to it.`,
+      ),
+      Object.assign(
+        element("button", "button secondary small", "Open config.yaml"),
+        {
+          onclick: () => void desktop.openConfig(),
+        },
+      ),
+    );
+  } else if (!info.canStoreKeys) {
+    note.append(
+      element(
+        "span",
+        "",
+        "No system keychain is available, so API keys cannot be stored.",
+      ),
+    );
+  }
+  byId<HTMLDetailsElement>("provider-add").hidden = !info.managesConfig;
+  return info;
+}
+
+async function openSettings() {
+  setOverlay(byId("settings"));
+  const info = await renderProviders();
+  byId<HTMLInputElement>("ollama-url").value = info.ollamaUrl;
+  byId("ollama-result").replaceChildren();
+}
+
+function showOllamaResult(result: { url: string; models: string[] | null }) {
+  const box = byId("ollama-result");
+  box.className = `result ${result.models ? "ok" : "off"}`;
+  box.textContent = result.models
+    ? `Reached ${result.url}: ${result.models.length} model${result.models.length === 1 ? "" : "s"} (${result.models.slice(0, 4).join(", ")}${result.models.length > 4 ? ", ..." : ""})`
+    : `Nothing answers at ${result.url}.`;
+}
+
+function wireSettings() {
+  const urlInput = byId<HTMLInputElement>("ollama-url");
+  byId("ollama-test").onclick = async () =>
+    showOllamaResult(await desktop.ollamaStatus(urlInput.value));
+  byId<HTMLFormElement>("ollama-form").onsubmit = async (event) => {
+    event.preventDefault();
+    const result = await desktop.ollamaStatus(urlInput.value);
+    showOllamaResult(result);
+    await desktop.setOllama(urlInput.value);
+    await refreshOllama();
   };
-  const toggleEditor = () =>
-    setEditorVisible(app.classList.contains("no-editor"));
-  byId("toggle-explorer").onclick = toggleExplorer;
-  byId("toggle-editor").onclick = toggleEditor;
-  window.addEventListener("keydown", (event) => {
-    if (!(event.ctrlKey || event.metaKey)) {
+  const kind = byId<HTMLSelectElement>("provider-kind");
+  const base = byId<HTMLInputElement>("provider-base");
+  const models = byId<HTMLInputElement>("provider-models");
+  const syncKind = () => {
+    models.placeholder = modelPlaceholders[kind.value];
+    base.required = kind.value === "openai-compatible";
+    byId("provider-base-label").querySelector(".muted")!.textContent =
+      kind.value === "openai-compatible" ? "required" : "optional";
+  };
+  kind.onchange = syncKind;
+  syncKind();
+  byId<HTMLFormElement>("provider-form").onsubmit = async (event) => {
+    event.preventDefault();
+    const error = byId("provider-error");
+    error.textContent = "";
+    try {
+      await desktop.saveProvider({
+        provider: kind.value === "openai-compatible" ? "openai" : kind.value,
+        title: providerLabels[kind.value],
+        models: models.value.split(","),
+        apiKey: byId<HTMLInputElement>("provider-key").value,
+        apiBase: base.value,
+      });
+    } catch (e) {
+      error.textContent = String(e).replace(
+        /^Error: (Error invoking remote method '[^']+': )?(Error: )?/,
+        "",
+      );
       return;
     }
-    if (event.key === "b") {
+    byId<HTMLFormElement>("provider-form").reset();
+    syncKind();
+    byId<HTMLDetailsElement>("provider-add").open = false;
+    await renderProviders();
+  };
+}
+
+interface Command {
+  label: string;
+  hint?: string;
+  run: () => unknown;
+}
+
+let paletteCommands: Command[] = [];
+let paletteIndex = 0;
+
+function toggleExplorer() {
+  app.classList.toggle("no-explorer");
+  syncChatBounds();
+}
+
+function toggleEditor() {
+  setEditorVisible(app.classList.contains("no-editor"));
+}
+
+function chatCommand(messageType: string, data: unknown = undefined) {
+  closeOverlays();
+  desktop.sendToChat(messageType, data);
+}
+
+async function commandsFor(): Promise<Command[]> {
+  const [state, recent] = await Promise.all([
+    desktop.projects(),
+    desktop.recent(),
+  ]);
+  const inProject = !!state.activeId;
+  return [
+    {
+      label: "Open Folder...",
+      hint: "Ctrl O",
+      run: () => desktop.openFolder(),
+    },
+    ...(inProject
+      ? [
+          {
+            label: "New Chat",
+            hint: "Ctrl L",
+            run: () => chatCommand("newSession"),
+          },
+          {
+            label: "Chat History",
+            hint: "Ctrl H",
+            run: () =>
+              chatCommand("navigateTo", { path: "/history", toggle: true }),
+          },
+          { label: "Toggle Explorer", hint: "Ctrl B", run: toggleExplorer },
+          { label: "Toggle Editor", hint: "Ctrl E", run: toggleEditor },
+        ]
+      : []),
+    { label: "Model Servers", hint: "Ctrl ,", run: openSettings },
+    { label: "Home", run: () => desktop.activate(null) },
+    ...state.projects.map((p) => ({
+      label: `Switch to ${p.name}`,
+      hint: p.path,
+      run: () => desktop.activate(p.id),
+    })),
+    ...recent
+      .filter((r) => r.exists && !state.projects.some((p) => p.path === r.path))
+      .map((r) => ({
+        label: `Open ${r.name}`,
+        hint: r.path,
+        run: () => desktop.openRecent(r.path),
+      })),
+  ];
+}
+
+function renderPalette() {
+  const query = byId<HTMLInputElement>("palette-input").value.toLowerCase();
+  const matches = paletteCommands.filter((c) =>
+    `${c.label} ${c.hint ?? ""}`.toLowerCase().includes(query),
+  );
+  paletteIndex = Math.min(paletteIndex, Math.max(0, matches.length - 1));
+  byId("palette-list").replaceChildren(
+    ...matches.map((command, index) => {
+      const item = element("li", index === paletteIndex ? "selected" : "");
+      item.setAttribute("role", "option");
+      item.append(
+        element("span", "", command.label),
+        element("span", "hint", command.hint ?? ""),
+      );
+      item.onmousemove = () => {
+        if (paletteIndex !== index) {
+          paletteIndex = index;
+          renderPalette();
+        }
+      };
+      item.onclick = () => runCommand(command);
+      return item;
+    }),
+  );
+  return matches;
+}
+
+function runCommand(command: Command) {
+  closeOverlays();
+  void command.run();
+}
+
+async function openPalette() {
+  paletteCommands = await commandsFor();
+  paletteIndex = 0;
+  const input = byId<HTMLInputElement>("palette-input");
+  input.value = "";
+  setOverlay(byId("palette"));
+  renderPalette();
+  input.focus();
+}
+
+function wirePalette() {
+  const input = byId<HTMLInputElement>("palette-input");
+  input.oninput = () => {
+    paletteIndex = 0;
+    renderPalette();
+  };
+  input.onkeydown = (event) => {
+    const matches = renderPalette();
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      toggleExplorer();
-    } else if (event.key === "e") {
-      event.preventDefault();
-      toggleEditor();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      paletteIndex =
+        (paletteIndex + step + matches.length) % Math.max(1, matches.length);
+      renderPalette();
+    } else if (event.key === "Enter" && matches[paletteIndex]) {
+      runCommand(matches[paletteIndex]);
+    }
+  };
+}
+
+function runShortcut(command: string) {
+  const inProject = !!activeProjectId;
+  const actions: Record<string, () => unknown> = {
+    "open-folder": () => desktop.openFolder(),
+    palette: openPalette,
+    settings: openSettings,
+    "new-chat": () => inProject && chatCommand("newSession"),
+    history: () =>
+      inProject &&
+      chatCommand("navigateTo", { path: "/history", toggle: true }),
+    "toggle-explorer": () => inProject && toggleExplorer(),
+    "toggle-editor": () => inProject && toggleEditor(),
+  };
+  void actions[command]?.();
+}
+
+async function init() {
+  wireSettings();
+  wirePalette();
+  byId("home").onclick = () => void desktop.activate(null);
+  byId("add-project").onclick = () => void desktop.openFolder();
+  byId("welcome-open").onclick = () => void desktop.openFolder();
+  byId("welcome-settings").onclick = () => void openSettings();
+  byId("open-settings").onclick = () => void openSettings();
+  byId("ollama").onclick = () => void openSettings();
+  byId("palette-button").onclick = () => void openPalette();
+  byId("new-chat").onclick = () => runShortcut("new-chat");
+  byId("history").onclick = () => runShortcut("history");
+  byId("refresh").onclick = () => void renderDir("", tree, 0);
+  byId("toggle-explorer").onclick = toggleExplorer;
+  byId("toggle-editor").onclick = toggleEditor;
+  for (const overlay of overlays) {
+    overlay.onclick = (event) => event.target === overlay && closeOverlays();
+  }
+  document
+    .querySelectorAll<HTMLElement>(".close-overlay")
+    .forEach((button) => (button.onclick = closeOverlays));
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && overlays.some((o) => !o.hidden)) {
+      closeOverlays();
     }
   });
 
@@ -415,9 +902,19 @@ async function init() {
       void closeReview(state);
     }
   });
+  desktop.onCommand(runShortcut);
+  desktop.onProjects((state) => {
+    renderProjectTabs(state);
+    void switchProject(state);
+  });
 
   new ResizeObserver(syncChatBounds).observe(byId("chat-slot"));
+  const state = await desktop.projects();
+  renderProjectTabs(state);
+  activeProjectId = "";
+  await switchProject(state);
   syncChatBounds();
+  setInterval(() => void refreshOllama(), 15000);
 }
 
 void init();
