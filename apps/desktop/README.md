@@ -2,6 +2,8 @@
 
 A standalone Electron editor built on the Continue core and GUI. It works with local Ollama models and your own API keys, and does not need VS Code.
 
+![Continue Desktop with the workbench, the chat and the model picker listing models from a remote Ollama](media/workbench.png)
+
 ## Architecture
 
 - **Main process** (`src/main/main.ts`): opens the workspace, owns the windows and routes messages.
@@ -41,7 +43,34 @@ npm run build
 npm start -- /path/to/workspace
 ```
 
-Without a workspace argument, a folder picker opens.
+Without a workspace argument, a folder picker opens. On Linux the app uses the GTK picker rather than the xdg-desktop-portal one, because some desktops cancel portal requests at once and the app would quit.
+
+## Use Ollama on another machine
+
+The app talks to `http://localhost:11434` by default. Set `OLLAMA_HOST` to use another server. The status chip and every `provider: ollama` model without an `apiBase` follow it. A value without a scheme, such as `gpu-box:11434`, gets `http://`.
+
+![Continue Desktop reaching Ollama on a GPU machine through an SSH tunnel](media/remote-ollama.svg)
+
+To reach a GPU machine over SSH, forward a free local port. If Ollama also runs on your laptop, port 11434 is taken: the tunnel then binds only `[::1]:11434`, and the app keeps talking to the local Ollama on `127.0.0.1:11434`.
+
+```bash
+ssh -N -L 11435:127.0.0.1:11434 user@gpu-box
+OLLAMA_HOST=http://localhost:11435 continue-desktop ~/my-project
+```
+
+A minimal `~/.continue/config.yaml` that lists every model on that server:
+
+```yaml
+name: Local
+version: 1.0.0
+schema: v1
+models:
+  - name: Autodetect
+    provider: ollama
+    model: AUTODETECT
+```
+
+To pin the server in the config instead of the environment, add `apiBase: http://localhost:11435` to the model.
 
 ## Package
 
