@@ -1,7 +1,9 @@
 import { Chunk } from "../../../";
 
+import { RETRIEVAL_PARAMS } from "../../../util/parameters";
 import { findUriInDirs } from "../../../util/uri";
 import { requestFilesFromRepoMap } from "../repoMapRequest";
+import { selectChunksWithLlm } from "../llmSelectChunks";
 import { deduplicateChunks } from "../util";
 
 import BaseRetrievalPipeline, {
@@ -22,7 +24,10 @@ export default class NoRerankerRetrievalPipeline extends BaseRetrievalPipeline {
 
     let ftsChunks: Chunk[] = [];
     try {
-      ftsChunks = await this.retrieveFts(args, ftsNFinal);
+      ftsChunks = await this.retrieveFts(
+        args,
+        ftsNFinal * RETRIEVAL_PARAMS.llmSelectPoolFactor,
+      );
     } catch (error) {
       // console.error("Error retrieving FTS chunks:", error);
     }
@@ -30,7 +35,10 @@ export default class NoRerankerRetrievalPipeline extends BaseRetrievalPipeline {
     let embeddingsChunks: Chunk[] = [];
     try {
       embeddingsChunks = !!config.selectedModelByRole.embed
-        ? await this.retrieveEmbeddings(input, embeddingsNFinal)
+        ? await this.retrieveEmbeddings(
+            input,
+            embeddingsNFinal * RETRIEVAL_PARAMS.llmSelectPoolFactor,
+          )
         : [];
     } catch (error) {
       console.error("Error retrieving embeddings:", error);
@@ -68,8 +76,14 @@ export default class NoRerankerRetrievalPipeline extends BaseRetrievalPipeline {
     } else {
       retrievalResults.push(
         ...recentlyEditedFilesChunks,
-        ...ftsChunks,
-        ...embeddingsChunks,
+        ...(await selectChunksWithLlm(
+          input,
+          ftsChunks,
+          embeddingsChunks,
+          ftsNFinal,
+          embeddingsNFinal,
+          this.options.llm,
+        )),
         ...repoMapChunks,
       );
     }
