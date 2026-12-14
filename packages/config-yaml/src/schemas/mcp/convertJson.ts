@@ -22,7 +22,8 @@ export function convertJsonEnvToYamlEnv(
   return Object.fromEntries(
     Object.entries(env).map(([key, value]) => [
       key,
-      value.replace(/\$\{([^}]+)\}/g, "${{ secrets.$1 }}"),
+      // (?!\{) leaves already-templated ${{ secrets.X }} values untouched.
+      value.replace(/\$\{(?!\{)([^}]+)\}/g, "${{ secrets.$1 }}"),
     ]),
   );
 }
@@ -69,6 +70,7 @@ export function convertJsonMcpConfigToYamlMcpConfig(
       command: jsonConfig.command,
       args: jsonConfig.args,
       env: convertJsonEnvToYamlEnv(jsonConfig.env),
+      cwd: jsonConfig.cwd,
     };
     return {
       warnings,
