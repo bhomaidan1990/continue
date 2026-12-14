@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import { IDE } from "../..";
+import { getContinueDotEnv } from "../../util/paths";
 import { LocalPlatformClient } from "./LocalPlatformClient";
 
 vi.mock("../../util/paths", { spy: true });
@@ -93,6 +94,13 @@ describe("LocalPlatformClient", () => {
   });
 
   describe("should be able to get secrets from workspace .env files", () => {
+    beforeEach(() => {
+      // Isolate from ~/.continue/.env (and from the mock installed by the
+      // local-.env describe above, which otherwise leaks across describes
+      // and wins over the workspace files under test).
+      vi.mocked(getContinueDotEnv).mockReturnValue({});
+    });
+
     test("should get secrets from <workspace>/.continue/.env and <workspace>/.env", async () => {
       const originalIdeFileExists = testIde.fileExists;
       testIde.fileExists = vi.fn(async (fileUri: string) =>
