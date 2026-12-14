@@ -22,6 +22,12 @@ export { viewSubdirectoryTool } from "./viewSubdirectory";
 export { callMcpToolTool } from "./callMcpTool";
 export { searchMcpToolsTool } from "./searchMcpTools";
 
+export {
+  forgetFactTool,
+  recallMemoryTool,
+  rememberFactTool,
+  searchSessionsTool,
+} from "./memory";
 export { createPlanTool } from "./createPlan";
 export { delegateTool } from "./delegate";
 export { updatePlanTool } from "./updatePlan";

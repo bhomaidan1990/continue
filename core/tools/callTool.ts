@@ -14,6 +14,12 @@ import { fetchUrlContentImpl } from "./implementations/fetchUrlContent";
 import { fileGlobSearchImpl } from "./implementations/globSearch";
 import { grepSearchImpl } from "./implementations/grepSearch";
 import { lsToolImpl } from "./implementations/lsTool";
+import {
+  forgetFactImpl,
+  recallMemoryImpl,
+  rememberFactImpl,
+  searchSessionsImpl,
+} from "./implementations/memory";
 import { readCurrentlyOpenFileImpl } from "./implementations/readCurrentlyOpenFile";
 import { readFileImpl } from "./implementations/readFile";
 
@@ -224,6 +230,14 @@ export async function callBuiltInTool(
       return await searchMcpToolsImpl(args, extras);
     case BuiltInToolNames.ReadSkill:
       return await readSkillImpl(args, extras);
+    case BuiltInToolNames.RememberFact:
+      return await rememberFactImpl(args, extras);
+    case BuiltInToolNames.RecallMemory:
+      return await recallMemoryImpl(args, extras);
+    case BuiltInToolNames.ForgetFact:
+      return await forgetFactImpl(args, extras);
+    case BuiltInToolNames.SearchSessions:
+      return await searchSessionsImpl(args, extras);
     case BuiltInToolNames.Delegate:
       return await delegateImpl(args, extras);
     case BuiltInToolNames.ViewRepoMap:

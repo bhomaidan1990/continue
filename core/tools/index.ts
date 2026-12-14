@@ -34,6 +34,10 @@ export const getConfigDependentToolDefinitions = async (
     toolDefinitions.callMcpToolTool,
     toolDefinitions.createPlanTool,
     toolDefinitions.updatePlanTool,
+    toolDefinitions.rememberFactTool,
+    toolDefinitions.recallMemoryTool,
+    toolDefinitions.forgetFactTool,
+    toolDefinitions.searchSessionsTool,
   );
 
   // Subagents are default-off/manual-enable: the delegate tool is only

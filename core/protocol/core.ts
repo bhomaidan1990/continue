@@ -51,6 +51,11 @@ import {
   ToolCall,
 } from "../";
 import { AutocompleteCodeSnippet } from "../autocomplete/snippets/types";
+import { MemoryFact } from "../memory/memoryStore";
+import {
+  SessionExportFormat,
+  SessionSearchResult,
+} from "../util/sessionSearchExport";
 import { GetLspDefinitionsFunction } from "../autocomplete/types";
 import { ConfigHandler } from "../config/ConfigHandler";
 import { ProcessedItem } from "../nextEdit/NextEditPrefetchQueue";
@@ -89,6 +94,16 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   "history/save": [Session, void];
   "history/share": [{ id: string; outputDir?: string }, void];
   "history/clear": [undefined, void];
+  "history/search": [{ query: string; limit?: number }, SessionSearchResult[]];
+  "history/export": [
+    { id: string; format: SessionExportFormat },
+    { filename: string; content: string },
+  ];
+  "memory/list": [{ query?: string } | undefined, MemoryFact[]];
+  "memory/add": [{ text: string; source?: string }, MemoryFact];
+  "memory/update": [{ id: string; text: string }, MemoryFact];
+  "memory/delete": [{ id: string }, boolean];
+  "memory/clear": [undefined, void];
   "devdata/log": [DevDataLogEvent, void];
   "config/addOpenAiKey": [string, void];
   "config/addModel": [

@@ -1,5 +1,6 @@
 import {
   ArrowDownOnSquareIcon,
+  CodeBracketIcon,
   PencilSquareIcon,
   TrashIcon,
 } from "@heroicons/react/24/outline";
@@ -26,9 +27,12 @@ const shareSessionSupported = isShareSessionSupported();
 export function HistoryTableRow({
   sessionMetadata,
   index,
+  snippet,
 }: {
   sessionMetadata: BaseSessionMetadata;
   index: number;
+  /** Full-text search excerpt, when this row came from history/search. */
+  snippet?: string;
 }) {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
@@ -52,6 +56,38 @@ export function HistoryTableRow({
         sessionId,
       });
     }
+  };
+
+  const exportSession = async (
+    sessionId: string,
+    format: "markdown" | "html",
+  ) => {
+    const result = await ideMessenger.request("history/export", {
+      id: sessionId,
+      format,
+    });
+    if (result.status !== "success") {
+      return;
+    }
+    const { filename, content } = result.content;
+    // VS Code: open as a virtual file the user can save. Desktop/browser:
+    // fall back to a blob download if the IDE does not support that.
+    const shown = await ideMessenger.request("showVirtualFile", {
+      name: filename,
+      content,
+    });
+    if (shown.status === "success") {
+      return;
+    }
+    const blob = new Blob([content], {
+      type: format === "html" ? "text/html" : "text/markdown",
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleKeyUp = async (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -129,6 +165,11 @@ export function HistoryTableRow({
           </div>
         )}
 
+        {snippet && (
+          <div className="text-description-muted flex">
+            <span className="line-clamp-2 break-all text-xs">{snippet}</span>
+          </div>
+        )}
         <div className="text-description-muted flex">
           <span className="line-clamp-1 break-all text-xs">
             {getUriPathBasename(sessionMetadata.workspaceDirectory || "")}
@@ -162,7 +203,7 @@ export function HistoryTableRow({
               </HeaderButtonWithToolTip>
               {shareSessionSupported && (
                 <HeaderButtonWithToolTip
-                  text="Save Chat as Markdown"
+                  text="Export as Markdown"
                   onClick={async (e) => {
                     e.stopPropagation();
                     await shareSession(sessionMetadata.sessionId);
@@ -171,6 +212,15 @@ export function HistoryTableRow({
                   <ArrowDownOnSquareIcon width="1em" height="1em" />
                 </HeaderButtonWithToolTip>
               )}
+              <HeaderButtonWithToolTip
+                text="Export as HTML"
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  await exportSession(sessionMetadata.sessionId, "html");
+                }}
+              >
+                <CodeBracketIcon width="1em" height="1em" />
+              </HeaderButtonWithToolTip>
               <HeaderButtonWithToolTip
                 text="Delete"
                 onClick={async (e) => {
