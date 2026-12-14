@@ -29,4 +29,5 @@ export {
   searchSessionsTool,
 } from "./memory";
 export { createPlanTool } from "./createPlan";
+export { delegateTool } from "./delegate";
 export { updatePlanTool } from "./updatePlan";

@@ -1,6 +1,12 @@
 import { MessagePart, RangeInFile, SlashCommandDescWithSource } from "core";
 import { stripImages } from "core/util/messageContent";
 
+import {
+  buildRecipeLaunchPlan,
+  parseRecipeArgString,
+  slugifyRecipeName,
+} from "core/recipes/renderRecipe";
+import type { RecipeLaunchPlan } from "core/recipes/types";
 import { IIdeMessenger } from "../../../../context/IdeMessenger";
 import { renderMcpPrompt } from "./renderMcpPrompt";
 import { getRenderedV1Prompt } from "./renderPromptv1";
@@ -23,6 +29,7 @@ export async function renderSlashCommandPrompt(
     input: string;
   };
   contextRequests: GetContextRequest[];
+  recipePlan?: RecipeLaunchPlan;
 }> {
   const NO_COMMAND = {
     slashedParts: parts,
@@ -51,8 +58,54 @@ export async function renderSlashCommandPrompt(
     : undefined;
 
   const contextRequests: GetContextRequest[] = [];
+  let recipePlan: RecipeLaunchPlan | undefined;
 
   switch (command.source) {
+    case "recipe": {
+      // Explicit invocation only: listing/rendering happens here, never on
+      // workspace open. Model/mode/MCP restrictions are applied by
+      // resolveEditorContent from the returned plan before streaming.
+      const { recipeName, params, rest } = parseRecipeArgString(userInput);
+      if (!recipeName) {
+        throw new Error(
+          "Usage: /recipe <name> key=value ... — see Settings → Recipes for available recipes.",
+        );
+      }
+      const result = await ideMessenger.request("recipes/list", undefined);
+      if (result.status === "error") {
+        throw new Error(`Could not load recipes: ${result.error}`);
+      }
+      const { recipes, errors } = result.content;
+      const wanted = slugifyRecipeName(recipeName);
+      const matches = recipes.filter(
+        (r) => slugifyRecipeName(r.name) === wanted,
+      );
+      const recipe = matches.find((r) => r.source === "global") ?? matches[0];
+      if (!recipe) {
+        const available = recipes.map((r) => r.name).join(", ");
+        const loadErrors = errors
+          .map((e) => `${e.path}${e.line ? `:${e.line}` : ""}: ${e.message}`)
+          .join("\n");
+        throw new Error(
+          `Recipe "${recipeName}" not found.` +
+            (available ? ` Available: ${available}.` : "") +
+            (loadErrors ? `\nRecipe errors:\n${loadErrors}` : ""),
+        );
+      }
+      recipePlan = buildRecipeLaunchPlan(
+        recipe,
+        { ...params, input: rest },
+        recipes,
+      );
+      for (const provider of recipePlan.contextProviders) {
+        contextRequests.push({
+          provider: provider.name,
+          query: provider.query,
+        });
+      }
+      slashedParts.push({ type: "text", text: recipePlan.prompt });
+      break;
+    }
     case "config-ts-slash-command":
       /**
        * For legacy slash commands, we simply insert the text "/{name}" in front of the message
@@ -141,5 +194,6 @@ export async function renderSlashCommandPrompt(
     slashedParts,
     legacyCommandWithInput,
     contextRequests,
+    recipePlan,
   };
 }

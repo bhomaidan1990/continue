@@ -1,3 +1,8 @@
+// Design adapted from aaif-goose/goose (Apache-2.0) smart context
+// management (auto/manual compaction with a summary message); reimplemented
+// for Continue. Original messages stay in history, so compaction is visible
+// and reversible (delete the summary to restore full history).
+
 import { ChatHistoryItem, ILLM, ToolResultChatMessage } from "..";
 import { HistoryManager } from "./history";
 import { stripImages } from "./messageContent";
@@ -7,6 +12,7 @@ export interface CompactionParams {
   index: number;
   historyManager: HistoryManager;
   currentModel: ILLM;
+  trigger?: "manual" | "auto" | "slash";
 }
 
 /**
@@ -21,9 +27,15 @@ export async function compactConversation({
   index,
   historyManager,
   currentModel,
-}: CompactionParams): Promise<void> {
+  trigger = "manual",
+}: CompactionParams): Promise<string> {
   // Get the current session
   const session = historyManager.load(sessionId);
+  if (index < 0 || index >= session.history.length) {
+    throw new Error(
+      `Cannot compact at index ${index}: history has ${session.history.length} items`,
+    );
+  }
   const historyUpToIndex = session.history.slice(0, index + 1);
 
   // Apply the same filtering logic as in constructMessages, but exclude the target message
@@ -96,10 +108,16 @@ export async function compactConversation({
   );
 
   // Update the target message with the conversation summary
+  const summary = stripImages(response.content);
   const updatedHistory = [...session.history];
   updatedHistory[index] = {
     ...updatedHistory[index],
-    conversationSummary: stripImages(response.content),
+    conversationSummary: summary,
+    compaction: {
+      createdAt: Date.now(),
+      trigger,
+      coveredMessageCount: index + 1,
+    },
   };
 
   // Update the session with the new history
@@ -109,4 +127,5 @@ export async function compactConversation({
   };
 
   historyManager.save(updatedSession);
+  return summary;
 }

@@ -576,6 +576,15 @@ export interface ChatHistoryItem {
   reasoning?: Reasoning;
   appliedRules?: RuleMetadata[];
   conversationSummary?: string;
+  /** Metadata for a compaction summary attached to this item. The original
+   * messages remain in history (dimmed in the GUI); deleting the summary
+   * reverts to sending the full history. */
+  compaction?: {
+    createdAt: number;
+    trigger: "manual" | "auto" | "slash";
+    /** History items covered by the summary (up to and including this one). */
+    coveredMessageCount: number;
+  };
 }
 
 export interface LLMFullCompletionOptions extends BaseCompletionOptions {
@@ -1014,7 +1023,8 @@ export type SlashCommandSource =
   | "mcp-prompt"
   | "prompt-file-v1"
   | "prompt-file-v2"
-  | "invokable-rule";
+  | "invokable-rule"
+  | "recipe";
 
 export interface SlashCommandDescWithSource extends SlashCommandDescription {
   isLegacy: boolean; // Maps to if slashcommand.run exists
@@ -1141,12 +1151,57 @@ export interface Prediction {
       }[];
 }
 
+export interface SubagentEvent {
+  subagentId: string;
+  parentToolCallId?: string;
+  title: string;
+  model?: string;
+  status:
+    | "queued"
+    | "running"
+    | "awaiting_approval"
+    | "tool_call"
+    | "done"
+    | "error";
+  toolName?: string;
+  toolCallId?: string;
+  message?: string;
+}
+
+export interface SubagentApprovalRequest {
+  subagentId: string;
+  title: string;
+  toolName: string;
+  displayTitle?: string;
+  readonly: boolean;
+  args: Record<string, unknown>;
+}
+
 export interface ToolExtras {
   ide: IDE;
   llm: ILLM;
   fetch: FetchFunction;
   tool: Tool;
   toolCallId?: string;
+  /** 0 for the parent agent; subagents run at depth 1 and cannot delegate. */
+  subagentDepth?: number;
+  onSubagentEvent?: (event: SubagentEvent) => void;
+  /**
+   * Ask the GUI to approve a subagent tool call under the parent's exact
+   * policy (mode + per-tool settings). Absent = fail-closed in core.
+   */
+  requestSubagentApproval?: (
+    request: SubagentApprovalRequest,
+  ) => Promise<{ approved: boolean; reason?: string }>;
+  /**
+   * Executes a subagent's inner tool call (injected by Core to avoid a
+   * callTool <-> delegate import cycle). Falls back to dynamic import.
+   */
+  subagentToolExecutor?: (
+    tool: Tool,
+    toolCall: ToolCall,
+    extras: ToolExtras,
+  ) => Promise<{ contextItems: ContextItem[]; errorMessage?: string }>;
   onPartialOutput?: (params: {
     toolCallId: string;
     contextItems: ContextItem[];
@@ -1219,6 +1274,7 @@ interface ToolChoice {
 export interface ConfigDependentToolParams {
   rules: RuleWithSource[];
   enableExperimentalTools: boolean;
+  enableSubagents?: boolean;
   isRemote: boolean;
   modelName: string | undefined;
   ide: IDE;
@@ -1748,6 +1804,12 @@ export interface ExperimentalConfig {
   promptPath?: string;
   enableExperimentalTools?: boolean;
   onlyUseSystemMessageTools?: boolean;
+  /** Subagents (delegate tool). Default off; manual enable in Settings. */
+  enableSubagents?: boolean;
+  /** Max subagents running at once (default 3, clamped 1-8). */
+  subagentMaxParallel?: number;
+  /** Optional default chat-model title/id for subagents. */
+  subagentModelTitle?: string;
 
   /**
    * Quick actions are a way to add custom commands to the Code Lens of
@@ -1784,6 +1846,18 @@ export interface ExperimentalConfig {
    * gather context for the model where necessary.
    */
   enableStaticContextualization?: boolean;
+
+  /**
+   * Automatically compact the conversation (replace older history with a
+   * summary message) when the previous request filled at least
+   * `autoCompactThresholdPercent` of the usable context window.
+   * Defaults to true. Design adapted from aaif-goose/goose (Apache-2.0).
+   */
+  autoCompactEnabled?: boolean;
+
+  /** Auto-compaction threshold as a percent of usable context, 50-95.
+   * Defaults to 80. */
+  autoCompactThresholdPercent?: number;
 }
 
 export interface AnalyticsConfig {
@@ -2035,10 +2109,42 @@ export interface CompleteOnboardingPayload {
   apiKey?: string;
 }
 
+export type ContextTokenCategory =
+  | "system"
+  | "summary"
+  | "user"
+  | "assistant"
+  | "thinking"
+  | "toolOutputs"
+  | "toolDefinitions"
+  | "other";
+
+/**
+ * Per-category token accounting for one compiled chat request (Context
+ * X-Ray). Category counts sum to `totalTokens`, which is the estimated
+ * request input token count. Design adapted from aaif-goose/goose
+ * (Apache-2.0) context_xray; reimplemented for Continue.
+ */
+export interface ContextTokenBreakdown {
+  categories: Record<ContextTokenCategory, number>;
+  totalTokens: number;
+  /** Model context length used for the capacity meter, if known. */
+  contextLength?: number;
+  /** Tokens available for input after output/safety reservations. */
+  availableTokens: number;
+  /** totalTokens / availableTokens */
+  contextPercentage: number;
+  /** Tokens dropped by pruning older messages from this request. */
+  prunedTokens: number;
+  /** Older tool outputs extractively summarized in this request. */
+  summarizedToolOutputs: number;
+}
+
 export interface CompiledMessagesResult {
   compiledChatMessages: ChatMessage[];
   didPrune: boolean;
   contextPercentage: number;
+  breakdown?: ContextTokenBreakdown;
 }
 
 export interface AddToChatPayload {

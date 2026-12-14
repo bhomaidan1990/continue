@@ -1,7 +1,7 @@
 import { useMemo, useRef } from "react";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
-import { saveCurrentSession } from "../../redux/thunks/session";
-import { useCompactConversation } from "../../util/compactConversation";
+import { setDialogMessage, setShowDialog } from "../../redux/slices/uiSlice";
+import ContextXrayDialog from "../ContextXray/ContextXrayDialog";
 import { ToolTip } from "../gui/Tooltip";
 
 const ContextStatus = () => {
@@ -29,8 +29,7 @@ const ContextStatus = () => {
     return previousSelectedChatModel.current !== selectedChatModel;
   }, [history.length, selectedChatModel]);
 
-  const compactConversation = useCompactConversation();
-  if (!isPruned && percent < 60) {
+  if (contextPercentage === undefined) {
     return null;
   }
 
@@ -39,13 +38,21 @@ const ContextStatus = () => {
     return null;
   }
 
-  const barColorClass = isPruned ? "bg-error" : "bg-description";
+  const barColorClass = isPruned
+    ? "bg-error"
+    : percent >= 80
+      ? "bg-warning"
+      : "bg-description";
+
+  const openXray = () => {
+    dispatch(setDialogMessage(<ContextXrayDialog />));
+    dispatch(setShowDialog(true));
+  };
 
   return (
     <div>
       <ToolTip
         closeEvents={{
-          // blur: false,
           mouseleave: true,
           click: true,
           mouseup: false,
@@ -61,39 +68,25 @@ const ContextStatus = () => {
                 {`Oldest messages are being removed.`}
               </span>
             )}
-            {history.length > 0 && (
-              <div className="flex flex-col gap-1 whitespace-pre">
-                <div>
-                  <span
-                    className="hover:text-link inline-block cursor-pointer underline"
-                    onClick={() => compactConversation(history.length - 1)}
-                  >
-                    Compact conversation
-                  </span>
-                  {"\n"}
-                  <span
-                    className="hover:text-link inline-block cursor-pointer underline"
-                    onClick={() => {
-                      void dispatch(
-                        saveCurrentSession({
-                          openNewSession: true,
-                          generateTitle: false,
-                        }),
-                      );
-                    }}
-                  >
-                    Start a new session
-                  </span>
-                </div>
-              </div>
-            )}
+            <span
+              className="hover:text-link inline-block cursor-pointer underline"
+              onClick={openXray}
+            >
+              Open Context X-Ray
+            </span>
           </div>
         }
       >
-        <div className="border-command-border relative h-[14px] w-[7px] rounded-[1px] border-[0.5px] border-solid md:h-[10px] md:w-[5px]">
+        <div
+          className="border-command-border relative h-[14px] w-[7px] cursor-pointer rounded-[1px] border-[0.5px] border-solid md:h-[10px] md:w-[5px]"
+          onClick={openXray}
+          role="button"
+          aria-label={`Context ${percent}% full. Open Context X-Ray`}
+          title="Context X-Ray"
+        >
           <div
             className={`transition-height absolute bottom-0 left-0 w-full duration-300 ease-in-out ${barColorClass}`}
-            style={{ height: `${percent}%` }}
+            style={{ height: `${Math.min(100, percent)}%` }}
           />
         </div>
       </ToolTip>

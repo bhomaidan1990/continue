@@ -8,8 +8,22 @@ import { RootState } from "../store";
 export const selectSlashCommandComboBoxInputs = createSelector(
   [(state: RootState) => state.config.config.slashCommands],
   (slashCommands) => {
-    return (
-      slashCommands?.map((cmd) => {
+    const builtIns: ComboBoxItem[] = (slashCommands ?? []).some(
+      (cmd) => cmd.name === "compact",
+    )
+      ? []
+      : [
+          {
+            title: "compact",
+            description: "Compact conversation into a summary to free context",
+            type: "slashCommand" as ComboBoxItemType,
+            content: "",
+            source: "built-in",
+          } as ComboBoxItem,
+        ];
+    return [
+      ...builtIns,
+      ...(slashCommands?.map((cmd) => {
         let content = cmd.prompt;
 
         // For MCP prompts without content, show that it failed to load
@@ -24,8 +38,8 @@ export const selectSlashCommandComboBoxInputs = createSelector(
           content: content,
           source: cmd.source,
         } as ComboBoxItem;
-      }) || []
-    );
+      }) || []),
+    ];
   },
 );
 

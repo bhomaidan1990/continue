@@ -23,6 +23,11 @@ import { fetchModels } from "./llm/fetchModels";
 import Ollama from "./llm/llms/Ollama";
 import { EditAggregator } from "./nextEdit/context/aggregateEdits";
 import { createNewPromptFileV2 } from "./promptFiles/createNewPromptFile";
+import { Scheduler } from "./scheduler/scheduler";
+import { createConfigExecutor, createMockExecutor } from "./scheduler/runner";
+import { SchedulerStore } from "./scheduler/store";
+import { listRecipes, saveRecipe } from "./recipes/loadRecipes";
+import { sessionToRecipe } from "./recipes/sessionToRecipe";
 import { callTool } from "./tools/callTool";
 import { ChatDescriber, pickTitleModel } from "./util/chatDescriber";
 import { compactConversation } from "./util/conversationCompaction";
@@ -104,6 +109,10 @@ export class Core {
   completionProvider: CompletionProvider;
   nextEditProvider: NextEditProvider;
   private docsService: DocsService;
+  // Scheduler (PR-G): off by default; only fires while this core/engine
+  // process is running. See core/scheduler/types.ts for safety defaults.
+  readonly schedulerStore = new SchedulerStore();
+  scheduler?: Scheduler;
   private globalContext = new GlobalContext();
   llmLogger = new LLMLogger();
 
@@ -148,6 +157,16 @@ export class Core {
       const ideInfoPromise = messenger.request("getIdeInfo", undefined);
       const ideSettingsPromise = messenger.request("getIdeSettings", undefined);
       this.configHandler = new ConfigHandler(this.ide, this.llmLogger);
+
+      this.scheduler = new Scheduler(
+        this.schedulerStore,
+        process.env.CONTINUE_RUN_MOCK === "1"
+          ? createMockExecutor()
+          : createConfigExecutor(this.configHandler),
+      );
+      // start() is a no-op for firing while the global switch is off
+      // (the default); it also applies the missed-run policy.
+      void this.scheduler.start().catch((err) => Logger.error(err));
 
       this.docsService = DocsService.createSingleton(
         this.configHandler,
@@ -319,6 +338,39 @@ export class Core {
         throw new Error("ping message incorrect");
       }
       return "pong";
+    });
+
+    // Scheduler + headless runs (PR-G). Additive handlers; unattended
+    // runs are chat-only and never bypass MCP trust/pinning or tool
+    // approvals (see core/scheduler/runner.ts).
+    on("scheduler/list", () => {
+      this.schedulerStore.reload();
+      return this.schedulerStore.getState();
+    });
+    on("scheduler/create", (msg) => {
+      return this.schedulerStore.createSchedule(msg.data);
+    });
+    on("scheduler/update", (msg) => {
+      return this.schedulerStore.updateSchedule(msg.data.id, msg.data.patch);
+    });
+    on("scheduler/delete", (msg) => {
+      this.schedulerStore.deleteSchedule(msg.data.id);
+    });
+    on("scheduler/setEnabled", (msg) => {
+      return this.schedulerStore.setEnabled(msg.data.enabled);
+    });
+    on("scheduler/runNow", async (msg) => {
+      if (!this.scheduler) {
+        throw new Error("Scheduler not initialized");
+      }
+      return this.scheduler.runNow(msg.data.id);
+    });
+    on("scheduler/history", (msg) => {
+      this.schedulerStore.reload();
+      return this.schedulerStore.listRuns(
+        msg.data?.limit,
+        msg.data?.scheduleId,
+      );
     });
 
     // History
@@ -532,6 +584,31 @@ export class Core {
       return newSelectedModels;
     });
 
+    // Recipes: list/save are inert; launching happens in the GUI through
+    // the normal chat/agent path after an explicit user action.
+    on("recipes/list", async () => {
+      return listRecipes(this.ide);
+    });
+    on("recipes/save", async (msg) => {
+      const path = await saveRecipe(
+        this.ide,
+        msg.data.recipe,
+        msg.data.scope,
+        msg.data.overwrite ?? false,
+      );
+      return { path };
+    });
+    on("recipes/saveSession", async (msg) => {
+      const recipe = sessionToRecipe(msg.data.session, msg.data.name);
+      const path = await saveRecipe(
+        this.ide,
+        recipe,
+        msg.data.scope ?? "global",
+        msg.data.overwrite ?? false,
+      );
+      return { path, recipe };
+    });
+
     on("mcp/reloadServer", async (msg) => {
       await MCPManagerSingleton.getInstance().refreshConnection(msg.data.id);
     });
@@ -723,15 +800,17 @@ export class Core {
       }
 
       try {
-        await compactConversation({
+        return await compactConversation({
           sessionId: msg.data.sessionId,
           index: msg.data.index,
           historyManager,
           currentModel,
+          trigger: msg.data.trigger,
         });
-        return undefined;
       } catch (error) {
-        Logger.error(`Error compacting conversation: ${error}`);
+        Logger.error(
+          `Error compacting conversation: ${error instanceof Error ? error.message : "unknown error"}`,
+        );
         return undefined;
       }
     });
@@ -1278,6 +1357,24 @@ export class Core {
       toolCallId: toolCall.id,
       onPartialOutput,
       codeBaseIndexer: this.codeBaseIndexer,
+      // Subagent session spawning (PR-F): the delegate tool runs isolated
+      // sessions in core; live events and approval requests go to the GUI,
+      // which applies the parent's exact mode/tool policy (never more
+      // permissive) and asks the user in Manual mode.
+      subagentDepth: 0,
+      onSubagentEvent: (event) => {
+        this.messenger.send("subagent/event", event);
+      },
+      subagentToolExecutor: (tool, toolCall, extras) =>
+        callTool(tool, toolCall, extras),
+      requestSubagentApproval: async (request) => {
+        const result = await this.messenger.request(
+          "subagent/requestApproval",
+          request,
+        );
+        // Fail closed if no GUI handler answered (e.g. headless engine).
+        return result ?? { approved: false, reason: "No approval handler" };
+      },
     });
 
     return result;

@@ -119,7 +119,19 @@ const modelsUsesSchema = z
   .string()
   .or(z.enum(commonModelSlugs as [string, ...string[]]));
 
+export const experimentalConfigYamlSchema = z.object({
+  /** Auto-compact conversation at a share of usable context (default on). */
+  autoCompactEnabled: z.boolean().optional(),
+  /** Auto-compaction threshold percent of usable context, 50-95 (default 80). */
+  autoCompactThresholdPercent: z.number().min(50).max(95).optional(),
+});
+
+export type ExperimentalConfigYaml = z.infer<
+  typeof experimentalConfigYamlSchema
+>;
+
 export const configYamlSchema = baseConfigYamlSchema.extend({
+  experimental: experimentalConfigYamlSchema.optional(),
   models: z
     .array(
       z.union([
@@ -164,6 +176,7 @@ export const configYamlSchema = baseConfigYamlSchema.extend({
 export type ConfigYaml = z.infer<typeof configYamlSchema>;
 
 export const assistantUnrolledSchema = baseConfigYamlSchema.extend({
+  experimental: experimentalConfigYamlSchema.optional(),
   models: z.array(modelSchema.nullable()).optional(),
   context: z.array(contextSchema.nullable()).optional(),
   data: z.array(dataSchema.nullable()).optional(),
@@ -176,6 +189,7 @@ export const assistantUnrolledSchema = baseConfigYamlSchema.extend({
 export type AssistantUnrolled = z.infer<typeof assistantUnrolledSchema>;
 
 export const assistantUnrolledSchemaNonNullable = baseConfigYamlSchema.extend({
+  experimental: experimentalConfigYamlSchema.optional(),
   models: z.array(modelSchema).optional(),
   context: z.array(contextSchema).optional(),
   data: z.array(dataSchema).optional(),
