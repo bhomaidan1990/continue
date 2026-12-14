@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import { FileType, IDE } from "..";
+import type { FileType, IDE } from "..";
 import { getContinueGlobalPath } from "../util/paths";
 import { localPathOrUriToPath } from "../util/pathToUri";
 import { joinPathsToUri } from "../util/uri";
@@ -123,7 +123,7 @@ async function loadWorkspaceRecipes(
       .slice(0, MAX_RECIPES_PER_DIR);
     for (const [name, fileType] of files) {
       const fileUri = joinPathsToUri(dir, name);
-      if (fileType === FileType.SymbolicLink) {
+      if (fileType === (64 as FileType.SymbolicLink)) {
         errors.push({
           path: fileUri,
           source: "workspace",
@@ -133,7 +133,7 @@ async function loadWorkspaceRecipes(
         });
         continue;
       }
-      if (fileType !== FileType.File) continue;
+      if (fileType !== (1 as FileType.File)) continue;
       try {
         const content = await ide.readFile(fileUri);
         if (content.length > MAX_RECIPE_BYTES) {
