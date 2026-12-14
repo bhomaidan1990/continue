@@ -1,9 +1,17 @@
 import { ChildProcess, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, readdir, writeFile } from "node:fs/promises";
-import { statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { hostname, userInfo } from "node:os";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -29,9 +37,18 @@ const outDir = __dirname;
 const hiddenEntries = new Set([".git", "node_modules"]);
 
 function insideWorkspace(workspace: string, target: string) {
-  const full = resolve(workspace, target);
-  const rel = relative(workspace, full);
-  if (rel.startsWith("..") || isAbsolute(rel)) {
+  const root = realpathSync(workspace);
+  const requested = resolve(root, target);
+  const full = existsSync(requested)
+    ? realpathSync(requested)
+    : join(realpathSync(dirname(requested)), basename(requested));
+  const rel = relative(root, full);
+  if (
+    rel === ".." ||
+    rel.startsWith(".." + sep) ||
+    isAbsolute(rel) ||
+    rel.split(sep).some((part) => hiddenEntries.has(part))
+  ) {
     throw new Error(`Path outside the workspace: ${target}`);
   }
   return full;
@@ -52,7 +69,9 @@ function gitBranch(workspace: string): Promise<string> {
 async function ollamaModels(): Promise<number | null> {
   try {
     const host = process.env.OLLAMA_HOST ?? "http://localhost:11434";
-    const response = await fetch(`${host}/api/tags`);
+    const response = await fetch(`${host}/api/tags`, {
+      signal: AbortSignal.timeout(2000),
+    });
     return (await response.json()).models.length;
   } catch {
     return null;
@@ -92,7 +111,14 @@ function startEngine(workspace: string, onMessage: (msg: Message) => void) {
     const lines = buffer.split("\r\n");
     buffer = lines.pop() ?? "";
     for (const line of lines.filter(Boolean)) {
-      onMessage(JSON.parse(line));
+      let message: Message;
+      try {
+        message = JSON.parse(line);
+      } catch (error) {
+        console.error("Skipping malformed engine message", error);
+        continue;
+      }
+      onMessage(message);
     }
   });
   return engine;
@@ -103,7 +129,11 @@ function hostHandlers(
   gui: WebContents,
 ): Record<string, (data: any) => unknown> {
   return {
-    openUrl: (url: string) => shell.openExternal(url),
+    openUrl: (url: string) => {
+      if (["http:", "https:", "mailto:"].includes(new URL(url).protocol)) {
+        return shell.openExternal(url);
+      }
+    },
     copyText: ({ text }: { text: string }) => clipboard.writeText(text),
     toggleDevTools: () => gui.toggleDevTools(),
     reloadWindow: () => window.reload(),
@@ -136,14 +166,14 @@ async function main() {
     webPreferences: {
       preload: join(outDir, "workbench-preload.cjs"),
       contextIsolation: true,
-      sandbox: false,
+      sandbox: true,
     },
   });
   const guiView = new WebContentsView({
     webPreferences: {
       preload: join(outDir, "preload.cjs"),
       contextIsolation: true,
-      sandbox: false,
+      sandbox: true,
     },
   });
   guiView.setBackgroundColor("#0f1115");
