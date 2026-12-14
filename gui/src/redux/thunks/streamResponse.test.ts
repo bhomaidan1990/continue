@@ -762,7 +762,7 @@ describe("streamResponseThunk", () => {
     expect(result.type).toBe("chat/streamResponse/fulfilled");
 
     // Verify final state after tool call execution
-    const finalState = mockStoreWithToolSettings.getState();
+    const finalState = mockStoreWithToolSettings.getState() as RootState;
     // Smart-mode auto-approval is audit-logged (timestamp is nondeterministic)
     expect(finalState.ui.permissionAuditLog).toEqual([
       expect.objectContaining({
