@@ -8,7 +8,11 @@
     "build:engine": "node scripts/build-engine.mjs",
     "engine": "node out/engine.cjs",
     "typecheck": "tsc --noEmit",
-    "test:engine": "node --test test/*.test.mjs"
+    "test:engine": "node --test test/engine.test.mjs",
+    "build:shell": "node scripts/build-shell.mjs",
+    "build": "npm run build:engine && npm run build:shell",
+    "start": "electron out/main.cjs",
+    "test:shell": "node --test test/shell.test.mjs"
   },
   "dependencies": {
     "@vscode/ripgrep": "^1.15.9",
@@ -18,7 +22,8 @@
   "devDependencies": {
     "@types/node": "^24.19.5",
     "esbuild": "^0.28.2",
-    "typescript": "^5.6.3"
+    "typescript": "^5.6.3",
+    "electron": "45.5.0"
   },
   "engines": {
     "node": ">=24.0.0"
@@ -32,7 +37,8 @@
     "protobufjs@7.6.6": true,
     "puppeteer@26.1.0": true,
     "puppeteer-chromium-resolver@25.0.0": true,
-    "win-ca@3.5.1": true
+    "win-ca@3.5.1": true,
+    "electron@45.5.0": true
   },
   "overrides": {
     "tar": "^8.1.8",
@@ -49,5 +55,6 @@
     "node-domexception": "$node-domexception",
     "protobufjs": "^7.6.6",
     "css-what": "^8.1.0"
-  }
+  },
+  "main": "out/main.cjs"
 }

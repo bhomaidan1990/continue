@@ -1,0 +1,18 @@
+import { contextBridge, ipcRenderer } from "electron";
+
+const hostInfo = ipcRenderer.sendSync("host-info");
+
+localStorage.setItem("ide", '"vscode"');
+localStorage.setItem("extensionVersion", JSON.stringify(hostInfo.version));
+
+contextBridge.exposeInMainWorld("vscode", {
+  postMessage: (message: unknown) => ipcRenderer.send("to-host", message),
+});
+contextBridge.exposeInMainWorld("ide", "vscode");
+contextBridge.exposeInMainWorld("windowId", hostInfo.windowId);
+contextBridge.exposeInMainWorld("vscMachineId", hostInfo.machineId);
+contextBridge.exposeInMainWorld("workspacePaths", hostInfo.workspacePaths);
+contextBridge.exposeInMainWorld("colorThemeName", "dark-plus");
+contextBridge.exposeInMainWorld("isFullScreen", false);
+
+ipcRenderer.on("to-gui", (_event, message) => window.postMessage(message, "*"));
