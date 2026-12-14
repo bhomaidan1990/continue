@@ -99,9 +99,9 @@ export function parseLlmSelection(
     return undefined;
   }
 
-  const indices = response.split(",").map((value) =>
-    Number(value.trim().replace(/^\[|\]$/g, "")),
-  );
+  const indices = response
+    .split(",")
+    .map((value) => Number(value.trim().replace(/^\[|\]$/g, "")));
 
   if (
     indices.some(
@@ -126,9 +126,7 @@ function renderPrompt(input: string, entries: string[], maxResults: number) {
       " unique snippet indices, best first, as a comma-separated list. Use only the indices shown. Do not include explanations or markdown.",
   ].join("\n");
 
-  return [header, entries.join("\n\n"), "Answer:"]
-    .filter(Boolean)
-    .join("\n\n");
+  return [header, entries.join("\n\n"), "Answer:"].filter(Boolean).join("\n\n");
 }
 
 function candidateEntry(
@@ -273,15 +271,11 @@ export async function selectChunksWithLlm(
     });
 
     const response = await Promise.race([
-      llm.chat(
-        [{ role: "user", content: prompt }],
-        controller.signal,
-        {
-          temperature: 0,
-          maxTokens: Math.min(256, Math.max(64, maxResults * 4)),
-          reasoning: false,
-        },
-      ),
+      llm.chat([{ role: "user", content: prompt }], controller.signal, {
+        temperature: 0,
+        maxTokens: Math.min(256, Math.max(64, maxResults * 4)),
+        reasoning: false,
+      }),
       timeout,
     ]);
     const answer = renderChatMessage(response);
@@ -324,3 +318,4 @@ export async function selectChunksWithLlm(
     }
   }
 }
+

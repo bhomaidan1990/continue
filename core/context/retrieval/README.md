@@ -30,13 +30,13 @@ The benchmark separates ground-truth generation, retrieval snapshots, and metric
 
 Pin the target repository revision and use a fixed commit range to make the query set stable:
 
-~~~bash
+```bash
 node core/context/retrieval/benchmark/generate-git-cases.mjs \
   --repo . \
   --range <base-sha>..<target-sha> \
   --limit 120 \
   --output /tmp/retrieval-cases.jsonl
-~~~
+```
 
 The generator uses non-merge commit subjects as query proxies and the files changed by each commit as expectedPaths. It records the commit SHA, initializes taskType to unclassified, and leaves baselinePaths and selectedPaths empty for the retrieval run to fill. The same pinned range and limit reproduce the same ground-truth queries. Review the generated queries, remove commits that are not representative coding tasks, and label taskType as bugfix, feature, refactor, test, docs, maintenance, or other.
 
@@ -50,7 +50,7 @@ For downstream coding quality, run the same coding model and task instructions a
 
 A complete record looks like this:
 
-~~~json
+```json
 {
   "commit": "abc123",
   "query": "where is the parser?",
@@ -61,16 +61,17 @@ A complete record looks like this:
   "baselineTaskSuccess": true,
   "listwiseTaskSuccess": true
 }
-~~~
+```
 
 ### 3. Calculate retrieval and coding-quality metrics
 
 Run the evaluator from the repository root:
 
-~~~bash
+```bash
 node core/context/retrieval/benchmark/evaluate.mjs /tmp/retrieval-cases.jsonl 15
-~~~
+```
 
 It reports Hit@K, micro Recall@K, and MRR@K overall and by taskType. If paired downstream outcomes are present, it also reports task-success rates for legacy and listwise context. Hit@K is the number of queries with at least one expected path in the first K results; Recall@K is the total number of expected paths found divided by the total number of expected paths; MRR@K averages the reciprocal rank of the first expected path, using zero for misses.
 
 Keep the generated JSONL, pinned base/target SHAs, model identifiers, embedding/index configuration, and benchmark report together. The original 120-query aggregate in the PR description is an initial experiment, not a result independently reproduced by this evaluator; rerun the procedure above before using it as a release-quality claim.
+

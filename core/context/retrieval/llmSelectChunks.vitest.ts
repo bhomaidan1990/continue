@@ -2,10 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatMessage, Chunk } from "../..";
 
-import {
-  parseLlmSelection,
-  selectChunksWithLlm,
-} from "./llmSelectChunks";
+import { parseLlmSelection, selectChunksWithLlm } from "./llmSelectChunks";
 import type { LlmSelectionClient } from "./llmSelectChunks";
 
 function makeChunk(filepath: string, content = "const value = 1;"): Chunk {
@@ -52,23 +49,19 @@ afterEach(() => {
 
 describe("parseLlmSelection", () => {
   it("accepts comma-separated and bracketed indices", () => {
-    expect(
-      parseLlmSelection("4, [2], 0", new Set([0, 2, 4]), 2),
-    ).toEqual([4, 2]);
+    expect(parseLlmSelection("4, [2], 0", new Set([0, 2, 4]), 2)).toEqual([
+      4, 2,
+    ]);
   });
 
   it("removes duplicate indices", () => {
-    expect(parseLlmSelection("2, 2, 0", new Set([0, 2]), 3)).toEqual([
-      2, 0,
-    ]);
+    expect(parseLlmSelection("2, 2, 0", new Set([0, 2]), 3)).toEqual([2, 0]);
   });
 
   it("rejects prose, empty output, and indices that were not shown", () => {
     const allowed = new Set([0, 1, 2]);
     expect(parseLlmSelection("", allowed, 2)).toBeUndefined();
-    expect(
-      parseLlmSelection("I choose 1 and 2", allowed, 2),
-    ).toBeUndefined();
+    expect(parseLlmSelection("I choose 1 and 2", allowed, 2)).toBeUndefined();
     expect(parseLlmSelection("1, 9", allowed, 2)).toBeUndefined();
   });
 
@@ -80,9 +73,7 @@ describe("parseLlmSelection", () => {
 });
 
 describe("selectChunksWithLlm", () => {
-  it(
-    "uses the model ranking and fills partial responses from the legacy order",
-    async () => {
+  it("uses the model ranking and fills partial responses from the legacy order", async () => {
     const { fts, embeddings } = baselineChunks();
     const llm = makeLlm("4");
 
@@ -101,9 +92,7 @@ describe("selectChunksWithLlm", () => {
     ]);
   });
 
-  it(
-    "returns the exact legacy fallback for an empty or malformed response",
-    async () => {
+  it("returns the exact legacy fallback for an empty or malformed response", async () => {
     const { fts, embeddings } = baselineChunks();
     const fallback = [fts[0], embeddings[0]];
 
@@ -144,12 +133,10 @@ describe("selectChunksWithLlm", () => {
     const { fts, embeddings } = baselineChunks();
     let receivedSignal: AbortSignal | undefined;
     const llm = makeLlm("4");
-    llm.chat = vi.fn(
-      (_messages: ChatMessage[], signal: AbortSignal) => {
-        receivedSignal = signal;
-        return new Promise<ChatMessage>(() => {});
-      },
-    ) as unknown as LlmSelectionClient["chat"];
+    llm.chat = vi.fn((_messages: ChatMessage[], signal: AbortSignal) => {
+      receivedSignal = signal;
+      return new Promise<ChatMessage>(() => {});
+    }) as unknown as LlmSelectionClient["chat"];
 
     const pending = selectChunksWithLlm(
       "find the parser",
@@ -167,9 +154,7 @@ describe("selectChunksWithLlm", () => {
     expect(receivedSignal?.aborted).toBe(true);
   });
 
-  it(
-    "does not call the model when the task itself exceeds the prompt budget",
-    async () => {
+  it("does not call the model when the task itself exceeds the prompt budget", async () => {
     const { fts, embeddings } = baselineChunks();
     const llm = makeLlm("4", 512);
 
@@ -186,9 +171,7 @@ describe("selectChunksWithLlm", () => {
     expect(llm.chat).not.toHaveBeenCalled();
   });
 
-  it(
-    "keeps the submitted prompt within the model token budget",
-    async () => {
+  it("keeps the submitted prompt within the model token budget", async () => {
     const { fts, embeddings } = baselineChunks();
     const chatMock = vi.fn(
       async (_messages: ChatMessage[], _signal: AbortSignal) => ({
@@ -204,8 +187,10 @@ describe("selectChunksWithLlm", () => {
     const largeChunks = [...fts, ...embeddings].map((chunk) =>
       makeChunk(
         chunk.filepath,
-        Array.from({ length: 20 }, (_, i) =>
-          "const longIdentifier" + i + " = 'relevant implementation detail';",
+        Array.from(
+          { length: 20 },
+          (_, i) =>
+            "const longIdentifier" + i + " = 'relevant implementation detail';",
         ).join("\n"),
       ),
     );
@@ -224,9 +209,7 @@ describe("selectChunksWithLlm", () => {
     expect(llm.countTokens(submitted)).toBeLessThanOrEqual(819);
   });
 
-  it(
-    "skips selection when the candidate pool cannot improve the legacy result",
-    async () => {
+  it("skips selection when the candidate pool cannot improve the legacy result", async () => {
     const fts = [makeChunk("only.ts")];
     const llm = makeLlm("0");
 
@@ -243,3 +226,4 @@ describe("selectChunksWithLlm", () => {
     expect(llm.chat).not.toHaveBeenCalled();
   });
 });
+
