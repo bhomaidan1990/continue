@@ -20,6 +20,8 @@ export const sharedConfigSchema = z
     promptPath: z.string(),
     useCurrentFileAsContext: z.boolean(),
     enableExperimentalTools: z.boolean(),
+    enableSubagents: z.boolean(),
+    subagentMaxParallel: z.number(),
     onlyUseSystemMessageTools: z.boolean(),
     codebaseToolCallingOnly: z.boolean(),
     enableStaticContextualization: z.boolean(),
@@ -166,6 +168,15 @@ export function modifyAnyConfigWithSharedConfig<
   if (sharedConfig.enableExperimentalTools !== undefined) {
     configCopy.experimental.enableExperimentalTools =
       sharedConfig.enableExperimentalTools;
+  }
+
+  if (sharedConfig.enableSubagents !== undefined) {
+    configCopy.experimental.enableSubagents = sharedConfig.enableSubagents;
+  }
+
+  if (sharedConfig.subagentMaxParallel !== undefined) {
+    configCopy.experimental.subagentMaxParallel =
+      sharedConfig.subagentMaxParallel;
   }
 
   if (sharedConfig.promptPath !== undefined) {

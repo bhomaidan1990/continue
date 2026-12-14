@@ -1141,12 +1141,57 @@ export interface Prediction {
       }[];
 }
 
+export interface SubagentEvent {
+  subagentId: string;
+  parentToolCallId?: string;
+  title: string;
+  model?: string;
+  status:
+    | "queued"
+    | "running"
+    | "awaiting_approval"
+    | "tool_call"
+    | "done"
+    | "error";
+  toolName?: string;
+  toolCallId?: string;
+  message?: string;
+}
+
+export interface SubagentApprovalRequest {
+  subagentId: string;
+  title: string;
+  toolName: string;
+  displayTitle?: string;
+  readonly: boolean;
+  args: Record<string, unknown>;
+}
+
 export interface ToolExtras {
   ide: IDE;
   llm: ILLM;
   fetch: FetchFunction;
   tool: Tool;
   toolCallId?: string;
+  /** 0 for the parent agent; subagents run at depth 1 and cannot delegate. */
+  subagentDepth?: number;
+  onSubagentEvent?: (event: SubagentEvent) => void;
+  /**
+   * Ask the GUI to approve a subagent tool call under the parent's exact
+   * policy (mode + per-tool settings). Absent = fail-closed in core.
+   */
+  requestSubagentApproval?: (
+    request: SubagentApprovalRequest,
+  ) => Promise<{ approved: boolean; reason?: string }>;
+  /**
+   * Executes a subagent's inner tool call (injected by Core to avoid a
+   * callTool <-> delegate import cycle). Falls back to dynamic import.
+   */
+  subagentToolExecutor?: (
+    tool: Tool,
+    toolCall: ToolCall,
+    extras: ToolExtras,
+  ) => Promise<{ contextItems: ContextItem[]; errorMessage?: string }>;
   onPartialOutput?: (params: {
     toolCallId: string;
     contextItems: ContextItem[];
@@ -1219,6 +1264,7 @@ interface ToolChoice {
 export interface ConfigDependentToolParams {
   rules: RuleWithSource[];
   enableExperimentalTools: boolean;
+  enableSubagents?: boolean;
   isRemote: boolean;
   modelName: string | undefined;
   ide: IDE;
@@ -1748,6 +1794,12 @@ export interface ExperimentalConfig {
   promptPath?: string;
   enableExperimentalTools?: boolean;
   onlyUseSystemMessageTools?: boolean;
+  /** Subagents (delegate tool). Default off; manual enable in Settings. */
+  enableSubagents?: boolean;
+  /** Max subagents running at once (default 3, clamped 1-8). */
+  subagentMaxParallel?: number;
+  /** Optional default chat-model title/id for subagents. */
+  subagentModelTitle?: string;
 
   /**
    * Quick actions are a way to add custom commands to the Code Lens of

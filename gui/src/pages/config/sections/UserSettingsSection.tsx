@@ -59,6 +59,8 @@ export function UserSettingsSection() {
     config.experimental?.useCurrentFileAsContext ?? false;
   const enableExperimentalTools =
     config.experimental?.enableExperimentalTools ?? false;
+  const enableSubagents = config.experimental?.enableSubagents ?? false;
+  const subagentMaxParallel = config.experimental?.subagentMaxParallel ?? 3;
   const onlyUseSystemMessageTools =
     config.experimental?.onlyUseSystemMessageTools ?? false;
   const codebaseToolCallingOnly =
@@ -256,6 +258,33 @@ export function UserSettingsSection() {
                       handleUpdate({ enableExperimentalTools: value })
                     }
                   />
+                  <UserSetting
+                    type="toggle"
+                    title="Enable subagents"
+                    description=" lets the agent delegate independent tasks to isolated subagents in parallel via the delegate tool (default off). Subagent tool calls inherit your approval policy: writes and shell commands still ask in Manual mode, and subagents cannot delegate further."
+                    value={enableSubagents}
+                    onChange={(value) =>
+                      handleUpdate({ enableSubagents: value })
+                    }
+                  />
+                  {enableSubagents && (
+                    <UserSetting
+                      type="number"
+                      title="Max parallel subagents"
+                      description=" maximum subagents running at once (1-8, default 3). Extra tasks queue."
+                      value={subagentMaxParallel}
+                      onChange={(val) =>
+                        handleUpdate({
+                          subagentMaxParallel: Math.min(
+                            8,
+                            Math.max(1, Math.floor(val) || 3),
+                          ),
+                        })
+                      }
+                      min={1}
+                      max={8}
+                    />
+                  )}
                   <UserSetting
                     type="toggle"
                     title="Only use system message tools"

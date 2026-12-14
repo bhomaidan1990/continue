@@ -7,6 +7,7 @@ import { BuiltInToolNames } from "./builtIn";
 import { searchMcpToolsImpl } from "./implementations/searchMcpTools";
 
 import { codebaseToolImpl } from "./implementations/codebaseTool";
+import { delegateImpl } from "./implementations/delegate";
 import { createNewFileImpl } from "./implementations/createNewFile";
 import { createRuleBlockImpl } from "./implementations/createRuleBlock";
 import { fetchUrlContentImpl } from "./implementations/fetchUrlContent";
@@ -223,6 +224,8 @@ export async function callBuiltInTool(
       return await searchMcpToolsImpl(args, extras);
     case BuiltInToolNames.ReadSkill:
       return await readSkillImpl(args, extras);
+    case BuiltInToolNames.Delegate:
+      return await delegateImpl(args, extras);
     case BuiltInToolNames.ViewRepoMap:
       return await viewRepoMapImpl(args, extras);
     case BuiltInToolNames.ViewSubdirectory:

@@ -20,6 +20,7 @@ export enum BuiltInToolNames {
   SearchMcpTools = "search_mcp_tools",
   CallMcpTool = "call_mcp_tool",
   CreatePlan = "create_plan",
+  Delegate = "delegate",
   UpdatePlan = "update_plan",
 
   // excluded from allTools for now
