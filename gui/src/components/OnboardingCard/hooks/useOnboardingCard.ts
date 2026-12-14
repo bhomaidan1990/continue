@@ -62,7 +62,7 @@ export function useOnboardingCard(): UseOnboardingCard {
   }
 
   function setActiveTab(tab: OnboardingModes) {
-    dispatch(setOnboardingCard({ show: true, activeTab: tab }));
+    dispatch(setOnboardingCard({ activeTab: tab }));
   }
 
   return {
