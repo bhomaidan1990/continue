@@ -25,6 +25,7 @@ type UIState = {
   hasDismissedExploreDialog: boolean;
   shouldAddFileForEditing: boolean;
   toolSettings: ToolPolicies;
+  approvedToolDefinitions: Record<string, string>;
   toolGroupSettings: ToolGroupPolicies;
   ruleSettings: RulePolicies;
   reasoningSettings: ReasoningSettings;
@@ -32,6 +33,25 @@ type UIState = {
 };
 
 export const DEFAULT_TOOL_SETTING: ToolPolicy = "allowedWithPermission";
+
+export function toolDefinition(tool: Tool) {
+  return JSON.stringify([tool.function.description, tool.function.parameters]);
+}
+
+export function pinnedToolPolicy(
+  policy: ToolPolicy,
+  tool: Tool,
+  approvedDefinitions: Record<string, string>,
+): ToolPolicy {
+  if (
+    policy === "allowedWithoutPermission" &&
+    tool.uri?.startsWith("mcp://") &&
+    approvedDefinitions[tool.function.name] !== toolDefinition(tool)
+  ) {
+    return "allowedWithPermission";
+  }
+  return policy;
+}
 export const DEFAULT_RULE_SETTING: RulePolicy = "on";
 export const DEFAULT_UI_SLICE: UIState = {
   showDialog: false,
@@ -44,6 +64,7 @@ export const DEFAULT_UI_SLICE: UIState = {
   shouldAddFileForEditing: false,
   ttsActive: false,
   toolSettings: {},
+  approvedToolDefinitions: {},
   toolGroupSettings: {
     [BUILT_IN_GROUP_NAME]: "include",
   },
@@ -86,9 +107,16 @@ export const uiSlice = createSlice({
       action: PayloadAction<{
         toolName: string;
         policy: ToolPolicy;
+        definition?: string;
       }>,
     ) => {
-      state.toolSettings[action.payload.toolName] = action.payload.policy;
+      const { toolName, policy, definition } = action.payload;
+      state.toolSettings[toolName] = policy;
+      if (policy === "allowedWithoutPermission" && definition) {
+        state.approvedToolDefinitions[toolName] = definition;
+      } else {
+        delete state.approvedToolDefinitions[toolName];
+      }
     },
     clearToolPolicy: (state, action: PayloadAction<string>) => {
       delete state.toolSettings[action.payload];

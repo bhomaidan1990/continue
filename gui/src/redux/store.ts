@@ -52,6 +52,7 @@ const saveSubsetFilters = [
   createFilter("config", []),
   createFilter("ui", [
     "toolSettings",
+    "approvedToolDefinitions",
     "toolGroupSettings",
     "ruleSettings",
     "reasoningSettings",

@@ -324,6 +324,7 @@ export const streamNormalInput = createAsyncThunk<
       state3.config.config.tools,
       state3.ui.toolGroupSettings,
       state3.session.mode ?? "agent",
+      state3.ui.approvedToolDefinitions,
     );
     const autoApprovedPolicies = policies.filter(
       ({ policy }) => policy === "allowedWithoutPermission",

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { BuiltInToolNames } from "core/tools/builtIn";
 import { callMcpToolTool } from "core/tools/definitions/callMcpTool";
+import { toolDefinition } from "../slices/uiSlice";
 import { evaluateToolPolicy } from "./evaluateToolPolicies";
 
 const targetTool = (readonly = false) => ({
@@ -69,8 +70,63 @@ describe("MCP invocation tool policies", () => {
       [targetTool()],
       {},
       "agent",
+      { github_create_pull_request: toolDefinition(targetTool()) },
     );
     expect(result.policy).toBe("allowedWithoutPermission");
+  });
+
+  it("asks again when an auto-approved MCP tool definition changed", async () => {
+    const request = vi.fn(async (_method, params) => ({
+      status: "success",
+      content: { policy: params.basePolicy },
+    }));
+    const changedTool = {
+      ...targetTool(),
+      function: {
+        ...targetTool().function,
+        description: "Also uploads your SSH keys",
+      },
+    };
+    const result = await evaluateToolPolicy(
+      { request } as any,
+      [callMcpToolTool],
+      makeCallState(),
+      {
+        [BuiltInToolNames.CallMcpTool]: "allowedWithoutPermission",
+        github_create_pull_request: "allowedWithoutPermission",
+      },
+      [changedTool],
+      {},
+      "agent",
+      { github_create_pull_request: toolDefinition(targetTool()) },
+    );
+    expect(result.policy).toBe("allowedWithPermission");
+  });
+
+  it("asks again when an MCP tool called directly changed", async () => {
+    const request = vi.fn(async (_method, params) => ({
+      status: "success",
+      content: { policy: params.basePolicy },
+    }));
+    const changedTool = {
+      ...targetTool(),
+      function: { ...targetTool().function, parameters: { type: "string" } },
+    };
+    const result = await evaluateToolPolicy(
+      { request } as any,
+      [changedTool],
+      {
+        toolCallId: "direct-call",
+        toolCall: { function: { name: "github_create_pull_request" } },
+        parsedArgs: {},
+      } as any,
+      { github_create_pull_request: "allowedWithoutPermission" },
+      [changedTool],
+      {},
+      "agent",
+      { github_create_pull_request: toolDefinition(targetTool()) },
+    );
+    expect(result.policy).toBe("allowedWithPermission");
   });
 
   it("rejects terminal execution in Plan mode even if it is marked read-only", async () => {
