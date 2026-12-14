@@ -1007,7 +1007,6 @@ export interface SlashCommandWithSource extends SlashCommandDescription {
 }
 
 export type SlashCommandSource =
-  | "built-in-legacy"
   | "built-in"
   | "json-custom-command"
   | "config-ts-slash-command"

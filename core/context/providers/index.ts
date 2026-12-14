@@ -1,29 +1,21 @@
 import { BaseContextProvider } from "../";
 import { ContextProviderName } from "../../";
 
-import ClipboardContextProvider from "./ClipboardContextProvider";
 import CodebaseContextProvider from "./CodebaseContextProvider";
 import CodeContextProvider from "./CodeContextProvider";
 
 import CurrentFileContextProvider from "./CurrentFileContextProvider";
 import DebugLocalsProvider from "./DebugLocalsProvider";
 import DiffContextProvider from "./DiffContextProvider";
-import DiscordContextProvider from "./DiscordContextProvider";
 import DocsContextProvider from "./DocsContextProvider";
 import FileContextProvider from "./FileContextProvider";
 import FileTreeContextProvider from "./FileTreeContextProvider";
 import FolderContextProvider from "./FolderContextProvider";
-import GitCommitContextProvider from "./GitCommitContextProvider";
-import GitHubIssuesContextProvider from "./GitHubIssuesContextProvider";
-import GitLabMergeRequestContextProvider from "./GitLabMergeRequestContextProvider";
-import GoogleContextProvider from "./GoogleContextProvider";
-import GreptileContextProvider from "./GreptileContextProvider";
 import HttpContextProvider from "./HttpContextProvider";
 import JiraIssuesContextProvider from "./JiraIssuesContextProvider/";
 import MCPContextProvider from "./MCPContextProvider";
 import OpenFilesContextProvider from "./OpenFilesContextProvider";
 import OSContextProvider from "./OSContextProvider";
-import PostgresContextProvider from "./PostgresContextProvider";
 import ProblemsContextProvider from "./ProblemsContextProvider";
 import RepoMapContextProvider from "./RepoMapContextProvider";
 import RulesContextProvider from "./RulesContextProvider";
@@ -43,8 +35,6 @@ export const Providers: (typeof BaseContextProvider)[] = [
   FileContextProvider,
   DiffContextProvider,
   FileTreeContextProvider,
-  GitHubIssuesContextProvider,
-  GoogleContextProvider,
   TerminalContextProvider,
   DebugLocalsProvider,
   OpenFilesContextProvider,
@@ -54,20 +44,14 @@ export const Providers: (typeof BaseContextProvider)[] = [
   ProblemsContextProvider,
   FolderContextProvider,
   DocsContextProvider,
-  GitLabMergeRequestContextProvider,
   JiraIssuesContextProvider,
-  PostgresContextProvider,
   CodebaseContextProvider,
   CodeContextProvider,
   CurrentFileContextProvider,
   URLContextProvider,
   RepoMapContextProvider,
-  DiscordContextProvider,
-  GreptileContextProvider,
   WebContextProvider,
   MCPContextProvider,
-  GitCommitContextProvider,
-  ClipboardContextProvider,
   RulesContextProvider,
 ];
 

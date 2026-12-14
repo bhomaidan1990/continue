@@ -32,7 +32,6 @@ import {
   SerializedContinueConfig,
   SlashCommandWithSource,
 } from "..";
-import { getLegacyBuiltInSlashCommandFromDescription } from "../commands/slash/built-in-legacy";
 import { convertCustomCommandToSlashCommand } from "../commands/slash/customSlashCommand";
 import { slashCommandFromPromptFile } from "../commands/slash/promptFileSlashCommand";
 import { MCPManagerSingleton } from "../context/mcp/MCPManagerSingleton";
@@ -172,12 +171,6 @@ async function serializedToIntermediateConfig(
 ): Promise<Config> {
   // DEPRECATED - load custom slash commands
   const slashCommands: SlashCommandWithSource[] = [];
-  for (const command of initial.slashCommands || []) {
-    const newCommand = getLegacyBuiltInSlashCommandFromDescription(command);
-    if (newCommand) {
-      slashCommands.push(newCommand);
-    }
-  }
   for (const command of initial.customCommands || []) {
     slashCommands.push(convertCustomCommandToSlashCommand(command));
   }
