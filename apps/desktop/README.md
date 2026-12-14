@@ -2,16 +2,45 @@
 
 A standalone Electron editor built on the Continue core and GUI. It works with local Ollama models and your own API keys, and does not need VS Code.
 
-![Continue Desktop with the workbench, the chat and the model picker listing models from a remote Ollama](media/workbench.png)
+![Continue Desktop with a folder open, the file explorer, the chat with the model menu listing Ollama models, and the editor](media/workbench.png)
+
+## Using the app
+
+- **Start:** `continue-desktop` opens a welcome screen with Open Folder, your recent folders and the models on your Ollama server. `continue-desktop <path>` opens that folder directly.
+- **Folders as tabs:** every open folder is a tab in the top bar, with its own chat, file tree and editor tabs. `+` opens another folder, the logo returns to the welcome screen.
+- **Models:** Ollama is the default. Every chat model on the server shows up in the model menu under the chat box, embedding-only models are left out. The status pill in the top bar shows whether the server answers.
+- **Model servers** (`Ctrl+,`, or click the status pill): the Ollama address with a Test button, and optional cloud providers (OpenAI, Anthropic, Gemini, OpenRouter, Mistral, DeepSeek, Groq or any OpenAI-compatible endpoint).
+- **Command palette** (`Ctrl+Shift+P`): open or switch folders, new chat, history, panels and settings.
+
+![Welcome screen with Open Folder, recent folders and the models on the Ollama server](media/welcome.png)
+
+| Shortcut       | Action               |
+| -------------- | -------------------- |
+| `Ctrl+O`       | Open folder          |
+| `Ctrl+Shift+P` | Command palette      |
+| `Ctrl+,`       | Model servers        |
+| `Ctrl+L`       | New chat             |
+| `Ctrl+H`       | Chat history         |
+| `Ctrl+B`       | Toggle file explorer |
+| `Ctrl+E`       | Toggle editor        |
+| `Ctrl+S`       | Save the open file   |
+
+### Cloud providers and keys
+
+![Model servers dialog with the Ollama address and the optional cloud providers](media/settings.png)
+
+Cloud providers are off until you connect one. The app keeps the API key encrypted with the system keychain (Electron `safeStorage`) in its settings file and passes it to the engine as an environment variable. The generated `config.yaml` only references it as `${{ secrets.DESKTOP_<id>_API_KEY }}`, so no key is written in plain text.
+
+The app manages `~/.continue/config.yaml` only when it created it: the file then starts with `name: Continue Desktop` and is rewritten when you change model servers. If you keep your own `config.yaml`, the app leaves it alone, and the dialog offers to open it instead of adding providers.
 
 ## Architecture
 
-- **Main process** (`src/main/main.ts`): opens the workspace, owns the windows and routes messages.
-- **Engine** (`out/engine.cjs`): the Continue core bundled with esbuild. Main spawns it with `ELECTRON_RUN_AS_NODE=1`. They exchange JSON lines terminated by `\r\n` over stdio. The engine answers the GUI's IDE requests (`ReverseMessageIde`) and handles `applyToFile`, `acceptDiff` and `rejectDiff`.
-- **Workbench** (`src/workbench`): the main window with the explorer, the Monaco editor and the diff review bar. Preload: `workbench-preload.cjs`.
-- **Chat GUI** (`gui/dist`, copied to `out/gui`): a `WebContentsView` placed over the workbench's chat slot. Preload: `preload.cjs`. The dark theme CSS from `src/main/theme.ts` is injected on load.
+- **Main process** (`src/main/main.ts`): owns the window, the open folders, the settings (`settings.json` in the app's user data folder) and the managed `config.yaml`, and routes messages.
+- **Engine** (`out/engine.cjs`): the Continue core bundled with esbuild, one process per open folder. Main spawns it with `ELECTRON_RUN_AS_NODE=1`. They exchange JSON lines terminated by `\r\n` over stdio. The engine answers the GUI's IDE requests (`ReverseMessageIde`) and handles `applyToFile`, `acceptDiff` and `rejectDiff`.
+- **Workbench** (`src/workbench`): the main window with the folder tabs, the welcome screen, the explorer, the Monaco editor, the diff review bar, the model servers dialog and the command palette. File icons come from `icons.ts`. Preload: `workbench-preload.cjs`.
+- **Chat GUI** (`gui/dist`, copied to `out/gui`): one `WebContentsView` per open folder, placed over the workbench's chat slot. Only the active folder's view is visible, and it is hidden while a dialog is open. Preload: `preload.cjs`. The dark theme CSS from `src/main/theme.ts` is injected on load.
 
-Both windows use `contextIsolation` and the Chromium sandbox. The preloads only use `electron` APIs.
+All views use `contextIsolation` and the Chromium sandbox. The preloads only use `electron` APIs.
 
 ## IPC channels
 
@@ -20,7 +49,12 @@ Both windows use `contextIsolation` and the Chromium sandbox. The preloads only 
 | `host-info`                      | GUI to main       | Window and workspace details for the GUI                                               |
 | `to-host` / `to-gui`             | GUI and main      | Continue protocol messages, forwarded to the engine                                    |
 | `layout`                         | workbench to main | Position of the chat slot                                                              |
-| `workspace:info`                 | workbench to main | Workspace path, git branch, Ollama model count                                         |
+| `workspace:info`                 | workbench to main | Active folder path and git branch                                                      |
+| `projects:*`, `recent:*`         | workbench to main | Open, switch, close and list folders                                                   |
+| `projects`, `command`            | main to workbench | Folder tab state, and menu shortcuts                                                   |
+| `ollama:status`                  | workbench to main | Models on the configured or a given Ollama address                                     |
+| `settings:*`                     | workbench to main | Ollama address and cloud providers; keys never go back to the workbench                |
+| `chat:visible`, `gui:send`       | workbench to main | Hide the chat view under dialogs, send `newSession` or `navigateTo` to the chat        |
 | `fs:list`, `fs:read`, `fs:write` | workbench to main | File access inside the workspace (see below)                                           |
 | `diff:settle`                    | workbench to main | Accept or reject a diff (`acceptDiff` / `rejectDiff`)                                  |
 | `open-file`                      | main to workbench | Open a file in the editor (`showFile`)                                                 |
@@ -43,11 +77,11 @@ npm run build
 npm start -- /path/to/workspace
 ```
 
-Without a workspace argument, a folder picker opens. On Linux the app uses the GTK picker rather than the xdg-desktop-portal one, because some desktops cancel portal requests at once and the app would quit.
+Without a folder argument, the welcome screen opens. On Linux, Open Folder uses the GTK picker rather than the xdg-desktop-portal one, because some desktops cancel portal requests at once.
 
 ## Use Ollama on another machine
 
-The app talks to `http://localhost:11434` by default. Set `OLLAMA_HOST` to use another server. The status chip and every `provider: ollama` model without an `apiBase` follow it. A value without a scheme, such as `gpu-box:11434`, gets `http://`.
+Open **Model servers** (`Ctrl+,`), enter the server address, press Test, then Save. The app remembers it and restarts the open folders' engines. On first start the address defaults to `OLLAMA_HOST`, or `http://localhost:11434`. A value without a scheme, such as `gpu-box:11434`, gets `http://`.
 
 ![Continue Desktop reaching Ollama on a GPU machine through an SSH tunnel](media/remote-ollama.svg)
 
@@ -55,22 +89,11 @@ To reach a GPU machine over SSH, forward a free local port. If Ollama also runs 
 
 ```bash
 ssh -N -L 11435:127.0.0.1:11434 user@gpu-box
-OLLAMA_HOST=http://localhost:11435 continue-desktop ~/my-project
 ```
 
-A minimal `~/.continue/config.yaml` that lists every model on that server:
+Then set `http://localhost:11435` as the Ollama address in Model servers.
 
-```yaml
-name: Local
-version: 1.0.0
-schema: v1
-models:
-  - name: Autodetect
-    provider: ollama
-    model: AUTODETECT
-```
-
-To pin the server in the config instead of the environment, add `apiBase: http://localhost:11435` to the model.
+If you keep your own `config.yaml`, list the server's models with `provider: ollama` and `model: AUTODETECT`, and add `apiBase: http://localhost:11435` to the model.
 
 ## Package
 
