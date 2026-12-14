@@ -150,10 +150,18 @@ interface OllamaTool {
   };
 }
 
+function defaultOllamaApiBase() {
+  const host = process.env.OLLAMA_HOST;
+  if (!host) {
+    return "http://localhost:11434/";
+  }
+  return `${/^https?:\/\//.test(host) ? "" : "http://"}${host.replace(/\/$/, "")}/`;
+}
+
 class Ollama extends BaseLLM implements ModelInstaller {
   static providerName = "ollama";
   static defaultOptions: Partial<LLMOptions> = {
-    apiBase: "http://localhost:11434/",
+    apiBase: defaultOllamaApiBase(),
     model: "codellama-7b",
     maxEmbeddingBatchSize: 64,
   };
