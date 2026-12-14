@@ -28,9 +28,12 @@ The `fs:*` handlers resolve symlinks on both the workspace and the target. They 
 
 ## Build and run
 
-Requires Node.js 24.24.0 (see `.nvmrc`). From the repository root, build the shared packages, core and gui first (see the root `README.md`), then:
+Requires Node.js 24.24.0 (see `.nvmrc`). The order matters: the gui build needs core's dependencies, and the desktop build needs `gui/dist`. From the repository root:
 
 ```bash
+node scripts/build-packages.js
+(cd core && npm ci)
+(cd gui && npm ci && npm run build)
 cd apps/desktop
 npm ci
 npm run build
@@ -45,7 +48,7 @@ Without a workspace argument, a folder picker opens.
 npm run dist
 ```
 
-This writes an AppImage and a deb to `dist/`. Local builds carry the version in `package.json` (`0.0.1`). The release workflow stamps the computed `desktop-v*` version with `npm version` before packaging.
+This writes an AppImage and a deb to `dist/`. Local builds carry the placeholder version in `package.json` (`0.0.1`); only release builds carry the real version. The release workflow stamps the computed `desktop-v*` version with `npm version` before packaging.
 
 ## Tests
 
@@ -53,6 +56,10 @@ This writes an AppImage and a deb to `dist/`. Local builds carry the version in 
 npm run test:engine
 xvfb-run -a npm run test:shell
 ```
+
+Both suites need a running Ollama and skip otherwise. `test:engine` also needs an embedding model (`ollama pull nomic-embed-text`); without one it skips every test. They pick the first chat and embedding models from `ollama list`. Set `TEST_CHAT_MODEL` and `TEST_EMBED_MODEL` to pin small, fast models, for example `TEST_CHAT_MODEL=qwen2.5-coder:1.5b`.
+
+Codebase indexing in the app needs a model with the `embed` role in `config.yaml`: either an Ollama embedding model or `provider: transformers.js`, which uses the bundled all-MiniLM-L6-v2 and needs no download.
 
 `test:shell` drives the app over the Chrome DevTools Protocol. Set `DESKTOP_EXECUTABLE` to test a packaged build.
 

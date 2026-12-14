@@ -36,7 +36,7 @@ function hasCommand(command) {
   }
 }
 
-const chatModel = await findChatModel();
+const chatModel = process.env.TEST_CHAT_MODEL ?? (await findChatModel());
 const headless = !process.env.DISPLAY;
 const skip = !chatModel
   ? "needs a running Ollama with a chat model"
