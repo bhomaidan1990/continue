@@ -88,6 +88,16 @@ export async function loadJsonMcpConfigs(
     }),
   );
 
+  const standardMcpFiles = workspaceDirs.flatMap((dir) => [
+    joinPathsToUri(dir, ".mcp.json"),
+    joinPathsToUri(dir, ".cursor", "mcp.json"),
+  ]);
+  for (const uri of standardMcpFiles) {
+    if (await ide.fileExists(uri)) {
+      jsonFiles.push({ uri, content: await ide.readFile(uri) });
+    }
+  }
+
   const validJsonConfigs: {
     name: string;
     mcpJson: McpJsonConfig;
