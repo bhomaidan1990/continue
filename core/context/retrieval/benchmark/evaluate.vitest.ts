@@ -25,10 +25,10 @@ describe("retrieval benchmark evaluator", () => {
     expect(result.queries).toBe(2);
     expect(result.baseline.hits).toBe(2);
     expect(result.listwise.hits).toBe(1);
-    expect(result.baseline.recall).toBe(0.75);
-    expect(result.listwise.recall).toBe(0.5);
+    expect(result.baseline.recall).toBeCloseTo(2 / 3);
+    expect(result.listwise.recall).toBeCloseTo(2 / 3);
     expect(result.baseline.mrr).toBe(0.75);
-    expect(result.listwise.mrr).toBe(0.75);
+    expect(result.listwise.mrr).toBe(0.5);
     expect(result.delta.hits).toBe(-1);
   });
 

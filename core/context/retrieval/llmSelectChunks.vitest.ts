@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ChatMessage, Chunk } from "../..";
+import type { ChatMessage, Chunk } from "../..";
 
 import {
-  LlmSelectionClient,
   parseLlmSelection,
   selectChunksWithLlm,
 } from "./llmSelectChunks";
+import type { LlmSelectionClient } from "./llmSelectChunks";
 
 function makeChunk(filepath: string, content = "const value = 1;"): Chunk {
   return {
@@ -180,11 +180,17 @@ describe("selectChunksWithLlm", () => {
 
   it("keeps the submitted prompt within the model token budget", async () => {
     const { fts, embeddings } = baselineChunks();
-    const llm = makeLlm(
-      "4, 3",
-      4096,
-      (value) => Math.ceil(value.length / 4),
+    const chatMock = vi.fn(
+      async (_messages: ChatMessage[], _signal: AbortSignal) => ({
+        role: "assistant" as const,
+        content: "4, 3",
+      }),
     );
+    const llm: LlmSelectionClient = {
+      contextLength: 4096,
+      countTokens: vi.fn((value: string) => Math.ceil(value.length / 4)),
+      chat: chatMock as unknown as LlmSelectionClient["chat"],
+    };
     const largeChunks = [...fts, ...embeddings].map((chunk) =>
       makeChunk(
         chunk.filepath,
@@ -203,8 +209,8 @@ describe("selectChunksWithLlm", () => {
       llm,
     );
 
-    expect(llm.chat).toHaveBeenCalled();
-    const submitted = llm.chat.mock.calls[0][0][0].content as string;
+    expect(chatMock).toHaveBeenCalled();
+    const submitted = chatMock.mock.calls[0][0][0].content as string;
     expect(llm.countTokens(submitted)).toBeLessThanOrEqual(819);
   });
 

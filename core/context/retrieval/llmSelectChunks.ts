@@ -6,7 +6,10 @@ import { RETRIEVAL_PARAMS } from "../../util/parameters";
 
 import { deduplicateChunks } from "./util";
 
-export type LlmSelectionClient = Pick<ILLM, "chat" | "countTokens" | "contextLength">;
+export type LlmSelectionClient = Pick<
+  ILLM,
+  "chat" | "countTokens" | "contextLength"
+>;
 
 type SelectionOutcome =
   | "selected"
@@ -144,7 +147,10 @@ function candidateEntry(
           .map((line) => line.slice(0, lineLength))
       : [];
 
-  return "[" + index + "] " + filepath + (lines.length ? "\n" + lines.join("\n") : "");
+  return (
+    "[" + index + "] " + filepath +
+    (lines.length ? "\n" + lines.join("\n") : "")
+  );
 }
 
 export async function selectChunksWithLlm(
@@ -190,7 +196,12 @@ export async function selectChunksWithLlm(
   const entries: string[] = [];
   const allowedIndices = new Set<number>();
   let prompt = renderPrompt(input, entries, maxResults);
-  let promptTokens = llm.countTokens(prompt);
+  let promptTokens: number;
+  try {
+    promptTokens = llm.countTokens(prompt);
+  } catch {
+    return finish("error", fallback, startedAt, 0, 0);
+  }
 
   if (!Number.isFinite(promptTokens) || promptTokens > promptBudget) {
     return finish(
@@ -216,7 +227,12 @@ export async function selectChunksWithLlm(
         [...entries, entry],
         maxResults,
       );
-      const candidateTokens = llm.countTokens(candidatePrompt);
+      let candidateTokens: number;
+      try {
+        candidateTokens = llm.countTokens(candidatePrompt);
+      } catch {
+        return finish("error", fallback, startedAt, 0, allowedIndices.size);
+      }
 
       if (!Number.isFinite(candidateTokens)) {
         return finish("error", fallback, startedAt, 0, allowedIndices.size);

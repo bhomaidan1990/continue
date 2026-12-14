@@ -3,8 +3,8 @@ import { Chunk } from "../../../";
 import { RETRIEVAL_PARAMS } from "../../../util/parameters";
 import { findUriInDirs } from "../../../util/uri";
 import { requestFilesFromRepoMap } from "../repoMapRequest";
-import { deduplicateChunks } from "../util";
 import { selectChunksWithLlm } from "../llmSelectChunks";
+import { deduplicateChunks } from "../util";
 
 import BaseRetrievalPipeline, {
   RetrievalPipelineRunArguments,

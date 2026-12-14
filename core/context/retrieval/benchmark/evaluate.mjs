@@ -9,8 +9,17 @@ function validateCases(cases) {
 
   cases.forEach((item, index) => {
     for (const field of ["expectedPaths", "baselinePaths", "selectedPaths"]) {
-      if (!Array.isArray(item[field]) || item[field].some((value) => typeof value !== "string")) {
-        throw new Error("Case " + (index + 1) + " must contain a string array named " + field + ".");
+      if (
+        !Array.isArray(item[field]) ||
+        item[field].some((value) => typeof value !== "string")
+      ) {
+        throw new Error(
+          "Case " +
+            (index + 1) +
+            " must contain a string array named " +
+            field +
+            ".",
+        );
       }
     }
     if (item.expectedPaths.length === 0) {
@@ -114,10 +123,24 @@ async function main() {
   console.log("| Metric | Legacy | Listwise LLM | Delta |");
   console.log("| --- | ---: | ---: | ---: |");
   console.log(
-    "| Hit@" + k + " | " +
-      result.baseline.hits + "/" + result.queries + " (" + percent(result.baseline.hitRate) + ") | " +
-      result.listwise.hits + "/" + result.queries + " (" + percent(result.listwise.hitRate) + ") | " +
-      (result.delta.hits >= 0 ? "+" : "") + result.delta.hits + " |",
+    "| Hit@" +
+      k +
+      " | " +
+      result.baseline.hits +
+      "/" +
+      result.queries +
+      " (" +
+      percent(result.baseline.hitRate) +
+      ") | " +
+      result.listwise.hits +
+      "/" +
+      result.queries +
+      " (" +
+      percent(result.listwise.hitRate) +
+      ") | " +
+      (result.delta.hits >= 0 ? "+" : "") +
+      result.delta.hits +
+      " |",
   );
   console.log(metric("Recall@" + k, "recall"));
   console.log(metric("MRR@" + k, "mrr"));
