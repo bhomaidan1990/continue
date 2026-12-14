@@ -144,6 +144,17 @@ before(async () => {
     join(workspace, "calc.py"),
     "def add(a, b):\n    return a - b\n",
   );
+  writeFileSync(
+    join(workspace, ".mcp.json"),
+    JSON.stringify({
+      mcpServers: {
+        echo: {
+          command: process.execPath,
+          args: [join(appDir, "test", "fixtures", "mcp-echo.mjs")],
+        },
+      },
+    }),
+  );
   execFileSync("git", ["init", "-q", "-b", "main"], { cwd: workspace });
   execFileSync(
     "git",
@@ -357,3 +368,24 @@ test("engine applies, accepts and rejects edits", { skip }, async () => {
   await states("reject", "closed");
   assert.equal(readFileSync(file, "utf8"), fixed);
 });
+
+test(
+  "engine connects MCP servers from the workspace .mcp.json",
+  { skip },
+  async () => {
+    const update = await client.waitForEvent(
+      (m) =>
+        m.messageType === "configUpdate" &&
+        m.data.result.config?.mcpServerStatuses?.some(
+          (server) => server.name === "echo" && server.status === "connected",
+        ),
+    );
+    const echo = update.data.result.config.mcpServerStatuses.find(
+      (server) => server.name === "echo",
+    );
+    assert.deepEqual(
+      echo.tools.map((tool) => tool.name),
+      ["echo"],
+    );
+  },
+);
