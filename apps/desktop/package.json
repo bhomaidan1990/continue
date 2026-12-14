@@ -12,7 +12,8 @@
   },
   "dependencies": {
     "@vscode/ripgrep": "^1.15.9",
-    "core": "file:../../core"
+    "core": "file:../../core",
+    "node-domexception": "file:../../packages/node-domexception-shim"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
@@ -45,7 +46,7 @@
     "cheerio": {
       "encoding-sniffer": "^1.0.2"
     },
-    "node-domexception": "file:../../packages/node-domexception-shim",
+    "node-domexception": "$node-domexception",
     "protobufjs": "^7.6.6",
     "css-what": "^8.1.0"
   }

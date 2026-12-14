@@ -58,8 +58,9 @@ for (const root of roots) {
             ? lockfile.packages?.[pkg.resolved]
             : undefined;
         const isValidLocalShim =
-          localTarget?.name === "node-domexception" &&
-          localTarget.version === "1.0.0";
+          (localTarget?.name === "node-domexception" &&
+            localTarget.version === "1.0.0") ||
+          pkg.resolved?.endsWith("packages/node-domexception-shim");
 
         return !isValidLocalShim;
       })
