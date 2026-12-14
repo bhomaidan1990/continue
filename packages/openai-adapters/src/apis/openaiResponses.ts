@@ -87,7 +87,7 @@ function convertFilePart(
 
 function convertMessageContentPart(
   part: ChatCompletionContentPart | ChatCompletionContentPartRefusal,
-): ResponseInputContent | undefined {
+): ResponseInputContent | ResponseInputAudio | undefined {
   switch (part.type) {
     case "text":
       return convertTextPart(part.text);
@@ -107,7 +107,7 @@ function convertMessageContentPart(
 
 function collectMessageContentParts(
   content: ChatCompletionMessageParam["content"],
-): ResponseInputContent[] {
+): Array<ResponseInputContent | ResponseInputAudio> {
   if (typeof content === "string") {
     return [convertTextPart(content)];
   }
@@ -115,7 +115,7 @@ function collectMessageContentParts(
     return [];
   }
 
-  const parts: ResponseInputContent[] = [];
+  const parts: Array<ResponseInputContent | ResponseInputAudio> = [];
   for (const part of content) {
     const converted = convertMessageContentPart(part);
     if (!converted) {
@@ -312,7 +312,9 @@ export function toResponsesInput(
       inputItems.push({
         type: "message",
         role: "developer",
-        content: contentParts,
+        // input_audio parts are valid Responses API input but are not
+        // part of the SDK's ResponseInputContent union.
+        content: contentParts as ResponseInputContent[],
       });
       continue;
     }
@@ -325,7 +327,9 @@ export function toResponsesInput(
       inputItems.push({
         type: "message",
         role: "user",
-        content: contentParts,
+        // input_audio parts are valid Responses API input but are not
+        // part of the SDK's ResponseInputContent union.
+        content: contentParts as ResponseInputContent[],
       });
       continue;
     }

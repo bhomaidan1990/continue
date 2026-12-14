@@ -449,11 +449,12 @@ export async function unrollBlocks(
             return { index, block: null, error: null };
           } catch (err) {
             let msg = "";
-            if (
-              typeof unrolledBlock.uses !== "string" &&
-              "filePath" in unrolledBlock.uses
-            ) {
-              msg = `${(err as Error).message}.\n> ${unrolledBlock.uses.filePath}`;
+            const usesFilePath =
+              typeof unrolledBlock.uses === "string"
+                ? undefined
+                : (unrolledBlock.uses as { filePath?: string }).filePath;
+            if (typeof unrolledBlock.uses !== "string" && usesFilePath) {
+              msg = `${(err as Error).message}.\n> ${usesFilePath}`;
             } else {
               msg = `${(err as Error).message}.\n> ${JSON.stringify(unrolledBlock.uses)}`;
             }
@@ -842,8 +843,9 @@ export function mergeOverrides<T extends Record<string, any>>(
 }
 
 function formatZodError(error: any): string {
-  if (error.errors && Array.isArray(error.errors)) {
-    return error.errors
+  const issues = error.issues ?? error.errors;
+  if (issues && Array.isArray(issues)) {
+    return issues
       .map((e: any) => {
         const path = e.path.length > 0 ? `${e.path.join(".")}: ` : "";
         return `${path}${e.message}`;

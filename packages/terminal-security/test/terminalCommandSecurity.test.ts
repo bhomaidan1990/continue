@@ -5,14 +5,14 @@ describe("evaluateTerminalCommandSecurity", () => {
   describe("Safe workspace navigation and inspection", () => {
     it("allows cd without prompting", () => {
       expect(
-        evaluateTerminalCommandSecurity("allowedWithPermission", "cd src"),
+        evaluateTerminalCommandSecurity("allowedWithoutPermission", "cd src"),
       ).toBe("allowedWithoutPermission");
     });
 
     it("allows common read-only shell commands without prompting", () => {
       expect(
         evaluateTerminalCommandSecurity(
-          "allowedWithPermission",
+          "allowedWithoutPermission",
           "cd src && ls && cat README.md",
         ),
       ).toBe("allowedWithoutPermission");

@@ -944,6 +944,16 @@ function isHighRiskCommand(
   args: string[],
   originalCommand: string,
 ): boolean {
+  // Directory traversal can escape the workspace even when the subsequent
+  // command is read-only. The evaluator has no workspace-root context, so
+  // require explicit permission whenever cd contains a parent path segment.
+  if (
+    baseCommand === "cd" &&
+    args.some((arg) => arg.split(/[\\/]+/).includes(".."))
+  ) {
+    return true;
+  }
+
   // Check each category of high risk commands
   if (isHighRiskPackageManager(baseCommand, args)) return true;
   if (isHighRiskNetworkTool(baseCommand)) return true;

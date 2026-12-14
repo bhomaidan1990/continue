@@ -44,10 +44,10 @@ export function getEnvNoProxyPatterns(): string[] {
 export function getReqOptionsNoProxyPatterns(
   options: RequestOptions | undefined,
 ): string[] {
-  return (
-    options?.noProxy?.map((i) => i.trim().toLowerCase()).filter((i) => !!i) ??
-    []
-  );
+  const patterns: string[] = options?.noProxy ?? [];
+  return patterns
+    .map((pattern) => pattern.trim().toLowerCase())
+    .filter(Boolean);
 }
 
 export function patternMatchesHostname(hostname: string, pattern: string) {

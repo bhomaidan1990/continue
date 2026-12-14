@@ -42,7 +42,7 @@ export class OpenAIApi implements BaseLlmApi {
     // Always create the original OpenAI client for fallback
     this.openai = new OpenAI({
       // Necessary because `new OpenAI()` will throw an error if there is no API Key
-      apiKey: config.apiKey ?? "",
+      apiKey: config.apiKey || "not-needed",
       baseURL: this.apiBase,
       fetch: customFetch(config.requestOptions),
       timeout: config?.requestOptions?.timeout || undefined,
