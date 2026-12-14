@@ -1,0 +1,36 @@
+{
+  "name": "continue-desktop",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build:engine": "node scripts/build-engine.mjs",
+    "engine": "node out/engine.cjs",
+    "typecheck": "tsc --noEmit",
+    "test:engine": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@vscode/ripgrep": "^1.15.9",
+    "core": "file:../../core"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.6.3"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "allowScripts": {
+    "@parcel/watcher@2.6.0": true,
+    "@vscode/sqlite3@5.1.14-vscode": true,
+    "esbuild@0.28.2": true,
+    "onnxruntime-node@1.30.0": true,
+    "protobufjs@6.11.6": true,
+    "protobufjs@7.6.6": true,
+    "puppeteer@26.1.0": true,
+    "puppeteer-chromium-resolver@25.0.0": true,
+    "win-ca@3.5.1": true
+  }
+}
