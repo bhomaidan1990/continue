@@ -71,6 +71,12 @@ jobs:
         with:
           component: core
           include-root: true
+      - name: Core type-check
+        working-directory: core
+        run: npm run tsc:check
+      - name: Core retrieval unit tests
+        working-directory: core
+        run: npm run vitest -- context/retrieval
       - uses: ./.github/actions/setup-component
         with:
           component: vscode
