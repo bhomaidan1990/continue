@@ -39,5 +39,7 @@ export const RETRIEVAL_PARAMS = {
   nResultsToExpandWithEmbeddings: 5,
   nEmbeddingsExpandTo: 5,
   llmSelectPoolFactor: 2,
-  llmSelectTimeoutMs: 15000,
+  llmSelectTimeoutMs: 15_000,
+  llmSelectPromptTokenBudgetMax: 4_096,
+  llmSelectContextBudgetRatio: 0.2,
 };
