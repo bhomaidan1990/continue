@@ -13,16 +13,17 @@ Both windows use `contextIsolation` and the Chromium sandbox. The preloads only 
 
 ## IPC channels
 
-| Channel                          | Direction         | Purpose                                               |
-| -------------------------------- | ----------------- | ----------------------------------------------------- |
-| `host-info`                      | GUI to main       | Window and workspace details for the GUI              |
-| `to-host` / `to-gui`             | GUI and main      | Continue protocol messages, forwarded to the engine   |
-| `layout`                         | workbench to main | Position of the chat slot                             |
-| `workspace:info`                 | workbench to main | Workspace path, git branch, Ollama model count        |
-| `fs:list`, `fs:read`, `fs:write` | workbench to main | File access inside the workspace (see below)          |
-| `diff:settle`                    | workbench to main | Accept or reject a diff (`acceptDiff` / `rejectDiff`) |
-| `open-file`                      | main to workbench | Open a file in the editor (`showFile`)                |
-| `apply-state`                    | main to workbench | Apply progress from the engine (`updateApplyState`)   |
+| Channel                          | Direction         | Purpose                                                                                |
+| -------------------------------- | ----------------- | -------------------------------------------------------------------------------------- |
+| `host-info`                      | GUI to main       | Window and workspace details for the GUI                                               |
+| `to-host` / `to-gui`             | GUI and main      | Continue protocol messages, forwarded to the engine                                    |
+| `layout`                         | workbench to main | Position of the chat slot                                                              |
+| `workspace:info`                 | workbench to main | Workspace path, git branch, Ollama model count                                         |
+| `fs:list`, `fs:read`, `fs:write` | workbench to main | File access inside the workspace (see below)                                           |
+| `diff:settle`                    | workbench to main | Accept or reject a diff (`acceptDiff` / `rejectDiff`)                                  |
+| `open-file`                      | main to workbench | Open a file in the editor (`showFile`)                                                 |
+| `apply-state`                    | main to workbench | Apply progress from the engine (`updateApplyState`)                                    |
+| `showToast`                      | engine to main    | Prompts with buttons, such as the workspace MCP trust prompt, shown as a native dialog |
 
 The `fs:*` handlers resolve symlinks on both the workspace and the target. They reject paths outside the workspace and anything inside `.git` or `node_modules`. `openUrl` only opens `http:`, `https:` and `mailto:` links.
 

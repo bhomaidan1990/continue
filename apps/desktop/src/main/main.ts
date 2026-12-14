@@ -190,7 +190,19 @@ async function main() {
       window.webContents.send(channel, data);
     }
   };
-  const engine: ChildProcess = startEngine(workspace, (msg) => {
+  const engine: ChildProcess = startEngine(workspace, async (msg) => {
+    const [type, message, ...buttons] =
+      msg.messageType === "showToast" ? (msg.data as string[]) : [];
+    if (buttons.length) {
+      const { response } = await dialog.showMessageBox(window, {
+        type: type === "warning" ? "warning" : "info",
+        message,
+        buttons,
+        cancelId: buttons.length - 1,
+      });
+      toEngine({ ...msg, data: buttons[response] });
+      return;
+    }
     if (msg.messageType === "updateApplyState") {
       toWorkbench("apply-state", msg.data);
     }

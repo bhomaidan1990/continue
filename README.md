@@ -49,7 +49,7 @@ Desktop releases are separate from the extension: they are tagged `desktop-v*` a
 
 ## MCP servers
 
-Besides the Continue config, MCP servers are loaded from `.mcp.json` and `.cursor/mcp.json` in the workspace. Only add workspace MCP files you trust: they start local commands.
+Besides the Continue config, MCP servers are loaded from `.mcp.json` and `.cursor/mcp.json` in the workspace. Servers from workspace files (`.mcp.json`, `.cursor/mcp.json` and `.continue/mcpServers`) can run local commands, so they only start after you allow them. The prompt shows the source file, the command and the names of its environment variables. Allowed servers are remembered in `~/.continue/trustedMcpServers.json`. A server must be allowed again whenever its definition changes. If you decline, it stays off until you restart.
 
 ## Removed context providers and slash commands
 

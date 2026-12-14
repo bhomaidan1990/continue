@@ -372,9 +372,22 @@ test("engine applies, accepts and rejects edits", { skip }, async () => {
 });
 
 test(
-  "engine connects MCP servers from the workspace .mcp.json",
+  "engine asks before connecting MCP servers from the workspace .mcp.json",
   { skip },
   async () => {
+    const prompt = await client.waitForEvent(
+      (m) => m.messageType === "showToast" && m.data[1].includes('"echo"'),
+    );
+    assert.deepEqual(prompt.data.slice(2), ["Allow", "Don't allow"]);
+    assert.ok(prompt.data[1].includes("mcp-echo.mjs"));
+    assert.ok(
+      !client.events.some((m) =>
+        m.data?.result?.config?.mcpServerStatuses?.some(
+          (server) => server.name === "echo",
+        ),
+      ),
+    );
+    client.send("showToast", "Allow", prompt.messageId);
     const update = await client.waitForEvent(
       (m) =>
         m.messageType === "configUpdate" &&

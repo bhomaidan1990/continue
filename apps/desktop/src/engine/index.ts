@@ -37,6 +37,7 @@ class EngineMessenger extends IpcMessenger<ToCoreProtocol, FromCoreProtocol> {
 }
 
 const messenger = new EngineMessenger();
+ide.showToast = (...params) => messenger.request("showToast", params);
 const core = new Core(messenger, ide);
 new ReverseMessageIde(messenger.on.bind(messenger) as any, ide);
 registerApplyHandlers(messenger as any, core, ide);
