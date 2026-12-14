@@ -45,7 +45,7 @@ Restart or reload VS Code after installation.
 
 The standalone Electron app lives in `apps/desktop`. See [apps/desktop/README.md](apps/desktop/README.md) for how to build, run and test it.
 
-Desktop releases are separate from the extension: they are tagged `desktop-v*` and built from `devel`, while extension releases use `v*` tags from `main`. Each desktop release ships a Linux AppImage and deb.
+Desktop releases are separate from the extension: they are tagged `desktop-v*` and built from `devel`, while extension releases use `v*` tags from `main`. Each desktop release ships a Linux deb, a Windows installer (.exe) and a macOS disk image (.dmg).
 
 ## MCP servers
 
