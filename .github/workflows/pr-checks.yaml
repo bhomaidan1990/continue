@@ -141,8 +141,10 @@ jobs:
         env:
           CALCULATED_TAG: ${{ steps.tag.outputs.new_tag }}
         run: |
-          ver="${CALCULATED_TAG#v}"; major="${ver%%.*}"; rest="${ver#*.}"
-          if [ "$major" -lt 2 ]; then tag="v2.$rest"; else tag="$CALCULATED_TAG"; fi
+          # Strip any leading v characters (a past vv-prefixed tag must not propagate)
+          ver="$CALCULATED_TAG"; while [ "${ver#v}" != "$ver" ]; do ver="${ver#v}"; done
+          major="${ver%%.*}"; rest="${ver#*.}"
+          if [ "$major" -lt 2 ]; then tag="v2.$rest"; else tag="v$ver"; fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
 
@@ -171,7 +173,9 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           release_branches: main
           fetch_all_tags: true
-          custom_tag: ${{ steps.version.outputs.tag }}
+          # github-tag-action prepends its own tag_prefix (default "v"),
+          # so custom_tag must be the bare version or the tag becomes vvX.Y.Z
+          custom_tag: ${{ steps.version.outputs.version }}
           custom_release_rules: "feat:minor,fix:patch,perf:patch,build:patch,ci:patch,chore:patch,docs:patch,refactor:patch,revert:patch,test:patch"
 
       - name: Publish GitHub Release with VSIX
