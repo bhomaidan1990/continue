@@ -611,6 +611,7 @@ describe("streamResponseThunk", () => {
       "session/streamUpdate",
       "session/addPromptCompletionPair",
       "session/setToolGenerated",
+      "ui/addPermissionAudit",
       "chat/callTool/pending",
       "session/setToolCallCalling",
       "session/updateToolCallOutput",
@@ -767,8 +768,20 @@ describe("streamResponseThunk", () => {
     expect(result.type).toBe("chat/streamResponse/fulfilled");
 
     // Verify final state after tool call execution
-    const finalState = mockStoreWithToolSettings.getState();
-    expect(finalState).toEqual({
+    const finalState = mockStoreWithToolSettings.getState() as RootState;
+    // Smart-mode auto-approval is audit-logged (timestamp is nondeterministic)
+    expect(finalState.ui.permissionAuditLog).toEqual([
+      expect.objectContaining({
+        toolName: grepName,
+        risk: "read",
+        mode: "smart",
+        reason: "smart-read-auto",
+      }),
+    ]);
+    expect({
+      ...finalState,
+      ui: { ...finalState.ui, permissionAuditLog: [] },
+    }).toEqual({
       ...stateWithToolSettings,
       session: {
         ...stateWithToolSettings.session,
