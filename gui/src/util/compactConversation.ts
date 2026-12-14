@@ -16,7 +16,10 @@ export const useCompactConversation = () => {
   const ideMessenger = useContext(IdeMessengerContext);
   const currentSessionId = useAppSelector((state) => state.session.id);
 
-  return async (index: number, trigger: "manual" | "auto" | "slash" = "manual") => {
+  return async (
+    index: number,
+    trigger: "manual" | "auto" | "slash" = "manual",
+  ) => {
     if (!currentSessionId) {
       return;
     }

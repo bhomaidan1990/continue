@@ -104,8 +104,9 @@ export function computeContextTokenBreakdown(args: {
   }
 
   if (args.tools && args.tools.length > 0) {
-    categories.toolDefinitions +=
-      args.counters.countToolDefinitionTokens(args.tools);
+    categories.toolDefinitions += args.counters.countToolDefinitionTokens(
+      args.tools,
+    );
   }
 
   const totalTokens = CONTEXT_TOKEN_CATEGORIES.reduce(

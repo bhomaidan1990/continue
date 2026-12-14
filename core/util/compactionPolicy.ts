@@ -131,8 +131,7 @@ export function summarizeToolOutputText(
       text.slice(text.length - tailBudget),
     ].join("\n");
   }
-  const omittedChars =
-    text.length - headChars - tailChars;
+  const omittedChars = text.length - headChars - tailChars;
   return [...head, marker(omittedLines, omittedChars), ...tail].join("\n");
 }
 

@@ -24,13 +24,9 @@ export default function ContextXrayDialog() {
   const dispatch = useAppDispatch();
   const ideMessenger = useContext(IdeMessengerContext);
   const config = useAppSelector((state) => state.config.config);
-  const breakdown = useAppSelector(
-    (state) => state.session.contextBreakdown,
-  );
+  const breakdown = useAppSelector((state) => state.session.contextBreakdown);
   const isPruned = useAppSelector((state) => state.session.isPruned);
-  const historyLength = useAppSelector(
-    (state) => state.session.history.length,
-  );
+  const historyLength = useAppSelector((state) => state.session.history.length);
   const compactConversation = useCompactConversation();
 
   const settings = resolveAutoCompactSettings(config.experimental);
@@ -42,9 +38,7 @@ export default function ContextXrayDialog() {
     ideMessenger.post("config/updateSharedConfig", sharedConfig);
   }
 
-  const percent = breakdown
-    ? Math.round(breakdown.contextPercentage * 100)
-    : 0;
+  const percent = breakdown ? Math.round(breakdown.contextPercentage * 100) : 0;
   const rows = breakdown ? categoryRows(breakdown) : [];
 
   return (
@@ -52,15 +46,14 @@ export default function ContextXrayDialog() {
       <div className="mb-1 text-sm font-semibold">Context X-Ray</div>
       {!breakdown ? (
         <div className="text-description text-xs">
-          No request compiled yet. Send a message and the token breakdown of
-          the last request will appear here.
+          No request compiled yet. Send a message and the token breakdown of the
+          last request will appear here.
         </div>
       ) : (
         <>
           <div className="text-description mb-2 text-xs">
             {formatTokens(breakdown.totalTokens)} of{" "}
-            {formatTokens(breakdown.availableTokens)} usable tokens (
-            {percent}%)
+            {formatTokens(breakdown.availableTokens)} usable tokens ({percent}%)
             {breakdown.contextLength
               ? ` · model context ${formatTokens(breakdown.contextLength)}`
               : ""}
@@ -103,15 +96,15 @@ export default function ContextXrayDialog() {
           {(isPruned || breakdown.prunedTokens > 0) && (
             <div className="text-error mt-2 text-xs">
               Oldest messages are being pruned (
-              {breakdown.prunedTokens.toLocaleString()} tokens dropped from
-              the last request). Compact to keep a summary instead.
+              {breakdown.prunedTokens.toLocaleString()} tokens dropped from the
+              last request). Compact to keep a summary instead.
             </div>
           )}
           {breakdown.summarizedToolOutputs > 0 && (
             <div className="text-description mt-2 text-xs">
               {breakdown.summarizedToolOutputs} older tool output
-              {breakdown.summarizedToolOutputs === 1 ? "" : "s"} summarized
-              in the request; originals remain in history.
+              {breakdown.summarizedToolOutputs === 1 ? "" : "s"} summarized in
+              the request; originals remain in history.
             </div>
           )}
         </>
@@ -130,9 +123,8 @@ export default function ContextXrayDialog() {
         </label>
         <label className="mt-2 flex items-center gap-2 text-xs">
           <span className="flex-1">
-            Threshold (% of usable context,{" "}
-            {MIN_AUTO_COMPACT_THRESHOLD_PERCENT}–
-            {MAX_AUTO_COMPACT_THRESHOLD_PERCENT})
+            Threshold (% of usable context, {MIN_AUTO_COMPACT_THRESHOLD_PERCENT}
+            –{MAX_AUTO_COMPACT_THRESHOLD_PERCENT})
           </span>
           <input
             type="number"
@@ -150,8 +142,8 @@ export default function ContextXrayDialog() {
           />
         </label>
         <div className="text-description mt-1 text-xs">
-          When the previous request filled at least this share, older history
-          is replaced by a summary message before your next message. Original
+          When the previous request filled at least this share, older history is
+          replaced by a summary message before your next message. Original
           messages stay visible (dimmed); deleting the summary reverts.
         </div>
       </div>

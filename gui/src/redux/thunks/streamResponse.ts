@@ -46,9 +46,9 @@ export const streamResponseThunk = createAsyncThunk<
         // the new message continues from it. Only for fresh sends, not
         // edit/regenerate at an index.
         if (index === undefined) {
-          const userSlashNames = (
-            state.config.config.slashCommands ?? []
-          ).map((cmd) => cmd.name);
+          const userSlashNames = (state.config.config.slashCommands ?? []).map(
+            (cmd) => cmd.name,
+          );
           if (isCompactCommand(editorState, userSlashNames)) {
             await compactCurrentHistory({
               dispatch,

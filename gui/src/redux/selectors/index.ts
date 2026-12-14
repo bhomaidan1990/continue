@@ -15,8 +15,7 @@ export const selectSlashCommandComboBoxInputs = createSelector(
       : [
           {
             title: "compact",
-            description:
-              "Compact conversation into a summary to free context",
+            description: "Compact conversation into a summary to free context",
             type: "slashCommand" as ComboBoxItemType,
             content: "",
             source: "built-in",

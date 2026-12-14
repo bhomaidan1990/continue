@@ -3,9 +3,7 @@ import { editorTextAndSlash, isCompactCommand } from "./compactBeforeSend";
 
 const textDoc = (text: string) => ({
   type: "doc",
-  content: [
-    { type: "paragraph", content: [{ type: "text", text }] },
-  ],
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
 });
 
 describe("isCompactCommand", () => {

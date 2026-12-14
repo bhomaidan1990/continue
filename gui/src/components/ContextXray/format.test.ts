@@ -34,10 +34,7 @@ describe("categoryRows", () => {
     ]);
     const totalPercent = rows.reduce((s, r) => s + r.percentOfTotal, 0);
     expect(totalPercent).toBeCloseTo(100);
-    const availablePercent = rows.reduce(
-      (s, r) => s + r.percentOfAvailable,
-      0,
-    );
+    const availablePercent = rows.reduce((s, r) => s + r.percentOfAvailable, 0);
     expect(availablePercent).toBeCloseTo(40);
   });
 });

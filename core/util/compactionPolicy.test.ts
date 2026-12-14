@@ -84,12 +84,7 @@ describe("countMessagesSinceSummary", () => {
   it("counts items after the latest summary", () => {
     expect(countMessagesSinceSummary([{}, {}, {}])).toBe(3);
     expect(
-      countMessagesSinceSummary([
-        {},
-        { conversationSummary: "s" },
-        {},
-        {},
-      ]),
+      countMessagesSinceSummary([{}, { conversationSummary: "s" }, {}, {}]),
     ).toBe(2);
   });
 });

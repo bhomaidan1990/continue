@@ -36,9 +36,7 @@ export interface CategoryRow {
   percentOfAvailable: number;
 }
 
-export function categoryRows(
-  breakdown: ContextTokenBreakdown,
-): CategoryRow[] {
+export function categoryRows(breakdown: ContextTokenBreakdown): CategoryRow[] {
   return (Object.keys(CATEGORY_LABELS) as ContextTokenCategory[])
     .map((category) => {
       const tokens = breakdown.categories[category] ?? 0;
