@@ -157,6 +157,21 @@ before(async () => {
       },
     }),
   );
+  const blockDir = join(workspace, ".continue", "mcpServers");
+  execFileSync("mkdir", ["-p", blockDir]);
+  writeFileSync(
+    join(blockDir, "echo-yaml.yaml"),
+    [
+      "name: Echo block",
+      "version: 0.0.1",
+      "schema: v1",
+      "mcpServers:",
+      "  - name: echo-yaml",
+      `    command: ${JSON.stringify(process.execPath)}`,
+      `    args: [${JSON.stringify(join(appDir, "test", "fixtures", "mcp-echo.mjs"))}]`,
+      "",
+    ].join("\n"),
+  );
   execFileSync("git", ["init", "-q", "-b", "main"], { cwd: workspace });
   execFileSync(
     "git",
@@ -372,35 +387,38 @@ test("engine applies, accepts and rejects edits", { skip }, async () => {
 });
 
 test(
-  "engine asks before connecting MCP servers from the workspace .mcp.json",
+  "engine asks before connecting MCP servers from workspace files",
   { skip },
   async () => {
-    const prompt = await client.waitForEvent(
-      (m) => m.messageType === "showToast" && m.data[1].includes('"echo"'),
-    );
-    assert.deepEqual(prompt.data.slice(2), ["Allow", "Don't allow"]);
-    assert.ok(prompt.data[1].includes("mcp-echo.mjs"));
-    assert.ok(
-      !client.events.some((m) =>
+    const isServer = (name) => (server) => server.name === name;
+    for (const name of ["echo", "echo-yaml"]) {
+      const prompt = await client.waitForEvent(
+        (m) => m.messageType === "showToast" && m.data[1].includes(`"${name}"`),
+      );
+      assert.deepEqual(prompt.data.slice(2), ["Allow", "Don't allow"]);
+      assert.ok(prompt.data[1].includes("mcp-echo.mjs"));
+      assert.ok(
+        !client.events.some((m) =>
+          m.data?.result?.config?.mcpServerStatuses?.some(isServer(name)),
+        ),
+      );
+      client.send("showToast", "Allow", prompt.messageId);
+    }
+    const update = await client.waitForEvent((m) =>
+      ["echo", "echo-yaml"].every((name) =>
         m.data?.result?.config?.mcpServerStatuses?.some(
-          (server) => server.name === "echo",
+          (server) => server.name === name && server.status === "connected",
         ),
       ),
     );
-    client.send("showToast", "Allow", prompt.messageId);
-    const update = await client.waitForEvent(
-      (m) =>
-        m.messageType === "configUpdate" &&
-        m.data.result.config?.mcpServerStatuses?.some(
-          (server) => server.name === "echo" && server.status === "connected",
-        ),
-    );
-    const echo = update.data.result.config.mcpServerStatuses.find(
-      (server) => server.name === "echo",
-    );
-    assert.deepEqual(
-      echo.tools.map((tool) => tool.name),
-      ["echo"],
-    );
+    for (const name of ["echo", "echo-yaml"]) {
+      const server = update.data.result.config.mcpServerStatuses.find(
+        isServer(name),
+      );
+      assert.deepEqual(
+        server.tools.map((tool) => tool.name),
+        ["echo"],
+      );
+    }
   },
 );
