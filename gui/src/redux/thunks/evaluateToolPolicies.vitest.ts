@@ -323,6 +323,24 @@ describe("permission modes integration", () => {
     expect(other.policy).toBe("allowedWithPermission");
   });
 
+  it("audit-logs edit-tool diff-review auto-approval in smart mode", async () => {
+    const edit = builtIn("edit_existing_file", "allowedWithPermission");
+    const result = await evaluateToolPolicy(
+      { request: echoPolicy() } as any,
+      [edit],
+      callState("edit_existing_file", { filepath: "a.ts" }),
+      {},
+      [edit],
+      {},
+      "agent",
+      {},
+      { mode: "smart", rules: [], autonomousOptedIn: false },
+    );
+    expect(result.policy).toBe("allowedWithoutPermission");
+    expect(result.auditEntry?.reason).toBe("edit-diff-review");
+    expect(result.auditEntry?.argSummary).toBe("args: filepath");
+  });
+
   it("autonomous without session opt-in asks; with opt-in auto-approves shell", async () => {
     const shell = builtIn("run_terminal_command", "allowedWithPermission");
     for (const [optedIn, expected] of [

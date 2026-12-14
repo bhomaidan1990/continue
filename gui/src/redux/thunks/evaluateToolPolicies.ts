@@ -213,7 +213,18 @@ export async function evaluateToolPolicy(
     isEditTool(toolCallState.toolCall.function.name) &&
     permissions?.mode !== "manual"
   ) {
-    return { policy: "allowedWithoutPermission", toolCallState };
+    return {
+      policy: "allowedWithoutPermission",
+      toolCallState,
+      auditEntry: permissionInput
+        ? makeAuditEntry(permissionInput, {
+            policy: "allowedWithoutPermission",
+            risk: "write",
+            reason: "edit-diff-review",
+            autoApproved: true,
+          })
+        : undefined,
+    };
   }
 
   const result = await ideMessenger.request("tools/evaluatePolicy", {

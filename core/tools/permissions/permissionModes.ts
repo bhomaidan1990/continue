@@ -51,7 +51,8 @@ export type PermissionReason =
   | "explicit-tool-ask"
   | "autonomous-auto"
   | "autonomous-not-opted-in"
-  | "mcp-pinning-ask";
+  | "mcp-pinning-ask"
+  | "edit-diff-review";
 
 export interface PermissionDecision {
   policy: ToolPolicy;
