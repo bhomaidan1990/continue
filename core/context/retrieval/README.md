@@ -29,7 +29,12 @@ The evaluator compares the legacy final context with the listwise-selected final
 Create a JSONL snapshot with one query per line:
 
 ~~~json
-{"query":"where is the parser?","expectedPaths":["src/parser.ts"],"baselinePaths":["src/index.ts","src/parser.ts"],"selectedPaths":["src/parser.ts","src/index.ts"]}
+{
+  "query": "where is the parser?",
+  "expectedPaths": ["src/parser.ts"],
+  "baselinePaths": ["src/index.ts", "src/parser.ts"],
+  "selectedPaths": ["src/parser.ts", "src/index.ts"]
+}
 ~~~
 
 - expectedPaths: ground-truth relevant files, for example files changed by the target commit.

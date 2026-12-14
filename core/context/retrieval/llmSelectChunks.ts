@@ -148,7 +148,10 @@ function candidateEntry(
       : [];
 
   return (
-    "[" + index + "] " + filepath +
+    "[" +
+    index +
+    "] " +
+    filepath +
     (lines.length ? "\n" + lines.join("\n") : "")
   );
 }

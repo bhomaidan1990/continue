@@ -66,7 +66,9 @@ describe("parseLlmSelection", () => {
   it("rejects prose, empty output, and indices that were not shown", () => {
     const allowed = new Set([0, 1, 2]);
     expect(parseLlmSelection("", allowed, 2)).toBeUndefined();
-    expect(parseLlmSelection("I choose 1 and 2", allowed, 2)).toBeUndefined();
+    expect(
+      parseLlmSelection("I choose 1 and 2", allowed, 2),
+    ).toBeUndefined();
     expect(parseLlmSelection("1, 9", allowed, 2)).toBeUndefined();
   });
 
@@ -78,7 +80,9 @@ describe("parseLlmSelection", () => {
 });
 
 describe("selectChunksWithLlm", () => {
-  it("uses the model ranking and fills partial responses from the legacy order", async () => {
+  it(
+    "uses the model ranking and fills partial responses from the legacy order",
+    async () => {
     const { fts, embeddings } = baselineChunks();
     const llm = makeLlm("4");
 
@@ -97,7 +101,9 @@ describe("selectChunksWithLlm", () => {
     ]);
   });
 
-  it("returns the exact legacy fallback for an empty or malformed response", async () => {
+  it(
+    "returns the exact legacy fallback for an empty or malformed response",
+    async () => {
     const { fts, embeddings } = baselineChunks();
     const fallback = [fts[0], embeddings[0]];
 
@@ -161,7 +167,9 @@ describe("selectChunksWithLlm", () => {
     expect(receivedSignal?.aborted).toBe(true);
   });
 
-  it("does not call the model when the task itself exceeds the prompt budget", async () => {
+  it(
+    "does not call the model when the task itself exceeds the prompt budget",
+    async () => {
     const { fts, embeddings } = baselineChunks();
     const llm = makeLlm("4", 512);
 
@@ -178,7 +186,9 @@ describe("selectChunksWithLlm", () => {
     expect(llm.chat).not.toHaveBeenCalled();
   });
 
-  it("keeps the submitted prompt within the model token budget", async () => {
+  it(
+    "keeps the submitted prompt within the model token budget",
+    async () => {
     const { fts, embeddings } = baselineChunks();
     const chatMock = vi.fn(
       async (_messages: ChatMessage[], _signal: AbortSignal) => ({
@@ -214,7 +224,9 @@ describe("selectChunksWithLlm", () => {
     expect(llm.countTokens(submitted)).toBeLessThanOrEqual(819);
   });
 
-  it("skips selection when the candidate pool cannot improve the legacy result", async () => {
+  it(
+    "skips selection when the candidate pool cannot improve the legacy result",
+    async () => {
     const fts = [makeChunk("only.ts")];
     const llm = makeLlm("0");
 
