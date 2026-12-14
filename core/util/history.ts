@@ -9,6 +9,12 @@ import {
   getSessionsFolderPath,
   getSessionsListPath,
 } from "./paths.js";
+import {
+  exportSession,
+  searchSessions,
+  SessionExportFormat,
+  SessionSearchResult,
+} from "./sessionSearchExport.js";
 function safeParseArray<T>(
   value: string,
   errorMessage: string = "Error parsing array",
@@ -86,6 +92,38 @@ export class HistoryManager {
 
   clearAll() {
     fs.rmSync(getSessionsFolderPath(), { recursive: true, force: true });
+  }
+
+  /** Full-text search over session titles and message bodies. */
+  search(query: string, limit = 50): SessionSearchResult[] {
+    return searchSessions(
+      this.list({}),
+      (sessionId) => {
+        // Avoid load()'s heal-on-missing side effect during search.
+        const sessionFile = getSessionFilePath(sessionId);
+        if (!fs.existsSync(sessionFile)) {
+          return undefined;
+        }
+        try {
+          const session: Session = JSON.parse(
+            fs.readFileSync(sessionFile, "utf8"),
+          );
+          session.sessionId = sessionId;
+          return session;
+        } catch {
+          return undefined;
+        }
+      },
+      query,
+      limit,
+    );
+  }
+
+  export(
+    sessionId: string,
+    format: SessionExportFormat,
+  ): { filename: string; content: string } {
+    return exportSession(this.load(sessionId), format);
   }
 
   load(sessionId: string): Session {

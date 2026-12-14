@@ -1,6 +1,8 @@
+import { BuiltInToolNames } from "core/tools/builtIn";
 import { useAppDispatch, useAppSelector } from "../../../../redux/hooks";
 import { selectPendingToolCalls } from "../../../../redux/selectors/selectToolCalls";
 import { callToolById } from "../../../../redux/thunks/callToolById";
+import { addPermissionRule } from "../../../../redux/slices/uiSlice";
 import { cancelToolCallThunk } from "../../../../redux/thunks/cancelToolCall";
 import { getAltKeyLabel, getMetaKeyLabel, isJetBrains } from "../../../../util";
 import { Button } from "../../../ui";
@@ -27,6 +29,37 @@ export function PendingToolCallToolbar() {
     void dispatch(callToolById({ toolCallId }));
   };
 
+  // Remembered allow/deny rules (persisted; editable in Settings >
+  // Permissions). Shell rules are scoped to the exact command shown, never
+  // a broad prefix the user did not see. MCP wrapper calls are excluded:
+  // rules key on the resolved MCP tool, and pinning must not be bypassed.
+  const handleRemember = (
+    toolCall: (typeof pendingToolCalls)[number],
+    decision: "allow" | "deny",
+  ) => {
+    const toolName = toolCall.toolCall.function.name;
+    const command = toolCall.parsedArgs?.command;
+    dispatch(
+      addPermissionRule({
+        id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+        toolName,
+        decision,
+        argPattern:
+          toolName === BuiltInToolNames.RunTerminalCommand &&
+          typeof command === "string" &&
+          command.trim()
+            ? command.trim()
+            : undefined,
+        createdAt: Date.now(),
+      }),
+    );
+    if (decision === "allow") {
+      handleAccept(toolCall.toolCallId);
+    } else {
+      handleReject(toolCall.toolCallId);
+    }
+  };
+
   const handleReject = (toolCallId: string) => {
     // put cursor in editor after last rejection
     if (pendingToolCalls.length === 1) {
@@ -47,6 +80,29 @@ export function PendingToolCallToolbar() {
           </span>
 
           <div className="flex items-center gap-1">
+            {toolCall.toolCall.function.name !==
+              BuiltInToolNames.CallMcpTool && (
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-description-muted my-1 font-medium"
+                  title="Remember a deny rule for this tool (shell: this exact command) and reject"
+                  onClick={() => handleRemember(toolCall, "deny")}
+                >
+                  Always deny
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-description-muted my-1 font-medium"
+                  title="Remember an allow rule for this tool (shell: this exact command) and accept"
+                  onClick={() => handleRemember(toolCall, "allow")}
+                >
+                  Always allow
+                </Button>
+              </>
+            )}
             <Button
               variant="ghost"
               size="sm"

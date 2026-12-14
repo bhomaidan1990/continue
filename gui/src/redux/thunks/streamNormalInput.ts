@@ -11,6 +11,7 @@ import {
   errorToolCall,
   setActive,
   setAppliedRulesAtIndex,
+  setContextBreakdown,
   setContextPercentage,
   setInactive,
   setInlineErrorMessage,
@@ -187,11 +188,12 @@ export const streamNormalInput = createAsyncThunk<
       }
     }
 
-    const { compiledChatMessages, didPrune, contextPercentage } =
+    const { compiledChatMessages, didPrune, contextPercentage, breakdown } =
       precompiledRes.content;
 
     dispatch(setIsPruned(didPrune));
     dispatch(setContextPercentage(contextPercentage));
+    dispatch(setContextBreakdown(breakdown));
 
     const start = Date.now();
     const streamAborter = state.session.streamAborter;
@@ -325,6 +327,13 @@ export const streamNormalInput = createAsyncThunk<
       state3.ui.toolGroupSettings,
       state3.session.mode ?? "agent",
       state3.ui.approvedToolDefinitions,
+      {
+        mode: state3.ui.permissionMode ?? "smart",
+        rules: state3.ui.permissionRules ?? [],
+        autonomousOptedIn:
+          state3.ui.autonomousOptInSessionId !== null &&
+          state3.ui.autonomousOptInSessionId === state3.session.id,
+      },
     );
     const autoApprovedPolicies = policies.filter(
       ({ policy }) => policy === "allowedWithoutPermission",

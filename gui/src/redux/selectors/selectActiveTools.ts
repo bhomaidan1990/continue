@@ -11,8 +11,9 @@ export const selectActiveTools = createSelector(
     (store: RootState) => store.ui.toolSettings,
     (store: RootState) => store.ui.toolGroupSettings,
     (store: RootState) => store.session.plan,
+    (store: RootState) => store.ui.activeRecipeMcpServers,
   ],
-  (mode, tools, policies, groupPolicies, plan): Tool[] => {
+  (mode, tools, policies, groupPolicies, plan, recipeMcpServers): Tool[] => {
     if (mode === "chat") {
       return [];
     } else {
@@ -20,6 +21,17 @@ export const selectActiveTools = createSelector(
         // MCP tools remain in config for individual permission controls, but
         // their full schemas are discovered on demand instead of sent each turn.
         if (tool.uri?.startsWith("mcp://")) return false;
+        // A launched recipe may restrict MCP access: an empty list removes
+        // MCP discovery/invocation entirely for the session.
+        if (
+          recipeMcpServers !== null &&
+          recipeMcpServers !== undefined &&
+          recipeMcpServers.length === 0 &&
+          (tool.function.name === BuiltInToolNames.CallMcpTool ||
+            tool.function.name === BuiltInToolNames.SearchMcpTools)
+        ) {
+          return false;
+        }
         if (
           mode === "plan" &&
           (tool.function.name === BuiltInToolNames.CallMcpTool ||

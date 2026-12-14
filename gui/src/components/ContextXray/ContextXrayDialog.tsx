@@ -1,0 +1,176 @@
+// Design adapted from aaif-goose/goose (Apache-2.0) Context X-Ray
+// (ui/desktop/src/components/context_xray): capacity meter + per-category
+// breakdown. Reimplemented in Continue's component style; no goose code or
+// branding copied.
+
+import {
+  SharedConfigSchema,
+  modifyAnyConfigWithSharedConfig,
+} from "core/config/sharedConfig";
+import {
+  MAX_AUTO_COMPACT_THRESHOLD_PERCENT,
+  MIN_AUTO_COMPACT_THRESHOLD_PERCENT,
+  resolveAutoCompactSettings,
+} from "core/util/compactionPolicy";
+import { useContext } from "react";
+import { IdeMessengerContext } from "../../context/IdeMessenger";
+import { useAppDispatch, useAppSelector } from "../../redux/hooks";
+import { updateConfig } from "../../redux/slices/configSlice";
+import { saveCurrentSession } from "../../redux/thunks/session";
+import { useCompactConversation } from "../../util/compactConversation";
+import { categoryRows, formatTokens } from "./format";
+
+export default function ContextXrayDialog() {
+  const dispatch = useAppDispatch();
+  const ideMessenger = useContext(IdeMessengerContext);
+  const config = useAppSelector((state) => state.config.config);
+  const breakdown = useAppSelector((state) => state.session.contextBreakdown);
+  const isPruned = useAppSelector((state) => state.session.isPruned);
+  const historyLength = useAppSelector((state) => state.session.history.length);
+  const compactConversation = useCompactConversation();
+
+  const settings = resolveAutoCompactSettings(config.experimental);
+
+  function handleUpdate(sharedConfig: SharedConfigSchema) {
+    dispatch(
+      updateConfig(modifyAnyConfigWithSharedConfig(config, sharedConfig)),
+    );
+    ideMessenger.post("config/updateSharedConfig", sharedConfig);
+  }
+
+  const percent = breakdown ? Math.round(breakdown.contextPercentage * 100) : 0;
+  const rows = breakdown ? categoryRows(breakdown) : [];
+
+  return (
+    <div className="w-[420px] max-w-[90vw] px-4 py-3 text-left">
+      <div className="mb-1 text-sm font-semibold">Context X-Ray</div>
+      {!breakdown ? (
+        <div className="text-description text-xs">
+          No request compiled yet. Send a message and the token breakdown of the
+          last request will appear here.
+        </div>
+      ) : (
+        <>
+          <div className="text-description mb-2 text-xs">
+            {formatTokens(breakdown.totalTokens)} of{" "}
+            {formatTokens(breakdown.availableTokens)} usable tokens ({percent}%)
+            {breakdown.contextLength
+              ? ` · model context ${formatTokens(breakdown.contextLength)}`
+              : ""}
+          </div>
+          {/* Capacity meter: one segment per category */}
+          <div
+            className="border-command-border flex h-3 w-full overflow-hidden rounded border border-solid"
+            role="img"
+            aria-label={`Context ${percent}% full`}
+          >
+            {rows.map((row) => (
+              <div
+                key={row.category}
+                style={{
+                  width: `${Math.min(100, row.percentOfAvailable)}%`,
+                  backgroundColor: row.color,
+                }}
+                title={`${row.label}: ${row.tokens} tokens`}
+              />
+            ))}
+          </div>
+          <div className="mt-3 flex flex-col gap-1">
+            {rows.map((row) => (
+              <div
+                key={row.category}
+                className="flex items-center gap-2 text-xs"
+              >
+                <span
+                  className="inline-block h-2 w-2 shrink-0 rounded-sm"
+                  style={{ backgroundColor: row.color }}
+                />
+                <span className="flex-1">{row.label}</span>
+                <span className="text-description">
+                  {row.tokens.toLocaleString()} tok ·{" "}
+                  {row.percentOfTotal.toFixed(1)}%
+                </span>
+              </div>
+            ))}
+          </div>
+          {(isPruned || breakdown.prunedTokens > 0) && (
+            <div className="text-error mt-2 text-xs">
+              Oldest messages are being pruned (
+              {breakdown.prunedTokens.toLocaleString()} tokens dropped from the
+              last request). Compact to keep a summary instead.
+            </div>
+          )}
+          {breakdown.summarizedToolOutputs > 0 && (
+            <div className="text-description mt-2 text-xs">
+              {breakdown.summarizedToolOutputs} older tool output
+              {breakdown.summarizedToolOutputs === 1 ? "" : "s"} summarized in
+              the request; originals remain in history.
+            </div>
+          )}
+        </>
+      )}
+
+      <div className="border-border mt-4 border-0 border-t border-solid pt-3">
+        <label className="flex items-center gap-2 text-xs">
+          <input
+            type="checkbox"
+            checked={settings.enabled}
+            onChange={(e) =>
+              handleUpdate({ autoCompactEnabled: e.target.checked })
+            }
+          />
+          Auto-compact conversation
+        </label>
+        <label className="mt-2 flex items-center gap-2 text-xs">
+          <span className="flex-1">
+            Threshold (% of usable context, {MIN_AUTO_COMPACT_THRESHOLD_PERCENT}
+            –{MAX_AUTO_COMPACT_THRESHOLD_PERCENT})
+          </span>
+          <input
+            type="number"
+            className="bg-vsc-input-background w-16 rounded px-1 py-0.5 text-right"
+            min={MIN_AUTO_COMPACT_THRESHOLD_PERCENT}
+            max={MAX_AUTO_COMPACT_THRESHOLD_PERCENT}
+            value={settings.thresholdPercent}
+            disabled={!settings.enabled}
+            onChange={(e) => {
+              const value = Number(e.target.value);
+              if (Number.isFinite(value)) {
+                handleUpdate({ autoCompactThresholdPercent: value });
+              }
+            }}
+          />
+        </label>
+        <div className="text-description mt-1 text-xs">
+          When the previous request filled at least this share, older history is
+          replaced by a summary message before your next message. Original
+          messages stay visible (dimmed); deleting the summary reverts.
+        </div>
+      </div>
+
+      {historyLength > 0 && (
+        <div className="mt-3 flex gap-4 text-xs">
+          <span
+            className="hover:text-link cursor-pointer underline"
+            onClick={() => void compactConversation(historyLength - 1)}
+          >
+            Compact now (/compact)
+          </span>
+          <span
+            className="hover:text-link cursor-pointer underline"
+            onClick={() => {
+              void dispatch(
+                saveCurrentSession({
+                  openNewSession: true,
+                  generateTitle: false,
+                }),
+              );
+            }}
+          >
+            Start a new session
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}

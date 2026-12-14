@@ -14,6 +14,7 @@ import {
   ChatMessage,
   ContextItem,
   ContextItemWithId,
+  ContextTokenBreakdown,
   FileSymbolMap,
   McpUiState,
   MessageModes,
@@ -230,6 +231,7 @@ type SessionState = {
   hasReasoningEnabled?: boolean;
   isPruned?: boolean;
   contextPercentage?: number;
+  contextBreakdown?: ContextTokenBreakdown;
   inlineErrorMessage?: InlineErrorMessageType;
   compactionLoading: Record<number, boolean>; // Track compaction loading by message index
 };
@@ -456,6 +458,7 @@ export const sessionSlice = createSlice({
         state.inlineErrorMessage = undefined;
         state.isPruned = false;
         state.contextPercentage = undefined;
+        state.contextBreakdown = undefined;
       }
     },
     deleteMessage: (state, action: PayloadAction<number>) => {
@@ -464,6 +467,7 @@ export const sessionSlice = createSlice({
       state.inlineErrorMessage = undefined;
       state.isPruned = false;
       state.contextPercentage = undefined;
+      state.contextBreakdown = undefined;
     },
     deleteCompaction: (state, action: PayloadAction<number>) => {
       // Removes the conversation summary from the specified message
@@ -472,6 +476,7 @@ export const sessionSlice = createSlice({
         state.history[action.payload] = {
           ...historyItem,
           conversationSummary: undefined,
+          compaction: undefined,
         };
       }
     },
@@ -739,6 +744,7 @@ export const sessionSlice = createSlice({
       state.inlineErrorMessage = undefined;
       state.isPruned = false;
       state.contextPercentage = undefined;
+      state.contextBreakdown = undefined;
       state.mode = payload?.mode ?? "agent";
       state.plan = payload?.plan;
 
@@ -1050,6 +1056,12 @@ export const sessionSlice = createSlice({
     setContextPercentage: (state, action: PayloadAction<number>) => {
       state.contextPercentage = action.payload;
     },
+    setContextBreakdown: (
+      state,
+      action: PayloadAction<ContextTokenBreakdown | undefined>,
+    ) => {
+      state.contextBreakdown = action.payload;
+    },
   },
   selectors: {
     selectIsGatheringContext: (state) => {
@@ -1141,6 +1153,7 @@ export const {
   setInlineErrorMessage,
   setIsPruned,
   setContextPercentage,
+  setContextBreakdown,
   setCompactionLoading,
 } = sessionSlice.actions;
 

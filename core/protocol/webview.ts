@@ -5,6 +5,8 @@ import type {
   ContextProviderName,
   IndexingProgressUpdate,
   IndexingStatus,
+  SubagentApprovalRequest,
+  SubagentEvent,
 } from "../index.js";
 import type { ProfileDescription } from "../config/ProfileLifecycleManager.js";
 
@@ -41,4 +43,12 @@ export type ToWebviewFromIdeOrCoreProtocol = {
   "jetbrains/setColors": [Record<string, string | null | undefined>, void];
   sessionUpdate: [{ sessionInfo: any | undefined }, void];
   toolCallPartialOutput: [{ toolCallId: string; contextItems: any[] }, void];
+  // Subagents (PR-F): live card events + approval requests. The approval
+  // request is core->webview request/response so the GUI can apply the
+  // parent's exact mode/tool policy and ask the user in Manual mode.
+  "subagent/event": [SubagentEvent, void];
+  "subagent/requestApproval": [
+    SubagentApprovalRequest,
+    { approved: boolean; reason?: string },
+  ];
 };

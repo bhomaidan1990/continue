@@ -20,7 +20,12 @@ export enum BuiltInToolNames {
   SearchMcpTools = "search_mcp_tools",
   CallMcpTool = "call_mcp_tool",
   CreatePlan = "create_plan",
+  Delegate = "delegate",
   UpdatePlan = "update_plan",
+  RememberFact = "remember_fact",
+  RecallMemory = "recall_memory",
+  ForgetFact = "forget_fact",
+  SearchSessions = "search_sessions",
 
   // excluded from allTools for now
   ViewRepoMap = "view_repo_map",

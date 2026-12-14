@@ -51,9 +51,22 @@ import {
   ToolCall,
 } from "../";
 import { AutocompleteCodeSnippet } from "../autocomplete/snippets/types";
+import { MemoryFact } from "../memory/memoryStore";
+import {
+  SessionExportFormat,
+  SessionSearchResult,
+} from "../util/sessionSearchExport";
 import { GetLspDefinitionsFunction } from "../autocomplete/types";
 import { ConfigHandler } from "../config/ConfigHandler";
 import { ProcessedItem } from "../nextEdit/NextEditPrefetchQueue";
+import type {
+  CreateScheduleInput,
+  Schedule,
+  ScheduleRun,
+  SchedulerState,
+} from "../scheduler/types";
+import type { Recipe, RecipeListResult, RecipeSource } from "../recipes/types";
+import type { SessionLike } from "../recipes/sessionToRecipe";
 import { NextEditOutcome } from "../nextEdit/types";
 import { ContinueErrorReason } from "../util/errors";
 
@@ -81,6 +94,16 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   "history/save": [Session, void];
   "history/share": [{ id: string; outputDir?: string }, void];
   "history/clear": [undefined, void];
+  "history/search": [{ query: string; limit?: number }, SessionSearchResult[]];
+  "history/export": [
+    { id: string; format: SessionExportFormat },
+    { filename: string; content: string },
+  ];
+  "memory/list": [{ query?: string } | undefined, MemoryFact[]];
+  "memory/add": [{ text: string; source?: string }, MemoryFact];
+  "memory/update": [{ id: string; text: string }, MemoryFact];
+  "memory/delete": [{ id: string }, boolean];
+  "memory/clear": [undefined, void];
   "devdata/log": [DevDataLogEvent, void];
   "config/addOpenAiKey": [string, void];
   "config/addModel": [
@@ -195,6 +218,21 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     },
     void,
   ];
+  // Recipes (explicit list/save only; listing never executes a recipe)
+  "recipes/list": [undefined, RecipeListResult];
+  "recipes/save": [
+    { recipe: Recipe; scope: RecipeSource; overwrite?: boolean },
+    { path: string },
+  ];
+  "recipes/saveSession": [
+    {
+      session: SessionLike;
+      name?: string;
+      scope?: RecipeSource;
+      overwrite?: boolean;
+    },
+    { path: string; recipe: Recipe },
+  ];
   "context/getSymbolsForFiles": [{ uris: string[] }, FileSymbolMap];
   "context/loadSubmenuItems": [{ title: string }, ContextSubmenuItem[]];
   "autocomplete/complete": [AutocompleteInput, string[]];
@@ -282,6 +320,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     {
       index: number;
       sessionId: string;
+      trigger?: "manual" | "auto" | "slash";
     },
     string | undefined,
   ];
@@ -364,6 +403,22 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   "process/isBackgrounded": [{ toolCallId: string }, boolean];
   "process/killTerminalProcess": [{ toolCallId: string }, void];
   "mdm/setLicenseKey": [{ licenseKey: string }, boolean];
+  // Scheduler + headless runs (PR-G; design adapted from
+  // aaif-goose/goose scheduler, Apache-2.0, reimplemented)
+  "scheduler/list": [undefined, SchedulerState];
+  "scheduler/create": [CreateScheduleInput, Schedule];
+  "scheduler/update": [
+    { id: string; patch: Partial<CreateScheduleInput> & { enabled?: boolean } },
+    Schedule,
+  ];
+  "scheduler/delete": [{ id: string }, void];
+  "scheduler/setEnabled": [{ enabled: boolean }, SchedulerState];
+  "scheduler/runNow": [{ id: string }, ScheduleRun];
+  "scheduler/history": [
+    { limit?: number; scheduleId?: string } | undefined,
+    ScheduleRun[],
+  ];
+
   "models/fetch": [
     { provider: string; apiKey?: string; apiBase?: string },
     {
