@@ -21,7 +21,8 @@
     "@vscode/sqlite3": "5.1.14-vscode",
     "apache-arrow": "^21.2.0",
     "node-domexception": "file:../../packages/node-domexception-shim",
-    "onnxruntime-node": "1.14.0"
+    "onnxruntime-node": "1.14.0",
+    "puppeteer-chromium-resolver": "^25.0.0"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
