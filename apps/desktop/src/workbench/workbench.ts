@@ -283,6 +283,42 @@ async function closeReview(state: ApplyState) {
   renderTabs();
 }
 
+const chevronIcon = '<svg viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" /></svg>';
+const folderIcon =
+  '<svg viewBox="0 0 16 16"><path d="M1.75 4.25a1 1 0 0 1 1-1h3.2l1.5 1.5h5.8a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z" /></svg>';
+const fileIcon =
+  '<svg viewBox="0 0 16 16"><path d="M4 1.75h5.25L12.5 5v9.25H4z" /><path d="M9.25 1.75V5h3.25" /></svg>';
+
+const extensionColors: Record<string, string> = {
+  py: "#5aa9f0",
+  ts: "#4f8ff7",
+  tsx: "#4f8ff7",
+  js: "#f0c94a",
+  jsx: "#f0c94a",
+  mjs: "#f0c94a",
+  cjs: "#f0c94a",
+  json: "#e8a64b",
+  md: "#8b93a7",
+  yaml: "#c678dd",
+  yml: "#c678dd",
+  rs: "#e07b53",
+  go: "#4fc3d8",
+  java: "#e06c5a",
+  c: "#7f9cf5",
+  cpp: "#7f9cf5",
+  h: "#a78bfa",
+  hpp: "#a78bfa",
+  sh: "#3ecf8e",
+  css: "#56b6f2",
+  html: "#ef7f53",
+  toml: "#b0b7c6",
+  lock: "#5b6273",
+};
+
+function colorFor(name: string) {
+  return extensionColors[name.split(".").pop()!.toLowerCase()] ?? "#9aa3b5";
+}
+
 async function renderDir(dir: string, container: HTMLElement, depth: number) {
   const entries = await desktop.list(dir);
   container.replaceChildren(
@@ -293,16 +329,17 @@ async function renderDir(dir: string, container: HTMLElement, depth: number) {
       node.className = "node";
       node.style.paddingLeft = `${8 + depth * 14}px`;
       node.dataset.path = path;
+      const twisty = document.createElement("span");
+      twisty.className = "twisty";
+      twisty.innerHTML = entry.isDir ? chevronIcon : "";
       const icon = document.createElement("span");
-      if (entry.isDir) {
-        icon.className = "twisty";
-        icon.textContent = "›";
-      } else {
-        icon.className = "file-dot";
-      }
+      icon.className = "icon";
+      icon.innerHTML = entry.isDir ? folderIcon : fileIcon;
+      icon.style.color = entry.isDir ? "#c9a86a" : colorFor(entry.name);
       const label = document.createElement("span");
+      label.className = "label";
       label.textContent = entry.name;
-      node.append(icon, label);
+      node.append(twisty, icon, label);
       wrapper.append(node);
       if (entry.isDir) {
         const children = document.createElement("div");

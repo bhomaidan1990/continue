@@ -140,6 +140,12 @@ body {
   height: 22px;
 }
 
+.icon-button {
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
 .icon-button:hover {
   background: var(--raised);
   color: var(--text);
@@ -186,7 +192,8 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 24px;
+  height: 26px;
+  transition: background-color 0.12s;
   padding-right: 8px;
   border-radius: 6px;
   margin: 0 6px;
@@ -200,27 +207,47 @@ body {
 }
 
 .node.active {
-  background: #232a3a;
+  background: #7c8cff1f;
   color: var(--text);
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .node .twisty {
-  width: 12px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
   color: var(--muted);
-  transition: transform 0.12s;
+  transition: transform 0.15s;
 }
 
 .node.open .twisty {
   transform: rotate(90deg);
 }
 
-.node .file-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 2px;
-  background: var(--muted);
-  opacity: 0.6;
-  margin: 0 3px;
+.node svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.node .icon {
+  display: grid;
+  place-items: center;
+}
+
+.node.open .icon svg {
+  fill: currentColor;
+  fill-opacity: 0.18;
+}
+
+.node .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #chat-slot {
@@ -324,12 +351,13 @@ body {
 }
 
 .button.primary {
-  background: var(--accent);
+  background: linear-gradient(135deg, var(--accent), #a48cff);
   color: #0b0d12;
+  box-shadow: 0 6px 16px -6px #7c8cffaa;
 }
 
 .button.primary:hover {
-  background: var(--accent-hover);
+  filter: brightness(1.1);
 }
 
 .button.secondary {
