@@ -54,6 +54,8 @@ import { AutocompleteCodeSnippet } from "../autocomplete/snippets/types";
 import { GetLspDefinitionsFunction } from "../autocomplete/types";
 import { ConfigHandler } from "../config/ConfigHandler";
 import { ProcessedItem } from "../nextEdit/NextEditPrefetchQueue";
+import type { Recipe, RecipeListResult, RecipeSource } from "../recipes/types";
+import type { SessionLike } from "../recipes/sessionToRecipe";
 import { NextEditOutcome } from "../nextEdit/types";
 import { ContinueErrorReason } from "../util/errors";
 
@@ -194,6 +196,21 @@ export type ToCoreFromIdeOrWebviewProtocol = {
       serverUrl: string;
     },
     void,
+  ];
+  // Recipes (explicit list/save only; listing never executes a recipe)
+  "recipes/list": [undefined, RecipeListResult];
+  "recipes/save": [
+    { recipe: Recipe; scope: RecipeSource; overwrite?: boolean },
+    { path: string },
+  ];
+  "recipes/saveSession": [
+    {
+      session: SessionLike;
+      name?: string;
+      scope?: RecipeSource;
+      overwrite?: boolean;
+    },
+    { path: string; recipe: Recipe },
   ];
   "context/getSymbolsForFiles": [{ uris: string[] }, FileSymbolMap];
   "context/loadSubmenuItems": [{ title: string }, ContextSubmenuItem[]];

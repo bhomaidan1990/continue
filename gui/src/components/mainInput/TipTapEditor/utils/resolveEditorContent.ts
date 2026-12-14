@@ -12,6 +12,7 @@ import {
 import { stripImages } from "core/util/messageContent";
 import { IIdeMessenger } from "../../../../context/IdeMessenger";
 import { setIsGatheringContext } from "../../../../redux/slices/sessionSlice";
+import { applyRecipeLaunch } from "../../../Recipes/launchRecipe";
 import { RootState } from "../../../../redux/store";
 import { processEditorContent } from "./processEditorContent";
 import { renderSlashCommandPrompt } from "./renderSlashCommand";
@@ -63,6 +64,7 @@ export async function resolveEditorContent({
     slashedParts,
     contextRequests: slashContextRequests,
     legacyCommandWithInput,
+    recipePlan,
   } = await renderSlashCommandPrompt(
     ideMessenger,
     slashCommandName,
@@ -70,6 +72,12 @@ export async function resolveEditorContent({
     availableSlashCommands,
     selectedCode,
   );
+
+  if (recipePlan) {
+    // Fail-closed model/MCP/context validation, then apply model, mode and
+    // MCP restrictions before context gathering and streaming.
+    applyRecipeLaunch(dispatch, getState, recipePlan);
+  }
 
   const contextRequests = [...editorContextRequests, ...slashContextRequests];
 

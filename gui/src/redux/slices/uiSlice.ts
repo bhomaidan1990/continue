@@ -30,6 +30,11 @@ type UIState = {
   ruleSettings: RulePolicies;
   reasoningSettings: ReasoningSettings;
   ttsActive: boolean;
+  /**
+   * MCP server names the active recipe restricts the session to.
+   * null = inherit current access. Runtime-only (not persisted).
+   */
+  activeRecipeMcpServers: string[] | null;
 };
 
 export const DEFAULT_TOOL_SETTING: ToolPolicy = "allowedWithPermission";
@@ -70,6 +75,7 @@ export const DEFAULT_UI_SLICE: UIState = {
   },
   ruleSettings: {},
   reasoningSettings: {},
+  activeRecipeMcpServers: null,
 };
 
 export const uiSlice = createSlice({
@@ -170,6 +176,12 @@ export const uiSlice = createSlice({
     setTTSActive: (state, { payload }: PayloadAction<boolean>) => {
       state.ttsActive = payload;
     },
+    setActiveRecipeMcpServers: (
+      state,
+      action: PayloadAction<string[] | null>,
+    ) => {
+      state.activeRecipeMcpServers = action.payload;
+    },
     setReasoningSetting: (
       state,
       action: PayloadAction<{ modelTitle: string; enabled: boolean }>,
@@ -194,6 +206,7 @@ export const {
   toggleRuleSetting,
   setTTSActive,
   setReasoningSetting,
+  setActiveRecipeMcpServers,
 } = uiSlice.actions;
 
 export default uiSlice.reducer;
