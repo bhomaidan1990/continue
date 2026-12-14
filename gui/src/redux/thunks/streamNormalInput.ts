@@ -11,6 +11,7 @@ import {
   errorToolCall,
   setActive,
   setAppliedRulesAtIndex,
+  setContextBreakdown,
   setContextPercentage,
   setInactive,
   setInlineErrorMessage,
@@ -187,11 +188,12 @@ export const streamNormalInput = createAsyncThunk<
       }
     }
 
-    const { compiledChatMessages, didPrune, contextPercentage } =
+    const { compiledChatMessages, didPrune, contextPercentage, breakdown } =
       precompiledRes.content;
 
     dispatch(setIsPruned(didPrune));
     dispatch(setContextPercentage(contextPercentage));
+    dispatch(setContextBreakdown(breakdown));
 
     const start = Date.now();
     const streamAborter = state.session.streamAborter;

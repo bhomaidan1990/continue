@@ -232,6 +232,10 @@ describe("streamResponseThunk", () => {
         payload: 0.8,
       },
       {
+        type: "session/setContextBreakdown",
+        payload: undefined,
+      },
+      {
         type: "symbols/updateFromContextItems/fulfilled",
         meta: expect.objectContaining({
           arg: [],
@@ -601,6 +605,7 @@ describe("streamResponseThunk", () => {
       "session/setInlineErrorMessage",
       "session/setIsPruned",
       "session/setContextPercentage",
+      "session/setContextBreakdown",
       "symbols/updateFromContextItems/fulfilled",
       "session/streamUpdate",
       "session/streamUpdate",
@@ -621,6 +626,7 @@ describe("streamResponseThunk", () => {
       "session/setInlineErrorMessage",
       "session/setIsPruned",
       "session/setContextPercentage",
+      "session/setContextBreakdown",
       "session/streamUpdate",
       "session/addPromptCompletionPair",
       "session/setInactive",
@@ -1044,6 +1050,10 @@ describe("streamResponseThunk", () => {
       {
         type: "session/setContextPercentage",
         payload: 0.8,
+      },
+      {
+        type: "session/setContextBreakdown",
+        payload: undefined,
       },
       {
         type: "symbols/updateFromContextItems/fulfilled",
