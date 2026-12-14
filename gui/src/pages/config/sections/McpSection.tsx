@@ -728,10 +728,34 @@ export function McpSection() {
                         file to change it; it cannot be rewritten from here.
                       </p>
                     )}
+                    {server.trustDiff && server.trustDiff.length > 0 && (
+                      <Alert type="warning" size="sm">
+                        <span className="text-xs">
+                          This definition changed since you trusted it. Review
+                          before re-trusting:
+                        </span>
+                        <ul className="my-1 list-none pl-0">
+                          {server.trustDiff.map((line) => (
+                            <li
+                              key={line}
+                              className="whitespace-pre-wrap font-mono text-xs"
+                            >
+                              {line}
+                            </li>
+                          ))}
+                        </ul>
+                      </Alert>
+                    )}
                     {server.trust !== "not-required" && (
                       <p className="text-description text-xs">
-                        Workspace trust is pinned to this exact definition:
-                        editing it asks for trust again before it starts.
+                        Workspace trust is pinned to the security-relevant
+                        definition (command, args, cwd, URL, env names,
+                        transport)
+                        {server.fingerprint
+                          ? ` — fingerprint ${server.fingerprint.slice(0, 19)}…`
+                          : ""}
+                        . Changing those asks for trust again before it starts;
+                        comments and env-value rotation do not.
                       </p>
                     )}
 

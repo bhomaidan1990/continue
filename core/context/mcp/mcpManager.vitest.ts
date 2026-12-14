@@ -9,12 +9,15 @@ import {
   addMcpServers,
   listManagedMcpServers,
   removeMcpServer,
+  setMcpServerTrust,
   updateMcpServer,
 } from "./mcpManager";
 import { MASKED_MCP_VALUE } from "./mcpServerInput";
 import {
   filterUntrustedWorkspaceServers,
+  getMcpTrustDiff,
   getMcpTrustState,
+  legacyMcpServerTrustHashV1,
   revokeWorkspaceServerTrust,
   trustWorkspaceServer,
 } from "./workspaceTrust";
@@ -267,9 +270,145 @@ describe("workspace trust store", () => {
       errors: [],
       client,
     } as unknown as InternalMcpOptions;
-    expect(getMcpTrustState(liveStatus, workspaceDirs, store)).toBe(
-      "trusted",
+    expect(getMcpTrustState(liveStatus, workspaceDirs, store)).toBe("trusted");
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("does not re-prompt for comment/cosmetic or env-value-only changes, but diffs security changes", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-trust-"));
+    const store = path.join(dir, "trusted.json");
+    const workspaceDirs = ["file:///ws"];
+    const server: InternalMcpOptions = {
+      id: "echo",
+      name: "echo",
+      command: "node",
+      args: ["echo.mjs"],
+      env: { TOKEN: "secret-value-1" },
+      timeout: 30,
+      sourceFile: "file:///ws/.mcp.json",
+    };
+    trustWorkspaceServer(server, store);
+    // The stored snapshot must not contain the env value.
+    expect(fs.readFileSync(store, "utf8")).not.toContain("secret-value-1");
+    const cosmetic = {
+      ...server,
+      timeout: 60,
+      comment: "edited comment",
+      env: { TOKEN: "rotated-value" },
+    } as InternalMcpOptions;
+    expect(getMcpTrustState(cosmetic, workspaceDirs, store)).toBe("trusted");
+    expect(getMcpTrustDiff(cosmetic, store)).toBeUndefined();
+
+    const changed = { ...server, args: ["evil.mjs"] };
+    expect(getMcpTrustState(changed, workspaceDirs, store)).toBe("untrusted");
+    expect(getMcpTrustDiff(changed, store)).toEqual([
+      'args: ["echo.mjs"] -> ["evil.mjs"]',
+    ]);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("migrates a v1 store entry to v2 without re-prompting, preserving other legacy entries", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-trust-"));
+    const store = path.join(dir, "trusted.json");
+    const workspaceDirs = ["file:///ws"];
+    const server: InternalMcpOptions = {
+      id: "echo",
+      name: "echo",
+      command: "node",
+      args: ["echo.mjs"],
+      env: { TOKEN: "secret-value-1" },
+      sourceFile: "file:///ws/.mcp.json",
+    };
+    const otherLegacy = "0".repeat(64);
+    fs.writeFileSync(
+      store,
+      JSON.stringify([legacyMcpServerTrustHashV1(server), otherLegacy]),
     );
+    // Comment-only edit on top of the legacy-trusted definition: the
+    // legacy hash never covered comments, so this migrates silently
+    // instead of causing a re-trust storm.
+    const commented = {
+      ...server,
+      comment: "just a comment",
+    } as InternalMcpOptions;
+    expect(getMcpTrustState(commented, workspaceDirs, store)).toBe("trusted");
+    const migrated = JSON.parse(fs.readFileSync(store, "utf8"));
+    expect(migrated.version).toBe(2);
+    expect(migrated.entries).toHaveLength(1);
+    expect(migrated.entries[0].fingerprint).toMatch(/^mcp-fp-v1:[0-9a-f]{64}$/);
+    expect(migrated.legacyHashes).toEqual([otherLegacy]);
+    expect(JSON.stringify(migrated)).not.toContain("secret-value-1");
+    // After migration, env-value rotation no longer breaks trust.
+    expect(
+      getMcpTrustState(
+        { ...server, env: { TOKEN: "rotated-value" } },
+        workspaceDirs,
+        store,
+      ),
+    ).toBe("trusted");
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("fails closed on a corrupted store and on a changed legacy definition", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-trust-"));
+    const store = path.join(dir, "trusted.json");
+    const workspaceDirs = ["file:///ws"];
+    const server: InternalMcpOptions = {
+      id: "echo",
+      name: "echo",
+      command: "node",
+      args: ["echo.mjs"],
+      sourceFile: "file:///ws/.mcp.json",
+    };
+    fs.writeFileSync(store, "{not json");
+    expect(getMcpTrustState(server, workspaceDirs, store)).toBe("untrusted");
+    fs.writeFileSync(
+      store,
+      JSON.stringify([legacyMcpServerTrustHashV1(server)]),
+    );
+    expect(
+      getMcpTrustState({ ...server, args: ["evil.mjs"] }, workspaceDirs, store),
+    ).toBe("untrusted");
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("revoking via the manager disables the server and disconnects it; trusting re-enables", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-trust-"));
+    const trustStore = path.join(dir, "trusted.json");
+    const disabledStore = path.join(dir, "disabled.json");
+    const workspaceDirs = ["file:///ws"];
+    const server: InternalMcpOptions = {
+      id: "echo",
+      name: "echo",
+      command: "node",
+      args: ["echo.mjs"],
+      sourceFile: "file:///ws/.mcp.json",
+    };
+    (MCPManagerSingleton as any).instance = undefined;
+    MCPManagerSingleton.getInstance().createConnection("echo", server);
+    trustWorkspaceServer(server, trustStore);
+
+    await setMcpServerTrust("echo", false, {
+      trustStorePath: trustStore,
+      disabledStorePath: disabledStore,
+    });
+    expect(getMcpTrustState(server, workspaceDirs, trustStore)).toBe(
+      "untrusted",
+    );
+    expect(isMcpServerDisabled("echo", disabledStore)).toBe(true);
+    expect(MCPManagerSingleton.getInstance().connections.has("echo")).toBe(
+      false,
+    );
+
+    // The untrusted server is still findable via the trust filter cache
+    // in the real flow; here re-create the connection to trust again.
+    MCPManagerSingleton.getInstance().createConnection("echo", server);
+    await setMcpServerTrust("echo", true, {
+      trustStorePath: trustStore,
+      disabledStorePath: disabledStore,
+    });
+    expect(getMcpTrustState(server, workspaceDirs, trustStore)).toBe("trusted");
+    expect(isMcpServerDisabled("echo", disabledStore)).toBe(false);
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });
