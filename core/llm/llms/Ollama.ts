@@ -767,7 +767,25 @@ class Ollama extends BaseLLM implements ModelInstaller {
     );
     const data = await response.json();
     if (response.ok) {
-      return data.models.map((model: any) => model.name);
+      const names: string[] = data.models.map((model: any) => model.name);
+      const canComplete = await Promise.all(
+        names.map(async (name) => {
+          try {
+            const show = await this.fetch(this.getEndpoint("api/show"), {
+              method: "POST",
+              headers,
+              body: JSON.stringify({ model: name }),
+            });
+            const capabilities: string[] | undefined = show.ok
+              ? (await show.json()).capabilities
+              : undefined;
+            return !capabilities || capabilities.includes("completion");
+          } catch {
+            return true;
+          }
+        }),
+      );
+      return names.filter((_, index) => canComplete[index]);
     } else {
       throw new Error(
         "Failed to list Ollama models. Make sure Ollama is running.",
