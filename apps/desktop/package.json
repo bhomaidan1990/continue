@@ -12,18 +12,24 @@
     "build:shell": "node scripts/build-shell.mjs",
     "build": "npm run build:engine && npm run build:shell",
     "start": "electron out/main.cjs",
-    "test:shell": "node --test test/shell.test.mjs"
+    "test:shell": "node --test test/shell.test.mjs",
+    "dist": "npm run build && electron-builder --linux AppImage deb --publish never"
   },
   "dependencies": {
+    "@lancedb/lancedb": "^0.42.1",
     "@vscode/ripgrep": "^1.15.9",
-    "core": "file:../../core",
-    "node-domexception": "file:../../packages/node-domexception-shim"
+    "@vscode/sqlite3": "5.1.14-vscode",
+    "apache-arrow": "^21.2.0",
+    "node-domexception": "file:../../packages/node-domexception-shim",
+    "onnxruntime-node": "1.14.0"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
+    "core": "file:../../core",
+    "electron": "45.5.0",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
-    "typescript": "^5.6.3",
-    "electron": "45.5.0"
+    "typescript": "^5.6.3"
   },
   "engines": {
     "node": ">=24.0.0"
@@ -56,5 +62,40 @@
     "protobufjs": "^7.6.6",
     "css-what": "^8.1.0"
   },
-  "main": "out/main.cjs"
+  "main": "out/main.cjs",
+  "description": "Continue desktop editor for local and bring-your-own-key LLMs",
+  "author": "Continue Desktop contributors",
+  "build": {
+    "appId": "dev.continue.desktop",
+    "productName": "Continue Desktop",
+    "asar": false,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "out/**",
+      "!out/**/*.map",
+      "models/**",
+      "package.json",
+      "!node_modules/@huggingface/**",
+      "!node_modules/onnxruntime-web/**",
+      "!node_modules/openai/**",
+      "!node_modules/sharp/**",
+      "!node_modules/@img/**"
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Development",
+      "executableName": "continue-desktop",
+      "artifactName": "continue-desktop-${version}-${arch}.${ext}"
+    },
+    "deb": {
+      "maintainer": "Continue Desktop contributors"
+    },
+    "npmRebuild": false
+  },
+  "homepage": "https://github.com/bhomaidan1990/continue"
 }
