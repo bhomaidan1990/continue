@@ -1,16 +1,12 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { ConfigHandler } from "core/config/ConfigHandler";
-import { LLMLogger } from "core/llm/logger";
 import {
   createConfigExecutor,
   createMockExecutor,
   runSchedulerCli,
   SchedulerStore,
 } from "core/scheduler";
-
-import { NodeIde } from "./NodeIde";
 
 /**
  * Headless `continue run` / `continue schedule …` entry for the desktop
@@ -34,11 +30,35 @@ export async function runHeadlessCli(argv: string[]): Promise<number> {
     workspaceFlag >= 0 && argv[workspaceFlag + 1]
       ? argv[workspaceFlag + 1]
       : process.cwd();
-  const ide = new NodeIde(pathToFileURL(resolve(workspaceDir)).href);
   const store = new SchedulerStore();
+  // Lazily load ConfigHandler/NodeIde on first real execution: the
+  // config graph pulls native indexing dependencies (@vscode/sqlite3
+  // etc.) that `--mock`, `schedule list/history`, and usage errors must
+  // not require in a headless terminal.
   const executor = useMock
     ? createMockExecutor()
-    : createConfigExecutor(new ConfigHandler(ide, new LLMLogger()));
+    : {
+        label: "config",
+        async execute(input: {
+          prompt: string;
+          modelTitle?: string;
+          workspaceDir?: string;
+          signal: AbortSignal;
+        }) {
+          const [{ ConfigHandler }, { LLMLogger }, { NodeIde }] =
+            await Promise.all([
+              import("core/config/ConfigHandler"),
+              import("core/llm/logger"),
+              import("./NodeIde"),
+            ]);
+          const ide = new NodeIde(
+            pathToFileURL(resolve(input.workspaceDir ?? workspaceDir)).href,
+          );
+          return createConfigExecutor(
+            new ConfigHandler(ide, new LLMLogger()),
+          ).execute(input);
+        },
+      };
   const result = await runSchedulerCli(argv, { store, executor });
   if (result.stdout) {
     process.stdout.write(

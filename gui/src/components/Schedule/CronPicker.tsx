@@ -20,9 +20,7 @@ export function CronPicker({
 }) {
   const valid = isValidCron(value);
   const next = valid ? nextCronRun(value) : null;
-  const presetValue = CRON_PRESETS.some((p) => p.cron === value)
-    ? value
-    : "";
+  const presetValue = CRON_PRESETS.some((p) => p.cron === value) ? value : "";
   return (
     <div className="flex flex-col gap-1">
       <label className="text-description text-xs">Schedule</label>

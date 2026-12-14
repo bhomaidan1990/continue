@@ -2,15 +2,7 @@ import { Console } from "node:console";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { Core } from "core/core";
-import { FromCoreProtocol, ToCoreProtocol } from "core/protocol";
-import { ReverseMessageIde } from "core/protocol/messenger/reverseMessageIde";
-
-import { registerApplyHandlers } from "./applyEdits";
-
-import { IpcMessenger } from "./IpcMessenger";
-import { NodeIde } from "./NodeIde";
-import { runHeadlessCli } from "./runCli";
+import type { FromCoreProtocol, ToCoreProtocol } from "core/protocol";
 
 globalThis.console = new Console(process.stderr, process.stderr);
 
@@ -25,44 +17,61 @@ if (
   workspaceDir === "help" ||
   workspaceDir === "--help"
 ) {
-  runHeadlessCli(process.argv.slice(2)).then(
-    (code) => process.exit(code),
-    (err) => {
-      console.error(err);
-      process.exit(1);
-    },
-  );
+  // Dynamic import: the CLI path must not eagerly load Core (and its
+  // native indexing dependencies) just to run a headless prompt.
+  import("./runCli")
+    .then(({ runHeadlessCli }) => runHeadlessCli(process.argv.slice(2)))
+    .then(
+      (code) => process.exit(code),
+      (err) => {
+        console.error(err);
+        process.exit(1);
+      },
+    );
 } else if (!workspaceDir) {
   console.error(
     "usage: engine <workspace-dir> | engine run --prompt <text> [--json] | engine schedule <list|add|…>",
   );
   process.exit(2);
 } else {
-  startEngine(workspaceDir);
+  void startEngine(workspaceDir);
 }
 
-function startEngine(workspaceDir: string) {
+async function startEngine(workspaceDir: string) {
+  const [
+    { Core },
+    { ReverseMessageIde },
+    { registerApplyHandlers },
+    { IpcMessenger },
+    { NodeIde },
+  ] = await Promise.all([
+    import("core/core"),
+    import("core/protocol/messenger/reverseMessageIde"),
+    import("./applyEdits"),
+    import("./IpcMessenger"),
+    import("./NodeIde"),
+  ]);
 
-const ide = new NodeIde(pathToFileURL(resolve(workspaceDir)).href);
+  const ide = new NodeIde(pathToFileURL(resolve(workspaceDir)).href);
 
-class EngineMessenger extends IpcMessenger<ToCoreProtocol, FromCoreProtocol> {
-  request<T extends keyof FromCoreProtocol>(
-    messageType: T,
-    data: FromCoreProtocol[T][0],
-  ): Promise<FromCoreProtocol[T][1]> {
-    if (messageType === "getIdeInfo") {
-      return ide.getIdeInfo() as Promise<FromCoreProtocol[T][1]>;
+  class EngineMessenger extends IpcMessenger<ToCoreProtocol, FromCoreProtocol> {
+    request<T extends keyof FromCoreProtocol>(
+      messageType: T,
+      data: FromCoreProtocol[T][0],
+    ): Promise<FromCoreProtocol[T][1]> {
+      if (messageType === "getIdeInfo") {
+        return ide.getIdeInfo() as Promise<FromCoreProtocol[T][1]>;
+      }
+      if (messageType === "getIdeSettings") {
+        return ide.getIdeSettings() as Promise<FromCoreProtocol[T][1]>;
+      }
+      return super.request(messageType, data);
     }
-    if (messageType === "getIdeSettings") {
-      return ide.getIdeSettings() as Promise<FromCoreProtocol[T][1]>;
-    }
-    return super.request(messageType, data);
   }
-}
 
-const messenger = new EngineMessenger();
-ide.showToast = (...params) => messenger.request("showToast", params);
-const core = new Core(messenger, ide);
-new ReverseMessageIde(messenger.on.bind(messenger) as any, ide);
-registerApplyHandlers(messenger as any, core, ide);
+  const messenger = new EngineMessenger();
+  ide.showToast = (...params) => messenger.request("showToast", params);
+  const core = new Core(messenger, ide);
+  new ReverseMessageIde(messenger.on.bind(messenger) as any, ide);
+  registerApplyHandlers(messenger as any, core, ide);
 }

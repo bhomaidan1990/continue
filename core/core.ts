@@ -24,10 +24,7 @@ import Ollama from "./llm/llms/Ollama";
 import { EditAggregator } from "./nextEdit/context/aggregateEdits";
 import { createNewPromptFileV2 } from "./promptFiles/createNewPromptFile";
 import { Scheduler } from "./scheduler/scheduler";
-import {
-  createConfigExecutor,
-  createMockExecutor,
-} from "./scheduler/runner";
+import { createConfigExecutor, createMockExecutor } from "./scheduler/runner";
 import { SchedulerStore } from "./scheduler/store";
 import { callTool } from "./tools/callTool";
 import { ChatDescriber } from "./util/chatDescriber";
@@ -367,7 +364,10 @@ export class Core {
     });
     on("scheduler/history", (msg) => {
       this.schedulerStore.reload();
-      return this.schedulerStore.listRuns(msg.data?.limit, msg.data?.scheduleId);
+      return this.schedulerStore.listRuns(
+        msg.data?.limit,
+        msg.data?.scheduleId,
+      );
     });
 
     // History

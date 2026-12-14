@@ -147,11 +147,7 @@ export async function runSchedulerCli(
         (r) => store.recordRun(r),
       );
       if (run.status === "succeeded") {
-        return ok(
-          json,
-          run,
-          run.output ?? "",
-        );
+        return ok(json, run, run.output ?? "");
       }
       return {
         exitCode: run.exitCode ?? 1,

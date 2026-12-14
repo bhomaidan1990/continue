@@ -34,7 +34,12 @@ function extractYamlPrompt(content: string): string | null {
     );
     if (!match) continue;
     const inline = match[2].trim();
-    if (inline === "|" || inline === ">" || inline === "|-" || inline === ">-") {
+    if (
+      inline === "|" ||
+      inline === ">" ||
+      inline === "|-" ||
+      inline === ">-"
+    ) {
       const block: string[] = [];
       for (let j = i + 1; j < lines.length; j++) {
         const line = lines[j];
@@ -45,10 +50,9 @@ function extractYamlPrompt(content: string): string | null {
         if (!/^\s/.test(line)) break;
         block.push(line.replace(/^\s{1,4}/, ""));
       }
-      const joined =
-        inline.startsWith(">")
-          ? block.join(" ").replace(/\s+/g, " ").trim()
-          : block.join("\n").trim();
+      const joined = inline.startsWith(">")
+        ? block.join(" ").replace(/\s+/g, " ").trim()
+        : block.join("\n").trim();
       if (joined) return joined;
       continue;
     }

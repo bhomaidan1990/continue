@@ -186,9 +186,7 @@ describe("scheduler firing", () => {
     expect(await scheduler.tick(new Date())).toEqual([]);
     store.setEnabled(true);
     store.updateSchedule(schedule.id, { enabled: false });
-    expect(
-      await scheduler.tick(new Date(Date.now() + 3_600_000)),
-    ).toEqual([]);
+    expect(await scheduler.tick(new Date(Date.now() + 3_600_000))).toEqual([]);
     expect(store.listRuns()).toEqual([]);
   });
 
@@ -233,7 +231,9 @@ describe("scheduler firing", () => {
     const raw = JSON.parse(
       fs.readFileSync(path.join(tmpDir, "scheduler.json"), "utf8"),
     );
-    raw.schedules[0].nextRunAt = new Date(Date.now() - 86_400_000).toISOString();
+    raw.schedules[0].nextRunAt = new Date(
+      Date.now() - 86_400_000,
+    ).toISOString();
     fs.writeFileSync(path.join(tmpDir, "scheduler.json"), JSON.stringify(raw));
     store.reload();
 
@@ -281,10 +281,7 @@ describe("headless CLI", () => {
   it("run --recipe works; missing recipe exits 1", async () => {
     const recipe = path.join(tmpDir, "r.md");
     fs.writeFileSync(recipe, "Recipe prompt");
-    const okResult = await runSchedulerCli(
-      ["run", "--recipe", recipe],
-      deps(),
-    );
+    const okResult = await runSchedulerCli(["run", "--recipe", recipe], deps());
     expect(okResult.exitCode).toBe(0);
     expect(okResult.stdout).toBe("MOCK: Recipe prompt");
 
@@ -299,12 +296,8 @@ describe("headless CLI", () => {
   it("usage errors exit 2", async () => {
     expect((await runSchedulerCli(["run"], deps())).exitCode).toBe(2);
     expect(
-      (
-        await runSchedulerCli(
-          ["run", "--prompt", "a", "--recipe", "b"],
-          deps(),
-        )
-      ).exitCode,
+      (await runSchedulerCli(["run", "--prompt", "a", "--recipe", "b"], deps()))
+        .exitCode,
     ).toBe(2);
     expect((await runSchedulerCli(["bogus"], deps())).exitCode).toBe(2);
   });
@@ -333,9 +326,9 @@ describe("headless CLI", () => {
     expect(list.stdout).toContain("OFF (default)");
     expect(list.stdout).toContain("Every minute");
 
-    expect(
-      (await runSchedulerCli(["schedule", "on"], deps())).exitCode,
-    ).toBe(0);
+    expect((await runSchedulerCli(["schedule", "on"], deps())).exitCode).toBe(
+      0,
+    );
     const runNow = await runSchedulerCli(
       ["schedule", "run-now", schedule.id, "--json"],
       deps(),

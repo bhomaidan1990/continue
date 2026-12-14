@@ -88,10 +88,10 @@ export function SchedulePanel() {
       <div>
         <h2 className="text-base font-semibold">Schedules</h2>
         <p className="text-description text-xs">
-          Run a prompt or recipe file on a cron schedule. Schedules only
-          fire while the desktop app/engine is running — closing it pauses
-          them. Runs are chat-only: no tools are executed unattended and
-          MCP trust/permission defaults are never bypassed.
+          Run a prompt or recipe file on a cron schedule. Schedules only fire
+          while the desktop app/engine is running — closing it pauses them. Runs
+          are chat-only: no tools are executed unattended and MCP
+          trust/permission defaults are never bypassed.
         </p>
       </div>
 
@@ -129,10 +129,9 @@ export function SchedulePanel() {
             }
             onRunNow={() =>
               void act(async () => {
-                const result = await ideMessenger.request(
-                  "scheduler/runNow",
-                  { id: schedule.id },
-                );
+                const result = await ideMessenger.request("scheduler/runNow", {
+                  id: schedule.id,
+                });
                 if (result.status !== "success") {
                   throw new Error(result.error ?? "Run failed");
                 }
