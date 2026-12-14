@@ -14,6 +14,7 @@ const roots = [
   "packages/llm-info",
   "packages/openai-adapters",
   "packages/terminal-security",
+  "apps/desktop",
 ];
 const reportDir = "dependency-audit";
 mkdirSync(reportDir, { recursive: true });

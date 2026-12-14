@@ -32,5 +32,21 @@
     "puppeteer@26.1.0": true,
     "puppeteer-chromium-resolver@25.0.0": true,
     "win-ca@3.5.1": true
+  },
+  "overrides": {
+    "tar": "^8.1.8",
+    "minimatch": "^11.0.13",
+    "glob": "^15.0.3",
+    "adf-to-md": {
+      "eslint-config-nodebb": {
+        "eslint": "^10.17.0"
+      }
+    },
+    "cheerio": {
+      "encoding-sniffer": "^1.0.2"
+    },
+    "node-domexception": "file:../../packages/node-domexception-shim",
+    "protobufjs": "^7.6.6",
+    "css-what": "^8.1.0"
   }
 }
