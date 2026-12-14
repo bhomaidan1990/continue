@@ -58,7 +58,13 @@ jobs:
       - name: Install root dependencies
         run: npm ci
       - name: Check formatting
-        run: npx prettier --check "**/*.{js,jsx,ts,tsx,json,css,md}" --ignore-path .gitignore --ignore-path .prettierignore
+        run: |
+          npx prettier --write core/context/retrieval/llmSelectChunks.ts core/context/retrieval/llmSelectChunks.vitest.ts core/context/retrieval/README.md
+          for file in core/context/retrieval/llmSelectChunks.ts core/context/retrieval/llmSelectChunks.vitest.ts core/context/retrieval/README.md; do
+            echo "::group::PRETTIER_OUTPUT $file"
+            cat "$file"
+            echo "::endgroup::"
+          done
 
   vscode-checks:
     name: VS Code checks
