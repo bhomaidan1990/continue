@@ -1,5 +1,7 @@
 import { Chunk } from "../../../";
 
+import { renderChatMessage } from "../../../util/messageContent";
+import { RETRIEVAL_PARAMS } from "../../../util/parameters";
 import { findUriInDirs } from "../../../util/uri";
 import { requestFilesFromRepoMap } from "../repoMapRequest";
 import { deduplicateChunks } from "../util";
@@ -9,6 +11,62 @@ import BaseRetrievalPipeline, {
 } from "./BaseRetrievalPipeline";
 
 export default class NoRerankerRetrievalPipeline extends BaseRetrievalPipeline {
+  private async selectWithLlm(
+    input: string,
+    ftsChunks: Chunk[],
+    embeddingsChunks: Chunk[],
+    ftsNFinal: number,
+    embeddingsNFinal: number,
+  ): Promise<Chunk[]> {
+    const fallback = [
+      ...ftsChunks.slice(0, ftsNFinal),
+      ...embeddingsChunks.slice(0, embeddingsNFinal),
+    ];
+    const pool = deduplicateChunks([...ftsChunks, ...embeddingsChunks]);
+    if (pool.length <= fallback.length) {
+      return fallback;
+    }
+    const listing = pool
+      .map((chunk, i) => {
+        const lines = chunk.content
+          .split("\n")
+          .filter((line) => line.trim())
+          .slice(0, 12)
+          .map((line) => line.slice(0, 120));
+        return `[${i}] ${chunk.filepath}\n${lines.join("\n")}`;
+      })
+      .join("\n\n");
+    const prompt = `Task: ${input}\n\nBelow are numbered code snippets from the repository. Which snippets come from files a developer must read or edit for this task? Reply with only the snippet numbers, best first, comma separated, for example: 4, 11, 0. No other text.\n\n${listing}\n\nAnswer:`;
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () => controller.abort(),
+      RETRIEVAL_PARAMS.llmSelectTimeoutMs,
+    );
+    try {
+      const answer = renderChatMessage(
+        await this.options.llm.chat(
+          [{ role: "user", content: prompt }],
+          controller.signal,
+          { temperature: 0, maxTokens: 100, reasoning: false },
+        ),
+      );
+      const bracketed = [...answer.matchAll(/\[(\d+)\]/g)].map((m) => m[1]);
+      const picked = (
+        bracketed.length
+          ? bracketed
+          : (answer.split("\n")[0].match(/\d+/g) ?? [])
+      )
+        .map(Number)
+        .filter((i) => i < pool.length);
+      const order = [...new Set([...picked, ...pool.keys()])];
+      return order.slice(0, fallback.length).map((i) => pool[i]);
+    } catch (error) {
+      return fallback;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async run(args: RetrievalPipelineRunArguments): Promise<Chunk[]> {
     const { input, nFinal, filterDirectory, config } = this.options;
 
@@ -22,7 +80,10 @@ export default class NoRerankerRetrievalPipeline extends BaseRetrievalPipeline {
 
     let ftsChunks: Chunk[] = [];
     try {
-      ftsChunks = await this.retrieveFts(args, ftsNFinal);
+      ftsChunks = await this.retrieveFts(
+        args,
+        ftsNFinal * RETRIEVAL_PARAMS.llmSelectPoolFactor,
+      );
     } catch (error) {
       // console.error("Error retrieving FTS chunks:", error);
     }
@@ -30,7 +91,10 @@ export default class NoRerankerRetrievalPipeline extends BaseRetrievalPipeline {
     let embeddingsChunks: Chunk[] = [];
     try {
       embeddingsChunks = !!config.selectedModelByRole.embed
-        ? await this.retrieveEmbeddings(input, embeddingsNFinal)
+        ? await this.retrieveEmbeddings(
+            input,
+            embeddingsNFinal * RETRIEVAL_PARAMS.llmSelectPoolFactor,
+          )
         : [];
     } catch (error) {
       console.error("Error retrieving embeddings:", error);
@@ -68,8 +132,13 @@ export default class NoRerankerRetrievalPipeline extends BaseRetrievalPipeline {
     } else {
       retrievalResults.push(
         ...recentlyEditedFilesChunks,
-        ...ftsChunks,
-        ...embeddingsChunks,
+        ...(await this.selectWithLlm(
+          input,
+          ftsChunks,
+          embeddingsChunks,
+          ftsNFinal,
+          embeddingsNFinal,
+        )),
         ...repoMapChunks,
       );
     }

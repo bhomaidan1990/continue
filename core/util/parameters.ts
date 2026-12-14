@@ -38,4 +38,6 @@ export const RETRIEVAL_PARAMS = {
   bm25Threshold: -2.5,
   nResultsToExpandWithEmbeddings: 5,
   nEmbeddingsExpandTo: 5,
+  llmSelectPoolFactor: 2,
+  llmSelectTimeoutMs: 15000,
 };
