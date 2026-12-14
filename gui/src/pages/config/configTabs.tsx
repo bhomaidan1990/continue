@@ -1,6 +1,7 @@
 import {
   ArrowLeftIcon,
   CircleStackIcon,
+  ClockIcon,
   Cog6ToothIcon,
   CubeIcon,
   DocumentIcon,
@@ -9,6 +10,7 @@ import {
   ServerStackIcon,
   WrenchScrewdriverIcon,
 } from "@heroicons/react/24/outline";
+import { SchedulePanel } from "../../components/Schedule/SchedulePanel";
 import { ConfigSection } from "./components/ConfigSection";
 import { ConfigsSection } from "./sections/ConfigsSection";
 import { HelpSection } from "./sections/HelpSection";
@@ -109,6 +111,16 @@ export const topTabSections: TabSection[] = [
           </ConfigSection>
         ),
         icon: <DocumentIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />,
+      },
+      {
+        id: "schedules",
+        label: "Schedules",
+        component: (
+          <ConfigSection>
+            <SchedulePanel />
+          </ConfigSection>
+        ),
+        icon: <ClockIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />,
       },
     ],
   },
