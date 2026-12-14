@@ -194,6 +194,9 @@ export async function configYamlToContinueConfig(options: {
     },
     rules: [],
     requestOptions: { ...unrolledAssistant.requestOptions },
+    experimental: unrolledAssistant.experimental
+      ? { ...unrolledAssistant.experimental }
+      : undefined,
   };
 
   const config = nonNullifyConfigYaml(unrolledAssistant);

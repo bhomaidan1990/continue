@@ -25,6 +25,8 @@ export const sharedConfigSchema = z
     onlyUseSystemMessageTools: z.boolean(),
     codebaseToolCallingOnly: z.boolean(),
     enableStaticContextualization: z.boolean(),
+    autoCompactEnabled: z.boolean(),
+    autoCompactThresholdPercent: z.number().min(50).max(95),
 
     // `ui` in `ContinueConfig`
     showSessionTabs: z.boolean(),
@@ -206,6 +208,14 @@ export function modifyAnyConfigWithSharedConfig<
   if (sharedConfig.enableStaticContextualization !== undefined) {
     configCopy.experimental.enableStaticContextualization =
       sharedConfig.enableStaticContextualization;
+  }
+  if (sharedConfig.autoCompactEnabled !== undefined) {
+    configCopy.experimental.autoCompactEnabled =
+      sharedConfig.autoCompactEnabled;
+  }
+  if (sharedConfig.autoCompactThresholdPercent !== undefined) {
+    configCopy.experimental.autoCompactThresholdPercent =
+      sharedConfig.autoCompactThresholdPercent;
   }
 
   return configCopy;
