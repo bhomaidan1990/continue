@@ -47,7 +47,7 @@ Restart or reload VS Code after installation.
 
 The standalone Electron app lives in `apps/desktop`. It runs with local or remote Ollama models (see [Use Ollama on another machine](apps/desktop/README.md#use-ollama-on-another-machine)) and your own API keys. See [apps/desktop/README.md](apps/desktop/README.md) for how to build, run and test it.
 
-Desktop releases are separate from the extension: they are tagged `desktop-v*` and built from `devel`, while extension releases use `v*` tags from `main`. Each desktop release ships a Linux deb, a Windows installer (.exe) and a macOS disk image (.dmg).
+Desktop releases are separate from the extension: they are tagged `desktop-v*` and built from `devel`, while extension releases use `v*` tags from `main`. The VSIX is only built for pull requests into `main` and pushes to `main`. Each desktop release ships a Linux deb and a Windows installer (.exe).
 
 ## MCP servers
 

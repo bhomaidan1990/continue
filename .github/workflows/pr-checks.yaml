@@ -91,6 +91,7 @@ jobs:
 
   vscode-package:
     name: Build Linux VSIX
+    if: github.base_ref == 'main' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
