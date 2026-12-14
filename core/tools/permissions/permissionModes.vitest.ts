@@ -1,0 +1,289 @@
+import { describe, expect, it } from "vitest";
+import {
+  classifyToolRisk,
+  decidePermission,
+  makeAuditEntry,
+  matchesArgPattern,
+  PermissionInput,
+  PermissionRule,
+  redactArgSummary,
+  validatePermissionRule,
+} from "./permissionModes";
+
+const base = (over: Partial<PermissionInput>): PermissionInput => ({
+  mode: "smart",
+  autonomousOptedIn: false,
+  toolName: "read_file",
+  args: {},
+  basePolicy: "allowedWithoutPermission",
+  defaultToolPolicy: "allowedWithoutPermission",
+  rules: [],
+  ...over,
+});
+
+const rule = (over: Partial<PermissionRule>): PermissionRule => ({
+  id: "r1",
+  toolName: "run_terminal_command",
+  decision: "allow",
+  createdAt: 0,
+  ...over,
+});
+
+describe("classifyToolRisk", () => {
+  it("classifies read/write/shell/network/unknown", () => {
+    expect(classifyToolRisk("read_file")).toBe("read");
+    expect(classifyToolRisk("grep_search")).toBe("read");
+    expect(classifyToolRisk("edit_existing_file")).toBe("write");
+    expect(classifyToolRisk("create_new_file")).toBe("write");
+    expect(classifyToolRisk("run_terminal_command")).toBe("shell");
+    expect(classifyToolRisk("search_web")).toBe("network");
+    expect(classifyToolRisk("fetch_url_content")).toBe("network");
+    expect(classifyToolRisk("some_custom_tool")).toBe("unknown");
+    expect(classifyToolRisk("some_custom_tool", { readonly: true })).toBe(
+      "read",
+    );
+    // MCP readonly hints never classify as read.
+    expect(
+      classifyToolRisk("github_get_issue", { isMcp: true, readonly: true }),
+    ).toBe("unknown");
+  });
+});
+
+describe("smart mode (acceptance)", () => {
+  it("auto-approves read_file and grep_search", () => {
+    for (const toolName of ["read_file", "grep_search"]) {
+      const d = decidePermission(base({ toolName }));
+      expect(d.policy).toBe("allowedWithoutPermission");
+      expect(d.autoApproved).toBe(true);
+    }
+  });
+
+  it("asks for write, shell, network and unknown tools", () => {
+    const cases: Array<Partial<PermissionInput>> = [
+      {
+        toolName: "create_new_file",
+        basePolicy: "allowedWithPermission",
+        defaultToolPolicy: "allowedWithPermission",
+      },
+      {
+        toolName: "run_terminal_command",
+        args: { command: "ls" },
+        basePolicy: "allowedWithPermission",
+        defaultToolPolicy: "allowedWithPermission",
+      },
+      {
+        toolName: "fetch_url_content",
+        basePolicy: "allowedWithPermission",
+        defaultToolPolicy: "allowedWithPermission",
+      },
+      {
+        toolName: "mystery_tool",
+        basePolicy: "allowedWithPermission",
+        defaultToolPolicy: "allowedWithPermission",
+      },
+    ];
+    for (const c of cases) {
+      expect(decidePermission(base(c)).policy).toBe("allowedWithPermission");
+    }
+  });
+
+  it("respects an explicit per-tool auto-approval over the default", () => {
+    const d = decidePermission(
+      base({
+        toolName: "create_new_file",
+        basePolicy: "allowedWithoutPermission",
+        defaultToolPolicy: "allowedWithPermission",
+      }),
+    );
+    expect(d.policy).toBe("allowedWithoutPermission");
+    expect(d.reason).toBe("explicit-tool-auto");
+  });
+});
+
+describe("manual mode", () => {
+  it("asks even for reads and explicit autos", () => {
+    expect(decidePermission(base({ mode: "manual" })).policy).toBe(
+      "allowedWithPermission",
+    );
+    expect(
+      decidePermission(
+        base({
+          mode: "manual",
+          toolName: "create_new_file",
+          basePolicy: "allowedWithoutPermission",
+          defaultToolPolicy: "allowedWithPermission",
+        }),
+      ).policy,
+    ).toBe("allowedWithPermission");
+  });
+});
+
+describe("autonomous mode (acceptance: explicit opt-in per session)", () => {
+  const shell = {
+    toolName: "run_terminal_command",
+    args: { command: "make test" },
+    basePolicy: "allowedWithPermission" as const,
+    defaultToolPolicy: "allowedWithPermission" as const,
+  };
+
+  it("without opt-in it fails closed to smart behaviour", () => {
+    const d = decidePermission(
+      base({ mode: "autonomous", autonomousOptedIn: false, ...shell }),
+    );
+    expect(d.policy).toBe("allowedWithPermission");
+    expect(d.reason).toBe("autonomous-not-opted-in");
+    // Reads still auto-approve, like smart.
+    expect(
+      decidePermission(base({ mode: "autonomous", autonomousOptedIn: false }))
+        .policy,
+    ).toBe("allowedWithoutPermission");
+  });
+
+  it("with opt-in it auto-approves built-in write/shell/network", () => {
+    for (const toolName of [
+      "create_new_file",
+      "run_terminal_command",
+      "search_web",
+    ]) {
+      const d = decidePermission(
+        base({
+          mode: "autonomous",
+          autonomousOptedIn: true,
+          toolName,
+          args: { command: "make test" },
+          basePolicy: "allowedWithPermission",
+          defaultToolPolicy: "allowedWithPermission",
+        }),
+      );
+      expect(d.policy).toBe("allowedWithoutPermission");
+      expect(d.reason).toBe("autonomous-auto");
+    }
+  });
+
+  it("never bypasses MCP pinning or disabled base policy", () => {
+    const mcpAsk = decidePermission(
+      base({
+        mode: "autonomous",
+        autonomousOptedIn: true,
+        toolName: "github_create_pull_request",
+        isMcp: true,
+        basePolicy: "allowedWithPermission",
+        defaultToolPolicy: "allowedWithPermission",
+      }),
+    );
+    expect(mcpAsk.policy).toBe("allowedWithPermission");
+    expect(mcpAsk.reason).toBe("mcp-pinning-ask");
+
+    const mcpPinnedAuto = decidePermission(
+      base({
+        mode: "autonomous",
+        autonomousOptedIn: true,
+        toolName: "github_create_pull_request",
+        isMcp: true,
+        basePolicy: "allowedWithoutPermission",
+        defaultToolPolicy: "allowedWithPermission",
+      }),
+    );
+    expect(mcpPinnedAuto.policy).toBe("allowedWithoutPermission");
+
+    expect(
+      decidePermission(
+        base({
+          mode: "autonomous",
+          autonomousOptedIn: true,
+          basePolicy: "disabled",
+        }),
+      ).policy,
+    ).toBe("disabled");
+  });
+});
+
+describe("remembered rules (acceptance: persists via caller storage)", () => {
+  it("allow rule auto-approves in manual/smart; deny wins over allow+autonomous", () => {
+    const allowShell = rule({ argPattern: "git status" });
+    const input = base({
+      mode: "manual",
+      toolName: "run_terminal_command",
+      args: { command: "git status --short" },
+      basePolicy: "allowedWithPermission",
+      defaultToolPolicy: "allowedWithPermission",
+      rules: [allowShell],
+    });
+    expect(decidePermission(input).policy).toBe("allowedWithoutPermission");
+    expect(decidePermission(input).reason).toBe("remembered-allow");
+
+    const denied = decidePermission({
+      ...input,
+      mode: "autonomous",
+      autonomousOptedIn: true,
+      rules: [allowShell, rule({ id: "r2", decision: "deny" })],
+    });
+    expect(denied.policy).toBe("disabled");
+    expect(denied.reason).toBe("remembered-deny");
+  });
+
+  it("shell arg patterns match on token boundaries and globs", () => {
+    expect(matchesArgPattern("git status", "git status")).toBe(true);
+    expect(matchesArgPattern("git status", "git status --short")).toBe(true);
+    expect(matchesArgPattern("git status", "git statusx")).toBe(false);
+    expect(matchesArgPattern("git status", "git stash")).toBe(false);
+    expect(matchesArgPattern("npm run *", "npm run build")).toBe(true);
+    expect(matchesArgPattern("npm run *", "npm install")).toBe(false);
+    expect(matchesArgPattern("", "ls")).toBe(false);
+  });
+
+  it("allow rule does not bypass MCP pinning downgrade", () => {
+    const d = decidePermission(
+      base({
+        toolName: "github_create_pull_request",
+        isMcp: true,
+        basePolicy: "allowedWithPermission",
+        defaultToolPolicy: "allowedWithPermission",
+        rules: [rule({ toolName: "github_create_pull_request" })],
+      }),
+    );
+    expect(d.policy).toBe("allowedWithPermission");
+  });
+
+  it("validates rules fail-closed", () => {
+    expect(
+      validatePermissionRule({ toolName: "", decision: "allow" }),
+    ).toBeTruthy();
+    expect(
+      validatePermissionRule({
+        toolName: "read_file",
+        decision: "allow",
+        argPattern: "x",
+      }),
+    ).toBeTruthy();
+    expect(
+      validatePermissionRule({
+        toolName: "run_terminal_command",
+        decision: "deny",
+        argPattern: "rm *",
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe("audit log redaction", () => {
+  it("never records tokens or non-shell argument values", () => {
+    const summary = redactArgSummary("run_terminal_command", {
+      command: "curl -H 'Authorization: Bearer abcdef0123456789abcdef0123' x",
+    });
+    expect(summary).not.toContain("abcdef0123456789");
+    expect(summary).toContain("[redacted]");
+
+    const entry = makeAuditEntry(
+      base({
+        toolName: "create_new_file",
+        args: { filepath: "/tmp/x", contents: "secret-content" },
+      }),
+      decidePermission(base({ toolName: "create_new_file" })),
+      123,
+    );
+    expect(entry.timestamp).toBe(123);
+    expect(entry.argSummary).toBe("args: contents, filepath");
+    expect(entry.argSummary).not.toContain("secret-content");
+  });
+});

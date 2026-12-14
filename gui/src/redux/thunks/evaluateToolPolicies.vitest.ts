@@ -221,3 +221,122 @@ describe("MCP invocation tool policies", () => {
     expect(excludedGroup.policy).toBe("disabled");
   });
 });
+
+describe("permission modes integration", () => {
+  const echoPolicy = () =>
+    vi.fn(async (_method: string, params: any) => ({
+      status: "success",
+      content: { policy: params.basePolicy },
+    }));
+  const builtIn = (name: string, defaultToolPolicy: string, readonly = false) =>
+    ({
+      type: "function" as const,
+      function: { name, parameters: { type: "object" } },
+      displayTitle: name,
+      readonly,
+      group: "Built-In",
+      defaultToolPolicy,
+    }) as any;
+  const callState = (name: string, parsedArgs: any = {}) =>
+    ({
+      toolCallId: "call-1",
+      toolCall: { function: { name } },
+      parsedArgs,
+    }) as any;
+
+  it("smart auto-approves grep, asks for shell, and audit-logs the auto-approval", async () => {
+    const grep = builtIn("grep_search", "allowedWithoutPermission", true);
+    const smart = { mode: "smart" as const, rules: [], autonomousOptedIn: false };
+    const read = await evaluateToolPolicy(
+      { request: echoPolicy() } as any,
+      [grep],
+      callState("grep_search", { query: "x" }),
+      {},
+      [grep],
+      {},
+      "agent",
+      {},
+      smart,
+    );
+    expect(read.policy).toBe("allowedWithoutPermission");
+    expect(read.auditEntry?.toolName).toBe("grep_search");
+    expect(read.auditEntry?.argSummary).toBe("args: query");
+
+    const shell = builtIn("run_terminal_command", "allowedWithPermission");
+    const asked = await evaluateToolPolicy(
+      { request: echoPolicy() } as any,
+      [shell],
+      callState("run_terminal_command", { command: "ls" }),
+      {},
+      [shell],
+      {},
+      "agent",
+      {},
+      smart,
+    );
+    expect(asked.policy).toBe("allowedWithPermission");
+    expect(asked.auditEntry).toBeUndefined();
+  });
+
+  it("remembered shell allow rule auto-approves matching command only", async () => {
+    const shell = builtIn("run_terminal_command", "allowedWithPermission");
+    const permissions = {
+      mode: "manual" as const,
+      autonomousOptedIn: false,
+      rules: [
+        {
+          id: "r1",
+          toolName: "run_terminal_command",
+          decision: "allow" as const,
+          argPattern: "git status",
+          createdAt: 0,
+        },
+      ],
+    };
+    const allowed = await evaluateToolPolicy(
+      { request: echoPolicy() } as any,
+      [shell],
+      callState("run_terminal_command", { command: "git status --short" }),
+      {},
+      [shell],
+      {},
+      "agent",
+      {},
+      permissions,
+    );
+    expect(allowed.policy).toBe("allowedWithoutPermission");
+    const other = await evaluateToolPolicy(
+      { request: echoPolicy() } as any,
+      [shell],
+      callState("run_terminal_command", { command: "git push" }),
+      {},
+      [shell],
+      {},
+      "agent",
+      {},
+      permissions,
+    );
+    expect(other.policy).toBe("allowedWithPermission");
+  });
+
+  it("autonomous without session opt-in asks; with opt-in auto-approves shell", async () => {
+    const shell = builtIn("run_terminal_command", "allowedWithPermission");
+    for (const [optedIn, expected] of [
+      [false, "allowedWithPermission"],
+      [true, "allowedWithoutPermission"],
+    ] as const) {
+      const result = await evaluateToolPolicy(
+        { request: echoPolicy() } as any,
+        [shell],
+        callState("run_terminal_command", { command: "make test" }),
+        {},
+        [shell],
+        {},
+        "agent",
+        {},
+        { mode: "autonomous", rules: [], autonomousOptedIn: optedIn },
+      );
+      expect(result.policy).toBe(expected);
+    }
+  });
+});

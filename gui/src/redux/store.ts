@@ -56,6 +56,11 @@ const saveSubsetFilters = [
     "toolGroupSettings",
     "ruleSettings",
     "reasoningSettings",
+    "permissionMode",
+    "permissionRules",
+    "permissionAuditLog",
+    // autonomousOptInSessionId intentionally NOT persisted: Autonomous
+    // requires a fresh explicit opt-in every session.
   ]),
   createFilter("indexing", []),
   createFilter("tabs", ["tabs"]),

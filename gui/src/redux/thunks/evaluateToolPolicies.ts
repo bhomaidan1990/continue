@@ -1,10 +1,19 @@
 import { ToolPolicy } from "@continuedev/terminal-security";
 import { Tool, ToolCallState } from "core";
 import { BuiltInToolNames } from "core/tools/builtIn";
+import {
+  decidePermission,
+  makeAuditEntry,
+  PermissionAuditEntry,
+  PermissionInput,
+  PermissionMode,
+  PermissionRule,
+} from "core/tools/permissions/permissionModes";
 import { IIdeMessenger } from "../../context/IdeMessenger";
 import { isEditTool } from "../../util/toolCallState";
 import { errorToolCall, updateToolCallOutput } from "../slices/sessionSlice";
 import {
+  addPermissionAudit,
   DEFAULT_TOOL_SETTING,
   pinnedToolPolicy,
   ToolGroupPolicies,
@@ -16,6 +25,14 @@ interface EvaluatedPolicy {
   policy: ToolPolicy;
   displayValue?: string;
   toolCallState: ToolCallState;
+  auditEntry?: PermissionAuditEntry;
+}
+
+export interface PermissionSettings {
+  mode: PermissionMode;
+  rules: PermissionRule[];
+  /** True only when the user opted into Autonomous for this session. */
+  autonomousOptedIn: boolean;
 }
 
 /**
@@ -38,6 +55,7 @@ export async function evaluateToolPolicy(
   toolGroupSettings: ToolGroupPolicies,
   mode: string,
   approvedDefinitions: Record<string, string> = {},
+  permissions?: PermissionSettings,
 ): Promise<EvaluatedPolicy> {
   const requestedName = toolCallState.toolCall.function.name;
 
@@ -72,6 +90,7 @@ export async function evaluateToolPolicy(
     approvedDefinitions,
   );
   let displayValue: string | undefined;
+  let resolvedTool = activeTool;
 
   if (requestedName === BuiltInToolNames.CallMcpTool) {
     // MCP annotations are advisory and cannot establish a security boundary.
@@ -139,14 +158,51 @@ export async function evaluateToolPolicy(
       approvedDefinitions,
     );
     basePolicy = getMostRestrictivePolicy(basePolicy, targetPolicy);
+    resolvedTool = targetTool;
     toolName = targetTool.function.name;
     parsedArgs = targetArgs as Record<string, unknown>;
     processedArgs = parsedArgs;
     displayValue = `${targetTool.group}/${mcpToolName}`;
   }
 
-  // allow edit tool calls without permission
-  if (isEditTool(toolCallState.toolCall.function.name)) {
+  // Permission modes (Manual/Smart/Autonomous) + remembered rules. The
+  // decision becomes the effective base policy; core dynamic evaluation
+  // (terminal security, file access) can still only restrict it further,
+  // so a remembered allow / Autonomous can never override a dynamic deny.
+  let permissionInput: PermissionInput | undefined;
+  let permissionDecision: ReturnType<typeof decidePermission> | undefined;
+  if (permissions) {
+    permissionInput = {
+      mode: permissions.mode,
+      autonomousOptedIn: permissions.autonomousOptedIn,
+      toolName,
+      args: parsedArgs ?? {},
+      basePolicy,
+      defaultToolPolicy: resolvedTool.defaultToolPolicy,
+      rules: permissions.rules,
+      isMcp:
+        requestedName === BuiltInToolNames.CallMcpTool ||
+        resolvedTool.uri?.startsWith("mcp://"),
+      readonly: resolvedTool.readonly,
+    };
+    permissionDecision = decidePermission(permissionInput);
+    if (permissionDecision.policy === "disabled") {
+      return {
+        policy: "disabled",
+        displayValue: displayValue ?? toolName,
+        toolCallState,
+      };
+    }
+    basePolicy = permissionDecision.policy;
+  }
+
+  // Edit tools produce a reviewable diff instead of applying silently, so
+  // they bypass the ask step except in Manual mode (or a remembered deny,
+  // handled above).
+  if (
+    isEditTool(toolCallState.toolCall.function.name) &&
+    permissions?.mode !== "manual"
+  ) {
     return { policy: "allowedWithoutPermission", toolCallState };
   }
 
@@ -178,7 +234,13 @@ export async function evaluateToolPolicy(
     return { policy: "allowedWithPermission", displayValue, toolCallState }; // Cannot make more lenient
   }
 
-  return { policy: dynamicPolicy, displayValue, toolCallState };
+  const auditEntry =
+    dynamicPolicy === "allowedWithoutPermission" &&
+    permissionInput &&
+    permissionDecision?.autoApproved
+      ? makeAuditEntry(permissionInput, permissionDecision)
+      : undefined;
+  return { policy: dynamicPolicy, displayValue, toolCallState, auditEntry };
 }
 
 /*
@@ -196,6 +258,7 @@ export async function evaluateToolPolicies(
   toolGroupSettings: ToolGroupPolicies,
   mode: string,
   approvedDefinitions: Record<string, string> = {},
+  permissions?: PermissionSettings,
 ): Promise<EvaluatedPolicy[]> {
   // Check if ALL tool calls are auto-approved using dynamic evaluation
   const policyResults = await Promise.all(
@@ -209,9 +272,16 @@ export async function evaluateToolPolicies(
         toolGroupSettings,
         mode,
         approvedDefinitions,
+        permissions,
       ),
     ),
   );
+
+  for (const { auditEntry } of policyResults) {
+    if (auditEntry) {
+      dispatch(addPermissionAudit(auditEntry));
+    }
+  }
 
   const disabledResults = policyResults.filter(
     ({ policy }) => policy === "disabled",
