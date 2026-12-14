@@ -2,7 +2,7 @@ name: Repository-wide npm security validation
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, devel]
     paths:
       - ".github/workflows/repository-wide-npm-security.yml"
       - ".github/scripts/dependency-audit.mjs"

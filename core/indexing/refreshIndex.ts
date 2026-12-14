@@ -95,16 +95,17 @@ export class SqliteDb {
     }
 
     SqliteDb.indexSqlitePath = getIndexSqlitePath();
-    SqliteDb.db = await open({
+    const db = await open({
       filename: SqliteDb.indexSqlitePath,
       driver: sqlite3.Database,
     });
 
-    await SqliteDb.db.exec("PRAGMA busy_timeout = 3000;");
+    await db.exec("PRAGMA busy_timeout = 3000;");
 
-    await SqliteDb.createTables(SqliteDb.db);
+    await SqliteDb.createTables(db);
 
-    return SqliteDb.db;
+    SqliteDb.db = db;
+    return db;
   }
 }
 

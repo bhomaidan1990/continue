@@ -101,11 +101,10 @@ void (async () => {
   if (!skipInstalls) {
     const installStart = Date.now();
     console.log(`[timer] Starting npm installs at ${new Date().toISOString()}`);
-    const installTasks = [generateAndCopyConfigYamlSchema()];
     if (!skipNpmInstalls) {
-      installTasks.push(npmInstall());
+      await npmInstall();
     }
-    await Promise.all(installTasks);
+    await generateAndCopyConfigYamlSchema();
     console.log(
       `[timer] npm installs completed in ${Date.now() - installStart}ms`,
     );

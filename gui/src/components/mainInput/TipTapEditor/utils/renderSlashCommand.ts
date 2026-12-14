@@ -53,7 +53,6 @@ export async function renderSlashCommandPrompt(
   const contextRequests: GetContextRequest[] = [];
 
   switch (command.source) {
-    case "built-in-legacy":
     case "config-ts-slash-command":
       /**
        * For legacy slash commands, we simply insert the text "/{name}" in front of the message
