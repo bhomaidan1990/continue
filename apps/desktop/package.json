@@ -13,7 +13,7 @@
     "build": "npm run build:engine && npm run build:shell",
     "start": "electron out/main.cjs",
     "test:shell": "node --test test/shell.test.mjs",
-    "dist": "npm run build && electron-builder --linux AppImage deb --publish never"
+    "dist": "npm run build && electron-builder --publish never"
   },
   "dependencies": {
     "@lancedb/lancedb": "^0.42.1",
@@ -91,11 +91,23 @@
     ],
     "linux": {
       "target": [
-        "AppImage",
         "deb"
       ],
       "category": "Development",
       "executableName": "continue-desktop",
+      "artifactName": "continue-desktop-${version}-${arch}.${ext}"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "continue-desktop-${version}-${arch}.${ext}"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.developer-tools",
       "artifactName": "continue-desktop-${version}-${arch}.${ext}"
     },
     "deb": {
