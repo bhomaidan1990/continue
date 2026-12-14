@@ -145,7 +145,10 @@ function roleLabel(role: string): string {
   }
 }
 
-export function sessionToMarkdown(session: Session, exportedAt = new Date()): string {
+export function sessionToMarkdown(
+  session: Session,
+  exportedAt = new Date(),
+): string {
   const lines: string[] = [
     `# ${session.title || "Continue session"}`,
     "",
@@ -164,7 +167,10 @@ export function sessionToMarkdown(session: Session, exportedAt = new Date()): st
   return lines.join("\n") + "\n";
 }
 
-export function sessionToHtml(session: Session, exportedAt = new Date()): string {
+export function sessionToHtml(
+  session: Session,
+  exportedAt = new Date(),
+): string {
   const title = escapeHtml(session.title || "Continue session");
   const messages = session.history
     .map((item) => {

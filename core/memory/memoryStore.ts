@@ -22,7 +22,10 @@ export const MAX_MEMORY_FACTS = 500;
 const SECRET_PATTERNS: { label: string; regex: RegExp }[] = [
   { label: "private key", regex: /-----BEGIN [A-Z ]*PRIVATE KEY-----/ },
   { label: "API key", regex: /\bsk-(ant-)?[A-Za-z0-9_-]{16,}\b/ },
-  { label: "GitHub token", regex: /\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b/ },
+  {
+    label: "GitHub token",
+    regex: /\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b/,
+  },
   { label: "GitHub token", regex: /\bgithub_pat_[A-Za-z0-9_]{20,}\b/ },
   { label: "AWS access key", regex: /\bAKIA[0-9A-Z]{16}\b/ },
   { label: "Slack token", regex: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/ },
@@ -126,11 +129,9 @@ export class MemoryStore {
   private write(facts: MemoryFact[]): void {
     fs.mkdirSync(path.dirname(this.filepath), { recursive: true });
     const tmp = `${this.filepath}.tmp-${process.pid}`;
-    fs.writeFileSync(
-      tmp,
-      JSON.stringify({ version: 1, facts }, undefined, 2),
-      { mode: 0o600 },
-    );
+    fs.writeFileSync(tmp, JSON.stringify({ version: 1, facts }, undefined, 2), {
+      mode: 0o600,
+    });
     fs.renameSync(tmp, this.filepath);
     try {
       fs.chmodSync(this.filepath, 0o600);

@@ -50,11 +50,7 @@ const metadata: BaseSessionMetadata[] = Object.values(sessions).map(
 
 describe("searchSessions", () => {
   test("finds old session by body keyword, title match ranks first", () => {
-    const results = searchSessions(
-      metadata,
-      (id) => sessions[id],
-      "tokenizer",
-    );
+    const results = searchSessions(metadata, (id) => sessions[id], "tokenizer");
     expect(results.map((r) => r.sessionId)).toEqual(["a", "b"]);
     expect(results[0].snippet).toContain("tokenizer");
   });

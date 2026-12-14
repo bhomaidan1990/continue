@@ -15,13 +15,17 @@ import { convertFromUnifiedHistory } from "./messageConversion";
  * Note every chat model also carries the summarize role by default,
  * so only a summarize model different from the chat model counts.
  */
-export function pickTitleModel(config: {
-  selectedModelByRole?: { chat?: ILLM | null; summarize?: ILLM | null };
-  modelsByRole?: { summarize?: ILLM[] };
-} | null | undefined): ILLM | undefined {
+export function pickTitleModel(
+  config:
+    | {
+        selectedModelByRole?: { chat?: ILLM | null; summarize?: ILLM | null };
+        modelsByRole?: { summarize?: ILLM[] };
+      }
+    | null
+    | undefined,
+): ILLM | undefined {
   const chat = config?.selectedModelByRole?.chat ?? undefined;
-  const selectedSummarize =
-    config?.selectedModelByRole?.summarize ?? undefined;
+  const selectedSummarize = config?.selectedModelByRole?.summarize ?? undefined;
   if (selectedSummarize) {
     return selectedSummarize;
   }

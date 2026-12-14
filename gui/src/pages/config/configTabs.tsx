@@ -104,9 +104,7 @@ export const topTabSections: TabSection[] = [
             <MemorySection />
           </ConfigSection>
         ),
-        icon: (
-          <BookmarkIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
-        ),
+        icon: <BookmarkIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />,
       },
     ],
   },

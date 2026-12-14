@@ -86,10 +86,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   "history/save": [Session, void];
   "history/share": [{ id: string; outputDir?: string }, void];
   "history/clear": [undefined, void];
-  "history/search": [
-    { query: string; limit?: number },
-    SessionSearchResult[],
-  ];
+  "history/search": [{ query: string; limit?: number }, SessionSearchResult[]];
   "history/export": [
     { id: string; format: SessionExportFormat },
     { filename: string; content: string },
