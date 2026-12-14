@@ -1,18 +1,23 @@
 import { ChildProcess, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
+import { readFile, readdir, writeFile } from "node:fs/promises";
 import { statSync } from "node:fs";
 import { hostname, userInfo } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
   BrowserWindow,
+  WebContents,
+  WebContentsView,
   app,
   clipboard,
   dialog,
   ipcMain,
   shell,
 } from "electron";
+
+import { guiTheme } from "./theme";
 
 interface Message {
   messageType: string;
@@ -21,6 +26,38 @@ interface Message {
 }
 
 const outDir = __dirname;
+const hiddenEntries = new Set([".git", "node_modules"]);
+
+function insideWorkspace(workspace: string, target: string) {
+  const full = resolve(workspace, target);
+  const rel = relative(workspace, full);
+  if (rel.startsWith("..") || isAbsolute(rel)) {
+    throw new Error(`Path outside the workspace: ${target}`);
+  }
+  return full;
+}
+
+function gitBranch(workspace: string): Promise<string> {
+  return new Promise((done) => {
+    const git = spawn("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+      cwd: workspace,
+    });
+    let out = "";
+    git.stdout.on("data", (chunk) => (out += chunk));
+    git.on("error", () => done(""));
+    git.on("close", (code) => done(code === 0 ? out.trim() : ""));
+  });
+}
+
+async function ollamaModels(): Promise<number | null> {
+  try {
+    const host = process.env.OLLAMA_HOST ?? "http://localhost:11434";
+    const response = await fetch(`${host}/api/tags`);
+    return (await response.json()).models.length;
+  } catch {
+    return null;
+  }
+}
 
 async function pickWorkspace(): Promise<string | undefined> {
   const fromArgs = process.argv
@@ -63,15 +100,16 @@ function startEngine(workspace: string, onMessage: (msg: Message) => void) {
 
 function hostHandlers(
   window: BrowserWindow,
+  gui: WebContents,
 ): Record<string, (data: any) => unknown> {
   return {
     openUrl: (url: string) => shell.openExternal(url),
     copyText: ({ text }: { text: string }) => clipboard.writeText(text),
-    toggleDevTools: () => window.webContents.toggleDevTools(),
+    toggleDevTools: () => gui.toggleDevTools(),
     reloadWindow: () => window.reload(),
     toggleFullScreen: () => window.setFullScreen(!window.isFullScreen()),
     showFile: ({ filepath }: { filepath: string }) =>
-      shell.openPath(filepath.replace(/^file:\/\//, "")),
+      window.webContents.send("open-file", filepath.replace(/^file:\/\//, "")),
     focusEditor: () => undefined,
     showTutorial: () => undefined,
     insertAtCursor: () => undefined,
@@ -88,30 +126,55 @@ async function main() {
   }
 
   const window = new BrowserWindow({
-    width: 1200,
-    height: 900,
+    width: 1440,
+    height: 920,
+    minWidth: 900,
+    minHeight: 600,
     title: "Continue",
-    backgroundColor: "#1e1e1e",
+    backgroundColor: "#0f1115",
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: join(outDir, "workbench-preload.cjs"),
+      contextIsolation: true,
+      sandbox: false,
+    },
+  });
+  const guiView = new WebContentsView({
     webPreferences: {
       preload: join(outDir, "preload.cjs"),
       contextIsolation: true,
       sandbox: false,
     },
   });
+  guiView.setBackgroundColor("#0f1115");
+  window.contentView.addChildView(guiView);
+  const gui = guiView.webContents;
 
   const toGui = (msg: Message) => {
-    if (!window.isDestroyed()) {
-      window.webContents.send("to-gui", msg);
+    if (!gui.isDestroyed()) {
+      gui.send("to-gui", msg);
     }
   };
-  const engine: ChildProcess = startEngine(workspace, toGui);
+  const toWorkbench = (channel: string, data: unknown) => {
+    if (!window.isDestroyed()) {
+      window.webContents.send(channel, data);
+    }
+  };
+  const engine: ChildProcess = startEngine(workspace, (msg) => {
+    if (msg.messageType === "updateApplyState") {
+      toWorkbench("apply-state", msg.data);
+    }
+    toGui(msg);
+  });
   engine.on("exit", (code) => {
     if (code !== 0 && !window.isDestroyed()) {
       dialog.showErrorBox("Continue", `Engine exited with code ${code}`);
     }
   });
+  const toEngine = (msg: Message) =>
+    engine.stdin!.write(JSON.stringify(msg) + "\r\n");
 
-  const handlers = hostHandlers(window);
+  const handlers = hostHandlers(window, gui);
   ipcMain.on("host-info", (event) => {
     event.returnValue = {
       version: app.getVersion(),
@@ -125,7 +188,7 @@ async function main() {
   ipcMain.on("to-host", async (_event, msg: Message) => {
     const handler = handlers[msg.messageType];
     if (!handler) {
-      engine.stdin!.write(JSON.stringify(msg) + "\r\n");
+      toEngine(msg);
       return;
     }
     try {
@@ -139,9 +202,45 @@ async function main() {
     }
   });
 
+  ipcMain.on("layout", (_event, rect: Electron.Rectangle) =>
+    guiView.setBounds(rect),
+  );
+  ipcMain.handle("workspace:info", async () => ({
+    path: workspace,
+    name: workspace.split("/").pop(),
+    branch: await gitBranch(workspace),
+    ollamaModels: await ollamaModels(),
+  }));
+  ipcMain.handle("fs:list", async (_event, dir: string) => {
+    const entries = await readdir(insideWorkspace(workspace, dir), {
+      withFileTypes: true,
+    });
+    return entries
+      .filter((entry) => !hiddenEntries.has(entry.name))
+      .map((entry) => ({ name: entry.name, isDir: entry.isDirectory() }))
+      .sort((a, b) =>
+        a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1,
+      );
+  });
+  ipcMain.handle("fs:read", (_event, path: string) =>
+    readFile(insideWorkspace(workspace, path), "utf8"),
+  );
+  ipcMain.handle("fs:write", (_event, path: string, content: string) =>
+    writeFile(insideWorkspace(workspace, path), content),
+  );
+  ipcMain.on("diff:settle", (_event, accept: boolean, streamId: string) =>
+    toEngine({
+      messageType: accept ? "acceptDiff" : "rejectDiff",
+      messageId: randomUUID(),
+      data: { streamId },
+    }),
+  );
+
+  gui.on("dom-ready", () => void gui.insertCSS(guiTheme));
   window.on("closed", () => engine.kill());
   app.on("window-all-closed", () => app.quit());
-  await window.loadFile(join(outDir, "gui", "index.html"));
+  await window.loadFile(join(outDir, "workbench", "index.html"));
+  await gui.loadFile(join(outDir, "gui", "index.html"));
 }
 
 void main();

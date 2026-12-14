@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
@@ -41,12 +47,16 @@ const skip = !chatModel
 let root;
 let shell;
 let cdp;
+let workbench;
+let workspace;
 
-async function connect() {
+async function connect(urlPart) {
   for (let attempt = 0; attempt < 60; attempt++) {
     try {
       const pages = await (await fetch(`http://localhost:${port}/json`)).json();
-      const page = pages.find((p) => p.type === "page");
+      const page = pages.find(
+        (p) => p.type === "page" && p.url.includes(urlPart),
+      );
       if (page) {
         return page.webSocketDebuggerUrl;
       }
@@ -98,7 +108,7 @@ before(async () => {
     return;
   }
   root = mkdtempSync(join(tmpdir(), "continue-shell-"));
-  const workspace = join(root, "workspace");
+  workspace = join(root, "workspace");
   const globalDir = join(root, "global");
   mkdirSync(workspace);
   mkdirSync(globalDir);
@@ -141,11 +151,13 @@ before(async () => {
     stdio: "ignore",
     detached: true,
   });
-  cdp = await openCdp(await connect());
+  cdp = await openCdp(await connect("gui/index.html"));
+  workbench = await openCdp(await connect("workbench/index.html"));
 });
 
 after(() => {
   cdp?.close();
+  workbench?.close();
   if (shell) {
     process.kill(-shell.pid);
   }
@@ -187,4 +199,59 @@ test("shell sends a chat message and shows the reply", { skip }, async () => {
     300000,
   );
   assert.ok(replied, await cdp.evaluate("document.body.innerText"));
+});
+
+test("workbench explorer opens a file in the editor", { skip }, async () => {
+  const listed = await waitFor(
+    () =>
+      workbench.evaluate(
+        `!!document.querySelector('.node[data-path="calc.py"]')`,
+      ),
+    15000,
+  );
+  assert.ok(listed, "calc.py is not listed in the explorer");
+  await workbench.evaluate(
+    `document.querySelector('.node[data-path="calc.py"]').click()`,
+  );
+  const opened = await waitFor(
+    () =>
+      workbench.evaluate(
+        `document.querySelector(".tab.active")?.textContent.includes("calc.py") &&
+         document.querySelector(".monaco-editor .view-lines")?.textContent.replace(/\\u00a0/g, " ").includes("return a - b")`,
+      ),
+    15000,
+  );
+  assert.ok(opened, "calc.py did not open in the editor");
+});
+
+test("workbench reviews an applied edit and accepts it", { skip }, async () => {
+  const fixed = "def add(a, b):\n    return a + b\n";
+  await cdp.evaluate(
+    `vscode.postMessage({
+      messageType: "applyToFile",
+      messageId: "apply-1",
+      data: { streamId: "review-1", filepath: "calc.py", text: ${JSON.stringify(
+        "def add(a, b):\n    return a + b\n",
+      )}, isSearchAndReplace: true },
+    })`,
+  );
+  const reviewing = await waitFor(
+    () =>
+      workbench.evaluate(
+        `!document.getElementById("review-bar").hidden &&
+         document.getElementById("review-stats").textContent === "+1-1"`,
+      ),
+    15000,
+  );
+  assert.ok(
+    reviewing,
+    await workbench.evaluate(`document.getElementById("review-bar").outerHTML`),
+  );
+  await workbench.evaluate(`document.getElementById("accept").click()`);
+  const closed = await waitFor(
+    () => workbench.evaluate(`document.getElementById("review-bar").hidden`),
+    15000,
+  );
+  assert.ok(closed, "review bar did not close after accepting");
+  assert.equal(readFileSync(join(workspace, "calc.py"), "utf8"), fixed);
 });
