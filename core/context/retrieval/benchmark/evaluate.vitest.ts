@@ -8,15 +8,21 @@ describe("retrieval benchmark evaluator", () => {
       [
         {
           query: "find the parser",
+          taskType: "bugfix",
           expectedPaths: ["src/parser.ts", "src/tokenizer.ts"],
           baselinePaths: ["src/other.ts", "src/parser.ts"],
           selectedPaths: ["src/tokenizer.ts", "src/parser.ts"],
+          baselineTaskSuccess: true,
+          listwiseTaskSuccess: true,
         },
         {
           query: "fix the cache",
+          taskType: "feature",
           expectedPaths: ["src/cache.ts"],
           baselinePaths: ["src/cache.ts"],
           selectedPaths: ["src/other.ts"],
+          baselineTaskSuccess: true,
+          listwiseTaskSuccess: false,
         },
       ],
       2,
@@ -30,6 +36,11 @@ describe("retrieval benchmark evaluator", () => {
     expect(result.baseline.mrr).toBe(0.75);
     expect(result.listwise.mrr).toBe(0.5);
     expect(result.delta.hits).toBe(-1);
+    expect(result.perTaskType.bugfix.queries).toBe(1);
+    expect(result.perTaskType.feature.listwise.hits).toBe(0);
+    expect(result.downstreamTaskSuccess.baseline.rate).toBe(1);
+    expect(result.downstreamTaskSuccess.listwise.rate).toBe(0.5);
+    expect(result.downstreamTaskSuccess.deltaRate).toBe(-0.5);
   });
 
   it("rejects empty or incomplete benchmark inputs", () => {
@@ -44,5 +55,20 @@ describe("retrieval benchmark evaluator", () => {
         },
       ]),
     ).toThrow();
+  });
+
+  it("does not invent downstream success scores when they are not supplied", () => {
+    const result = evaluateRetrievalCases([
+      {
+        query: "find the parser",
+        expectedPaths: ["src/parser.ts"],
+        baselinePaths: ["src/parser.ts"],
+        selectedPaths: ["src/parser.ts"],
+      },
+    ]);
+
+    expect(result.downstreamTaskSuccess.baseline.rate).toBeNull();
+    expect(result.downstreamTaskSuccess.listwise.rate).toBeNull();
+    expect(result.downstreamTaskSuccess.deltaRate).toBeNull();
   });
 });

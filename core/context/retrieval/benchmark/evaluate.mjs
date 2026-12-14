@@ -25,6 +25,14 @@ function validateCases(cases) {
     if (item.expectedPaths.length === 0) {
       throw new Error("Case " + (index + 1) + " has no expectedPaths.");
     }
+    if (item.taskType !== undefined && typeof item.taskType !== "string") {
+      throw new Error("Case " + (index + 1) + " has an invalid taskType.");
+    }
+    for (const field of ["baselineTaskSuccess", "listwiseTaskSuccess"]) {
+      if (item[field] !== undefined && typeof item[field] !== "boolean") {
+        throw new Error("Case " + (index + 1) + " has an invalid " + field + ".");
+      }
+    }
   });
 }
 
@@ -56,6 +64,26 @@ function summarize(cases, field, k) {
   };
 }
 
+function summarizeTaskSuccess(cases, field) {
+  const evaluated = cases.filter((item) => typeof item[field] === "boolean");
+  const successes = evaluated.filter((item) => item[field]).length;
+
+  return {
+    evaluated: evaluated.length,
+    successes,
+    rate: evaluated.length === 0 ? null : successes / evaluated.length,
+  };
+}
+
+function delta(baseline, listwise) {
+  return {
+    hits: listwise.hits - baseline.hits,
+    hitRate: listwise.hitRate - baseline.hitRate,
+    recall: listwise.recall - baseline.recall,
+    mrr: listwise.mrr - baseline.mrr,
+  };
+}
+
 export function evaluateRetrievalCases(cases, k = 15) {
   if (!Number.isInteger(k) || k < 1) {
     throw new Error("K must be a positive integer.");
@@ -64,17 +92,50 @@ export function evaluateRetrievalCases(cases, k = 15) {
 
   const baseline = summarize(cases, "baselinePaths", k);
   const listwise = summarize(cases, "selectedPaths", k);
+  const categories = [...new Set(cases.map((item) => item.taskType || "unclassified"))];
+  const perTaskType = Object.fromEntries(
+    categories.map((taskType) => {
+      const group = cases.filter(
+        (item) => (item.taskType || "unclassified") === taskType,
+      );
+      const groupBaseline = summarize(group, "baselinePaths", k);
+      const groupListwise = summarize(group, "selectedPaths", k);
+
+      return [
+        taskType,
+        {
+          queries: group.length,
+          baseline: groupBaseline,
+          listwise: groupListwise,
+          delta: delta(groupBaseline, groupListwise),
+        },
+      ];
+    }),
+  );
+
+  const baselineTaskSuccess = summarizeTaskSuccess(
+    cases,
+    "baselineTaskSuccess",
+  );
+  const listwiseTaskSuccess = summarizeTaskSuccess(
+    cases,
+    "listwiseTaskSuccess",
+  );
 
   return {
     queries: cases.length,
     k,
     baseline,
     listwise,
-    delta: {
-      hits: listwise.hits - baseline.hits,
-      hitRate: listwise.hitRate - baseline.hitRate,
-      recall: listwise.recall - baseline.recall,
-      mrr: listwise.mrr - baseline.mrr,
+    delta: delta(baseline, listwise),
+    perTaskType,
+    downstreamTaskSuccess: {
+      baseline: baselineTaskSuccess,
+      listwise: listwiseTaskSuccess,
+      deltaRate:
+        baselineTaskSuccess.rate === null || listwiseTaskSuccess.rate === null
+          ? null
+          : listwiseTaskSuccess.rate - baselineTaskSuccess.rate,
     },
   };
 }
@@ -144,6 +205,53 @@ async function main() {
   );
   console.log(metric("Recall@" + k, "recall"));
   console.log(metric("MRR@" + k, "mrr"));
+
+  console.log("");
+  console.log("By task type:");
+  for (const [taskType, metrics] of Object.entries(result.perTaskType)) {
+    console.log(
+      "- " +
+        taskType +
+        ": Hit@" +
+        k +
+        " " +
+        metrics.baseline.hits +
+        "/" +
+        metrics.queries +
+        " → " +
+        metrics.listwise.hits +
+        "/" +
+        metrics.queries +
+        "; ΔMRR " +
+        (metrics.delta.mrr >= 0 ? "+" : "") +
+        metrics.delta.mrr.toFixed(3),
+    );
+  }
+
+  const downstream = result.downstreamTaskSuccess;
+  if (downstream.baseline.rate !== null || downstream.listwise.rate !== null) {
+    console.log("");
+    console.log(
+      "Downstream task success (paired code-generation runs): legacy " +
+        (downstream.baseline.rate === null
+          ? "n/a"
+          : percent(downstream.baseline.rate) +
+            " (" +
+            downstream.baseline.successes +
+            "/" +
+            downstream.baseline.evaluated +
+            ")") +
+        "; listwise " +
+        (downstream.listwise.rate === null
+          ? "n/a"
+          : percent(downstream.listwise.rate) +
+            " (" +
+            downstream.listwise.successes +
+            "/" +
+            downstream.listwise.evaluated +
+            ")"),
+    );
+  }
 }
 
 if (

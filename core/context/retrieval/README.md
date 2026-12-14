@@ -22,29 +22,55 @@ The request timeout is enforced with both an abort signal and a promise race, so
 
 The selector keeps process-local counters for selected results, fallback reasons, and latency. It emits an aggregate log every 20 selection attempts. Logs contain counts, latency, prompt-token usage, and candidate count; they do not contain query text, paths, or source code.
 
-## Reproducing retrieval-quality measurements
+## Reproducible retrieval benchmark
 
-The evaluator compares the legacy final context with the listwise-selected final context using the same query-level ground truth. It reports Hit@K, Recall@K, and MRR@K.
+The benchmark separates ground-truth generation, retrieval snapshots, and metric calculation so experiments can be repeated without committing source-code snippets or a local vector database.
 
-Create a JSONL snapshot with one query per line:
+### 1. Generate a ground-truth query set from Git history
+
+Pin the target repository revision and use a fixed commit range to make the query set stable:
+
+~~~bash
+node core/context/retrieval/benchmark/generate-git-cases.mjs \
+  --repo . \
+  --range <base-sha>..<target-sha> \
+  --limit 120 \
+  --output /tmp/retrieval-cases.jsonl
+~~~
+
+The generator uses non-merge commit subjects as query proxies and the files changed by each commit as expectedPaths. It records the commit SHA, initializes taskType to unclassified, and leaves baselinePaths and selectedPaths empty for the retrieval run to fill. The same pinned range and limit reproduce the same ground-truth queries. Review the generated queries, remove commits that are not representative coding tasks, and label taskType as bugfix, feature, refactor, test, docs, maintenance, or other.
+
+Commit subjects are only a reproducible proxy for developer requests. For a stronger benchmark, add anonymized real developer prompts and manually reviewed expectedPaths; keep both query sources in the same JSONL format.
+
+### 2. Capture both retrieval outcomes
+
+For every query, run the same repository revision, FTS index, embedding index/model, candidate pool settings, and final K twice: once with the legacy FTS/embedding ordering and once with listwise selection enabled. Fill baselinePaths and selectedPaths with the ordered file paths in each final context. Do not mix model versions, repository revisions, or indexing configurations within one comparison.
+
+For downstream coding quality, run the same coding model and task instructions against each context variant under the same decoding settings. Record whether the task's acceptance tests pass in baselineTaskSuccess and listwiseTaskSuccess. Use null/omit these fields when the task was not executed; the evaluator will not invent success rates.
+
+A complete record looks like this:
 
 ~~~json
 {
+  "commit": "abc123",
   "query": "where is the parser?",
+  "taskType": "bugfix",
   "expectedPaths": ["src/parser.ts"],
   "baselinePaths": ["src/index.ts", "src/parser.ts"],
-  "selectedPaths": ["src/parser.ts", "src/index.ts"]
+  "selectedPaths": ["src/parser.ts", "src/index.ts"],
+  "baselineTaskSuccess": true,
+  "listwiseTaskSuccess": true
 }
 ~~~
 
-- expectedPaths: ground-truth relevant files, for example files changed by the target commit.
-- baselinePaths: files in the original final context, in retrieval order.
-- selectedPaths: files in the LLM-selected final context, in retrieval order.
+### 3. Calculate retrieval and coding-quality metrics
 
 Run the evaluator from the repository root:
 
 ~~~bash
-node core/context/retrieval/benchmark/evaluate.mjs /path/to/retrieval-cases.jsonl 15
+node core/context/retrieval/benchmark/evaluate.mjs /tmp/retrieval-cases.jsonl 15
 ~~~
 
-Use the same query set, repository revision, candidate-generation configuration, and K when comparing model/configuration changes. Keep the JSONL snapshot alongside benchmark reports (rather than committing private source snippets) to make reported aggregate scores auditable and repeatable. The evaluator validates inputs and can be run without an LLM or network access.
+It reports Hit@K, micro Recall@K, and MRR@K overall and by taskType. If paired downstream outcomes are present, it also reports task-success rates for legacy and listwise context. Hit@K is the number of queries with at least one expected path in the first K results; Recall@K is the total number of expected paths found divided by the total number of expected paths; MRR@K averages the reciprocal rank of the first expected path, using zero for misses.
+
+Keep the generated JSONL, pinned base/target SHAs, model identifiers, embedding/index configuration, and benchmark report together. The original 120-query aggregate in the PR description is an initial experiment, not a result independently reproduced by this evaluator; rerun the procedure above before using it as a release-quality claim.

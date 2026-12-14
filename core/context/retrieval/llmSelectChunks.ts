@@ -186,10 +186,10 @@ export async function selectChunksWithLlm(
     Number.isFinite(llm.contextLength) && llm.contextLength > 0
       ? llm.contextLength
       : 4096;
-  const promptBudget = Math.max(
-    64,
-    Math.min(
-      RETRIEVAL_PARAMS.llmSelectPromptTokenBudgetMax,
+  const promptBudget = Math.min(
+    RETRIEVAL_PARAMS.llmSelectPromptTokenBudgetMax,
+    Math.max(
+      1,
       Math.floor(
         modelContextLength * RETRIEVAL_PARAMS.llmSelectContextBudgetRatio,
       ),
