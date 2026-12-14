@@ -1,6 +1,8 @@
 import { expect, test, vi } from "vitest";
 import { ToolExtras } from "../..";
 import * as walkDirModule from "../../indexing/walkDir";
+import { defaultFileAndFolderSecurityIgnores } from "../../indexing/ignore";
+import { SENSITIVE_PATH_EXPLANATION } from "../../security/sensitivePaths";
 import { lsToolImpl, resolveLsToolDirPath } from "./lsTool";
 
 vi.mock("../../indexing/walkDir");
@@ -106,4 +108,43 @@ test("lsToolImpl shows message when no files are found", async () => {
   // Check that the result contains the "no files found" message
   expect(result.length).toBe(1);
   expect(result[0].content).toBe("No files/folders found in emptyDir");
+});
+
+test("lsToolImpl keeps security ignores while showing build dirs (PR-1.6)", async () => {
+  let capturedOptions: any;
+  vi.spyOn(walkDirModule, "walkDir").mockImplementation(
+    async (_uri: string, _ide: any, options: any) => {
+      capturedOptions = options;
+      return ["dist/", "dist/index.js", "src/index.ts", ".env.example"];
+    },
+  );
+
+  const result = await lsToolImpl({ dirPath: "testDir" }, mockExtras);
+
+  expect(capturedOptions.overrideDefaultIgnores).toBe(
+    defaultFileAndFolderSecurityIgnores,
+  );
+  expect(result[0].content).toContain("dist/index.js");
+  expect(result[0].content).toContain(".env.example");
+});
+
+test("lsToolImpl omits sensitive entries with the shared explanation", async () => {
+  vi.spyOn(walkDirModule, "walkDir").mockResolvedValue([
+    "src/index.ts",
+    ".env",
+    "ID_RSA",
+    "a/.aws/credentials",
+  ]);
+
+  const result = await lsToolImpl({ dirPath: "testDir" }, mockExtras);
+
+  expect(result[0].content).toBe("src/index.ts");
+  expect(result[1].name).toBe("Sensitive paths omitted");
+  expect(result[1].content).toContain(SENSITIVE_PATH_EXPLANATION);
+});
+
+test("lsToolImpl denies listing a sensitive directory", async () => {
+  await expect(
+    lsToolImpl({ dirPath: ".aws" }, mockExtras),
+  ).rejects.toThrow(SENSITIVE_PATH_EXPLANATION);
 });
