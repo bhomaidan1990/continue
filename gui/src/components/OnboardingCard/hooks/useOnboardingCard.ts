@@ -2,6 +2,7 @@ import { OnboardingModes } from "core/protocol/core";
 import { useNavigate } from "react-router-dom";
 import { OnboardingCardState } from "..";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
+import { selectSelectedChatModel } from "../../../redux/slices/configSlice";
 import {
   setDialogMessage,
   setOnboardingCard,
@@ -22,6 +23,7 @@ export function useOnboardingCard(): UseOnboardingCard {
   const dispatch = useAppDispatch();
 
   const onboardingCard = useAppSelector((state) => state.ui.onboardingCard);
+  const selectedChatModel = useAppSelector(selectSelectedChatModel);
 
   const onboardingStatus = getLocalStorage("onboardingStatus");
   const hasDismissedOnboardingCard = getLocalStorage(
@@ -34,7 +36,10 @@ export function useOnboardingCard(): UseOnboardingCard {
   if (onboardingCard.show) {
     show = true;
   } else {
-    show = onboardingStatus !== "Completed" && !hasDismissedOnboardingCard;
+    show =
+      !selectedChatModel &&
+      onboardingStatus !== "Completed" &&
+      !hasDismissedOnboardingCard;
   }
 
   async function open(tab?: OnboardingModes) {
