@@ -52,6 +52,7 @@ jobs:
             "packages/config-types" "packages/config-yaml"
             "packages/fetch" "packages/llm-info"
             "packages/openai-adapters" "packages/terminal-security"
+            "apps/desktop"
           )
           failed=0
           for directory in "${directories[@]}"; do
@@ -108,6 +109,15 @@ jobs:
             npx tsc --noEmit
             npm run lint
             npm run vitest
+          )
+          echo "::endgroup::"
+
+          echo "::group::Desktop engine checks"
+          (
+            cd apps/desktop
+            npm run typecheck
+            npm run build:engine
+            npm run test:engine
           )
           echo "::endgroup::"
 
