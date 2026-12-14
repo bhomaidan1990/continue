@@ -6,6 +6,7 @@ import {
   DocumentIcon,
   PencilIcon,
   PlayCircleIcon,
+  ShieldCheckIcon,
   QuestionMarkCircleIcon,
   ServerStackIcon,
   WrenchScrewdriverIcon,
@@ -17,6 +18,7 @@ import { HelpSection } from "./sections/HelpSection";
 import { IndexingSettingsSection } from "./sections/IndexingSettingsSection";
 import { McpSection } from "./sections/McpSection";
 import { ModelsSection } from "./sections/ModelsSection";
+import { PermissionsSection } from "./sections/PermissionsSection";
 import { RulesSection } from "./sections/RulesSection";
 import { ToolsSection } from "./sections/ToolsSection";
 import { UserSettingsSection } from "./sections/UserSettingsSection";
@@ -106,6 +108,18 @@ export const topTabSections: TabSection[] = [
         ),
         icon: (
           <ServerStackIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
+        ),
+      },
+      {
+        id: "permissions",
+        label: "Permissions",
+        component: (
+          <ConfigSection>
+            <PermissionsSection />
+          </ConfigSection>
+        ),
+        icon: (
+          <ShieldCheckIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
         ),
       },
     ],

@@ -268,6 +268,7 @@ describe("streamResponseThunk - tool calls", () => {
       "session/streamUpdate",
       "session/addPromptCompletionPair",
       "session/setToolGenerated",
+      "ui/addPermissionAudit",
       "chat/callTool/pending",
       "session/setToolCallCalling",
       "session/updateToolCallOutput",
@@ -436,7 +437,19 @@ describe("streamResponseThunk - tool calls", () => {
     expect(toolCallState?.status).toBe("done");
     expect(toolCallState?.output).toBeDefined();
 
-    expect(finalState).toEqual({
+    // Smart-mode auto-approval is audit-logged (timestamp is nondeterministic)
+    expect(finalState.ui.permissionAuditLog).toEqual([
+      expect.objectContaining({
+        toolName: grepName,
+        risk: "read",
+        mode: "smart",
+        reason: "smart-read-auto",
+      }),
+    ]);
+    expect({
+      ...finalState,
+      ui: { ...finalState.ui, permissionAuditLog: [] },
+    }).toEqual({
       ...initialState,
       session: {
         ...initialState.session,

@@ -576,6 +576,15 @@ export interface ChatHistoryItem {
   reasoning?: Reasoning;
   appliedRules?: RuleMetadata[];
   conversationSummary?: string;
+  /** Metadata for a compaction summary attached to this item. The original
+   * messages remain in history (dimmed in the GUI); deleting the summary
+   * reverts to sending the full history. */
+  compaction?: {
+    createdAt: number;
+    trigger: "manual" | "auto" | "slash";
+    /** History items covered by the summary (up to and including this one). */
+    coveredMessageCount: number;
+  };
 }
 
 export interface LLMFullCompletionOptions extends BaseCompletionOptions {
@@ -1785,6 +1794,18 @@ export interface ExperimentalConfig {
    * gather context for the model where necessary.
    */
   enableStaticContextualization?: boolean;
+
+  /**
+   * Automatically compact the conversation (replace older history with a
+   * summary message) when the previous request filled at least
+   * `autoCompactThresholdPercent` of the usable context window.
+   * Defaults to true. Design adapted from aaif-goose/goose (Apache-2.0).
+   */
+  autoCompactEnabled?: boolean;
+
+  /** Auto-compaction threshold as a percent of usable context, 50-95.
+   * Defaults to 80. */
+  autoCompactThresholdPercent?: number;
 }
 
 export interface AnalyticsConfig {
@@ -2036,10 +2057,42 @@ export interface CompleteOnboardingPayload {
   apiKey?: string;
 }
 
+export type ContextTokenCategory =
+  | "system"
+  | "summary"
+  | "user"
+  | "assistant"
+  | "thinking"
+  | "toolOutputs"
+  | "toolDefinitions"
+  | "other";
+
+/**
+ * Per-category token accounting for one compiled chat request (Context
+ * X-Ray). Category counts sum to `totalTokens`, which is the estimated
+ * request input token count. Design adapted from aaif-goose/goose
+ * (Apache-2.0) context_xray; reimplemented for Continue.
+ */
+export interface ContextTokenBreakdown {
+  categories: Record<ContextTokenCategory, number>;
+  totalTokens: number;
+  /** Model context length used for the capacity meter, if known. */
+  contextLength?: number;
+  /** Tokens available for input after output/safety reservations. */
+  availableTokens: number;
+  /** totalTokens / availableTokens */
+  contextPercentage: number;
+  /** Tokens dropped by pruning older messages from this request. */
+  prunedTokens: number;
+  /** Older tool outputs extractively summarized in this request. */
+  summarizedToolOutputs: number;
+}
+
 export interface CompiledMessagesResult {
   compiledChatMessages: ChatMessage[];
   didPrune: boolean;
   contextPercentage: number;
+  breakdown?: ContextTokenBreakdown;
 }
 
 export interface AddToChatPayload {

@@ -718,15 +718,17 @@ export class Core {
       }
 
       try {
-        await compactConversation({
+        return await compactConversation({
           sessionId: msg.data.sessionId,
           index: msg.data.index,
           historyManager,
           currentModel,
+          trigger: msg.data.trigger,
         });
-        return undefined;
       } catch (error) {
-        Logger.error(`Error compacting conversation: ${error}`);
+        Logger.error(
+          `Error compacting conversation: ${error instanceof Error ? error.message : "unknown error"}`,
+        );
         return undefined;
       }
     });

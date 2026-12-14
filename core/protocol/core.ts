@@ -299,6 +299,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     {
       index: number;
       sessionId: string;
+      trigger?: "manual" | "auto" | "slash";
     },
     string | undefined,
   ];

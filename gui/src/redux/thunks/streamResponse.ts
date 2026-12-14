@@ -11,6 +11,11 @@ import {
   updateHistoryItemAtIndex,
 } from "../slices/sessionSlice";
 import { ThunkApiType } from "../store";
+import {
+  compactCurrentHistory,
+  isCompactCommand,
+  shouldAutoCompactBeforeSend,
+} from "./compactBeforeSend";
 import { streamNormalInput } from "./streamNormalInput";
 import { streamThunkWrapper } from "./streamThunkWrapper";
 import { updateFileSymbolsFromFiles } from "./updateFileSymbols";
@@ -35,8 +40,40 @@ export const streamResponseThunk = createAsyncThunk<
         if (!selectedChatModel) {
           throw new Error("No chat model selected");
         }
+
+        // Built-in /compact and auto-compaction run before the new message
+        // is appended, so the summary covers the previous conversation and
+        // the new message continues from it. Only for fresh sends, not
+        // edit/regenerate at an index.
+        if (index === undefined) {
+          const userSlashNames = (state.config.config.slashCommands ?? []).map(
+            (cmd) => cmd.name,
+          );
+          if (isCompactCommand(editorState, userSlashNames)) {
+            await compactCurrentHistory({
+              dispatch,
+              ideMessenger: extra.ideMessenger,
+              getState,
+              trigger: "slash",
+            });
+            return;
+          }
+          if (shouldAutoCompactBeforeSend(state)) {
+            // Failure is non-fatal: sending continues with pruning fallback.
+            await compactCurrentHistory({
+              dispatch,
+              ideMessenger: extra.ideMessenger,
+              getState,
+              trigger: "auto",
+            });
+          }
+        }
+
         dispatch(
-          submitEditorAndInitAtIndex({ index: inputIndex, editorState }),
+          submitEditorAndInitAtIndex({
+            index: index ?? getState().session.history.length,
+            editorState,
+          }),
         );
 
         dispatch(resetNextCodeBlockToApplyIndex());
