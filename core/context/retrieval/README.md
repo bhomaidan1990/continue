@@ -74,4 +74,3 @@ node core/context/retrieval/benchmark/evaluate.mjs /tmp/retrieval-cases.jsonl 15
 It reports Hit@K, micro Recall@K, and MRR@K overall and by taskType. If paired downstream outcomes are present, it also reports task-success rates for legacy and listwise context. Hit@K is the number of queries with at least one expected path in the first K results; Recall@K is the total number of expected paths found divided by the total number of expected paths; MRR@K averages the reciprocal rank of the first expected path, using zero for misses.
 
 Keep the generated JSONL, pinned base/target SHAs, model identifiers, embedding/index configuration, and benchmark report together. The original 120-query aggregate in the PR description is an initial experiment, not a result independently reproduced by this evaluator; rerun the procedure above before using it as a release-quality claim.
-

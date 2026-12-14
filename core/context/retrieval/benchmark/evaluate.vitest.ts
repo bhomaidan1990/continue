@@ -95,4 +95,3 @@ describe("retrieval benchmark evaluator", () => {
     expect(result.downstreamTaskSuccess.deltaRate).toBeNull();
   });
 });
-

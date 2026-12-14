@@ -246,4 +246,3 @@ describe("selectChunksWithLlm", () => {
     expect(llm.chat).not.toHaveBeenCalled();
   });
 });
-
