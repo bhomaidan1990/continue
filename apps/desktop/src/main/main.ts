@@ -68,8 +68,9 @@ function gitBranch(workspace: string): Promise<string> {
 
 async function ollamaModels(): Promise<number | null> {
   try {
-    const host = process.env.OLLAMA_HOST ?? "http://localhost:11434";
-    const response = await fetch(`${host}/api/tags`, {
+    const host = process.env.OLLAMA_HOST ?? "localhost:11434";
+    const base = /^https?:\/\//.test(host) ? host : `http://${host}`;
+    const response = await fetch(`${base.replace(/\/$/, "")}/api/tags`, {
       signal: AbortSignal.timeout(2000),
     });
     return (await response.json()).models.length;
@@ -285,4 +286,7 @@ async function main() {
   await gui.loadFile(join(outDir, "gui", "index.html"));
 }
 
+if (process.platform === "linux") {
+  app.commandLine.appendSwitch("xdg-portal-required-version", "99");
+}
 void main();
