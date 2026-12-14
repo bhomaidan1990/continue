@@ -72,10 +72,7 @@
     "appId": "dev.continue.desktop",
     "productName": "Continue Desktop",
     "asar": false,
-    "linux": {
-      "icon": "../../extensions/vscode/media/icon.png",
-      "category": "Development"
-    },
+    "icon": "resources/icon.png",
     "directories": {
       "output": "dist"
     },
