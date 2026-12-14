@@ -6,6 +6,7 @@ import { isEditTool } from "../../util/toolCallState";
 import { errorToolCall, updateToolCallOutput } from "../slices/sessionSlice";
 import {
   DEFAULT_TOOL_SETTING,
+  pinnedToolPolicy,
   ToolGroupPolicies,
   ToolPolicies,
 } from "../slices/uiSlice";
@@ -36,6 +37,7 @@ export async function evaluateToolPolicy(
   allTools: Tool[],
   toolGroupSettings: ToolGroupPolicies,
   mode: string,
+  approvedDefinitions: Record<string, string> = {},
 ): Promise<EvaluatedPolicy> {
   const requestedName = toolCallState.toolCall.function.name;
 
@@ -62,10 +64,13 @@ export async function evaluateToolPolicy(
   let toolName = requestedName;
   let parsedArgs = toolCallState.parsedArgs;
   let processedArgs = toolCallState.processedArgs;
-  let basePolicy =
+  let basePolicy = pinnedToolPolicy(
     toolPolicies[requestedName] ??
-    activeTool.defaultToolPolicy ??
-    DEFAULT_TOOL_SETTING;
+      activeTool.defaultToolPolicy ??
+      DEFAULT_TOOL_SETTING,
+    activeTool,
+    approvedDefinitions,
+  );
   let displayValue: string | undefined;
 
   if (requestedName === BuiltInToolNames.CallMcpTool) {
@@ -126,10 +131,13 @@ export async function evaluateToolPolicy(
       };
     }
 
-    const targetPolicy =
+    const targetPolicy = pinnedToolPolicy(
       toolPolicies[targetTool.function.name] ??
-      targetTool.defaultToolPolicy ??
-      DEFAULT_TOOL_SETTING;
+        targetTool.defaultToolPolicy ??
+        DEFAULT_TOOL_SETTING,
+      targetTool,
+      approvedDefinitions,
+    );
     basePolicy = getMostRestrictivePolicy(basePolicy, targetPolicy);
     toolName = targetTool.function.name;
     parsedArgs = targetArgs as Record<string, unknown>;
@@ -187,6 +195,7 @@ export async function evaluateToolPolicies(
   allTools: Tool[],
   toolGroupSettings: ToolGroupPolicies,
   mode: string,
+  approvedDefinitions: Record<string, string> = {},
 ): Promise<EvaluatedPolicy[]> {
   // Check if ALL tool calls are auto-approved using dynamic evaluation
   const policyResults = await Promise.all(
@@ -199,6 +208,7 @@ export async function evaluateToolPolicies(
         allTools,
         toolGroupSettings,
         mode,
+        approvedDefinitions,
       ),
     ),
   );

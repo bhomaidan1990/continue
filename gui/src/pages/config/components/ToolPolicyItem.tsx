@@ -18,7 +18,12 @@ import {
 } from "../../../components/ui";
 import { useFontSize } from "../../../components/ui/font";
 import { useAppSelector } from "../../../redux/hooks";
-import { addTool, setToolPolicy } from "../../../redux/slices/uiSlice";
+import {
+  addTool,
+  pinnedToolPolicy,
+  setToolPolicy,
+  toolDefinition,
+} from "../../../redux/slices/uiSlice";
 
 interface ToolPolicyItemProps {
   tool: Tool;
@@ -28,9 +33,15 @@ interface ToolPolicyItemProps {
 
 export function ToolPolicyItem(props: ToolPolicyItemProps) {
   const dispatch = useDispatch();
-  const policy = useAppSelector(
+  const storedPolicy = useAppSelector(
     (state) => state.ui.toolSettings[props.tool.function.name],
   );
+  const approvedDefinitions = useAppSelector(
+    (state) => state.ui.approvedToolDefinitions,
+  );
+  const policy =
+    storedPolicy &&
+    pinnedToolPolicy(storedPolicy, props.tool, approvedDefinitions);
   const [isExpanded, setIsExpanded] = useState(false);
   const mode = useAppSelector((state) => state.session.mode);
 
@@ -126,6 +137,7 @@ export function ToolPolicyItem(props: ToolPolicyItemProps) {
                     setToolPolicy({
                       toolName: props.tool.function.name,
                       policy: newPolicy as ToolPolicy,
+                      definition: toolDefinition(props.tool),
                     }),
                   );
                 }
