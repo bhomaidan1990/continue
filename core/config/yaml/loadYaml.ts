@@ -31,6 +31,7 @@ import { modifyAnyConfigWithSharedConfig } from "../sharedConfig";
 import { convertPromptBlockToSlashCommand } from "../../commands/slash/promptBlockSlashCommand";
 import { slashCommandFromPromptFile } from "../../commands/slash/promptFileSlashCommand";
 import { loadJsonMcpConfigs } from "../../context/mcp/json/loadJsonMcpConfigs";
+import { filterUntrustedWorkspaceServers } from "../../context/mcp/workspaceTrust";
 import { getBaseToolDefinitions } from "../../tools";
 import { getCleanUriPath } from "../../util/uri";
 import { loadConfigContextProviders } from "../loadContextProviders";
@@ -159,8 +160,10 @@ export async function configYamlToContinueConfig(options: {
   ideInfo: IdeInfo;
   uniqueId: string;
   llmLogger: ILLMLogger;
+  sourceFile?: string;
 }): Promise<{ config: ContinueConfig; errors: ConfigValidationError[] }> {
-  let { unrolledAssistant, ide, ideInfo, uniqueId, llmLogger } = options;
+  let { unrolledAssistant, ide, ideInfo, uniqueId, llmLogger, sourceFile } =
+    options;
 
   const localErrors: ConfigValidationError[] = [];
 
@@ -368,7 +371,10 @@ export async function configYamlToContinueConfig(options: {
 
   const mcpOptions: InternalMcpOptions[] = (config.mcpServers ?? []).map(
     (server) =>
-      convertYamlMcpConfigToInternalMcpOptions(server, config.requestOptions),
+      convertYamlMcpConfigToInternalMcpOptions(
+        { ...server, sourceFile: server.sourceFile ?? sourceFile },
+        config.requestOptions,
+      ),
   );
   const { errors: jsonMcpErrors, mcpServers } = await loadJsonMcpConfigs(
     ide,
@@ -377,7 +383,11 @@ export async function configYamlToContinueConfig(options: {
   );
   localErrors.push(...jsonMcpErrors);
   mcpOptions.push(...mcpServers);
-  mcpManager.setConnections(mcpOptions, false, { ide });
+  mcpManager.setConnections(
+    await filterUntrustedWorkspaceServers(ide, mcpOptions, localErrors),
+    false,
+    { ide },
+  );
 
   return { config: continueConfig, errors: localErrors };
 }
@@ -424,6 +434,10 @@ export async function loadContinueConfigFromYaml(options: {
       ideInfo,
       uniqueId,
       llmLogger,
+      sourceFile:
+        packageIdentifier.uriType === "file"
+          ? packageIdentifier.fileUri
+          : undefined,
     });
 
   // Apply shared config

@@ -57,6 +57,7 @@ import {
 import { localPathToUri } from "../util/pathToUri";
 
 import { loadJsonMcpConfigs } from "../context/mcp/json/loadJsonMcpConfigs";
+import { filterUntrustedWorkspaceServers } from "../context/mcp/workspaceTrust";
 import CustomContextProviderClass from "../context/providers/CustomContextProvider";
 import { getBaseToolDefinitions, serializeTool } from "../tools";
 import { resolveRelativePathInDir } from "../util/ideUtils";
@@ -534,7 +535,11 @@ async function intermediateToFinalConfig({
     );
     errors.push(...jsonMcpErrors);
     mcpOptions.push(...mcpServers);
-    mcpManager.setConnections(mcpOptions, false, { ide });
+    mcpManager.setConnections(
+      await filterUntrustedWorkspaceServers(ide, mcpOptions, errors),
+      false,
+      { ide },
+    );
   }
 
   // Handle experimental modelRole config values for apply and edit
