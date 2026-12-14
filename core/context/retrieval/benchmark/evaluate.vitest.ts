@@ -57,6 +57,29 @@ describe("retrieval benchmark evaluator", () => {
     ).toThrow();
   });
 
+  it("compares downstream success only on paired task outcomes", () => {
+    const result = evaluateRetrievalCases([
+      {
+        query: "legacy-only task",
+        expectedPaths: ["src/a.ts"],
+        baselinePaths: ["src/a.ts"],
+        selectedPaths: ["src/a.ts"],
+        baselineTaskSuccess: true,
+      },
+      {
+        query: "listwise-only task",
+        expectedPaths: ["src/b.ts"],
+        baselinePaths: ["src/b.ts"],
+        selectedPaths: ["src/b.ts"],
+        listwiseTaskSuccess: false,
+      },
+    ]);
+
+    expect(result.downstreamTaskSuccess.baseline.evaluated).toBe(0);
+    expect(result.downstreamTaskSuccess.listwise.evaluated).toBe(0);
+    expect(result.downstreamTaskSuccess.deltaRate).toBeNull();
+  });
+
   it("does not invent downstream success scores when they are not supplied", () => {
     const result = evaluateRetrievalCases([
       {

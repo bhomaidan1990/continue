@@ -128,6 +128,26 @@ describe("selectChunksWithLlm", () => {
     expect(result).toEqual([fts[0], embeddings[0]]);
   });
 
+  it("returns the legacy fallback when token counting throws", async () => {
+    const { fts, embeddings } = baselineChunks();
+    const llm = makeLlm("4");
+    llm.countTokens = vi.fn(() => {
+      throw new Error("tokenizer unavailable");
+    });
+
+    const result = await selectChunksWithLlm(
+      "find the parser",
+      fts,
+      embeddings,
+      1,
+      1,
+      llm,
+    );
+
+    expect(result).toEqual([fts[0], embeddings[0]]);
+    expect(llm.chat).not.toHaveBeenCalled();
+  });
+
   it("aborts and falls back when the model exceeds the timeout", async () => {
     vi.useFakeTimers();
     const { fts, embeddings } = baselineChunks();

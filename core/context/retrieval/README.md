@@ -46,7 +46,7 @@ Commit subjects are only a reproducible proxy for developer requests. For a stro
 
 For every query, run the same repository revision, FTS index, embedding index/model, candidate pool settings, and final K twice: once with the legacy FTS/embedding ordering and once with listwise selection enabled. Fill baselinePaths and selectedPaths with the ordered file paths in each final context. Do not mix model versions, repository revisions, or indexing configurations within one comparison.
 
-For downstream coding quality, run the same coding model and task instructions against each context variant under the same decoding settings. Record whether the task's acceptance tests pass in baselineTaskSuccess and listwiseTaskSuccess. Use null/omit these fields when the task was not executed; the evaluator will not invent success rates.
+For downstream coding quality, run the same coding model and task instructions against each context variant under the same decoding settings. Record whether the task's acceptance tests pass in baselineTaskSuccess and listwiseTaskSuccess. The evaluator compares downstream success only for tasks with both outcomes recorded; unpaired results are excluded from both rates. Omit these fields when the task was not executed.
 
 A complete record looks like this:
 

@@ -113,12 +113,17 @@ export function evaluateRetrievalCases(cases, k = 15) {
     }),
   );
 
+  const pairedTaskCases = cases.filter(
+    (item) =>
+      typeof item.baselineTaskSuccess === "boolean" &&
+      typeof item.listwiseTaskSuccess === "boolean",
+  );
   const baselineTaskSuccess = summarizeTaskSuccess(
-    cases,
+    pairedTaskCases,
     "baselineTaskSuccess",
   );
   const listwiseTaskSuccess = summarizeTaskSuccess(
-    cases,
+    pairedTaskCases,
     "listwiseTaskSuccess",
   );
 
