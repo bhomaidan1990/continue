@@ -28,7 +28,7 @@ concurrency:
 jobs:
   package:
     name: Package and release desktop app
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 60
     permissions:
       contents: write
