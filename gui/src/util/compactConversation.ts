@@ -5,14 +5,21 @@ import {
   setCompactionLoading,
   deleteCompaction,
 } from "../redux/slices/sessionSlice";
-import { loadSession, saveCurrentSession } from "../redux/thunks/session";
+import {
+  autosaveCurrentSession,
+  loadSession,
+  saveCurrentSession,
+} from "../redux/thunks/session";
 
 export const useCompactConversation = () => {
   const dispatch = useAppDispatch();
   const ideMessenger = useContext(IdeMessengerContext);
   const currentSessionId = useAppSelector((state) => state.session.id);
 
-  return async (index: number) => {
+  return async (
+    index: number,
+    trigger: "manual" | "auto" | "slash" = "manual",
+  ) => {
     if (!currentSessionId) {
       return;
     }
@@ -21,13 +28,17 @@ export const useCompactConversation = () => {
       // Set loading state
       dispatch(setCompactionLoading({ index, loading: true }));
 
+      // Core compacts the persisted session; make sure it is current.
+      await dispatch(autosaveCurrentSession());
+
       await ideMessenger.request("conversation/compact", {
         index,
         sessionId: currentSessionId,
+        trigger,
       });
 
       // Reload the current session to refresh the conversation state
-      dispatch(
+      await dispatch(
         loadSession({
           sessionId: currentSessionId,
           saveCurrentSession: false,
