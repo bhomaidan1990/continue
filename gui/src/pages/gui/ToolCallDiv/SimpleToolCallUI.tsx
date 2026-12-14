@@ -8,7 +8,11 @@ import { IdeMessengerContext } from "../../../context/IdeMessenger";
 import { ToggleWithIcon } from "./ToggleWithIcon";
 import { ToolCallStatusMessage } from "./ToolCallStatusMessage";
 import { ToolTruncateHistoryIcon } from "./ToolTruncateHistoryIcon";
-import { toolCallStateToContextItems } from "./utils";
+import {
+  getStatusIcon,
+  getToolCallError,
+  toolCallStateToContextItems,
+} from "./utils";
 
 interface SimpleToolCallUIProps {
   toolCallState: ToolCallState;
@@ -30,6 +34,7 @@ export function SimpleToolCallUI({
   }, [toolCallState]);
 
   const [open, setOpen] = useState(false);
+  const error = getToolCallError(toolCallState);
 
   const isToggleable = shownContextItems.length > 1;
   const isSingleItem = shownContextItems.length === 1;
@@ -45,7 +50,10 @@ export function SimpleToolCallUI({
   }
 
   return (
-    <div className="mt-1 flex flex-col px-4">
+    <div
+      className={`tool-call-card flex flex-col ${toolCallState.status === "errored" ? "errored" : ""}`}
+      data-testid="tool-call-card"
+    >
       <div className="flex min-w-0 flex-row items-center justify-between gap-2">
         <div
           className={`text-description flex min-w-0 flex-row items-center justify-between gap-1.5 text-xs transition-colors duration-200 ease-in-out ${
@@ -63,10 +71,16 @@ export function SimpleToolCallUI({
           <ToolCallStatusMessage tool={tool} toolCallState={toolCallState} />
         </div>
 
-        {!!toolCallState.output?.length && (
-          <ToolTruncateHistoryIcon historyIndex={historyIndex} />
-        )}
+        <div className="flex flex-shrink-0 items-center gap-1.5">
+          {!!toolCallState.output?.length && (
+            <ToolTruncateHistoryIcon historyIndex={historyIndex} />
+          )}
+          <div className="h-3.5 w-3.5" data-testid="tool-call-status">
+            {getStatusIcon(toolCallState.status)}
+          </div>
+        </div>
       </div>
+      {error && <div className="tool-call-error">{error}</div>}
 
       {isToggleable && (
         <div

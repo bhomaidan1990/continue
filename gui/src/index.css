@@ -146,3 +146,120 @@ body {
   font-weight: 600;
   letter-spacing: 0.02em;
 }
+
+.agent-activity-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 8px 6px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--vscode-panel-border, #80808040);
+  border-radius: 10px;
+  background: var(--vscode-input-background, #80808014);
+  font-size: 12px;
+}
+
+.agent-activity-bar.needs-user {
+  border-color: var(--vscode-editorWarning-foreground, #e0a030);
+}
+
+.agent-activity-pulse {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--vscode-button-background, #4d7cfe);
+  animation: agent-activity-pulse 1.4s ease-in-out infinite;
+}
+
+.needs-user .agent-activity-pulse {
+  background: var(--vscode-editorWarning-foreground, #e0a030);
+}
+
+@keyframes agent-activity-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+}
+
+.agent-activity-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: linear-gradient(
+    90deg,
+    var(--vscode-foreground, #ccc) 40%,
+    var(--vscode-descriptionForeground, #888) 50%,
+    var(--vscode-foreground, #ccc) 60%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: agent-activity-shimmer 2.4s linear infinite;
+}
+
+@keyframes agent-activity-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.agent-activity-meta {
+  color: var(--vscode-descriptionForeground, #888);
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-activity-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border: 1px solid var(--vscode-panel-border, #80808040);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--vscode-foreground, #ccc);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.agent-activity-stop:hover {
+  border-color: var(--vscode-editorError-foreground, #f14c4c);
+  color: var(--vscode-editorError-foreground, #f14c4c);
+}
+
+.tool-call-card {
+  margin: 4px 16px;
+  padding: 7px 10px;
+  border: 1px solid var(--vscode-panel-border, #80808030);
+  border-radius: 10px;
+  background: var(--vscode-input-background, #80808010);
+}
+
+.tool-call-card.errored {
+  border-color: color-mix(
+    in srgb,
+    var(--vscode-editorError-foreground, #f14c4c) 45%,
+    transparent
+  );
+}
+
+.tool-call-card .tool-call-error {
+  margin-top: 6px;
+  padding-left: 22px;
+  color: var(--vscode-editorError-foreground, #f14c4c);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

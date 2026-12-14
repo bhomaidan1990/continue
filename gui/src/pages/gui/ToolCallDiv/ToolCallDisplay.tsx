@@ -3,7 +3,7 @@ import { useContext, useMemo } from "react";
 import { openContextItem } from "../../../components/mainInput/belowMainInput/ContextItemsPeek";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
 import { ToolCallStatusMessage } from "./ToolCallStatusMessage";
-import { toolCallStateToContextItems } from "./utils";
+import { getToolCallError, toolCallStateToContextItems } from "./utils";
 import { ToolTruncateHistoryIcon } from "./ToolTruncateHistoryIcon";
 
 interface ToolCallDisplayProps {
@@ -28,6 +28,7 @@ export function ToolCallDisplay({
   }, [toolCallState]);
 
   const isClickable = shownContextItems.length > 0;
+  const error = getToolCallError(toolCallState);
 
   function handleClick() {
     if (shownContextItems.length > 0) {
@@ -35,7 +36,10 @@ export function ToolCallDisplay({
     }
   }
   return (
-    <div className="flex flex-col justify-center px-4">
+    <div
+      className={`tool-call-card flex flex-col justify-center ${toolCallState.status === "errored" ? "errored" : ""}`}
+      data-testid="tool-call-card"
+    >
       <div className="mb-2 flex flex-col">
         <div className="flex flex-row items-start justify-between gap-1.5">
           <div
@@ -57,6 +61,7 @@ export function ToolCallDisplay({
           )}
         </div>
       </div>
+      {error && <div className="tool-call-error">{error}</div>}
       <div>{children}</div>
     </div>
   );
