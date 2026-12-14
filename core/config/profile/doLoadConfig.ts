@@ -20,6 +20,7 @@ import { stringifyMcpPrompt } from "../../commands/slash/mcpSlashCommand";
 import { convertRuleBlockToSlashCommand } from "../../commands/slash/ruleBlockSlashCommand";
 import { MCPManagerSingleton } from "../../context/mcp/MCPManagerSingleton";
 import MCPContextProvider from "../../context/providers/MCPContextProvider";
+import { recipeSlashCommand } from "../../commands/slash/recipeSlashCommand";
 import { initSlashCommand } from "../../promptFiles/initPrompt";
 import { getConfigDependentToolDefinitions } from "../../tools";
 import { encodeMCPToolUri } from "../../tools/callTool";
@@ -170,6 +171,8 @@ export default async function doLoadConfig(options: {
   }
 
   newConfig.slashCommands.push(initSlashCommand);
+  // Inert until explicitly invoked; does not read/run workspace recipes.
+  newConfig.slashCommands.push(recipeSlashCommand);
 
   // Show deprecation warnings for providers
   const globalContext = new GlobalContext();
@@ -294,6 +297,7 @@ export default async function doLoadConfig(options: {
       rules: newConfig.rules,
       enableExperimentalTools:
         newConfig.experimental?.enableExperimentalTools ?? false,
+      enableSubagents: newConfig.experimental?.enableSubagents ?? false,
       isRemote: await ide.isWorkspaceRemote(),
       modelName: newConfig.selectedModelByRole.chat?.model,
       ide,

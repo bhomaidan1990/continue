@@ -60,6 +60,8 @@ import type {
   ScheduleRun,
   SchedulerState,
 } from "../scheduler/types";
+import type { Recipe, RecipeListResult, RecipeSource } from "../recipes/types";
+import type { SessionLike } from "../recipes/sessionToRecipe";
 import { NextEditOutcome } from "../nextEdit/types";
 import { ContinueErrorReason } from "../util/errors";
 
@@ -201,6 +203,21 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     },
     void,
   ];
+  // Recipes (explicit list/save only; listing never executes a recipe)
+  "recipes/list": [undefined, RecipeListResult];
+  "recipes/save": [
+    { recipe: Recipe; scope: RecipeSource; overwrite?: boolean },
+    { path: string },
+  ];
+  "recipes/saveSession": [
+    {
+      session: SessionLike;
+      name?: string;
+      scope?: RecipeSource;
+      overwrite?: boolean;
+    },
+    { path: string; recipe: Recipe },
+  ];
   "context/getSymbolsForFiles": [{ uris: string[] }, FileSymbolMap];
   "context/loadSubmenuItems": [{ title: string }, ContextSubmenuItem[]];
   "autocomplete/complete": [AutocompleteInput, string[]];
@@ -288,6 +305,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     {
       index: number;
       sessionId: string;
+      trigger?: "manual" | "auto" | "slash";
     },
     string | undefined,
   ];

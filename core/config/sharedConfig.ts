@@ -20,9 +20,13 @@ export const sharedConfigSchema = z
     promptPath: z.string(),
     useCurrentFileAsContext: z.boolean(),
     enableExperimentalTools: z.boolean(),
+    enableSubagents: z.boolean(),
+    subagentMaxParallel: z.number(),
     onlyUseSystemMessageTools: z.boolean(),
     codebaseToolCallingOnly: z.boolean(),
     enableStaticContextualization: z.boolean(),
+    autoCompactEnabled: z.boolean(),
+    autoCompactThresholdPercent: z.number().min(50).max(95),
 
     // `ui` in `ContinueConfig`
     showSessionTabs: z.boolean(),
@@ -168,6 +172,15 @@ export function modifyAnyConfigWithSharedConfig<
       sharedConfig.enableExperimentalTools;
   }
 
+  if (sharedConfig.enableSubagents !== undefined) {
+    configCopy.experimental.enableSubagents = sharedConfig.enableSubagents;
+  }
+
+  if (sharedConfig.subagentMaxParallel !== undefined) {
+    configCopy.experimental.subagentMaxParallel =
+      sharedConfig.subagentMaxParallel;
+  }
+
   if (sharedConfig.promptPath !== undefined) {
     configCopy.experimental.promptPath = sharedConfig.promptPath;
   }
@@ -195,6 +208,14 @@ export function modifyAnyConfigWithSharedConfig<
   if (sharedConfig.enableStaticContextualization !== undefined) {
     configCopy.experimental.enableStaticContextualization =
       sharedConfig.enableStaticContextualization;
+  }
+  if (sharedConfig.autoCompactEnabled !== undefined) {
+    configCopy.experimental.autoCompactEnabled =
+      sharedConfig.autoCompactEnabled;
+  }
+  if (sharedConfig.autoCompactThresholdPercent !== undefined) {
+    configCopy.experimental.autoCompactThresholdPercent =
+      sharedConfig.autoCompactThresholdPercent;
   }
 
   return configCopy;

@@ -15,7 +15,9 @@ import {
   messageHasToolCallId,
 } from "./messages.js";
 
+import { summarizeOldToolOutputs } from "../util/compactionPolicy.js";
 import { renderChatMessage } from "../util/messageContent.js";
+import { computeContextTokenBreakdown } from "./contextAccounting.js";
 import { AsyncEncoder, LlamaAsyncEncoder } from "./asyncEncoder.js";
 import { DEFAULT_PRUNING_LENGTH } from "./constants.js";
 import { getAdjustedTokenCountFromModel } from "./getAdjustedTokenCount.js";
@@ -438,6 +440,11 @@ function compileChatMessages({
 
   let msgsCopy: ChatMessage[] = msgs.map((m) => ({ ...m }));
 
+  // Summarize older tool outputs in the request copy only; chat history
+  // keeps the originals (visible/reversible in the GUI).
+  const summarized = summarizeOldToolOutputs(msgsCopy);
+  msgsCopy = summarized.messages;
+
   // If images not supported, convert MessagePart[] to string
   if (!supportsImages) {
     for (const msg of msgsCopy) {
@@ -518,15 +525,18 @@ function compileChatMessages({
     };
   });
 
+  let prunedTokens = 0;
   while (historyWithTokens.length > 0 && currentTotal > inputTokensAvailable) {
     const message = historyWithTokens.shift()!;
     currentTotal -= message.tokens;
+    prunedTokens += message.tokens;
     didPrune = true;
 
     // At this point make sure no latent tool response without corresponding call
     while (historyWithTokens[0]?.role === "tool") {
       const message = historyWithTokens.shift()!;
       currentTotal -= message.tokens;
+      prunedTokens += message.tokens;
     }
   }
 
@@ -543,10 +553,25 @@ function compileChatMessages({
   const availableTokens =
     contextLength - countingSafetyBuffer - minOutputTokens;
   const contextPercentage = inputTokens / availableTokens;
+  const breakdown = computeContextTokenBreakdown({
+    counters: {
+      countMessageTokens: (message) =>
+        countChatMessageTokens(modelName, message),
+      countTextTokens: (text) => countTokens(text, modelName),
+      countToolDefinitionTokens: (t) => countToolsTokens(t, modelName),
+    },
+    messages: reassembled,
+    tools,
+    contextLength,
+    availableTokens,
+    prunedTokens,
+    summarizedToolOutputs: summarized.summarizedCount,
+  });
   return {
     compiledChatMessages: reassembled,
     didPrune,
     contextPercentage,
+    breakdown,
   };
 }
 
@@ -559,7 +584,9 @@ async function cleanupAsyncEncoders(): Promise<void> {
 export {
   cleanupAsyncEncoders,
   compileChatMessages,
+  countChatMessageTokens,
   countTokens,
+  countToolsTokens,
   countTokensAsync,
   extractToolSequence,
   pruneLinesFromBottom,

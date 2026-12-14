@@ -3,6 +3,12 @@ import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { RuleWithSource, Tool } from "core";
 import { BUILT_IN_GROUP_NAME } from "core/tools/builtIn";
 import {
+  MAX_PERMISSION_AUDIT_ENTRIES,
+  PermissionAuditEntry,
+  PermissionMode,
+  PermissionRule,
+} from "core/tools/permissions/permissionModes";
+import {
   defaultOnboardingCardState,
   OnboardingCardState,
 } from "../../components/OnboardingCard";
@@ -30,6 +36,16 @@ type UIState = {
   ruleSettings: RulePolicies;
   reasoningSettings: ReasoningSettings;
   ttsActive: boolean;
+  /**
+   * MCP server names the active recipe restricts the session to.
+   * null = inherit current access. Runtime-only (not persisted).
+   */
+  activeRecipeMcpServers: string[] | null;
+  permissionMode: PermissionMode;
+  permissionRules: PermissionRule[];
+  permissionAuditLog: PermissionAuditEntry[];
+  /** Session id the user explicitly opted into Autonomous for. Never persisted. */
+  autonomousOptInSessionId: string | null;
 };
 
 export const DEFAULT_TOOL_SETTING: ToolPolicy = "allowedWithPermission";
@@ -70,6 +86,12 @@ export const DEFAULT_UI_SLICE: UIState = {
   },
   ruleSettings: {},
   reasoningSettings: {},
+  activeRecipeMcpServers: null,
+  // Smart preserves prior defaults: reads auto-approve, write/shell ask.
+  permissionMode: "smart",
+  permissionRules: [],
+  permissionAuditLog: [],
+  autonomousOptInSessionId: null,
 };
 
 export const uiSlice = createSlice({
@@ -170,6 +192,58 @@ export const uiSlice = createSlice({
     setTTSActive: (state, { payload }: PayloadAction<boolean>) => {
       state.ttsActive = payload;
     },
+    setActiveRecipeMcpServers: (
+      state,
+      action: PayloadAction<string[] | null>,
+    ) => {
+      state.activeRecipeMcpServers = action.payload;
+    },
+    setPermissionMode: (state, action: PayloadAction<PermissionMode>) => {
+      state.permissionMode = action.payload;
+      if (action.payload !== "autonomous") {
+        state.autonomousOptInSessionId = null;
+      }
+    },
+    optInAutonomous: (state, action: PayloadAction<string>) => {
+      state.permissionMode = "autonomous";
+      state.autonomousOptInSessionId = action.payload;
+    },
+    clearAutonomousOptIn: (state) => {
+      state.autonomousOptInSessionId = null;
+    },
+    addPermissionRule: (state, action: PayloadAction<PermissionRule>) => {
+      const rule = action.payload;
+      state.permissionRules = state.permissionRules.filter(
+        (r) =>
+          !(
+            r.toolName === rule.toolName &&
+            (r.argPattern ?? "") === (rule.argPattern ?? "")
+          ),
+      );
+      state.permissionRules.push(rule);
+    },
+    removePermissionRule: (state, action: PayloadAction<string>) => {
+      state.permissionRules = state.permissionRules.filter(
+        (r) => r.id !== action.payload,
+      );
+    },
+    clearPermissionRules: (state) => {
+      state.permissionRules = [];
+    },
+    addPermissionAudit: (
+      state,
+      action: PayloadAction<PermissionAuditEntry>,
+    ) => {
+      state.permissionAuditLog.push(action.payload);
+      if (state.permissionAuditLog.length > MAX_PERMISSION_AUDIT_ENTRIES) {
+        state.permissionAuditLog = state.permissionAuditLog.slice(
+          -MAX_PERMISSION_AUDIT_ENTRIES,
+        );
+      }
+    },
+    clearPermissionAudit: (state) => {
+      state.permissionAuditLog = [];
+    },
     setReasoningSetting: (
       state,
       action: PayloadAction<{ modelTitle: string; enabled: boolean }>,
@@ -194,6 +268,15 @@ export const {
   toggleRuleSetting,
   setTTSActive,
   setReasoningSetting,
+  setActiveRecipeMcpServers,
+  setPermissionMode,
+  optInAutonomous,
+  clearAutonomousOptIn,
+  addPermissionRule,
+  removePermissionRule,
+  clearPermissionRules,
+  addPermissionAudit,
+  clearPermissionAudit,
 } = uiSlice.actions;
 
 export default uiSlice.reducer;

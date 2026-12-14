@@ -51,7 +51,12 @@ export default function ConversationSummary(props: ConversationSummaryProps) {
           ) : (
             <ChevronDownIcon className="h-3 w-3" />
           )}
-          <span className="flex-1">Conversation Summary</span>
+          <span className="flex-1">
+            Conversation Summary
+            {props.item.compaction
+              ? ` (${props.item.compaction.trigger}, ${props.item.compaction.coveredMessageCount} messages)`
+              : ""}
+          </span>
           <HeaderButtonWithToolTip
             text="Delete summary"
             onClick={(e) => {
@@ -65,6 +70,10 @@ export default function ConversationSummary(props: ConversationSummaryProps) {
         {open && (
           <>
             <div className="border-border border-0 border-t border-solid"></div>
+            <div className="text-description px-3 pt-2 text-xs">
+              Original messages above are dimmed but kept. Delete this summary
+              to revert to the full history.
+            </div>
             <div className="max-h-[400px] overflow-y-auto px-3 pb-3 pt-2">
               <StyledMarkdownPreview
                 isRenderingInStepContainer
