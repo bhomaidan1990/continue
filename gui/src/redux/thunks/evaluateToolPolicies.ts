@@ -165,6 +165,16 @@ export async function evaluateToolPolicy(
     displayValue = `${targetTool.group}/${mcpToolName}`;
   }
 
+  // A disabled base policy (per-tool setting, trust/pinning downgrade to
+  // disabled, Plan mode) is final; never ask core to re-evaluate it.
+  if (basePolicy === "disabled") {
+    return {
+      policy: "disabled",
+      displayValue: displayValue ?? toolName,
+      toolCallState,
+    };
+  }
+
   // Permission modes (Manual/Smart/Autonomous) + remembered rules. The
   // decision becomes the effective base policy; core dynamic evaluation
   // (terminal security, file access) can still only restrict it further,
@@ -224,9 +234,7 @@ export async function evaluateToolPolicy(
 
   // Ensure dynamic policy cannot be more lenient than base policy
   // Policy hierarchy (most restrictive to least): disabled > allowedWithPermission > allowedWithoutPermission
-  if (basePolicy === "disabled") {
-    return { policy: "disabled", displayValue, toolCallState }; // Cannot override disabled
-  }
+  // (disabled base policy already returned above; it cannot be overridden)
   if (
     basePolicy === "allowedWithPermission" &&
     dynamicPolicy === "allowedWithoutPermission"

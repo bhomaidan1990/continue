@@ -287,3 +287,17 @@ describe("audit log redaction", () => {
     expect(entry.argSummary).not.toContain("secret-content");
   });
 });
+
+describe("explicit per-tool ask setting", () => {
+  it("smart does not auto-approve a read tool the user set to ask-first", () => {
+    const d = decidePermission(
+      base({
+        toolName: "grep_search",
+        basePolicy: "allowedWithPermission",
+        defaultToolPolicy: "allowedWithoutPermission",
+      }),
+    );
+    expect(d.policy).toBe("allowedWithPermission");
+    expect(d.reason).toBe("explicit-tool-ask");
+  });
+});

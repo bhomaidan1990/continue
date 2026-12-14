@@ -246,7 +246,11 @@ describe("permission modes integration", () => {
 
   it("smart auto-approves grep, asks for shell, and audit-logs the auto-approval", async () => {
     const grep = builtIn("grep_search", "allowedWithoutPermission", true);
-    const smart = { mode: "smart" as const, rules: [], autonomousOptedIn: false };
+    const smart = {
+      mode: "smart" as const,
+      rules: [],
+      autonomousOptedIn: false,
+    };
     const read = await evaluateToolPolicy(
       { request: echoPolicy() } as any,
       [grep],

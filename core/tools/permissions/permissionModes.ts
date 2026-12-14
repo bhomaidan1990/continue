@@ -48,6 +48,7 @@ export type PermissionReason =
   | "smart-read-auto"
   | "smart-ask"
   | "explicit-tool-auto"
+  | "explicit-tool-ask"
   | "autonomous-auto"
   | "autonomous-not-opted-in"
   | "mcp-pinning-ask";
@@ -196,8 +197,9 @@ export function validatePermissionRule(
 }
 
 const SECRET_PATTERNS: RegExp[] = [
-  /\b(api[_-]?key|access[_-]?token|auth[_-]?token|token|secret|password|passwd|authorization)\b\s*[:=]?\s*\S+/gi,
+  // Bearer first: "Authorization: Bearer <token>" must not leave the token.
   /\bbearer\s+\S+/gi,
+  /\b(api[_-]?key|access[_-]?token|auth[_-]?token|token|secret|password|passwd|authorization)\b\s*[:=]?\s*\S+/gi,
   // Long opaque blobs (hex/base64-ish) are likely keys or hashes.
   /\b[A-Za-z0-9+/=_-]{32,}\b/g,
 ];
@@ -258,6 +260,11 @@ export function decidePermission(input: PermissionInput): PermissionDecision {
     input.basePolicy === "allowedWithoutPermission" &&
     input.defaultToolPolicy !== undefined &&
     input.defaultToolPolicy !== "allowedWithoutPermission";
+  // User explicitly set this tool to ask-first although its default is
+  // auto-approve; Smart must not silently override that choice.
+  const explicitToolAsk =
+    input.basePolicy === "allowedWithPermission" &&
+    input.defaultToolPolicy === "allowedWithoutPermission";
 
   switch (input.mode) {
     case "manual":
@@ -265,6 +272,9 @@ export function decidePermission(input: PermissionInput): PermissionDecision {
     case "autonomous": {
       if (!input.autonomousOptedIn) {
         // Fail closed: no opt-in for this session, behave like Smart.
+        if (explicitToolAsk) {
+          return decide("allowedWithPermission", "explicit-tool-ask");
+        }
         if (risk === "read") {
           return decide("allowedWithoutPermission", "smart-read-auto");
         }
@@ -284,6 +294,9 @@ export function decidePermission(input: PermissionInput): PermissionDecision {
     }
     case "smart":
     default: {
+      if (explicitToolAsk) {
+        return decide("allowedWithPermission", "explicit-tool-ask");
+      }
       if (risk === "read") {
         return decide("allowedWithoutPermission", "smart-read-auto");
       }

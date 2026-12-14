@@ -33,9 +33,7 @@ export function PermissionsSection() {
   const dispatch = useAppDispatch();
   const mode = useAppSelector((store) => store.ui.permissionMode ?? "smart");
   const rules = useAppSelector((store) => store.ui.permissionRules ?? []);
-  const auditLog = useAppSelector(
-    (store) => store.ui.permissionAuditLog ?? [],
-  );
+  const auditLog = useAppSelector((store) => store.ui.permissionAuditLog ?? []);
   const sessionId = useAppSelector((store) => store.session.id);
   const optedIn = useAppSelector(
     (store) =>
@@ -137,9 +135,9 @@ export function PermissionsSection() {
           <h3 className="my-0 text-sm font-medium">Remembered rules</h3>
           <p className="text-description mt-1 text-xs">
             Allow/deny per tool. For run_terminal_command an optional argument
-            pattern matches a command prefix (e.g. "git status") or glob
-            (e.g. "npm run *"). Deny rules win over allow rules and over
-            Autonomous mode. Rules persist across sessions.
+            pattern matches a command prefix (e.g. "git status") or glob (e.g.
+            "npm run *"). Deny rules win over allow rules and over Autonomous
+            mode. Rules persist across sessions.
           </p>
           {rules.length === 0 ? (
             <Card>
@@ -209,12 +207,10 @@ export function PermissionsSection() {
         </section>
 
         <section>
-          <h3 className="my-0 text-sm font-medium">
-            Auto-approval audit log
-          </h3>
+          <h3 className="my-0 text-sm font-medium">Auto-approval audit log</h3>
           <p className="text-description mt-1 text-xs">
-            Most recent auto-approvals (mode, risk, reason). Argument values
-            are never recorded; shell commands are redacted and truncated.
+            Most recent auto-approvals (mode, risk, reason). Argument values are
+            never recorded; shell commands are redacted and truncated.
           </p>
           {auditLog.length === 0 ? (
             <Card>
