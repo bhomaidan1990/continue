@@ -42,9 +42,7 @@ await esbuild.build({
   platform: "node",
   target: "node24",
   sourcemap: true,
-  inject: [
-    join(repoDir, "extensions", "vscode", "scripts", "importMetaUrl.js"),
-  ],
+  inject: [join(appDir, "scripts", "importMetaUrl.js")],
   define: { "import.meta.url": "importMetaUrl" },
   plugins: [bundleCoreSource],
   logLevel: "warning",
@@ -77,7 +75,7 @@ cpSync(
   { recursive: true, dereference: true },
 );
 cpSync(
-  join(repoDir, "extensions", "vscode", "models", "all-MiniLM-L6-v2"),
+  join(coreDir, "models", "all-MiniLM-L6-v2"),
   join(appDir, "models", "all-MiniLM-L6-v2"),
   { recursive: true },
 );
