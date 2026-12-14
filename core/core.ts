@@ -8,6 +8,10 @@ import {
   prevFilepaths,
 } from "./autocomplete/util/openedFilesLruCache";
 import { ConfigHandler } from "./config/ConfigHandler";
+import {
+  addCustomProviderModel,
+  testCustomProviderConnection,
+} from "./config/customProvider";
 import { addModel, deleteModel } from "./config/util";
 import { DevDataSqliteDb } from "./data/devdataSqlite";
 import { DataLogger } from "./data/log";
@@ -362,6 +366,24 @@ export class Core {
       void this.configHandler.reloadConfig(
         "Model added (config/addModel message)",
       );
+    });
+
+    on("config/testCustomProvider", async (msg) => {
+      // Never log msg.data: it may contain a plaintext token.
+      return testCustomProviderConnection({
+        apiBase: msg.data.apiBase,
+        apiKey: msg.data.apiKey,
+      });
+    });
+
+    on("config/addCustomProviderModel", async (msg) => {
+      const result = addCustomProviderModel(msg.data);
+      if (result.added) {
+        void this.configHandler.reloadConfig(
+          "Custom provider model added (config/addCustomProviderModel message)",
+        );
+      }
+      return result;
     });
 
     on("config/deleteModel", (msg) => {

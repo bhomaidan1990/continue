@@ -10,6 +10,11 @@ import {
   AutocompleteInput,
   RecentlyEditedRange,
 } from "../autocomplete/util/types";
+import type {
+  AddCustomProviderModelInput,
+  AddCustomProviderModelResult,
+  CustomProviderTestResult,
+} from "../config/customProvider";
 import { ProfileDescription } from "../config/ProfileLifecycleManager";
 import { SharedConfigSchema } from "../config/sharedConfig";
 import { GlobalContextModelSelections } from "../util/GlobalContext";
@@ -100,6 +105,17 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     },
   ];
   "config/deleteModel": [{ title: string }, void];
+  // Custom OpenAI-compatible provider (Settings GUI). The token travels
+  // GUI -> core once and is stored in ~/.continue/.env; it is never
+  // written to config.yaml (only a ${{ secrets.NAME }} reference is).
+  "config/testCustomProvider": [
+    { apiBase: string; apiKey?: string },
+    CustomProviderTestResult,
+  ];
+  "config/addCustomProviderModel": [
+    AddCustomProviderModelInput,
+    AddCustomProviderModelResult,
+  ];
   "config/refreshProfiles": [
     (
       | undefined

@@ -13,6 +13,7 @@ import { updateSelectedModelByRole } from "../../../redux/thunks/updateSelectedM
 import { getMetaKeyLabel, isJetBrains } from "../../../util";
 import { ConfigHeader } from "../components/ConfigHeader";
 import { ModelRoleRow } from "../components/ModelRoleRow";
+import { CustomProviderSection } from "./CustomProviderSection";
 
 const MODEL_DOCS_URLS = {
   chat: {
@@ -216,6 +217,8 @@ export function ModelsSection() {
           </div>
         </Toggle>
       </Card>
+
+      <CustomProviderSection />
     </div>
   );
 }
