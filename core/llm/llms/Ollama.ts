@@ -749,6 +749,8 @@ class Ollama extends BaseLLM implements ModelInstaller {
     }
   }
 
+  detectedCapabilities: Record<string, string[]> = {};
+
   async listModels(): Promise<string[]> {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
@@ -779,6 +781,9 @@ class Ollama extends BaseLLM implements ModelInstaller {
             const capabilities: string[] | undefined = show.ok
               ? (await show.json()).capabilities
               : undefined;
+            if (capabilities) {
+              this.detectedCapabilities[name] = capabilities;
+            }
             return !capabilities || capabilities.includes("completion");
           } catch {
             return true;

@@ -37,6 +37,7 @@ type UIState = {
   ruleSettings: RulePolicies;
   reasoningSettings: ReasoningSettings;
   ttsActive: boolean;
+  isHistoryOpen: boolean;
   /**
    * MCP server names the active recipe restricts the session to.
    * null = inherit current access. Runtime-only (not persisted).
@@ -80,6 +81,7 @@ export const DEFAULT_UI_SLICE: UIState = {
     getLocalStorage(LocalStorageKey.HasDismissedExploreDialog) ?? false,
   shouldAddFileForEditing: false,
   ttsActive: false,
+  isHistoryOpen: false,
   toolSettings: {},
   approvedToolDefinitions: {},
   toolGroupSettings: {
@@ -227,6 +229,9 @@ export const uiSlice = createSlice({
           break;
       }
     },
+    toggleHistoryPanel: (state) => {
+      state.isHistoryOpen = !state.isHistoryOpen;
+    },
     setTTSActive: (state, { payload }: PayloadAction<boolean>) => {
       state.ttsActive = payload;
     },
@@ -305,6 +310,7 @@ export const {
   addRule,
   toggleRuleSetting,
   setTTSActive,
+  toggleHistoryPanel,
   setReasoningSetting,
   setActiveRecipeMcpServers,
   setPermissionMode,

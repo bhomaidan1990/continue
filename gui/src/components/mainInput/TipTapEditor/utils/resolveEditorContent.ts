@@ -190,6 +190,7 @@ async function gatherContextItems({
   // noContext modifier adds currently open file if it's not already present
   if (
     !modifiers.noContext &&
+    getState().config.config.experimental?.useCurrentFileAsContext &&
     !deduplicatedInputs.some((item) => item.provider === "currentFile")
   ) {
     const currentFileResponse = await ideMessenger.request(

@@ -39,6 +39,7 @@ describe("ChatDescriber", () => {
       await ChatDescriber.describe(testLLM, completionOptions, message);
 
       expect(completionOptions.maxTokens).toBe(ChatDescriber.maxTokens);
+      expect(completionOptions.reasoning).toBe(false);
     });
 
     it("should return processed content from the model response", async () => {

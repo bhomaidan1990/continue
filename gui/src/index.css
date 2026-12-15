@@ -240,11 +240,14 @@ body {
 }
 
 .tool-call-card {
-  margin: 4px 16px;
-  padding: 7px 10px;
-  border: 1px solid var(--vscode-panel-border, #80808030);
-  border-radius: 10px;
-  background: var(--vscode-input-background, #80808010);
+  margin: 1px 16px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+.tool-call-card:hover {
+  background: var(--vscode-list-hoverBackground, #80808018);
 }
 
 .tool-call-card.errored {

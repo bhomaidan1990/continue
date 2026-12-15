@@ -6,12 +6,17 @@ const History = lazy(() =>
   })),
 );
 import { ToolRail } from "../../components/ToolRail";
+import { useAppSelector } from "../../redux/hooks";
 import { Chat } from "./Chat";
 
 export default function GUI() {
+  const isHistoryOpen = useAppSelector((state) => state.ui.isHistoryOpen);
   return (
     <div className="flex min-h-0 w-screen flex-row overflow-x-hidden">
-      <aside className="no-scrollbar hidden min-h-0 w-96 overflow-y-auto border-0 border-r border-solid border-vsc-input-border 4xl:flex">
+      <aside
+        data-testid="history-panel"
+        className={`no-scrollbar min-h-0 w-96 max-w-[50%] overflow-y-auto border-0 border-r border-solid border-vsc-input-border ${isHistoryOpen ? "flex" : "hidden 4xl:flex"}`}
+      >
         <Suspense fallback={null}>
           <History />
         </Suspense>
