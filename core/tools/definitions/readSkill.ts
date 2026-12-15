@@ -3,7 +3,11 @@ import { loadMarkdownSkills } from "../../config/markdown/loadMarkdownSkills";
 import { BUILT_IN_GROUP_NAME, BuiltInToolNames } from "../builtIn";
 
 export const readSkillTool: GetTool = async (params) => {
-  const { skills } = await loadMarkdownSkills(params.ide);
+  // Progressive disclosure: advertise name/description only; full
+  // instructions and resources load on demand in readSkillImpl.
+  const { skills } = await loadMarkdownSkills(params.ide, {
+    includeContent: false,
+  });
   return {
     type: "function",
     displayTitle: "Read Skill",

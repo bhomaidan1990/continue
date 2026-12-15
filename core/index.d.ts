@@ -2177,6 +2177,22 @@ export interface Skill {
   content: string;
   files: string[];
   license?: string;
+  /** Agent Skills optional frontmatter: environment requirements. */
+  compatibility?: string;
+  /** Agent Skills optional frontmatter: arbitrary string metadata. */
+  metadata?: Record<string, string>;
+  /**
+   * Agent Skills experimental `allowed-tools`, preserved declaratively.
+   * It grants no permissions; existing tool authorization remains
+   * authoritative.
+   */
+  allowedTools?: string;
+  /** Full raw SKILL.md frontmatter, including unknown fields. */
+  frontmatter?: Record<string, unknown>;
+  /** Where the skill was discovered. */
+  scope?: "workspace" | "user";
+  /** URI of the skill directory containing SKILL.md. */
+  directory?: string;
 }
 
 export interface CompleteOnboardingPayload {

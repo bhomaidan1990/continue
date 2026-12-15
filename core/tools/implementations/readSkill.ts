@@ -20,6 +20,12 @@ export const readSkillImpl: ToolImpl = async (args, extras) => {
 
   let content = skill.content;
 
+  if (skill.allowedTools) {
+    // Declarative Agent Skills metadata only: it grants no permissions and
+    // every tool call remains subject to existing authorization.
+    content += `\n\nDeclared allowed-tools (informational only, not a permission grant): ${skill.allowedTools}`;
+  }
+
   if (skill.files.length > 0) {
     content += `\n
 ## Supporting files
