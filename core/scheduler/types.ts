@@ -61,6 +61,11 @@ export interface ScheduleRun {
   output?: string;
   error?: string;
   modelTitle?: string;
+  /** Recipe declarations applied (or denied) for this run, slice 3G. */
+  recipeName?: string;
+  mode?: "chat" | "agent" | "plan";
+  mcpServers?: string[];
+  recipeDenied?: boolean;
 }
 
 export interface SchedulerAuditEntry {
@@ -78,7 +83,9 @@ export interface SchedulerAuditEntry {
     | "run-failed"
     | "run-skipped-overlap"
     | "missed-run-skipped"
-    | "missed-run-executed";
+    | "missed-run-executed"
+    | "recipe-applied"
+    | "recipe-denied";
   scheduleId?: string;
   detail?: string;
 }

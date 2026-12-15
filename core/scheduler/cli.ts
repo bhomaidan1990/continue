@@ -29,7 +29,9 @@ export const CLI_USAGE = `Usage:
 
 Notes:
   Schedules only fire while the desktop app/engine is running.
-  Unattended runs are chat-only: no tools/MCP approvals are bypassed.
+  Recipe model/mode are applied fail-closed: a missing named model fails
+  (no fallback); mode: agent / mcpServers / contextProviders are denied
+  unattended (autonomous is never implicit; untrusted MCP never starts).
   --mock runs without a model (deterministic echo) for smoke tests.`;
 
 export interface CliResult {

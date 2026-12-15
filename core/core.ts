@@ -88,6 +88,7 @@ import {
 } from "./context/mcp/mcpManager";
 import { MCPManagerSingleton } from "./context/mcp/MCPManagerSingleton";
 import { performAuth, removeMCPAuth } from "./context/mcp/MCPOauth";
+import { getUntrustedWorkspaceServers } from "./context/mcp/workspaceTrust";
 import { myersDiff } from "./diff/myers";
 import { ApplyAbortManager } from "./edit/applyAbortManager";
 import { streamDiffLines } from "./edit/streamDiffLines";
@@ -165,7 +166,9 @@ export class Core {
         this.schedulerStore,
         process.env.CONTINUE_RUN_MOCK === "1"
           ? createMockExecutor()
-          : createConfigExecutor(this.configHandler),
+          : createConfigExecutor(this.configHandler, {
+              untrustedMcpServers: getUntrustedWorkspaceServers,
+            }),
       );
       // start() is a no-op for firing while the global switch is off
       // (the default); it also applies the missed-run policy.
