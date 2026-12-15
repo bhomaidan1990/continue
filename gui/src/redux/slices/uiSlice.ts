@@ -143,6 +143,43 @@ export const uiSlice = createSlice({
     clearToolPolicy: (state, action: PayloadAction<string>) => {
       delete state.toolSettings[action.payload];
     },
+    /**
+     * Re-key tool policies + pinned definitions after an MCP server
+     * rename (moves planned by planToolPolicyRename, which refuses
+     * collisions), plus the tool-group setting keyed by server name.
+     */
+    renameMcpServerToolPolicies: (
+      state,
+      action: PayloadAction<{
+        oldServerName: string;
+        newServerName: string;
+        moves: { from: string; to: string }[];
+      }>,
+    ) => {
+      const { oldServerName, newServerName, moves } = action.payload;
+      for (const { from, to } of moves) {
+        if (from in state.toolSettings && !(to in state.toolSettings)) {
+          state.toolSettings[to] = state.toolSettings[from];
+          delete state.toolSettings[from];
+        }
+        if (
+          from in state.approvedToolDefinitions &&
+          !(to in state.approvedToolDefinitions)
+        ) {
+          state.approvedToolDefinitions[to] =
+            state.approvedToolDefinitions[from];
+          delete state.approvedToolDefinitions[from];
+        }
+      }
+      if (
+        oldServerName in state.toolGroupSettings &&
+        !(newServerName in state.toolGroupSettings)
+      ) {
+        state.toolGroupSettings[newServerName] =
+          state.toolGroupSettings[oldServerName];
+        delete state.toolGroupSettings[oldServerName];
+      }
+    },
     toggleToolSetting: (state, action: PayloadAction<string>) => {
       const setting = state.toolSettings[action.payload];
 
@@ -262,6 +299,7 @@ export const {
   toggleToolSetting,
   setToolPolicy,
   clearToolPolicy,
+  renameMcpServerToolPolicies,
   toggleToolGroupSetting,
   addTool,
   addRule,

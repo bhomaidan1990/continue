@@ -2,34 +2,62 @@ import { createHash } from "node:crypto";
 import type { InternalMcpOptions } from "../..";
 
 /**
- * Canonical MCP server fingerprint (ADR-05, PR-1.4).
+ * Canonical MCP server fingerprint (ADR-05, PR-1.4; v2 in slice 3B).
  *
  * The fingerprint is SHA-256 over a canonical serialization of exactly
  * the security-relevant fields of a server definition:
  *
  *   command, args (ordered), cwd, url, env key *names* (never values),
- *   transport
+ *   transport, apiKey presence/secret-ref identity, and canonical
+ *   headers (names + non-sensitive values; sensitive values collapse
+ *   to a presence/secret-ref marker)
+ *
+ * `mcp-fp-v1` did not cover headers/apiKey, so adding an Authorization
+ * header or an apiKey to a trusted workspace server kept trust
+ * silently. `mcp-fp-v2` adds those two fields without ever including
+ * a secret value (ADR-05): a plaintext credential fingerprints as
+ * "present", a `${{ secrets.NAME }}` reference as "secret-ref:NAME".
+ * Adding/removing a header or apiKey, changing a non-sensitive header
+ * value, or pointing a credential at a different secret therefore
+ * forces re-consent; rotating a plaintext secret value, like env-value
+ * rotation, deliberately does not.
  *
  * Everything else — name/id, source file, timeout, description/comment,
- * favicon, request options/headers, apiKey, and live status fields
- * (tools, errors, the circular MCP client graph) — is ignored, so
- * cosmetic edits, key reordering, and env-value rotation do not force
- * re-consent, while any change to what would actually be executed or
- * connected to does. Env values are never read beyond their key names,
- * so secrets cannot leak into the fingerprint, the trust store, or logs.
+ * favicon, other request options, and live status fields (tools,
+ * errors, the circular MCP client graph) — is ignored, so cosmetic
+ * edits, renames, key reordering, and secret rotation do not force
+ * re-consent, while any change to what would actually be executed,
+ * connected to, or authenticated as does.
  *
- * The input format is versioned (`mcp-fp-v1`): changing canonicalization
- * in a way that alters any golden fixture
- * (mcpFingerprint.golden.json) is a breaking change that requires a new
- * version and a deliberate re-trust/migration path.
+ * The input format is versioned: changing canonicalization in a way
+ * that alters any golden fixture (mcpFingerprint.golden.json) is a
+ * breaking change that requires a new version and a deliberate
+ * re-trust/migration path. The v1 canonicalization is retained below
+ * only to integrity-check and diff pre-v2 trust entries; v1
+ * fingerprints are never trusted anymore (see workspaceTrust.ts).
  */
-export const MCP_FINGERPRINT_VERSION = "mcp-fp-v1";
+export const MCP_FINGERPRINT_VERSION = "mcp-fp-v2";
+export const MCP_FINGERPRINT_V1_VERSION = "mcp-fp-v1";
 
 export interface McpFingerprintFields {
+  /** null, "present", or "secret-ref:NAME". Never the key itself. */
+  apiKey: string | null;
   args: string[];
   command: string | null;
   cwd: string | null;
   /** Sorted env var names only; values are never included. */
+  envKeys: string[];
+  /** Sorted canonical "name=value" strings; see canonicalHeader. */
+  headers: string[];
+  transport: string;
+  url: string | null;
+}
+
+/** Pre-v2 snapshot shape, as stored in existing trust entries. */
+export interface McpFingerprintFieldsV1 {
+  args: string[];
+  command: string | null;
+  cwd: string | null;
   envKeys: string[];
   transport: string;
   url: string | null;
@@ -41,6 +69,11 @@ const KNOWN_TRANSPORTS = new Set([
   "streamable-http",
   "websocket",
 ]);
+
+const SENSITIVE_HEADER =
+  /(auth|key|token|secret|password|passwd|credential|cookie)/i;
+const SECRET_REF_GLOBAL =
+  /\$\{\{\s*(?:secrets|inputs)\.([^}\s]+)\s*\}\}|\$\{([^}\s]+)\}/g;
 
 function stringOrNull(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
@@ -93,6 +126,73 @@ function normalizeUrl(value: string | null): string | null {
   }
 }
 
+/** Replace every secret reference with its identity, never its value. */
+function markSecretRefs(value: string): string {
+  return value.replace(
+    SECRET_REF_GLOBAL,
+    (_match, templateName: string | undefined, shortName: string) =>
+      `secret-ref:${templateName ?? shortName}`,
+  );
+}
+
+/**
+ * Canonical credential marker for an apiKey value: which secret it
+ * points at is security-relevant, the secret itself never is.
+ */
+function canonicalApiKey(value: unknown): string | null {
+  const raw = stringOrNull(value);
+  if (raw === null) {
+    return null;
+  }
+  const marked = markSecretRefs(raw.trim());
+  return marked.includes("secret-ref:") ? marked : "present";
+}
+
+/**
+ * Canonical "name=value" header. Names are lower-cased (HTTP header
+ * names are case-insensitive, so a case-only edit must not re-prompt).
+ * Sensitive values keep only an auth scheme word (Bearer/Basic/…)
+ * plus a presence/secret-ref marker; anything else in a sensitive
+ * header could be a credential and is collapsed. Non-sensitive values
+ * are verbatim apart from secret-ref marking and trimming.
+ */
+function canonicalHeader(name: string, value: unknown): string {
+  const canonicalName = name.trim().toLowerCase();
+  const raw = typeof value === "string" ? value.trim() : String(value ?? "");
+  const marked = markSecretRefs(raw);
+  if (!SENSITIVE_HEADER.test(canonicalName)) {
+    return `${canonicalName}=${marked}`;
+  }
+  const scheme = marked.match(/^([A-Za-z][A-Za-z0-9_-]*)\s+(.+)$/);
+  const rest = scheme ? scheme[2] : marked;
+  const marker = rest.includes("secret-ref:")
+    ? rest
+        .split(/\s+/)
+        .filter((part) => part.includes("secret-ref:"))
+        .join(" ")
+    : "present";
+  return scheme
+    ? `${canonicalName}=${scheme[1]} ${marker}`
+    : `${canonicalName}=${marker}`;
+}
+
+function canonicalHeaders(server: Record<string, unknown>): string[] {
+  const requestOptions =
+    server.requestOptions && typeof server.requestOptions === "object"
+      ? (server.requestOptions as Record<string, unknown>)
+      : undefined;
+  const headers =
+    requestOptions?.headers &&
+    typeof requestOptions.headers === "object" &&
+    !Array.isArray(requestOptions.headers)
+      ? (requestOptions.headers as Record<string, unknown>)
+      : {};
+  // Code-unit sort, never localeCompare (host-locale independence).
+  return Object.entries(headers)
+    .map(([name, value]) => canonicalHeader(name, value))
+    .sort();
+}
+
 /**
  * Extract exactly the security-relevant fields from a server definition.
  * Fields are picked explicitly (never spread), so extra properties on
@@ -116,6 +216,7 @@ export function mcpFingerprintFields(
       : undefined;
   // Key order here is the canonical order (alphabetical); do not reorder.
   return {
+    apiKey: canonicalApiKey(raw.apiKey),
     // Non-string args cannot occur in a validated config; if one slips
     // through, fingerprint a marker instead of silently dropping it, so
     // distinct definitions cannot collide onto the empty-args hash.
@@ -131,6 +232,7 @@ export function mcpFingerprintFields(
     // Code-unit sort, never localeCompare: fingerprints must not depend
     // on the host locale.
     envKeys: Object.keys(env).sort(),
+    headers: canonicalHeaders(raw),
     transport: explicitType ?? (command ? "stdio" : "streamable-http"),
     url,
   };
@@ -146,10 +248,12 @@ export function canonicalMcpFingerprintInput(
   // Rebuild in canonical key order so callers cannot smuggle in a
   // different property order via a hand-constructed fields object.
   const canonical: McpFingerprintFields = {
+    apiKey: fields.apiKey,
     args: [...fields.args],
     command: fields.command,
     cwd: fields.cwd,
     envKeys: [...fields.envKeys].sort(),
+    headers: [...fields.headers].sort(),
     transport: fields.transport,
     url: fields.url,
   };
@@ -163,9 +267,52 @@ export function mcpFingerprintFromFields(fields: McpFingerprintFields): string {
   return `${MCP_FINGERPRINT_VERSION}:${hash}`;
 }
 
-/** `mcp-fp-v1:<sha256 hex>` fingerprint of a server definition. */
+/** `mcp-fp-v2:<sha256 hex>` fingerprint of a server definition. */
 export function mcpServerFingerprint(server: InternalMcpOptions): string {
   return mcpFingerprintFromFields(mcpFingerprintFields(server));
+}
+
+/**
+ * Retained v1 canonicalization, used only to integrity-check trust
+ * entries written before v2 and to diff against their snapshots.
+ * Never write new trust decisions with it: it does not cover
+ * headers/apiKey.
+ */
+export function canonicalMcpFingerprintInputV1(
+  fields: McpFingerprintFieldsV1,
+): string {
+  const canonical: McpFingerprintFieldsV1 = {
+    args: [...fields.args],
+    command: fields.command,
+    cwd: fields.cwd,
+    envKeys: [...fields.envKeys].sort(),
+    transport: fields.transport,
+    url: fields.url,
+  };
+  return `${MCP_FINGERPRINT_V1_VERSION}\n${JSON.stringify(canonical)}`;
+}
+
+export function mcpFingerprintFromFieldsV1(
+  fields: McpFingerprintFieldsV1,
+): string {
+  const hash = createHash("sha256")
+    .update(canonicalMcpFingerprintInputV1(fields), "utf8")
+    .digest("hex");
+  return `${MCP_FINGERPRINT_V1_VERSION}:${hash}`;
+}
+
+/** The v1 view of a current definition (for diffing v1 snapshots). */
+export function mcpFingerprintFieldsV1(
+  fields: McpFingerprintFields,
+): McpFingerprintFieldsV1 {
+  return {
+    args: fields.args,
+    command: fields.command,
+    cwd: fields.cwd,
+    envKeys: fields.envKeys,
+    transport: fields.transport,
+    url: fields.url,
+  };
 }
 
 function formatFieldValue(value: string | string[] | null): string {
@@ -174,8 +321,10 @@ function formatFieldValue(value: string | string[] | null): string {
 
 /**
  * Field-level diff between the trusted fields and the current fields,
- * for the re-consent prompt. Env is diffed by key name only. Returns an
- * empty array when the security-relevant definition is unchanged.
+ * for the re-consent prompt. Env is diffed by key name only and
+ * headers/apiKey by their canonical markers, so no secret value can
+ * appear. Returns an empty array when the security-relevant
+ * definition is unchanged.
  */
 export function diffMcpFingerprintFields(
   trusted: McpFingerprintFields,
@@ -189,6 +338,8 @@ export function diffMcpFingerprintFields(
     "cwd",
     "url",
     "envKeys",
+    "headers",
+    "apiKey",
   ] as const;
   for (const key of keys) {
     if (JSON.stringify(trusted[key]) !== JSON.stringify(current[key])) {
@@ -197,5 +348,41 @@ export function diffMcpFingerprintFields(
       );
     }
   }
+  return diff;
+}
+
+/**
+ * Diff for a pre-v2 trust entry: the fingerprint format itself changed
+ * (headers/apiKey are covered now and were invisible to v1), plus any
+ * v1-visible field changes. Current headers/apiKey are shown so the
+ * user reviews exactly what v1 never checked before re-trusting.
+ */
+export function diffMcpFingerprintFieldsV1(
+  trusted: McpFingerprintFieldsV1,
+  current: McpFingerprintFields,
+): string[] {
+  const diff = [
+    `fingerprint: ${MCP_FINGERPRINT_V1_VERSION} -> ${MCP_FINGERPRINT_VERSION} (headers/apiKey are covered now; review them before re-trusting)`,
+  ];
+  const currentV1 = mcpFingerprintFieldsV1(current);
+  const keys = [
+    "transport",
+    "command",
+    "args",
+    "cwd",
+    "url",
+    "envKeys",
+  ] as const;
+  for (const key of keys) {
+    if (JSON.stringify(trusted[key]) !== JSON.stringify(currentV1[key])) {
+      diff.push(
+        `${key}: ${formatFieldValue(trusted[key])} -> ${formatFieldValue(currentV1[key])}`,
+      );
+    }
+  }
+  diff.push(
+    `headers: (not covered by ${MCP_FINGERPRINT_V1_VERSION}) -> ${formatFieldValue(current.headers)}`,
+    `apiKey: (not covered by ${MCP_FINGERPRINT_V1_VERSION}) -> ${formatFieldValue(current.apiKey)}`,
+  );
   return diff;
 }

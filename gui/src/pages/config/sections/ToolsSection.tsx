@@ -32,6 +32,7 @@ import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
 import { updateConfig } from "../../../redux/slices/configSlice";
 import { ConfigHeader } from "../components/ConfigHeader";
 import { ToolPoliciesGroup } from "../components/ToolPoliciesGroup";
+import { mcpOAuthAction } from "./mcpOAuth";
 
 interface MCPServerStatusProps {
   allToolsOff: boolean;
@@ -88,6 +89,13 @@ function MCPServerPreview({
       }),
     );
   };
+
+  // Same decision as the MCP manager tab (shared helper, slice 3B).
+  const oauthAction = mcpOAuthAction({
+    isProtectedResource: server.isProtectedResource,
+    status: server.status,
+    url: "url" in server ? server.url : undefined,
+  });
 
   const onAuthenticate = async () => {
     if ("url" in server) {
@@ -229,53 +237,52 @@ function MCPServerPreview({
         </div>
 
         <div className="flex items-center gap-1">
-          {server.isProtectedResource &&
-            "url" in server &&
-            server.status !== "connected" && (
-              <ToolTip
-                content={
-                  server.status === "error"
-                    ? "Authenticate"
-                    : server.status === "authenticating"
-                      ? "Authenticating..."
-                      : "Remove authentication"
+          {oauthAction && server.status !== "connected" && (
+            <ToolTip
+              content={
+                oauthAction === "authenticate"
+                  ? "Authenticate"
+                  : oauthAction === "authenticating"
+                    ? "Authenticating..."
+                    : "Remove authentication"
+              }
+            >
+              <Button
+                onClick={
+                  oauthAction === "authenticate"
+                    ? onAuthenticate
+                    : oauthAction === "authenticating"
+                      ? undefined
+                      : onRemoveAuth
                 }
+                variant="ghost"
+                size="sm"
+                className="text-description-muted hover:enabled:text-foreground my-0 h-6 w-6 p-0 pt-0.5"
+                disabled={server.status === "authenticating"}
               >
-                <Button
-                  onClick={
-                    server.status === "error"
-                      ? onAuthenticate
-                      : server.status === "authenticating"
-                        ? undefined
-                        : onRemoveAuth
-                  }
-                  variant="ghost"
-                  size="sm"
-                  className="text-description-muted hover:enabled:text-foreground my-0 h-6 w-6 p-0 pt-0.5"
-                  disabled={server.status === "authenticating"}
-                >
-                  {server.status === "authenticating" ? (
-                    <GlobeAltIcon className="animate-spin-slow h-4 w-4 flex-shrink-0" />
-                  ) : (
-                    <UserCircleIcon className="h-4 w-4 flex-shrink-0" />
-                  )}
-                </Button>
-              </ToolTip>
-            )}
+                {server.status === "authenticating" ? (
+                  <GlobeAltIcon className="animate-spin-slow h-4 w-4 flex-shrink-0" />
+                ) : (
+                  <UserCircleIcon className="h-4 w-4 flex-shrink-0" />
+                )}
+              </Button>
+            </ToolTip>
+          )}
           <Listbox>
             <ListboxButton>
               <EllipsisVerticalIcon className="h-4 w-4 flex-shrink-0" />
             </ListboxButton>
             <ListboxOptions className="min-w-fit" anchor="bottom end">
-              {server.isProtectedResource && server.status === "connected" && (
-                <ListboxOption
-                  value="remove auth"
-                  onClick={onRemoveAuth}
-                  className="justify-start gap-x-1.5"
-                >
-                  <UserCircleIcon className="h-4 w-4 flex-shrink-0" /> Logout
-                </ListboxOption>
-              )}
+              {oauthAction === "remove-authentication" &&
+                server.status === "connected" && (
+                  <ListboxOption
+                    value="remove auth"
+                    onClick={onRemoveAuth}
+                    className="justify-start gap-x-1.5"
+                  >
+                    <UserCircleIcon className="h-4 w-4 flex-shrink-0" /> Logout
+                  </ListboxOption>
+                )}
 
               <ListboxOption
                 value="edit mcp"

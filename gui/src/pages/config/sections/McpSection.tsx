@@ -21,9 +21,11 @@ import Switch from "../../../components/gui/Switch";
 import { ToolTip } from "../../../components/gui/Tooltip";
 import { Button, Card, EmptyState } from "../../../components/ui";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
-import { useAppSelector } from "../../../redux/hooks";
+import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
+import { renameMcpServerToolPolicies } from "../../../redux/slices/uiSlice";
 import { ConfigHeader } from "../components/ConfigHeader";
-import { mcpToolPinningState } from "./mcpPinning";
+import { mcpOAuthAction } from "./mcpOAuth";
+import { mcpToolPinningState, planToolPolicyRename } from "./mcpPinning";
 
 /**
  * MCP server manager.
@@ -79,6 +81,7 @@ interface ServerFormState {
   env: string;
   url: string;
   headers: string;
+  apiKey: string;
 }
 
 const EMPTY_FORM: ServerFormState = {
@@ -90,6 +93,7 @@ const EMPTY_FORM: ServerFormState = {
   env: "",
   url: "",
   headers: "",
+  apiKey: "",
 };
 
 function formFromServer(server: ManagedMcpServer): ServerFormState {
@@ -107,6 +111,7 @@ function formFromServer(server: ManagedMcpServer): ServerFormState {
     env: formatKeyValueLines(server.env),
     url: server.url ?? "",
     headers: formatKeyValueLines(server.headers),
+    apiKey: server.apiKey ?? "",
   };
 }
 
@@ -126,6 +131,7 @@ function inputFromForm(form: ServerFormState): McpServerInput {
       form.transport === "stdio"
         ? undefined
         : parseKeyValueLines(form.headers, "header"),
+    apiKey: form.transport === "stdio" ? undefined : form.apiKey || undefined,
   });
 }
 
@@ -235,6 +241,20 @@ function ServerFormFields({
               onChange={(e) => set({ headers: e.target.value })}
             />
           </div>
+          <div>
+            <label className={labelClassName}>API key (optional)</label>
+            <input
+              className={inputClassName}
+              value={form.apiKey}
+              placeholder={"${{ secrets.API_KEY }}"}
+              onChange={(e) => set({ apiKey: e.target.value })}
+            />
+            <p className="text-description mt-1 text-xs">
+              Sent as a Bearer token. Stored as the YAML apiKey field, or as an
+              Authorization header in JSON definitions. Changing it (or headers)
+              on a workspace server asks for trust again.
+            </p>
+          </div>
         </>
       )}
       <p className="text-description text-xs">
@@ -269,6 +289,7 @@ function Badge({ children }: { children: React.ReactNode }) {
 
 export function McpSection() {
   const ideMessenger = useContext(IdeMessengerContext);
+  const dispatch = useAppDispatch();
   const toolSettings = useAppSelector((state) => state.ui.toolSettings);
   const approvedToolDefinitions = useAppSelector(
     (state) => state.ui.approvedToolDefinitions,
@@ -281,6 +302,7 @@ export function McpSection() {
     undefined,
   );
   const [error, setError] = useState<string | undefined>(undefined);
+  const [notice, setNotice] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState<string | undefined>(undefined);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
@@ -401,14 +423,68 @@ export function McpSection() {
 
   const onSaveEdit = (server: ManagedMcpServer) =>
     run(server.id, async () => {
-      const result = await unwrap(
+      const { servers: result, update } = await unwrap(
         ideMessenger.request("mcp/updateServer", {
           id: server.id,
           server: inputFromForm(editForm),
         }),
       );
       setEditingId(undefined);
+      const notes: string[] = [];
+      if (update.renamed) {
+        const { oldName, newName, toolNames } = update.renamed;
+        const plan = planToolPolicyRename(
+          oldName,
+          newName,
+          toolNames,
+          toolSettings,
+          approvedToolDefinitions,
+        );
+        dispatch(
+          renameMcpServerToolPolicies({
+            oldServerName: oldName,
+            newServerName: newName,
+            moves: plan.moves,
+          }),
+        );
+        notes.push(
+          `Renamed "${oldName}" to "${newName}".` +
+            (update.trustPreserved
+              ? " Workspace trust carried over (definition unchanged)."
+              : ""),
+        );
+        if (toolNames.length === 0) {
+          notes.push(
+            "It was not connected, so its tools were unknown: existing tool approvals were not carried over and will ask first again.",
+          );
+        }
+        if (plan.collisions.length > 0) {
+          notes.push(
+            `Tool approvals for ${plan.collisions.join(", ")} already existed under the new name and were left untouched.`,
+          );
+        }
+      }
+      if (update.requiresReconsent) {
+        notes.push(
+          "This workspace server's security-relevant definition changed (or was never trusted): review the diff below and choose Trust & start before it will run.",
+        );
+      }
+      setNotice(notes.length > 0 ? notes.join(" ") : undefined);
       return result;
+    });
+
+  const onOAuth = (server: ManagedMcpServer, remove: boolean) =>
+    run(server.id, async () => {
+      if (!server.url) {
+        return;
+      }
+      await unwrap(
+        ideMessenger.request(
+          remove ? "mcp/removeAuthentication" : "mcp/startAuthentication",
+          { serverId: server.id, serverUrl: server.url },
+        ),
+      );
+      await refresh(true);
     });
 
   const onAdd = () =>
@@ -458,6 +534,14 @@ export function McpSection() {
         <div className="mb-4">
           <Alert type="error" size="sm">
             <span className="text-xs">{error}</span>
+          </Alert>
+        </div>
+      )}
+
+      {notice && (
+        <div className="mb-4">
+          <Alert type="info" size="sm">
+            <span className="text-xs">{notice}</span>
           </Alert>
         </div>
       )}
@@ -691,6 +775,33 @@ export function McpSection() {
                           Revoke trust
                         </Button>
                       )}
+                      {(() => {
+                        const oauth = mcpOAuthAction(server);
+                        if (!oauth) {
+                          return null;
+                        }
+                        return (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={
+                              busy === server.id || oauth === "authenticating"
+                            }
+                            onClick={() =>
+                              void onOAuth(
+                                server,
+                                oauth === "remove-authentication",
+                              )
+                            }
+                          >
+                            {oauth === "authenticate"
+                              ? "Authenticate"
+                              : oauth === "authenticating"
+                                ? "Authenticating..."
+                                : "Remove authentication"}
+                          </Button>
+                        );
+                      })()}
                       {server.editable &&
                         (confirmRemoveId === server.id ? (
                           <>
@@ -750,12 +861,12 @@ export function McpSection() {
                       <p className="text-description text-xs">
                         Workspace trust is pinned to the security-relevant
                         definition (command, args, cwd, URL, env names,
-                        transport)
+                        transport, headers, apiKey)
                         {server.fingerprint
                           ? ` — fingerprint ${server.fingerprint.slice(0, 19)}…`
                           : ""}
                         . Changing those asks for trust again before it starts;
-                        comments and env-value rotation do not.
+                        comments, renames, and secret-value rotation do not.
                       </p>
                     )}
 
@@ -764,8 +875,12 @@ export function McpSection() {
                         <ServerFormFields
                           form={editForm}
                           setForm={setEditForm}
-                          nameDisabled
                         />
+                        <p className="text-description mt-2 text-xs">
+                          Renaming keeps workspace trust only if the definition
+                          is otherwise unchanged; tool approvals move to the new
+                          name for tools known while connected.
+                        </p>
                         <div className="mt-3 flex gap-2">
                           <Button
                             size="sm"

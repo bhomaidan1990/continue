@@ -25,7 +25,10 @@ import { SharedConfigSchema } from "../config/sharedConfig";
 import { GlobalContextModelSelections } from "../util/GlobalContext";
 
 import type { McpServerInput } from "../context/mcp/mcpServerInput";
-import type { McpServerScope } from "../context/mcp/mcpManager";
+import type {
+  McpServerScope,
+  McpServerUpdateResult,
+} from "../context/mcp/mcpManager";
 import {
   BaseSessionMetadata,
   BrowserSerializedContinueConfig,
@@ -212,7 +215,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   ];
   "mcp/updateServer": [
     { id: string; server: McpServerInput },
-    ManagedMcpServer[],
+    { servers: ManagedMcpServer[]; update: McpServerUpdateResult },
   ];
   "mcp/removeServer": [{ id: string }, ManagedMcpServer[]];
   "mcp/setServerTrust": [{ id: string; trusted: boolean }, ManagedMcpServer[]];

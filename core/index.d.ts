@@ -1572,9 +1572,10 @@ export interface ManagedMcpServer {
   status: MCPConnectionStatus | "untrusted";
   trust: McpTrustState;
   /**
-   * Canonical `mcp-fp-v1:<sha256>` fingerprint of the security-relevant
-   * definition (command/args/cwd/url/env key names/transport). Trust is
-   * pinned to this value; env values never enter it.
+   * Canonical `mcp-fp-v2:<sha256>` fingerprint of the security-relevant
+   * definition (command/args/cwd/url/env key names/transport/headers/
+   * apiKey marker). Trust is pinned to this value; secret values never
+   * enter it.
    */
   fingerprint?: string;
   /**
@@ -1583,7 +1584,7 @@ export interface ManagedMcpServer {
    */
   trustDiff?: string[];
   enabled: boolean;
-  /** True when the definition lives in a JSON file the manager can rewrite. */
+  /** True when the definition lives in a JSON/YAML file the manager can rewrite. */
   editable: boolean;
   transport: "stdio" | "sse" | "streamable-http" | "websocket";
   command?: string;
@@ -1592,6 +1593,8 @@ export interface ManagedMcpServer {
   url?: string;
   env?: Record<string, string>;
   headers?: Record<string, string>;
+  /** Masked unless it is a secret reference (see env/headers). */
+  apiKey?: string;
   tools: MCPTool[];
   prompts: MCPPrompt[];
   resources: MCPResource[];

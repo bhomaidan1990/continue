@@ -8,9 +8,12 @@ import { localPathToUri } from "../../util/pathToUri";
 import { MCPManagerSingleton } from "./MCPManagerSingleton";
 import {
   diffMcpFingerprintFields,
+  diffMcpFingerprintFieldsV1,
   McpFingerprintFields,
+  McpFingerprintFieldsV1,
   mcpFingerprintFields,
   mcpFingerprintFromFields,
+  mcpFingerprintFromFieldsV1,
   mcpServerFingerprint,
 } from "./mcpFingerprint";
 
@@ -37,27 +40,38 @@ function trustStorePath() {
  *   field-picked definition that included env *values*, apiKey, name,
  *   timeout, source file and request options.
  * - v2 (current): `{ version: 2, entries: [...], legacyHashes?: [...] }`
- *   where each entry binds a `mcp-fp-v1` fingerprint (security fields
- *   only, env key names only — see mcpFingerprint.ts) to a server
- *   identity (id + source file) and keeps the trusted security-field
- *   snapshot so a later change can be shown as a diff at re-consent.
+ *   where each entry binds a fingerprint (security fields only, env
+ *   key names only — see mcpFingerprint.ts) to a server identity
+ *   (id + source file) and keeps the trusted security-field snapshot
+ *   so a later change can be shown as a diff at re-consent.
  *   Not-yet-migrated v1 hashes are preserved verbatim in `legacyHashes`
  *   so writing the store for one server never drops another server's
  *   trust.
  *
  * Migration: a server whose current definition still matches a v1 hash
- * is trusted without re-prompting and its entry is rewritten as v2 on
- * first sight (comment/cosmetic-only edits never changed the v1 hash
- * either, so they do not cause a re-trust storm). A definition that
- * changed in a way the v1 hash covered no longer matches and fails
- * closed to re-consent, with a diff once a v2 snapshot exists.
- * Corrupt/unreadable stores fail closed (nothing trusted), never crash.
+ * is trusted without re-prompting and its entry is rewritten with a
+ * current fingerprint on first sight (comment/cosmetic-only edits
+ * never changed the v1 hash either, so they do not cause a re-trust
+ * storm). Entries written with a `mcp-fp-v1` fingerprint are different:
+ * v1 never covered headers/apiKey, so they are recognized and diffed
+ * but no longer trusted — one deliberate re-consent per workspace
+ * server, after which the entry is rewritten as `mcp-fp-v2`. A
+ * definition that changed in a way the v1 hash covered no longer
+ * matches and fails closed to re-consent. Corrupt/unreadable stores
+ * fail closed (nothing trusted), never crash.
  */
 export interface TrustedMcpServerEntry {
   fingerprint: string;
   serverId: string;
   sourceFile: string;
   fields: McpFingerprintFields;
+  /**
+   * Snapshot written before mcp-fp-v2 (no headers/apiKey coverage).
+   * Such an entry is diffed at re-consent but never trusted; it is
+   * rewritten in v2 shape when the user re-trusts. Not persisted as a
+   * flag — it is derived from the fingerprint prefix on read.
+   */
+  legacyFingerprintV1?: McpFingerprintFieldsV1;
 }
 
 interface TrustStore {
@@ -66,6 +80,26 @@ interface TrustStore {
 }
 
 function isValidFields(value: unknown): value is McpFingerprintFields {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+  const fields = value as Record<string, unknown>;
+  const stringOrNull = (v: unknown) => v === null || typeof v === "string";
+  const stringArray = (v: unknown) =>
+    Array.isArray(v) && v.every((item) => typeof item === "string");
+  return (
+    stringOrNull(fields.apiKey) &&
+    stringArray(fields.args) &&
+    stringOrNull(fields.command) &&
+    stringOrNull(fields.cwd) &&
+    stringArray(fields.envKeys) &&
+    stringArray(fields.headers) &&
+    typeof fields.transport === "string" &&
+    stringOrNull(fields.url)
+  );
+}
+
+function isValidFieldsV1(value: unknown): value is McpFingerprintFieldsV1 {
   if (!value || typeof value !== "object") {
     return false;
   }
@@ -91,21 +125,49 @@ function parseEntry(value: unknown): TrustedMcpServerEntry | undefined {
   if (
     typeof entry.fingerprint !== "string" ||
     typeof entry.serverId !== "string" ||
-    typeof entry.sourceFile !== "string" ||
-    !isValidFields(entry.fields)
+    typeof entry.sourceFile !== "string"
   ) {
     return undefined;
   }
   // Integrity: an entry whose snapshot does not hash to its fingerprint
   // is dropped (fail closed) rather than trusted or diffed against.
-  if (mcpFingerprintFromFields(entry.fields) !== entry.fingerprint) {
-    return undefined;
+  if (isValidFields(entry.fields)) {
+    if (mcpFingerprintFromFields(entry.fields) !== entry.fingerprint) {
+      return undefined;
+    }
+    return {
+      fingerprint: entry.fingerprint,
+      serverId: entry.serverId,
+      sourceFile: entry.sourceFile,
+      fields: entry.fields,
+    };
   }
+  if (isValidFieldsV1(entry.fields)) {
+    if (mcpFingerprintFromFieldsV1(entry.fields) !== entry.fingerprint) {
+      return undefined;
+    }
+    // Pre-v2 entry: keep the snapshot for the re-consent diff, but it
+    // must not be trusted — v1 never saw headers/apiKey. `fields` is
+    // filled with the v1 view so the entry round-trips unchanged if
+    // the store is rewritten for another server.
+    return {
+      fingerprint: entry.fingerprint,
+      serverId: entry.serverId,
+      sourceFile: entry.sourceFile,
+      fields: { ...entry.fields, apiKey: null, headers: [] },
+      legacyFingerprintV1: entry.fields,
+    };
+  }
+  return undefined;
+}
+
+/** Serialize an entry back to its on-disk shape (v1 entries stay v1). */
+function serializeEntry(entry: TrustedMcpServerEntry) {
   return {
     fingerprint: entry.fingerprint,
     serverId: entry.serverId,
     sourceFile: entry.sourceFile,
-    fields: entry.fields,
+    fields: entry.legacyFingerprintV1 ?? entry.fields,
   };
 }
 
@@ -117,7 +179,11 @@ function readTrustStore(storePath: string): TrustStore {
       return {
         entries: parsed
           .map(parseEntry)
-          .filter((entry): entry is TrustedMcpServerEntry => !!entry),
+          .filter(
+            (
+              entry: TrustedMcpServerEntry | undefined,
+            ): entry is TrustedMcpServerEntry => !!entry,
+          ),
         legacyHashes: parsed.filter(
           (entry): entry is string => typeof entry === "string",
         ),
@@ -128,7 +194,11 @@ function readTrustStore(storePath: string): TrustStore {
         entries: Array.isArray(parsed.entries)
           ? parsed.entries
               .map(parseEntry)
-              .filter((entry): entry is TrustedMcpServerEntry => !!entry)
+              .filter(
+                (
+                  entry: TrustedMcpServerEntry | undefined,
+                ): entry is TrustedMcpServerEntry => !!entry,
+              )
           : [],
         legacyHashes: Array.isArray(parsed.legacyHashes)
           ? parsed.legacyHashes.filter(
@@ -147,7 +217,7 @@ function writeTrustStore(store: TrustStore, storePath: string) {
   fs.mkdirSync(path.dirname(storePath), { recursive: true });
   const serialized: Record<string, unknown> = {
     version: 2,
-    entries: store.entries,
+    entries: store.entries.map(serializeEntry),
   };
   if (store.legacyHashes.length > 0) {
     serialized.legacyHashes = store.legacyHashes;
@@ -173,9 +243,10 @@ export function readTrustedServers(
 
 /**
  * Trust is pinned to the canonical fingerprint of the security-relevant
- * definition (command, args, cwd, url, env key names, transport).
- * Editing any of those changes the fingerprint and requires trusting
- * the server again; cosmetic edits and env-value rotation do not.
+ * definition (command, args, cwd, url, env key names, transport,
+ * headers, apiKey presence/secret-ref). Editing any of those changes
+ * the fingerprint and requires trusting the server again; cosmetic
+ * edits, renames, and secret-value rotation do not.
  * Field-picking inside the fingerprint also keeps live status objects
  * (tools, errors, the circular MCP client graph) out of the hash, so a
  * connected server keeps the fingerprint it was trusted with.
@@ -267,7 +338,11 @@ function isTrustedAndMigrate(
 ): boolean {
   const store = readTrustStore(storePath);
   const entry = entryFor(store, server);
-  if (entry && entry.fingerprint === mcpServerFingerprint(server)) {
+  if (
+    entry &&
+    !entry.legacyFingerprintV1 &&
+    entry.fingerprint === mcpServerFingerprint(server)
+  ) {
     return true;
   }
   if (store.legacyHashes.includes(legacyMcpServerTrustHashV1(server))) {
@@ -305,6 +380,14 @@ export function getMcpTrustDiff(
   if (!entry) {
     return undefined;
   }
+  if (entry.legacyFingerprintV1) {
+    // Always a diff: re-consent is required even if nothing else
+    // changed, because headers/apiKey were never reviewed under v1.
+    return diffMcpFingerprintFieldsV1(
+      entry.legacyFingerprintV1,
+      mcpFingerprintFields(server),
+    );
+  }
   const diff = diffMcpFingerprintFields(
     entry.fields,
     mcpFingerprintFields(server),
@@ -319,6 +402,67 @@ export function trustWorkspaceServer(
 ) {
   writeTrustStore(upsertEntry(readTrustStore(storePath), server), storePath);
   untrustedServers.delete(server.id);
+}
+
+/** Remove every trust entry for an identity (manager remove path). */
+export function revokeMcpTrustIdentity(
+  serverId: string,
+  sourceFile: string,
+  storePath: string = trustStorePath(),
+) {
+  const store = readTrustStore(storePath);
+  const entries = store.entries.filter(
+    (entry) => entry.serverId !== serverId || entry.sourceFile !== sourceFile,
+  );
+  if (entries.length !== store.entries.length) {
+    writeTrustStore({ ...store, entries }, storePath);
+  }
+  untrustedServers.delete(serverId);
+}
+
+/**
+ * Re-key a trust entry after a manager rename. This moves identity
+ * only: trust carries over iff the renamed definition's fingerprint
+ * still equals the trusted fingerprint (rename alone never changes
+ * the fingerprint). If the same edit changed a security field, the
+ * re-keyed snapshot yields the usual untrusted + diff re-consent
+ * state under the new name. Returns whether trust is preserved.
+ */
+export function renameMcpTrustIdentity(
+  oldServerId: string,
+  oldSourceFile: string,
+  renamed: InternalMcpOptions,
+  storePath: string = trustStorePath(),
+): { hadEntry: boolean; trustPreserved: boolean } {
+  const store = readTrustStore(storePath);
+  const entry = store.entries.find(
+    (candidate) =>
+      candidate.serverId === oldServerId &&
+      candidate.sourceFile === oldSourceFile,
+  );
+  if (!entry) {
+    return { hadEntry: false, trustPreserved: false };
+  }
+  const trustPreserved =
+    !entry.legacyFingerprintV1 &&
+    entry.fingerprint === mcpServerFingerprint(renamed);
+  writeTrustStore(
+    {
+      ...store,
+      entries: store.entries.map((candidate) =>
+        candidate === entry
+          ? {
+              ...candidate,
+              serverId: renamed.id,
+              sourceFile: renamed.sourceFile ?? "",
+            }
+          : candidate,
+      ),
+    },
+    storePath,
+  );
+  untrustedServers.delete(oldServerId);
+  return { hadEntry: true, trustPreserved };
 }
 
 export function revokeWorkspaceServerTrust(

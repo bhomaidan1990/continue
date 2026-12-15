@@ -3,12 +3,14 @@ import {
   classifyMcpServerOrigin,
   MASKED_MCP_VALUE,
   maskMcpRecord,
+  maskMcpValue,
   mcpServerFileSlug,
   mcpServerInputToJsonConfig,
   normalizeMcpServerInput,
   parseKeyValueLines,
   parseMcpServerJsonPaste,
   unmaskMcpRecord,
+  unmaskMcpValue,
 } from "./mcpServerInput";
 
 describe("normalizeMcpServerInput", () => {
@@ -222,5 +224,55 @@ describe("classifyMcpServerOrigin", () => {
   it("derives safe file slugs", () => {
     expect(mcpServerFileSlug("My Server!")).toBe("My-Server");
     expect(() => mcpServerFileSlug("..")).toThrow();
+  });
+});
+
+describe("apiKey handling (slice 3B)", () => {
+  it("keeps apiKey for URL servers and rejects it for stdio", () => {
+    expect(
+      normalizeMcpServerInput({
+        name: "web",
+        url: "https://example.com/mcp",
+        apiKey: "${{ secrets.API_KEY }}",
+      }).apiKey,
+    ).toBe("${{ secrets.API_KEY }}");
+    expect(() =>
+      normalizeMcpServerInput({
+        name: "echo",
+        command: "node",
+        apiKey: "key",
+      }),
+    ).toThrow(/apiKey only applies/);
+  });
+
+  it("stores a JSON apiKey as an Authorization header, refusing clobber", () => {
+    expect(
+      mcpServerInputToJsonConfig({
+        name: "web",
+        url: "https://example.com/mcp",
+        apiKey: "${{ secrets.API_KEY }}",
+      }),
+    ).toEqual({
+      type: "http",
+      url: "https://example.com/mcp",
+      headers: { Authorization: "Bearer ${{ secrets.API_KEY }}" },
+    });
+    expect(() =>
+      mcpServerInputToJsonConfig({
+        name: "web",
+        url: "https://example.com/mcp",
+        apiKey: "key",
+        headers: { authorization: "Bearer other" },
+      }),
+    ).toThrow(/both an apiKey and an Authorization/);
+  });
+
+  it("masks plaintext apiKey but not secret refs", () => {
+    expect(maskMcpValue("hunter2")).toBe(MASKED_MCP_VALUE);
+    expect(maskMcpValue("${{ secrets.API_KEY }}")).toBe(
+      "${{ secrets.API_KEY }}",
+    );
+    expect(unmaskMcpValue(MASKED_MCP_VALUE, "on-disk")).toBe("on-disk");
+    expect(unmaskMcpValue(MASKED_MCP_VALUE, undefined)).toBeUndefined();
   });
 });
