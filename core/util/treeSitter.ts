@@ -180,9 +180,7 @@ export async function getQueryForFile(
     return undefined;
   }
 
-  // Query files live in core/tree-sitter (they used to be under
-  // extensions/vscode/tree-sitter, deleted with the VS Code extension;
-  // pointing there made every query silently return undefined). Search
+  // Query files live in core/tree-sitter. Search
   // the layouts we run in: tests (cwd = core/), built core
   // (dist/util -> ../../tree-sitter), and packaged (tree-sitter next to
   // the bundle).

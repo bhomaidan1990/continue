@@ -102,7 +102,7 @@
     "jsdom": "^31.0.1",
     "postcss": "^8.4.21",
     "tailwindcss": "^3.2.7",
-    "typescript": "^5.6.3",
+    "typescript": "^5.9.3",
     "vite": "^8.4.2",
     "vitest": "^5.1.2",
     "@typescript-eslint/eslint-plugin": "^8.75.0",
