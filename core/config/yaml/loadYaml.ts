@@ -284,6 +284,7 @@ export async function configYamlToContinueConfig(options: {
 
   // Models
   const defaultModelRoles: ModelRole[] = ["chat", "summarize", "apply", "edit"];
+  const loadedTitles = new Set<string>();
   for (const model of config.models ?? []) {
     model.roles = model.roles ?? defaultModelRoles; // Default to all 4 chat-esque roles if not specified
 
@@ -294,6 +295,25 @@ export async function configYamlToContinueConfig(options: {
         llmLogger,
         config: continueConfig,
       });
+      for (const llm of llms) {
+        if (llm.title && loadedTitles.has(llm.title)) {
+          let host = "";
+          try {
+            host = llm.apiBase ? new URL(llm.apiBase).host : "";
+          } catch {
+            host = llm.apiBase ?? "";
+          }
+          const base = host ? `${llm.title} (${host})` : llm.title;
+          let title = base;
+          for (let n = 2; loadedTitles.has(title); n++) {
+            title = `${base} ${n}`;
+          }
+          llm.title = title;
+        }
+        if (llm.title) {
+          loadedTitles.add(llm.title);
+        }
+      }
 
       if (model.roles?.includes("chat")) {
         continueConfig.modelsByRole.chat.push(...llms);

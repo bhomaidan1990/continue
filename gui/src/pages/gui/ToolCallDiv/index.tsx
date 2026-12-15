@@ -3,12 +3,14 @@ import { ToolCallState } from "core";
 import { BuiltInToolNames } from "core/tools/builtIn";
 import { useState } from "react";
 import { useAppSelector } from "../../../redux/hooks";
+import { isDesktopShell } from "../../../util";
 import { RootState } from "../../../redux/store";
 import FunctionSpecificToolCallDiv from "./FunctionSpecificToolCallDiv";
 import { GroupedToolCallHeader } from "./GroupedToolCallHeader";
 import { McpAppRenderer } from "./MCPAppRenderer";
 import { SimpleToolCallUI } from "./SimpleToolCallUI";
 import { ToolCallDisplay } from "./ToolCallDisplay";
+import { ToolCallApprovalButtons } from "../../../components/mainInput/Lump/LumpToolbar/PendingToolCallToolbar";
 import { getIconByName, getStatusIcon } from "./utils";
 
 interface ToolCallDivProps {
@@ -23,6 +25,9 @@ export function ToolCallDiv({
   const [open, setOpen] = useState(true);
   const availableTools = useAppSelector(
     (state: RootState) => state.config.config.tools,
+  );
+  const applyStates = useAppSelector(
+    (state: RootState) => state.session.codeBlockApplyStates.states,
   );
 
   if (!toolCallStates?.length) return null;
@@ -104,6 +109,64 @@ export function ToolCallDiv({
       </ToolCallDisplay>
     );
   };
+
+  if (isDesktopShell()) {
+    // Design page 1: file edits are represented by the Edited card +
+    // Changes panel, not per-edit tool rows. Keep the row only while it
+    // needs the user (permission) or failed/was canceled.
+    const editTools = new Set<string>([
+      BuiltInToolNames.SingleFindAndReplace,
+      BuiltInToolNames.MultiEdit,
+      BuiltInToolNames.EditExistingFile,
+      BuiltInToolNames.CreateNewFile,
+    ]);
+    const visible = toolCallStates.filter((call) => {
+      if (!editTools.has(call.toolCall.function?.name ?? "")) {
+        return true;
+      }
+      // A rejected diff is carried by the Edited card ("rejected");
+      // other failures keep their row so the error stays visible.
+      const rejected = applyStates.some(
+        (state) =>
+          state.toolCallId === call.toolCallId &&
+          state.status === "closed" &&
+          state.txOutcome &&
+          state.txOutcome !== "applied",
+      );
+      if (rejected) {
+        return false;
+      }
+      return (
+        call.status === "generated" ||
+        call.status === "generating" ||
+        call.status === "errored" ||
+        call.status === "canceled"
+      );
+    });
+    if (visible.length === 0) {
+      return null;
+    }
+    return (
+      <div
+        className="mx-4 divide-y divide-solid divide-vsc-input-border rounded-xl border border-solid border-vsc-input-border bg-[#10131a] px-4"
+        data-testid="tool-call-group"
+      >
+        {visible.map((toolCallState) => (
+          <div
+            className="flex items-start gap-2 py-1"
+            key={toolCallState.toolCallId}
+          >
+            <div className="min-w-0 flex-1">
+              {renderToolCall(toolCallState)}
+            </div>
+            {toolCallState.status === "generated" && (
+              <ToolCallApprovalButtons toolCall={toolCallState} />
+            )}
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   if (shouldShowGroupedUI) {
     return (

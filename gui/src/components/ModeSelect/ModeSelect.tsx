@@ -7,7 +7,7 @@ import { MessageModes } from "core";
 import { useCallback, useEffect, useMemo } from "react";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { setMode } from "../../redux/slices/sessionSlice";
-import { getFontSize, getMetaKeyLabel } from "../../util";
+import { getFontSize, getMetaKeyLabel, isDesktopShell } from "../../util";
 import { ToolTip } from "../gui/Tooltip";
 import { useMainEditor } from "../mainInput/TipTapEditor/MainEditorProvider";
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from "../ui";
@@ -66,9 +66,13 @@ export function ModeSelect() {
       <div className="relative">
         <ListboxButton
           data-testid="mode-select-button"
-          className="gap-1 rounded-full border-none bg-lightgray/20 px-1.5 py-0.5 text-description transition-colors duration-200 hover:brightness-110 xs:px-2"
+          className={
+            isDesktopShell()
+              ? "gap-1.5 rounded-full border border-solid border-vsc-input-border bg-transparent px-3 py-1 text-[13px] text-foreground transition-colors duration-200 hover:brightness-110"
+              : "gap-1 rounded-full border-none bg-lightgray/20 px-1.5 py-0.5 text-description transition-colors duration-200 hover:brightness-110 xs:px-2"
+          }
         >
-          <ModeIcon mode={mode} />
+          {!isDesktopShell() && <ModeIcon mode={mode} />}
           <span className="hidden sm:block">
             {mode === "chat" ? "Chat" : mode === "agent" ? "Agent" : "Plan"}
           </span>

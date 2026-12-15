@@ -1,4 +1,9 @@
-import { getAltKeyLabel, getMetaKeyLabel, isJetBrains } from "../../../../util";
+import {
+  getAltKeyLabel,
+  getMetaKeyLabel,
+  isDesktopShell,
+  isJetBrains,
+} from "../../../../util";
 import { GeneratingIndicator } from "./GeneratingIndicator";
 
 interface StreamingToolbarProps {
@@ -11,6 +16,11 @@ export function StreamingToolbar({
   displayText = "Stop",
 }: StreamingToolbarProps) {
   const jetbrains = isJetBrains();
+
+  // Desktop shows the design progress bar + composer Stop instead.
+  if (isDesktopShell()) {
+    return null;
+  }
 
   return (
     <div className="flex w-full items-center justify-between">

@@ -81,6 +81,25 @@ describe("Changes panel grouping", () => {
     ]);
   });
 
+  it("can include settled edits for the Edited card history", () => {
+    const states: ApplyState[] = [
+      {
+        streamId: "a",
+        filepath: "/w/a.ts",
+        status: "closed",
+        numDiffs: 1,
+        txOutcome: "applied",
+      },
+      { streamId: "b", filepath: "/w/b.ts", status: "done", numDiffs: 1 },
+    ];
+    expect(
+      groupConversationFileChanges(states, []).map((f) => f.filepath),
+    ).toEqual(["/w/b.ts"]);
+    expect(
+      groupConversationFileChanges(states, [], true).map((f) => f.filepath),
+    ).toEqual(["/w/a.ts", "/w/b.ts"]);
+  });
+
   it("exposes only completed diffs to accept/reject controls", () => {
     const states: ApplyState[] = [
       { streamId: "done", filepath: "a.ts", status: "done" },
@@ -91,5 +110,29 @@ describe("Changes panel grouping", () => {
     expect(
       getReviewableApplyStates(states).map((state) => state.streamId),
     ).toEqual(["done"]);
+  });
+});
+
+describe("diffApplyState", () => {
+  it("computes added/removed lines with line numbers", async () => {
+    const { diffApplyState, diffStats, trimDiffContext } =
+      await import("./changes");
+    const lines = diffApplyState({
+      streamId: "x",
+      status: "done",
+      originalFileContent: "a\nb\nc",
+      fileContent: "a\nB\nc\nd",
+    });
+    expect(lines).not.toBeNull();
+    expect(diffStats(lines)).toEqual({ added: 2, removed: 1 });
+    expect(lines?.find((l) => l.kind === "added")?.newLine).toBe(2);
+    expect(trimDiffContext(lines!, 0)).toHaveLength(3);
+  });
+
+  it("returns null without both contents", async () => {
+    const { diffApplyState } = await import("./changes");
+    expect(
+      diffApplyState({ streamId: "x", status: "done", fileContent: "a" }),
+    ).toBeNull();
   });
 });

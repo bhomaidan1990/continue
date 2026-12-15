@@ -1,3 +1,5 @@
+import { createHash } from "crypto";
+
 import type { RunResult } from "@vscode/sqlite3";
 import { v4 as uuidv4 } from "uuid";
 
@@ -102,7 +104,16 @@ export class LanceDbIndex implements CodebaseIndex {
   }
 
   tableNameForTag(tag: IndexTag) {
-    return tagToString(tag).replace(/[^\w-_.]/g, "");
+    const raw = tagToString(tag);
+    const sanitized = raw.replace(/[^\w-_.]/g, "");
+    // LanceDB caps table names at 128 chars; long workspace paths /
+    // branch names exceed it and indexing fails. Names that already
+    // fit stay byte-identical (no reindex); only broken names change.
+    if (sanitized.length <= 128) {
+      return sanitized;
+    }
+    const hash = createHash("sha256").update(raw).digest("hex").slice(0, 16);
+    return `${sanitized.slice(0, 111)}-${hash}`;
   }
 
   private async createSqliteCacheTable(db: DatabaseConnection) {

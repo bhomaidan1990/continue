@@ -1,6 +1,6 @@
-import { cpSync, mkdirSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import esbuild from "esbuild";
@@ -23,6 +23,11 @@ const bundleCoreSource = {
 };
 
 mkdirSync(outDir, { recursive: true });
+// Drop stale worker copies from pre-bundle builds; they would ship
+// with bare imports that fail in the packaged app.
+for (const stale of ["llamaTokenizer.mjs"]) {
+  rmSync(join(outDir, stale), { force: true });
+}
 
 await esbuild.build({
   entryPoints: [join(appDir, "src", "engine", "index.ts")],
@@ -49,14 +54,27 @@ await esbuild.build({
   logLevel: "warning",
 });
 
-for (const file of [
-  "vendor/tree-sitter.wasm",
-  "llm/llamaTokenizerWorkerPool.mjs",
-  "llm/llamaTokenizer.mjs",
-  "llm/tiktokenWorkerPool.mjs",
-]) {
-  cpSync(join(coreDir, file), join(outDir, basename(file)));
-}
+await esbuild.build({
+  entryPoints: [
+    join(coreDir, "llm", "llamaTokenizerWorkerPool.mjs"),
+    join(coreDir, "llm", "tiktokenWorkerPool.mjs"),
+  ],
+  outdir: outDir,
+  outExtension: { ".js": ".mjs" },
+  banner: {
+    js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);',
+  },
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  target: "node24",
+  logLevel: "warning",
+});
+
+cpSync(
+  join(coreDir, "vendor", "tree-sitter.wasm"),
+  join(outDir, "tree-sitter.wasm"),
+);
 cpSync(
   join(
     appDir,
@@ -87,3 +105,15 @@ cpSync(
   join(appDir, "models", "all-MiniLM-L6-v2"),
   { recursive: true },
 );
+
+// The packaged app has no node_modules for these: a bare import in a
+// bundled worker is exactly the startup failure this bundling fixes.
+for (const worker of [
+  "llamaTokenizerWorkerPool.mjs",
+  "tiktokenWorkerPool.mjs",
+]) {
+  const text = readFileSync(join(outDir, worker), "utf8");
+  if (/from\s*["']workerpool["']|require\(["']workerpool["']\)/.test(text)) {
+    throw new Error(`${worker} still imports bare "workerpool"`);
+  }
+}

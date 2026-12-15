@@ -31,7 +31,9 @@ contextBridge.exposeInMainWorld("desktop", {
     ipcRenderer.invoke("settings:saveProvider", provider),
   removeProvider: (id: string) =>
     ipcRenderer.invoke("settings:removeProvider", id),
+  testProvider: (id: string) => ipcRenderer.invoke("settings:testProvider", id),
   openConfig: () => ipcRenderer.invoke("settings:openConfig"),
+  showLogs: () => ipcRenderer.invoke("logs:show"),
   listPlaintextSecrets: () => ipcRenderer.invoke("secrets:listPlaintext"),
   migratePlaintextSecret: (id: string) =>
     ipcRenderer.invoke("secrets:migratePlaintext", id),
@@ -49,4 +51,10 @@ contextBridge.exposeInMainWorld("desktop", {
   onCommand: on("command"),
   onOpenFile: on("open-file"),
   onApplyState: on("apply-state"),
+  onModelState: on("model-state"),
+  readConfig: () => ipcRenderer.invoke("config:read"),
+  writeConfig: (text: string) => ipcRenderer.invoke("config:write", text),
+  platform: process.platform,
+  popupMenu: (label: string, x: number, y: number) =>
+    ipcRenderer.send("menu:popup", label, x, y),
 });

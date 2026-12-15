@@ -16,6 +16,8 @@ export interface AcceptRejectAllButtonsProps {
    * stay unique in the DOM. Omit for the historical edit-* ids.
    */
   testIdPrefix?: string;
+  /** "labeled": Reject all / Accept all pills. "icon": ✓ / ✕ squares. */
+  variant?: "default" | "labeled" | "icon";
 }
 
 export type AcceptOrRejectOutcome = "acceptDiff" | "rejectDiff";
@@ -24,6 +26,7 @@ export default function AcceptRejectAllButtons({
   applyStates,
   onAcceptOrReject,
   testIdPrefix,
+  variant = "default",
 }: AcceptRejectAllButtonsProps) {
   const pendingApplyStates = applyStates.filter(
     (state) => state.status === "done",
@@ -59,6 +62,57 @@ export default function AcceptRejectAllButtons({
 
   const rejectShortcut = `${getMetaKeyLabel()}⇧⌫`;
   const acceptShortcut = `${getMetaKeyLabel()}⇧⏎`;
+
+  if (variant !== "default") {
+    const labeled = variant === "labeled";
+    return (
+      <div
+        className={`flex flex-row items-center gap-2 ${labeled ? "" : "flex-row-reverse"}`}
+        data-testid={
+          testIdPrefix
+            ? `${testIdPrefix}-accept-reject-all-buttons`
+            : "accept-reject-all-buttons"
+        }
+      >
+        <button
+          type="button"
+          aria-label={labeled ? "Reject all" : "Reject"}
+          title={labeled ? "Reject all" : "Reject"}
+          className={
+            labeled
+              ? "cursor-pointer whitespace-nowrap rounded-lg border border-solid border-[#f26d6d55] bg-transparent px-2.5 py-1 text-[13px] text-error hover:brightness-125"
+              : "flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-solid border-[#f26d6d55] bg-[#2a1418] text-error hover:brightness-125"
+          }
+          onClick={() => handleAcceptOrReject("rejectDiff")}
+          data-testid={
+            testIdPrefix
+              ? `${testIdPrefix}-reject-button`
+              : "edit-reject-button"
+          }
+        >
+          {labeled ? "Reject all" : <XMarkIcon className="h-3.5 w-3.5" />}
+        </button>
+        <button
+          type="button"
+          aria-label={labeled ? "Accept all" : "Accept"}
+          title={labeled ? "Accept all" : "Accept"}
+          className={
+            labeled
+              ? "cursor-pointer whitespace-nowrap rounded-lg border-none bg-[#1f9d63] px-2.5 py-1 text-[13px] font-medium text-white hover:brightness-110"
+              : "flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-solid border-[#3ecf8e55] bg-[#12251d] text-success hover:brightness-125"
+          }
+          onClick={() => handleAcceptOrReject("acceptDiff")}
+          data-testid={
+            testIdPrefix
+              ? `${testIdPrefix}-accept-button`
+              : "edit-accept-button"
+          }
+        >
+          {labeled ? "Accept all" : <CheckIcon className="h-3.5 w-3.5" />}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div

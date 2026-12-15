@@ -275,10 +275,11 @@ after(() => {
 
 test("shell loads the GUI with the configured model", { skip }, async () => {
   const loaded = await waitFor(
-    () =>
-      cdp.evaluate(
-        `!!document.querySelector(".ProseMirror") && document.body.innerText.includes("chat")`,
-      ),
+    async () =>
+      (await cdp.evaluate(`!!document.querySelector(".ProseMirror")`)) &&
+      (await workbench.evaluate(
+        `document.getElementById("model-rows").innerText.includes("chat")`,
+      )),
     30000,
   );
   assert.ok(loaded, diagnostics(await cdp.evaluate("document.body.innerText")));
@@ -435,4 +436,132 @@ test("workbench reviews an applied edit and accepts it", { skip }, async () => {
   );
   assert.ok(closed, "review bar did not close after accepting");
   assert.equal(readFileSync(join(workspace, "calc.py"), "utf8"), fixed);
+});
+
+test("sidebar lists chat models and marks the active one", { skip }, async () => {
+  const listed = await waitFor(
+    () =>
+      workbench.evaluate(
+        `[...document.querySelectorAll("#model-rows .model-row")].some(
+          (row) => row.textContent.includes("chat") && row.getAttribute("aria-pressed") === "true",
+        )`,
+      ),
+    30000,
+  );
+  assert.ok(
+    listed,
+    await workbench.evaluate(`document.getElementById("models")?.outerHTML`),
+  );
+  await workbench.evaluate(`document.getElementById("models-add").click()`);
+  const settingsOpen = await waitFor(
+    () =>
+      workbench.evaluate(
+        `!document.getElementById("settings-title").closest("[hidden]")`,
+      ),
+    5000,
+  );
+  assert.ok(settingsOpen, "+ did not open model server settings");
+  await workbench.evaluate(`document.querySelector(".close-overlay")?.click()`);
+});
+
+test("Show Logs opens a plain-text logs window", { skip }, async () => {
+  assert.equal(
+    await workbench.evaluate(`document.getElementById("menubar").hidden`),
+    process.platform === "darwin",
+  );
+  await workbench.evaluate(`window.desktop.showLogs()`);
+  const opened = await waitFor(async () => {
+    const pages = await (await fetch(`http://localhost:${port}/json`)).json();
+    return pages.some((p) => p.url.startsWith("data:text/plain"));
+  }, 10000);
+  assert.ok(opened, "logs window did not open");
+});
+
+test("settings page shows servers, task models, compact and YAML", { skip }, async () => {
+  await workbench.evaluate(`document.getElementById("models-add").click()`);
+  const ready = await waitFor(
+    () =>
+      workbench.evaluate(
+        `!document.getElementById("settings").hidden &&
+         document.querySelectorAll("#settings-nav button").length === 7 &&
+         !!document.querySelector("#ollama-row .server-badge") &&
+         document.querySelector('.task-models select[data-role="chat"]').value === "chat"`,
+      ),
+    15000,
+  );
+  assert.ok(
+    ready,
+    await workbench.evaluate(`document.getElementById("settings-main").innerText`),
+  );
+
+  const before = await workbench.evaluate(
+    `document.getElementById("auto-compact").getAttribute("aria-checked")`,
+  );
+  await workbench.evaluate(`document.getElementById("auto-compact").click()`);
+  assert.notEqual(
+    await workbench.evaluate(
+      `document.getElementById("auto-compact").getAttribute("aria-checked")`,
+    ),
+    before,
+  );
+  await workbench.evaluate(`document.getElementById("auto-compact").click()`);
+
+  await workbench.evaluate(`(() => {
+    const input = document.getElementById("settings-search");
+    input.value = "compact";
+    input.dispatchEvent(new Event("input"));
+  })()`);
+  assert.ok(
+    await workbench.evaluate(
+      `document.getElementById("section-models").classList.contains("search-hidden") &&
+       !document.getElementById("auto-compact").closest(".setting-block").classList.contains("search-hidden")`,
+    ),
+    "search did not filter settings",
+  );
+  await workbench.evaluate(`(() => {
+    const input = document.getElementById("settings-search");
+    input.value = "";
+    input.dispatchEvent(new Event("input"));
+  })()`);
+
+  await workbench.evaluate(`document.getElementById("settings-yaml-toggle").click()`);
+  const yamlShown = await waitFor(
+    () =>
+      workbench.evaluate(
+        `document.getElementById("yaml-text").value.includes("name: shell-test")`,
+      ),
+    5000,
+  );
+  assert.ok(yamlShown, "YAML view did not load config.yaml");
+  const original = await workbench.evaluate(
+    `document.getElementById("yaml-text").value`,
+  );
+  await workbench.evaluate(`(async () => {
+    document.getElementById("yaml-text").value = "models: [";
+    document.getElementById("yaml-save").click();
+  })()`);
+  assert.ok(
+    await waitFor(
+      () =>
+        workbench.evaluate(
+          `document.getElementById("yaml-status").textContent === "Invalid"`,
+        ),
+      5000,
+    ),
+    "invalid YAML was not flagged",
+  );
+  await workbench.evaluate(`(async () => {
+    document.getElementById("yaml-text").value = ${JSON.stringify(original)};
+    document.getElementById("yaml-save").click();
+  })()`);
+  assert.ok(
+    await waitFor(
+      () =>
+        workbench.evaluate(
+          `document.getElementById("yaml-status").textContent === "Valid"`,
+        ),
+      5000,
+    ),
+  );
+  await workbench.evaluate(`document.querySelector("#settings .settings-back").click()`);
 });
