@@ -1,6 +1,6 @@
 import { cpSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import esbuild from "esbuild";
@@ -49,14 +49,27 @@ await esbuild.build({
   logLevel: "warning",
 });
 
-for (const file of [
-  "vendor/tree-sitter.wasm",
-  "llm/llamaTokenizerWorkerPool.mjs",
-  "llm/llamaTokenizer.mjs",
-  "llm/tiktokenWorkerPool.mjs",
-]) {
-  cpSync(join(coreDir, file), join(outDir, basename(file)));
-}
+await esbuild.build({
+  entryPoints: [
+    join(coreDir, "llm", "llamaTokenizerWorkerPool.mjs"),
+    join(coreDir, "llm", "tiktokenWorkerPool.mjs"),
+  ],
+  outdir: outDir,
+  outExtension: { ".js": ".mjs" },
+  banner: {
+    js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);',
+  },
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  target: "node24",
+  logLevel: "warning",
+});
+
+cpSync(
+  join(coreDir, "vendor", "tree-sitter.wasm"),
+  join(outDir, "tree-sitter.wasm"),
+);
 cpSync(
   join(
     appDir,

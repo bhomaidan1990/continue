@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
+  createWriteStream,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -734,6 +735,12 @@ function createWindow() {
             click: sendCommand("settings"),
           },
           { type: "separator" },
+          { label: "Show Logs", click: showLogsWindow },
+          {
+            label: "Open Logs Folder",
+            click: () => shell.openPath(dirname(logFilePath())),
+          },
+          { type: "separator" },
           { role: "quit" },
         ],
       },
@@ -1070,7 +1077,56 @@ function createWindow() {
   return { window, openProject };
 }
 
+function logFilePath() {
+  return join(app.getPath("userData"), "logs", "continue-desktop.log");
+}
+
+function teeOutputToLogFile() {
+  mkdirSync(dirname(logFilePath()), { recursive: true });
+  const log = createWriteStream(logFilePath(), { flags: "w" });
+  for (const stream of [process.stdout, process.stderr]) {
+    const write = stream.write.bind(stream);
+    stream.write = ((chunk: any, ...rest: any[]) => {
+      log.write(chunk);
+      try {
+        return write(chunk, ...rest);
+      } catch {
+        return true;
+      }
+    }) as typeof stream.write;
+  }
+}
+
+let logsWindow: BrowserWindow | undefined;
+
+function showLogsWindow() {
+  if (logsWindow) {
+    logsWindow.focus();
+    return;
+  }
+  logsWindow = new BrowserWindow({
+    width: 1000,
+    height: 640,
+    title: "Continue Desktop Logs",
+    autoHideMenuBar: true,
+    webPreferences: { sandbox: true, contextIsolation: true },
+  });
+  const url = pathToFileURL(logFilePath()).href;
+  const scrollToEnd = () =>
+    void logsWindow?.webContents
+      .executeJavaScript("window.scrollTo(0, document.body.scrollHeight)")
+      .catch(() => undefined);
+  logsWindow.webContents.on("did-finish-load", scrollToEnd);
+  const refresh = setInterval(() => void logsWindow?.loadURL(url), 3000);
+  logsWindow.on("closed", () => {
+    clearInterval(refresh);
+    logsWindow = undefined;
+  });
+  void logsWindow.loadURL(url);
+}
+
 async function main() {
+  teeOutputToLogFile();
   await app.whenReady();
   settings = loadSettings();
   secretStore = new SecretStore(
