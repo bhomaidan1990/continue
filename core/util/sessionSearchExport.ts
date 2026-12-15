@@ -28,7 +28,7 @@ function countOccurrences(haystack: string, needle: string): number {
   return count;
 }
 
-function makeSnippet(text: string, terms: string[]): string {
+export function makeSnippet(text: string, terms: string[]): string {
   const lower = text.toLowerCase();
   let firstIndex = -1;
   let firstTerm = "";
@@ -49,6 +49,10 @@ function makeSnippet(text: string, terms: string[]): string {
 }
 
 /**
+ * Legacy load-every-session search, kept for compatibility/tests.
+ * Production search goes through the incremental index in
+ * sessionIndex.ts (HistoryManager.search); do not add new callers.
+ *
  * Full-text search over session titles and message bodies.
  * All whitespace-separated terms must match (AND semantics), case-insensitive.
  * `loadSession` is injected so this stays testable without the sessions dir.

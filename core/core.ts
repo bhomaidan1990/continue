@@ -35,6 +35,7 @@ import { callTool } from "./tools/callTool";
 import { ChatDescriber, pickTitleModel } from "./util/chatDescriber";
 import { compactConversation } from "./util/conversationCompaction";
 import { GlobalContext } from "./util/GlobalContext";
+import { assembleChatContext } from "./memory/contextAssembly";
 import { getMemoryStore } from "./memory/memoryStore";
 import historyManager from "./util/history";
 import { editConfigFile, migrateV1DevDataFiles } from "./util/paths";
@@ -815,7 +816,9 @@ export class Core {
         throw new Error("No chat model selected");
       }
 
-      return model.compileChatMessages(messages, options);
+      // One context-assembly API: capped, secret-screened memory is
+      // injected before pruning/accounting, so X-Ray counts it.
+      return model.compileChatMessages(assembleChatContext(messages), options);
     });
 
     // Provide messenger to utils so they can interact with GUI + state

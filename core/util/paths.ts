@@ -107,6 +107,10 @@ export function getSessionFilePath(sessionId: string): string {
   return path.join(getSessionsFolderPath(), `${sessionId}.json`);
 }
 
+export function getSessionSearchIndexPath(): string {
+  return path.join(getSessionsFolderPath(), "search-index.json");
+}
+
 export function getSessionsListPath(): string {
   const filepath = path.join(getSessionsFolderPath(), "sessions.json");
   if (!fs.existsSync(filepath)) {
