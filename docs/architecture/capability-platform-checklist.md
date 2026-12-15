@@ -320,7 +320,7 @@ This board is the operational control for parallel work. The detailed acceptance
 
 | Workstream | Sole owner PR | Active scope / files | Blockers / coordination |
 |---|---:|---|---|
-| P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS — active owner: ChatGPT master-orchestrator session | Audit deliverables complete; current-head CI run 49650688807 green; review/merge pending. |
+| P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS — active owner: ChatGPT master-orchestrator session | Audit deliverables complete; previous-head CI run 49650688807 green; current-head CI run 49657035389 pending; review/merge pending. |
 
 ### PAUSED — partial work preserved, no active owner
 
@@ -361,4 +361,4 @@ Dependency PRs/commits reviewed:
 
 ### Board update rule
 
-The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: P0.1 is the sole ACTIVE stream, owned by the ChatGPT master-orchestrator session; its documentation deliverables and current-head CI are complete, but it remains IN PROGRESS pending review/merge. P0.3 has partial implementation but is PAUSED with ownership released and no active agent. P0.2 and P0.4-P0.8 are released/TODO, with prior partial evidence preserved. No merges authorized.
+The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: P0.1 is the sole ACTIVE stream, owned by the ChatGPT master-orchestrator session; its documentation deliverables are complete; current-head CI run 49657035389 is pending, and it remains IN PROGRESS pending CI, review, and merge. P0.3 has partial implementation but is PAUSED with ownership released and no active agent. P0.2 and P0.4-P0.8 are released/TODO, with prior partial evidence preserved. No merges authorized.
