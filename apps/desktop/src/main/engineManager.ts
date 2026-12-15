@@ -37,8 +37,6 @@
  * the state machine is unit-testable with a fake child process.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { resolve } from "node:path";
 
 import {
   checkHandshake,
@@ -47,6 +45,9 @@ import {
   IPC_SCHEMA_VERSION,
 } from "../ipc/envelope.ts";
 import { killProcessTree } from "../security/processExecution.ts";
+import { canonicalWorkspacePath } from "../ipc/workspaceId.ts";
+
+export { canonicalWorkspacePath };
 
 export type EngineState =
   | "starting"
@@ -135,14 +136,9 @@ interface PendingEntry {
   reject: (err: EngineStoppedError) => void;
 }
 
-/** Canonical dedupe key: realpath when it exists, else resolved path. */
-export function canonicalWorkspacePath(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    return resolve(path);
-  }
-}
+/* canonicalWorkspacePath (re-exported above) is the dedupe key and
+ * the input to the stable workspace-id derivation (PR-2.1), so engine
+ * dedupe and edit-transaction scoping agree on workspace identity. */
 
 export class EngineManager {
   private readonly opts: Required<

@@ -37,6 +37,7 @@ import {
   type PlaintextSource,
 } from "./secretStore";
 import { stampEnvelope, validateEnvelope } from "../ipc/envelope";
+import { workspaceIdForPath } from "../ipc/workspaceId";
 import {
   EngineManager,
   EngineManagerRegistry,
@@ -104,6 +105,11 @@ function normalizeUrl(url: string) {
 
 function settingsPath() {
   return join(app.getPath("userData"), "settings.json");
+}
+
+/** Durable edit transactions DB (PR-2.1 / ADR-03): userData, never workspace. */
+function editTxDbPath() {
+  return join(app.getPath("userData"), "edit-transactions.sqlite");
 }
 
 function loadSettings(): Settings {
@@ -298,6 +304,19 @@ function sendEngine(project: Project, msg: Message): boolean {
 }
 
 /**
+ * Ask the engine to re-emit pending edit transactions (PR-2.1):
+ * restored reviews after restart and background-project edits on
+ * activate. Queued by the manager until the engine is ready.
+ */
+function requestPendingEdits(project: Project) {
+  sendEngine(project, {
+    messageType: "editTx/listPending",
+    messageId: randomUUID(),
+    data: {},
+  });
+}
+
+/**
  * Forward a GUI-originated request and track it as pending IPC: if the
  * engine generation ends (stop/crash/restart) before its terminal
  * frame, the GUI gets a terminal error frame for that messageId so its
@@ -379,7 +398,14 @@ function handleEngineMessage(
     project === active &&
     !window.isDestroyed()
   ) {
-    window.webContents.send("apply-state", msg.data);
+    // Workbench review queue is per active project; stamp the
+    // workspace so it can drop states from a just-switched project.
+    // Background projects' pending edits replay on activate via
+    // editTx/listPending instead of surfacing here.
+    window.webContents.send("apply-state", {
+      ...msg.data,
+      workspaceId: msg.data?.workspaceId ?? project.id,
+    });
   }
   sendGui(project, msg);
 }
@@ -396,7 +422,7 @@ function createEngineManager(
     spawnSpec: () => ({
       command: process.execPath,
       args: [join(outDir, "engine.cjs"), workspacePath],
-      env: engineEnv(),
+      env: { ...engineEnv(), CONTINUE_EDIT_TX_DB: editTxDbPath() },
     }),
     onMessage: (msg) => handleEngineMessage(window, project(), msg),
     onCrash: (info) => {
@@ -493,6 +519,11 @@ function createWindow() {
     active = project;
     applyChatLayout();
     publish();
+    if (project) {
+      // Surface this project's pending edit reviews (restored or
+      // proposed while it was in the background).
+      requestPendingEdits(project);
+    }
   };
 
   const openProject = (rawPath: string) => {
@@ -523,7 +554,15 @@ function createWindow() {
     // its workspaceId so envelope routing stays consistent, and its
     // start() waits for the old tree to exit (no duplicate engine).
     const { manager } = engineRegistry.acquire(path, (canonical) =>
-      createEngineManager(window, () => project, randomUUID(), canonical),
+      // Stable workspace id (PR-2.1): derived from the canonical path
+      // so durable edit transactions restore across app restarts
+      // instead of being orphaned under a per-launch random UUID.
+      createEngineManager(
+        window,
+        () => project,
+        workspaceIdForPath(canonical),
+        canonical,
+      ),
     );
     const id = manager.workspaceId;
     project = { id, path, view, manager };
@@ -536,6 +575,10 @@ function createWindow() {
     view.webContents.on(
       "dom-ready",
       () => void view.webContents.insertCSS(guiTheme),
+    );
+    // GUI (re)loaded: replay pending edit reviews it may have missed.
+    view.webContents.on("did-finish-load", () =>
+      requestPendingEdits(project),
     );
     void view.webContents.loadFile(join(outDir, "gui", "index.html"));
     activate(project);
@@ -941,15 +984,38 @@ function createWindow() {
       content,
     ),
   );
-  ipcMain.on("diff:settle", (_event, accept: boolean, streamId: string) => {
-    if (active) {
-      sendEngine(active, {
+  ipcMain.on(
+    "diff:settle",
+    (
+      _event,
+      accept: boolean,
+      settle: {
+        streamId?: string;
+        txId?: string;
+        workspaceId?: string;
+        engineGeneration?: number;
+        idempotencyKey?: string;
+      },
+    ) => {
+      // Route by the transaction's workspace (PR-2.1), not whichever
+      // project happens to be active; the engine re-verifies
+      // workspace + generation before writing anything.
+      const project = settle?.workspaceId
+        ? projects.find((p) => p.id === settle.workspaceId)
+        : active;
+      if (!project) {
+        console.error(
+          `diff:settle for unknown workspace ${settle?.workspaceId}; dropped`,
+        );
+        return;
+      }
+      sendEngine(project, {
         messageType: accept ? "acceptDiff" : "rejectDiff",
         messageId: randomUUID(),
-        data: { streamId },
+        data: { ...settle, workspaceId: project.id },
       });
-    }
-  });
+    },
+  );
 
   window.on("closed", () => {
     // Tree cleanup for every engine; before-quit awaits the same

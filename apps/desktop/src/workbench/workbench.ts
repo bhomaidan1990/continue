@@ -17,6 +17,12 @@ interface ApplyState {
   filepath?: string;
   fileContent?: string;
   originalFileContent?: string;
+  /** Durable edit transaction identity (PR-2.1). */
+  txId?: string;
+  workspaceId?: string;
+  engineGeneration?: number;
+  kind?: "create" | "modify";
+  txOutcome?: string;
 }
 
 interface ProjectInfo {
@@ -65,7 +71,15 @@ interface Desktop {
   layout(rect: { x: number; y: number; width: number; height: number }): void;
   setChatVisible(visible: boolean): void;
   sendToChat(messageType: string, data: unknown): void;
-  settleDiff(accept: boolean, streamId: string): void;
+  settleDiff(
+    accept: boolean,
+    settle: {
+      streamId?: string;
+      txId?: string;
+      workspaceId?: string;
+      engineGeneration?: number;
+    },
+  ): void;
   projects(): Promise<ProjectState>;
   activate(id: string | null): Promise<void>;
   closeProject(id: string): Promise<void>;
@@ -145,6 +159,12 @@ let workspacePath = "";
 let activeTab: Tab | undefined;
 let activeProjectId: string | null = null;
 const projectTabs = new Map<string, { tabs: Tab[]; activeTab?: Tab }>();
+/**
+ * Pending edit reviews for the active project (PR-2.1): a queue, not
+ * a single slot — a second proposed edit must not replace the first
+ * in the UI while both transactions sit proposed in the DB.
+ */
+let reviewQueue: ApplyState[] = [];
 let review: ApplyState | undefined;
 let editor: monaco.editor.IStandaloneCodeEditor | undefined;
 let diffEditor: monaco.editor.IStandaloneDiffEditor | undefined;
@@ -293,12 +313,31 @@ function renderStats(changes: monaco.editor.ILineChange[]) {
     `<span class="added">+${added}</span><span class="removed">-${removed}</span>`;
 }
 
-function showReview(state: ApplyState) {
-  review = state;
+const reviewKey = (state: ApplyState) => state.txId ?? state.streamId;
+
+function renderReview() {
+  review = reviewQueue[0];
+  if (!review) {
+    const models = diffEditor?.getModel();
+    diffEditor?.dispose();
+    models?.original.dispose();
+    models?.modified.dispose();
+    diffEditor = undefined;
+    reviewBar.hidden = true;
+    if (activeTab) {
+      activate(activeTab);
+    }
+    renderTabs();
+    return;
+  }
+  const state = review;
   const path = toRelative(state.filepath ?? "");
   editor?.dispose();
   editor = undefined;
+  const oldModels = diffEditor?.getModel();
   diffEditor?.dispose();
+  oldModels?.original.dispose();
+  oldModels?.modified.dispose();
   diffEditor = monaco.editor.createDiffEditor(editorHost, {
     ...editorOptions,
     readOnly: true,
@@ -312,7 +351,10 @@ function showReview(state: ApplyState) {
     ),
     modified: monaco.editor.createModel(state.fileContent ?? "", language),
   });
-  byId("review-file").textContent = path;
+  byId("review-file").textContent =
+    path +
+    (state.kind === "create" ? " (new file)" : "") +
+    (reviewQueue.length > 1 ? ` — ${reviewQueue.length} pending` : "");
   byId("review-stats").replaceChildren();
   diffEditor.onDidUpdateDiff(() =>
     renderStats(diffEditor?.getLineChanges() ?? []),
@@ -322,27 +364,45 @@ function showReview(state: ApplyState) {
   renderTabs();
 }
 
-async function closeReview(state: ApplyState) {
-  if (review?.streamId !== state.streamId) {
+function showReview(state: ApplyState) {
+  // Replay (restore/activate) re-emits pending states; dedupe by tx.
+  const key = reviewKey(state);
+  const existing = reviewQueue.findIndex((s) => reviewKey(s) === key);
+  if (existing >= 0) {
+    reviewQueue[existing] = state;
+    if (existing === 0) {
+      renderReview();
+    }
     return;
   }
-  const models = diffEditor?.getModel();
-  diffEditor?.dispose();
-  models?.original.dispose();
-  models?.modified.dispose();
-  diffEditor = undefined;
-  review = undefined;
-  reviewBar.hidden = true;
+  reviewQueue.push(state);
+  if (reviewQueue.length === 1) {
+    renderReview();
+  } else if (review) {
+    // Refresh the pending count on the visible review.
+    renderReview();
+  }
+}
+
+async function closeReview(state: ApplyState) {
+  const key = reviewKey(state);
+  const index = reviewQueue.findIndex((s) => reviewKey(s) === key);
+  if (index < 0) {
+    return;
+  }
+  const wasVisible = index === 0;
+  reviewQueue.splice(index, 1);
   const path = toRelative(state.filepath ?? "");
   const open = tabs.find((tab) => tab.path === path);
-  if (open) {
-    open.model.setValue(await desktop.read(path));
+  if (open && state.txOutcome !== "rejected") {
+    open.model.setValue(await desktop.read(path).catch(() => ""));
     open.savedVersion = open.model.getAlternativeVersionId();
   }
-  if (activeTab) {
-    activate(activeTab);
+  if (wasVisible) {
+    renderReview();
+  } else {
+    renderTabs();
   }
-  renderTabs();
 }
 
 const chevronIcon = '<svg viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" /></svg>';
@@ -582,6 +642,11 @@ async function switchProject(state: ProjectState) {
     }
   }
   activeProjectId = state.activeId;
+  // Reviews belong to the previous project; main replays the new
+  // active project's pending transactions on activate (PR-2.1).
+  reviewQueue = [];
+  review = undefined;
+  reviewBar.hidden = true;
   const restored = activeProjectId
     ? projectTabs.get(activeProjectId)
     : undefined;
@@ -994,13 +1059,25 @@ async function init() {
     }
   });
 
-  byId("accept").onclick = () =>
-    review && desktop.settleDiff(true, review.streamId);
-  byId("reject").onclick = () =>
-    review && desktop.settleDiff(false, review.streamId);
+  const settleReview = (accept: boolean) => {
+    if (!review) {
+      return;
+    }
+    desktop.settleDiff(accept, {
+      streamId: review.streamId,
+      txId: review.txId,
+      workspaceId: review.workspaceId ?? activeProjectId ?? undefined,
+      engineGeneration: review.engineGeneration,
+    });
+  };
+  byId("accept").onclick = () => settleReview(true);
+  byId("reject").onclick = () => settleReview(false);
 
   desktop.onOpenFile((path) => void openFile(path));
   desktop.onApplyState((state) => {
+    if (state.workspaceId && state.workspaceId !== activeProjectId) {
+      return; // another project's edit; it replays on activate
+    }
     if (state.status === "done") {
       showReview(state);
     } else if (state.status === "closed") {

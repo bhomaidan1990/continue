@@ -1634,8 +1634,26 @@ export interface ExperimentalMCPOptions {
 export type ApplyStateStatus =
   | "not-started" // Apply state created but not necessarily streaming
   | "streaming" // Changes are being applied to the file
-  | "done" // All changes have been applied, awaiting user to accept/reject
-  | "closed"; // All changes have been applied. Note that for new files, we immediately set the status to "closed"
+  | "done" // Proposed edit persisted, awaiting user to accept/reject (new files included)
+  | "closed"; // Transaction settled; see txOutcome for how
+
+/** Durable edit transaction state (desktop PR-2.1 / ADR-03). */
+export type EditTxStatus =
+  | "proposed"
+  | "approved"
+  | "applying"
+  | "applied"
+  | "rejected"
+  | "expired"
+  | "failed"
+  | "conflicted";
+
+export type EditTxOutcome =
+  | "applied"
+  | "rejected"
+  | "expired"
+  | "failed"
+  | "conflict";
 
 export interface ApplyState {
   streamId: string;
@@ -1646,6 +1664,16 @@ export interface ApplyState {
   originalFileContent?: string;
   toolCallId?: string;
   autoFormattingDiff?: string;
+  /** Durable edit transaction identity; settle by txId when present. */
+  txId?: string;
+  workspaceId?: string;
+  engineGeneration?: number;
+  kind?: "create" | "modify";
+  txStatus?: EditTxStatus;
+  /** Terminal outcome once closed; absent while pending. */
+  txOutcome?: EditTxOutcome;
+  /** Re-emitted pending review after restart/activate; needs manual review. */
+  restored?: boolean;
 }
 
 export type StreamDiffLinesType = "edit" | "apply";
@@ -1683,6 +1711,11 @@ export interface HighlightedCodePayload {
 export interface AcceptOrRejectDiffPayload {
   filepath?: string;
   streamId?: string;
+  /** Preferred settlement identity (PR-2.1): tx + workspace + generation. */
+  txId?: string;
+  workspaceId?: string;
+  engineGeneration?: number;
+  idempotencyKey?: string;
 }
 
 export interface ShowFilePayload {
