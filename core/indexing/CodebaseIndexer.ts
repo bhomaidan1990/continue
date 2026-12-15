@@ -487,9 +487,7 @@ export class CodebaseIndexer {
       // wrote new-branch files under the old (stale) tag; now the dir is
       // re-queued once under the new branch instead.
       for (let attempt = 0; attempt < 2; attempt++) {
-        const branch = normalizeBranchTag(
-          await this.ide.getBranch(directory),
-        );
+        const branch = normalizeBranchTag(await this.ide.getBranch(directory));
         rememberBranchTag(directory, branch);
 
         const dirBasename = getUriPathBasename(directory);
@@ -912,9 +910,7 @@ export class CodebaseIndexer {
    * so check-then-set races between full and file refreshes cannot both
    * start. On settle, drains the queued full refresh if one arrived.
    */
-  private startRun(
-    run: (signal: AbortSignal) => Promise<void>,
-  ): Promise<void> {
+  private startRun(run: (signal: AbortSignal) => Promise<void>): Promise<void> {
     const controller = new AbortController();
     this.indexingCancellationController = controller;
     const promise = (async () => {

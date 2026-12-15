@@ -164,9 +164,7 @@ function fromJson(
         "contextProviders entries must be provider names.",
       );
     }
-    contextProviders = (obj.contextProviders as string[]).map((s) =>
-      s.trim(),
-    );
+    contextProviders = (obj.contextProviders as string[]).map((s) => s.trim());
   }
   if (obj.model !== undefined && typeof obj.model !== "string") {
     throw new RecipeDeniedError('Recipe field "model" must be a string.');

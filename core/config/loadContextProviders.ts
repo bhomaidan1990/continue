@@ -19,13 +19,13 @@ import TerminalContextProvider from "../context/providers/TerminalContextProvide
  * Used only to make the unknown-provider warning actionable.
  */
 const REMOVED_CONTEXT_PROVIDERS: Record<string, string> = {
-  google: "use \"web\" or \"search\" instead",
-  greptile: "use \"codebase\" instead",
-  highlights: "use \"code\" or \"codebase\" instead",
-  outline: "use \"code\" or \"tree\" instead",
+  google: 'use "web" or "search" instead',
+  greptile: 'use "codebase" instead',
+  highlights: 'use "code" or "codebase" instead',
+  outline: 'use "code" or "tree" instead',
   postgres: "remove it; query via an MCP server instead",
-  "gitlab-mr": "remove it; use \"diff\" or an MCP server instead",
-  issue: "remove it; use \"jira\" or an MCP server instead",
+  "gitlab-mr": 'remove it; use "diff" or an MCP server instead',
+  issue: 'remove it; use "jira" or an MCP server instead',
 };
 
 export function unknownContextProviderMessage(provider: string): string {

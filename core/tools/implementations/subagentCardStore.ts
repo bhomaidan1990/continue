@@ -33,16 +33,33 @@ import { getSubagentCardsFilePath } from "../../util/paths.js";
 
 export type SubagentCardStatus = SubagentEvent["status"];
 
-export const SUBAGENT_CARD_TERMINAL: ReadonlySet<SubagentCardStatus> =
-  new Set(["done", "error", "cancelled"]);
+export const SUBAGENT_CARD_TERMINAL: ReadonlySet<SubagentCardStatus> = new Set([
+  "done",
+  "error",
+  "cancelled",
+]);
 
 /** Legal transitions; anything else is dropped (see module doc). */
 export const SUBAGENT_CARD_TRANSITIONS: Record<
   SubagentCardStatus,
   SubagentCardStatus[]
 > = {
-  queued: ["running", "awaiting_approval", "tool_call", "done", "error", "cancelled"],
-  running: ["running", "awaiting_approval", "tool_call", "done", "error", "cancelled"],
+  queued: [
+    "running",
+    "awaiting_approval",
+    "tool_call",
+    "done",
+    "error",
+    "cancelled",
+  ],
+  running: [
+    "running",
+    "awaiting_approval",
+    "tool_call",
+    "done",
+    "error",
+    "cancelled",
+  ],
   awaiting_approval: [
     "running",
     "awaiting_approval",
@@ -51,7 +68,14 @@ export const SUBAGENT_CARD_TRANSITIONS: Record<
     "error",
     "cancelled",
   ],
-  tool_call: ["running", "awaiting_approval", "tool_call", "done", "error", "cancelled"],
+  tool_call: [
+    "running",
+    "awaiting_approval",
+    "tool_call",
+    "done",
+    "error",
+    "cancelled",
+  ],
   done: [],
   error: [],
   cancelled: [],
@@ -116,7 +140,9 @@ export class SubagentCardStore {
           `Subagent cards file ${this.filepath} was unreadable (${e}); moved to ${backup}`,
         );
       } catch {
-        console.warn(`Subagent cards file ${this.filepath} was unreadable: ${e}`);
+        console.warn(
+          `Subagent cards file ${this.filepath} was unreadable: ${e}`,
+        );
       }
       return [];
     }
@@ -136,7 +162,10 @@ export class SubagentCardStore {
     }
   }
 
-  private prune(cards: SubagentCardRecord[], now: number): SubagentCardRecord[] {
+  private prune(
+    cards: SubagentCardRecord[],
+    now: number,
+  ): SubagentCardRecord[] {
     return cards
       .filter((c) => now - c.updatedAt <= SUBAGENT_CARD_TTL_MS)
       .sort((a, b) => a.createdAt - b.createdAt)
@@ -185,7 +214,10 @@ export class SubagentCardStore {
       event.parentToolCallId ?? existing.parentToolCallId;
     existing.sessionId = opts.sessionId ?? existing.sessionId;
     existing.status = event.status;
-    existing.lines = [...existing.lines.slice(-(MAX_SUBAGENT_CARD_LINES - 1)), line];
+    existing.lines = [
+      ...existing.lines.slice(-(MAX_SUBAGENT_CARD_LINES - 1)),
+      line,
+    ];
     existing.updatedAt = now;
     this.write(cards);
     return existing;

@@ -1220,10 +1220,7 @@ export interface ToolExtras {
    * Implementations must not throw into the delegate loop.
    */
   subagentCardSink?: {
-    record: (
-      event: SubagentEvent,
-      opts?: { sessionId?: string },
-    ) => unknown;
+    record: (event: SubagentEvent, opts?: { sessionId?: string }) => unknown;
   };
   onSubagentEvent?: (event: SubagentEvent) => void;
   /**

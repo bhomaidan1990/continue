@@ -80,12 +80,18 @@ test("read/stat/list/delete via symlink pointing outside denied", async () => {
     statAuthorized(policy, "link-out.txt"),
     WorkspaceFsPolicyError,
   );
-  await assert.rejects(listAuthorized(policy, "dir-out"), WorkspaceFsPolicyError);
+  await assert.rejects(
+    listAuthorized(policy, "dir-out"),
+    WorkspaceFsPolicyError,
+  );
   await assert.rejects(
     deleteAuthorized(policy, "link-out.txt"),
     WorkspaceFsPolicyError,
   );
-  assert.equal(readFileSync(path.join(outside, "secret.txt"), "utf8"), "outside\n");
+  assert.equal(
+    readFileSync(path.join(outside, "secret.txt"), "utf8"),
+    "outside\n",
+  );
 });
 
 test("opened fd is pinned: swapping the path afterwards cannot redirect the read", async () => {

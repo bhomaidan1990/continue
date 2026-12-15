@@ -86,8 +86,9 @@ describe("assembleContextWithMemory", () => {
   });
 
   test("caps: fact count, per-fact chars, and total chars; newest wins", () => {
-    const many = Array.from({ length: MAX_INJECTED_MEMORY_FACTS + 20 }, (_, i) =>
-      fact(`f${i}`, `fact number ${i}`, i),
+    const many = Array.from(
+      { length: MAX_INJECTED_MEMORY_FACTS + 20 },
+      (_, i) => fact(`f${i}`, `fact number ${i}`, i),
     );
     const capped = assembleContextWithMemory(base, many);
     expect(capped.injectedFactIds).toHaveLength(MAX_INJECTED_MEMORY_FACTS);

@@ -439,7 +439,9 @@ describe("unknown provider warning dedupe", () => {
 
     const first = loadConfigContextProviders(config, false, "vscode");
     expect(first.errors).toHaveLength(1);
-    expect(first.errors[0].message).toContain("Unknown context provider google");
+    expect(first.errors[0].message).toContain(
+      "Unknown context provider google",
+    );
     expect(first.errors[0].message).toContain("Migration:");
 
     // Config reload in the same process: no repeat warning.

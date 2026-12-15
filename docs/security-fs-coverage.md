@@ -71,7 +71,7 @@ own `.env` migration. They are not fd-pinned either.
   (e.g. `core/indexing/CodebaseIndexer.ts` sqlite file handling,
   `continueignore.ts`, docs crawlers, tree-sitter WASM loading,
   `util/generateRepoMap.ts` stream, `data/devdataSqlite.ts`). Indexing
-  reads of workspace file *contents* go through `ide.readFile` and are
+  reads of workspace file _contents_ go through `ide.readFile` and are
   therefore policy-checked; the index/database files themselves live
   under `~/.continue` and are name-resolved.
 - Config/recipe/MCP loading of workspace- or user-specified paths
@@ -82,7 +82,7 @@ own `.env` migration. They are not fd-pinned either.
 - Anything a spawned process does (terminal tool, MCP servers, git,
   ripgrep): governed by the process-execution/permission layers, not by
   this fs policy. Ripgrep search results in particular can surface file
-  *names* the fs policy would deny reading; contents still require a
+  _names_ the fs policy would deny reading; contents still require a
   policy-checked read.
 - The inherited `core/util/filesystem.ts` FileSystemIde base class:
   unchecked by itself; the desktop `NodeIde` overrides every fs method.

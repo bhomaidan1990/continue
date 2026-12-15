@@ -15,6 +15,8 @@ function runCommand(command, cwd, packageName) {
     const child = spawn(executable, args, {
       cwd,
       stdio: "pipe",
+      // Node >= 20 refuses to spawn .cmd/.bat without a shell (EINVAL).
+      shell: process.platform === "win32",
     });
 
     let stdout = "";

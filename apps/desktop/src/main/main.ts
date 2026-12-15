@@ -558,9 +558,7 @@ function createWindow() {
       () => void view.webContents.insertCSS(guiTheme),
     );
     // GUI (re)loaded: replay pending edit reviews it may have missed.
-    view.webContents.on("did-finish-load", () =>
-      requestPendingEdits(project),
-    );
+    view.webContents.on("did-finish-load", () => requestPendingEdits(project));
     void view.webContents.loadFile(join(outDir, "gui", "index.html"));
     activate(project);
   };
@@ -907,11 +905,7 @@ function createWindow() {
     },
   );
   ipcMain.handle("settings:removeProvider", async (_event, id: string) => {
-    const result = removeProviderSettings(
-      settings.providers,
-      id,
-      secretStore,
-    );
+    const result = removeProviderSettings(settings.providers, id, secretStore);
     settings.providers = result.providers;
     saveSettings();
     await restartEngines();

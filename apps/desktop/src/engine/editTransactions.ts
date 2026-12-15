@@ -119,10 +119,7 @@ export function hashContent(content: string): string {
 
 /** Minimal SQLite surface used by the store; see module doc. */
 export interface SqliteAdapter {
-  run(
-    sql: string,
-    params?: unknown[],
-  ): Promise<{ changes: number }>;
+  run(sql: string, params?: unknown[]): Promise<{ changes: number }>;
   get(sql: string, params?: unknown[]): Promise<any | undefined>;
   all(sql: string, params?: unknown[]): Promise<any[]>;
   exec(sql: string): Promise<void>;
@@ -539,10 +536,18 @@ export interface SettleRequest {
 }
 
 export type SettleResult =
-  | { outcome: EditTxOutcome; tx: EditTransaction; currentContent?: string | null }
+  | {
+      outcome: EditTxOutcome;
+      tx: EditTransaction;
+      currentContent?: string | null;
+    }
   | { outcome: "already-settled"; tx: EditTransaction }
   | { outcome: "in-progress"; tx: EditTransaction }
-  | { outcome: "not-found" | "denied" | "ambiguous"; message: string; tx?: EditTransaction };
+  | {
+      outcome: "not-found" | "denied" | "ambiguous";
+      message: string;
+      tx?: EditTransaction;
+    };
 
 export interface EditTxServiceOptions {
   workspaceId: string;
@@ -606,35 +611,65 @@ export class EditTransactionService {
     const { workspaceId } = this.opts;
     await this.store.expireStale(workspaceId, this.opts.ttlMs);
     for (const tx of await this.store.listByStatus(workspaceId, "applying")) {
-      const current = await this.opts.io.read(tx.filepath).catch(() => undefined);
-      if (current !== undefined && current !== null &&
-          hashContent(current) === tx.proposedHash) {
+      const current = await this.opts.io
+        .read(tx.filepath)
+        .catch(() => undefined);
+      if (
+        current !== undefined &&
+        current !== null &&
+        hashContent(current) === tx.proposedHash
+      ) {
         // Crash between write and mark: the edit is on disk.
-        await this.store.transition(workspaceId, tx.txId, ["applying"], "applied", {
-          settleOutcome: "applied",
-          engineGeneration: this.opts.engineGeneration,
-        });
+        await this.store.transition(
+          workspaceId,
+          tx.txId,
+          ["applying"],
+          "applied",
+          {
+            settleOutcome: "applied",
+            engineGeneration: this.opts.engineGeneration,
+          },
+        );
       } else if (
         current !== undefined &&
         ((tx.kind === "create" && current === null) ||
-          (tx.kind === "modify" && current !== null &&
+          (tx.kind === "modify" &&
+            current !== null &&
             hashContent(current) === tx.originalHash))
       ) {
         // Nothing was written; the user reviews again before any write.
-        await this.store.transition(workspaceId, tx.txId, ["applying"], "proposed", {
-          engineGeneration: this.opts.engineGeneration,
-        });
+        await this.store.transition(
+          workspaceId,
+          tx.txId,
+          ["applying"],
+          "proposed",
+          {
+            engineGeneration: this.opts.engineGeneration,
+          },
+        );
       } else {
-        await this.store.transition(workspaceId, tx.txId, ["applying"], "conflicted", {
-          settleOutcome: "conflict",
-          engineGeneration: this.opts.engineGeneration,
-        });
+        await this.store.transition(
+          workspaceId,
+          tx.txId,
+          ["applying"],
+          "conflicted",
+          {
+            settleOutcome: "conflict",
+            engineGeneration: this.opts.engineGeneration,
+          },
+        );
       }
     }
     for (const tx of await this.store.listByStatus(workspaceId, "approved")) {
-      await this.store.transition(workspaceId, tx.txId, ["approved"], "proposed", {
-        engineGeneration: this.opts.engineGeneration,
-      });
+      await this.store.transition(
+        workspaceId,
+        tx.txId,
+        ["approved"],
+        "proposed",
+        {
+          engineGeneration: this.opts.engineGeneration,
+        },
+      );
     }
     await this.store.pruneSettled(workspaceId).catch(() => undefined);
     return this.listPending();
@@ -658,7 +693,10 @@ export class EditTransactionService {
               outcome: "denied",
               message: `Transaction ${req.txId} belongs to another workspace`,
             }
-          : { outcome: "not-found", message: `Unknown transaction ${req.txId}` };
+          : {
+              outcome: "not-found",
+              message: `Unknown transaction ${req.txId}`,
+            };
       }
     } else {
       const found = await this.store.findProposed(workspaceId, req);
@@ -672,7 +710,10 @@ export class EditTransactionService {
       }
       tx = found.tx;
       if (!tx) {
-        return { outcome: "not-found", message: "No proposed transaction matches settle request" };
+        return {
+          outcome: "not-found",
+          message: "No proposed transaction matches settle request",
+        };
       }
     }
 
@@ -705,7 +746,10 @@ export class EditTransactionService {
       this.now() - tx.createdAt > (this.opts.ttlMs ?? EDIT_TX_TTL_MS)
     ) {
       const moved = await this.store.transition(
-        workspaceId, tx.txId, ["proposed"], "expired",
+        workspaceId,
+        tx.txId,
+        ["proposed"],
+        "expired",
         { settleOutcome: "expired", idempotencyKey: req.idempotencyKey },
       );
       const fresh = (await this.store.get(workspaceId, tx.txId)) ?? tx;
@@ -721,7 +765,10 @@ export class EditTransactionService {
         return { outcome: "in-progress", tx };
       }
       const moved = await this.store.transition(
-        workspaceId, tx.txId, ["proposed"], "rejected",
+        workspaceId,
+        tx.txId,
+        ["proposed"],
+        "rejected",
         {
           settleOutcome: "rejected",
           idempotencyKey: req.idempotencyKey,
@@ -738,7 +785,10 @@ export class EditTransactionService {
     // approved -> applying, conflict-check, write, verify, applied.
     if (tx.status === "proposed") {
       const claimed = await this.store.transition(
-        workspaceId, tx.txId, ["proposed"], "approved",
+        workspaceId,
+        tx.txId,
+        ["proposed"],
+        "approved",
         {
           idempotencyKey: req.idempotencyKey,
           engineGeneration: this.opts.engineGeneration,
@@ -750,7 +800,10 @@ export class EditTransactionService {
       }
     }
     const applying = await this.store.transition(
-      workspaceId, tx.txId, ["approved"], "applying",
+      workspaceId,
+      tx.txId,
+      ["approved"],
+      "applying",
       { engineGeneration: this.opts.engineGeneration },
     );
     if (!applying) {

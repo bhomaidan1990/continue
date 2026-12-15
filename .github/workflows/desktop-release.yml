@@ -8,6 +8,7 @@ on:
       - "core/**"
       - "gui/**"
       - "packages/**"
+      - "scripts/**"
       - ".github/workflows/desktop-release.yml"
   push:
     branches: [devel]
@@ -16,6 +17,7 @@ on:
       - "core/**"
       - "gui/**"
       - "packages/**"
+      - "scripts/**"
       - ".github/workflows/desktop-release.yml"
 
 permissions:

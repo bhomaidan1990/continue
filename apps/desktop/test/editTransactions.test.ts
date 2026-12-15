@@ -36,10 +36,8 @@ function nodeSqliteAdapter(dbPath: string): SqliteAdapter {
       const result = db.prepare(sql).run(...(params as any[]));
       return { changes: Number(result.changes) };
     },
-    get: async (sql, params = []) =>
-      db.prepare(sql).get(...(params as any[])),
-    all: async (sql, params = []) =>
-      db.prepare(sql).all(...(params as any[])),
+    get: async (sql, params = []) => db.prepare(sql).get(...(params as any[])),
+    all: async (sql, params = []) => db.prepare(sql).all(...(params as any[])),
     exec: async (sql) => {
       db.exec(sql);
     },
@@ -58,7 +56,9 @@ interface Harness {
   file: (name: string) => string;
 }
 
-function harness(opts: { generation?: number; ttlMs?: number; now?: () => number } = {}): Harness {
+function harness(
+  opts: { generation?: number; ttlMs?: number; now?: () => number } = {},
+): Harness {
   const dir = mkdtempSync(join(tmpdir(), "edit-tx-"));
   const dbPath = join(dir, "userData", "edit-transactions.sqlite");
   const workspacePath = join(dir, "workspace");
@@ -273,7 +273,10 @@ test("conflict when file changed, appeared, or vanished since propose", async ()
   const r1 = await h.service.settle({ txId: tx1.txId, decision: "accept" });
   assert.equal(r1.outcome, "conflict");
   assert.equal(readFileSync(modified, "utf8"), "user edit\n", "no overwrite");
-  assert.equal((await h.store.get(h.workspaceId, tx1.txId))?.status, "conflicted");
+  assert.equal(
+    (await h.store.get(h.workspaceId, tx1.txId))?.status,
+    "conflicted",
+  );
 
   const appeared = h.file("appeared.txt");
   const tx2 = await h.service.propose({
@@ -344,7 +347,10 @@ test("wrong workspace and stale generation settles are denied", async () => {
     engineGeneration: 3,
     io: { read: async () => null, write: async () => undefined },
   });
-  const cross = await otherService.settle({ txId: tx.txId, decision: "accept" });
+  const cross = await otherService.settle({
+    txId: tx.txId,
+    decision: "accept",
+  });
   assert.equal(cross.outcome, "denied");
   assert.deepEqual(await otherService.listPending(), []);
 });

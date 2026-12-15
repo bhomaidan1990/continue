@@ -500,9 +500,7 @@ export class ShellRunManager {
     }
     const allowedRoots = [
       path.join(workspaceRoot, ".continue", "recipes"),
-      ...(this.options.globalRecipesDir
-        ? [this.options.globalRecipesDir]
-        : []),
+      ...(this.options.globalRecipesDir ? [this.options.globalRecipesDir] : []),
     ]
       .map((root) => {
         try {

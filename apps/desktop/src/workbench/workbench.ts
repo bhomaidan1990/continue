@@ -1067,7 +1067,8 @@ function wireShellPanel() {
           });
       }
     } catch (error) {
-      status.textContent = error instanceof Error ? error.message : String(error);
+      status.textContent =
+        error instanceof Error ? error.message : String(error);
       return;
     }
     runButton.disabled = true;
