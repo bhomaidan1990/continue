@@ -36,6 +36,7 @@ import {
   type PlaintextContents,
   type PlaintextSource,
 } from "./secretStore";
+import { stampEnvelope, validateEnvelope } from "../ipc/envelope";
 import { guiTheme, palette } from "./theme";
 
 interface Message {
@@ -67,6 +68,8 @@ interface Project {
   path: string;
   view: WebContentsView;
   engine?: ChildProcess;
+  /** Bumped on every engine (re)start; stale messages are dropped. */
+  engineGeneration: number;
 }
 
 const outDir = __dirname;
@@ -269,7 +272,11 @@ function folderFromArgs() {
 }
 
 function sendEngine(project: Project, msg: Message) {
-  project.engine?.stdin?.write(JSON.stringify(msg) + "\r\n");
+  const stamped = stampEnvelope(msg, {
+    engineGeneration: project.engineGeneration,
+    workspaceId: project.id,
+  });
+  project.engine?.stdin?.write(JSON.stringify(stamped) + "\r\n");
 }
 
 /** Inject just-stored secrets into a running engine's env (main-only). */
@@ -285,15 +292,29 @@ function injectSecrets(project: Project, stored: InterceptedSecret[]) {
 
 function sendGui(project: Project, msg: Message) {
   if (!project.view.webContents.isDestroyed()) {
-    project.view.webContents.send("to-gui", msg);
+    project.view.webContents.send(
+      "to-gui",
+      stampEnvelope(msg, {
+        engineGeneration: project.engineGeneration,
+        workspaceId: project.id,
+      }),
+    );
   }
 }
 
 function startEngine(window: BrowserWindow, project: Project) {
+  project.engineGeneration += 1;
+  const generation = project.engineGeneration;
   const engine = spawn(
     process.execPath,
     [join(outDir, "engine.cjs"), project.path],
-    { env: engineEnv(), stdio: ["pipe", "pipe", "inherit"] },
+    {
+      env: {
+        ...engineEnv(),
+        CONTINUE_ENGINE_GENERATION: String(generation),
+      },
+      stdio: ["pipe", "pipe", "inherit"],
+    },
   );
   project.engine = engine;
   let buffer = "";
@@ -302,13 +323,21 @@ function startEngine(window: BrowserWindow, project: Project) {
     const lines = buffer.split("\r\n");
     buffer = lines.pop() ?? "";
     for (const line of lines.filter(Boolean)) {
-      let msg: Message;
-      try {
-        msg = JSON.parse(line);
-      } catch (error) {
-        console.error("Skipping malformed engine message", error);
+      // Drop oversized/malformed/stale-generation engine output. The
+      // generation closure also drops late lines from a replaced engine.
+      if (project.engine !== engine) {
         continue;
       }
+      const checked = validateEnvelope(line, {
+        engineGeneration: generation,
+      });
+      if (!checked.ok) {
+        console.error(
+          `Dropping engine message (${checked.reason}): ${checked.detail}`,
+        );
+        continue;
+      }
+      const msg: Message = checked.message;
       const [type, message, ...buttons] =
         msg.messageType === "showToast" ? (msg.data as string[]) : [];
       if (buttons.length) {
@@ -433,7 +462,7 @@ function createWindow() {
     view.setBackgroundColor(palette.background);
     view.setVisible(false);
     window.contentView.addChildView(view);
-    const project: Project = { id: randomUUID(), path, view };
+    const project: Project = { id: randomUUID(), path, view, engineGeneration: 0 };
     projects.push(project);
     startEngine(window, project);
     view.webContents.on(
@@ -550,13 +579,26 @@ function createWindow() {
         .update(hostname() + userInfo().username)
         .digest("hex"),
       workspacePaths: project ? [pathToFileURL(project.path).href] : [],
+      engineGeneration: project?.engineGeneration ?? 0,
+      schemaVersion: 1,
     };
   });
-  ipcMain.on("to-host", async (event, msg: Message) => {
+  ipcMain.on("to-host", async (event, raw: Message) => {
     const project = projectFor(event.sender);
     if (!project) {
       return;
     }
+    const checked = validateEnvelope(raw, {
+      engineGeneration: project.engineGeneration,
+      workspaceId: project.id,
+    });
+    if (!checked.ok) {
+      console.error(
+        `Dropping renderer message (${checked.reason}): ${checked.detail}`,
+      );
+      return;
+    }
+    let msg: Message = checked.message;
     // PR-1.3: strip plaintext provider secrets in main, before anything
     // reaches the engine or a config file. Config gets a secretRef only.
     let intercepted;
