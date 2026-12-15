@@ -7,7 +7,7 @@ jest.mock("async-mutex", () => {
   };
 });
 jest.mock("sqlite");
-jest.mock("sqlite3");
+jest.mock("@vscode/sqlite3");
 
 jest.useFakeTimers();
 

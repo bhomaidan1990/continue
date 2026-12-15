@@ -1,7 +1,5 @@
 import { URL } from "node:url";
 
-import * as cheerio from "cheerio";
-
 import { PageData } from "./DocsCrawler";
 
 export default class CheerioCrawler {
@@ -117,6 +115,14 @@ export default class CheerioCrawler {
       return { html, links };
     }
 
+    // Lazy-load cheerio: its ESM dependency graph (encoding-sniffer ->
+    // @exodus/bytes) must not be part of the static import graph of modules
+    // that also load jsdom, whose CJS whatwg-url require()s the same
+    // @exodus/bytes module. Under Jest's VM-module loader that combination
+    // throws ERR_REQUIRE_CYCLE_MODULE; loading cheerio on first use (after
+    // the static graph has evaluated) avoids the cycle and keeps this
+    // heavy dependency out of startup for non-crawling paths.
+    const cheerio = await import("cheerio");
     const $ = cheerio.load(html);
 
     $("a").each((_: any, element: any) => {

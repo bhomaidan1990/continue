@@ -180,15 +180,19 @@ export async function getQueryForFile(
     return undefined;
   }
 
-  const sourcePath = path.join(
-    process.env.NODE_ENV === "test" ? process.cwd() : __dirname,
-    "..",
-    ...(process.env.NODE_ENV === "test"
-      ? ["extensions", "vscode", "tree-sitter"]
-      : ["tree-sitter"]),
-    queryPath,
-  );
-  if (!fs.existsSync(sourcePath)) {
+  // Query files live in core/tree-sitter (they used to be under
+  // extensions/vscode/tree-sitter, deleted with the VS Code extension;
+  // pointing there made every query silently return undefined). Search
+  // the layouts we run in: tests (cwd = core/), built core
+  // (dist/util -> ../../tree-sitter), and packaged (tree-sitter next to
+  // the bundle).
+  const candidates = [
+    path.join(process.cwd(), "tree-sitter", queryPath),
+    path.join(__dirname, "..", "..", "tree-sitter", queryPath),
+    path.join(__dirname, "..", "tree-sitter", queryPath),
+  ];
+  const sourcePath = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!sourcePath) {
     return undefined;
   }
   const querySource = fs.readFileSync(sourcePath).toString();

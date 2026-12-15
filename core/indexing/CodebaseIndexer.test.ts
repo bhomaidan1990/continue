@@ -27,7 +27,8 @@ import { TestCodebaseIndex } from "./TestCodebaseIndex.js";
 import { CodebaseIndex } from "./types.js";
 import { walkDir, walkDirCache } from "./walkDir.js";
 
-jest.useFakeTimers();
+// Real timers: indexing polls/sleeps (index lock, pause) on setTimeout;
+// fake timers freeze those loops and every refresh test times out.
 
 const TEST_TS = `\
 function main() {
@@ -117,6 +118,11 @@ describe("CodebaseIndexer", () => {
       false,
     );
     await codebaseIndexer.initPromise;
+    // Init kicks off a background refresh (void); wait for it to settle so
+    // it cannot race the sequential tests for the index lock / tags.
+    while ((codebaseIndexer as any).activeRun) {
+      await (codebaseIndexer as any).activeRun.promise.catch(() => undefined);
+    }
     testIndex = new TestCodebaseIndex();
   });
 
@@ -292,9 +298,9 @@ describe("CodebaseIndexer", () => {
     test("should call messenger with progress updates when refreshing codebase index", async () => {
       jest
         .spyOn(codebaseIndexer as any, "refreshDirs")
-        .mockImplementation(async function* () {
+        .mockImplementation((async function* () {
           yield { status: "done", progress: 1, desc: "Completed" };
-        });
+        }) as any);
 
       await codebaseIndexer.refreshCodebaseIndex([TEST_DIR]);
 
@@ -326,25 +332,41 @@ describe("CodebaseIndexer", () => {
     });
 
     test("should abort previous indexing when starting a new one", async () => {
-      // Set up a situation where indexingCancellationController exists
-      const mockAbort = jest.fn();
-      const controller = { abort: mockAbort, signal: { aborted: false } };
-
-      // Access the private property in a type-safe way for testing
-      (codebaseIndexer as any).indexingCancellationController = controller;
-
-      // Mock refreshDirs to return immediately
+      // Current behavior: a second refreshCodebaseIndex aborts the active
+      // run and queues itself to start after that run settles.
+      const signals: AbortSignal[] = [];
       jest
         .spyOn(codebaseIndexer as any, "refreshDirs")
-        .mockImplementation(async function* () {
+        .mockImplementation((async function* (
+          _paths: string[],
+          signal: AbortSignal,
+        ) {
+          signals.push(signal);
+          if (signals.length === 1) {
+            yield { status: "indexing", progress: 0.5, desc: "Working" };
+            await new Promise<void>((resolve) =>
+              signal.addEventListener("abort", () => resolve(), {
+                once: true,
+              }),
+            );
+            yield { status: "cancelled", progress: 0, desc: "Cancelled" };
+            return;
+          }
           yield { status: "done", progress: 1, desc: "Completed" };
-        });
+        }) as any);
 
-      // Start indexing - this should call abort on the existing controller
-      await codebaseIndexer.refreshCodebaseIndex([TEST_DIR]);
+      const first = codebaseIndexer.refreshCodebaseIndex([TEST_DIR]);
+      // Wait until the first run is actually inside refreshDirs.
+      for (let i = 0; i < 200 && signals.length === 0; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(signals).toHaveLength(1);
 
-      // Verify abort was called
-      expect(mockAbort).toHaveBeenCalled();
+      const second = codebaseIndexer.refreshCodebaseIndex([TEST_DIR]);
+      await Promise.all([first, second]);
+
+      expect(signals[0].aborted).toBe(true);
+      expect(signals).toHaveLength(2);
     });
 
     test("should handle errors properly during indexing", async () => {
@@ -452,13 +474,21 @@ describe("CodebaseIndexer", () => {
     let mockRefreshCodebaseIndex: jest.MockedFunction<any>;
     let mockGetWorkspaceDirs: jest.MockedFunction<any>;
 
-    beforeEach(() => {
+    beforeEach(async () => {
       testIndexer = new TestCodebaseIndexer(
         testConfigHandler,
         testIde,
         mockMessenger as any,
         false,
       );
+      // Constructor init asynchronously loads config and may call
+      // refreshCodebaseIndex/getWorkspaceDirs; let it (and any background
+      // refresh it started) settle before installing spies, otherwise the
+      // init calls pollute the mock call counts asserted below.
+      await testIndexer.initPromise;
+      while ((testIndexer as any).activeRun) {
+        await (testIndexer as any).activeRun.promise.catch(() => undefined);
+      }
 
       // Mock the refreshCodebaseIndex method to avoid actual indexing
       mockRefreshCodebaseIndex = jest
@@ -528,6 +558,8 @@ describe("CodebaseIndexer", () => {
           configLoadInterrupted: false,
         };
 
+        mockRefreshCodebaseIndex.mockClear();
+        mockGetWorkspaceDirs.mockClear();
         await testIndexer.testHandleConfigUpdate(configResult);
 
         expect(mockRefreshCodebaseIndex).toHaveBeenCalledTimes(0);
@@ -541,6 +573,8 @@ describe("CodebaseIndexer", () => {
           configLoadInterrupted: false,
         };
 
+        mockRefreshCodebaseIndex.mockClear();
+        mockGetWorkspaceDirs.mockClear();
         await testIndexer.testHandleConfigUpdate(configResult);
 
         expect(mockRefreshCodebaseIndex).toHaveBeenCalledTimes(0);
@@ -568,6 +602,8 @@ describe("CodebaseIndexer", () => {
           configLoadInterrupted: false,
         };
 
+        mockRefreshCodebaseIndex.mockClear();
+        mockGetWorkspaceDirs.mockClear();
         await testIndexer.testHandleConfigUpdate(configResult);
 
         expect(mockRefreshCodebaseIndex).toHaveBeenCalledTimes(0);
@@ -586,6 +622,8 @@ describe("CodebaseIndexer", () => {
           configLoadInterrupted: false,
         };
 
+        mockRefreshCodebaseIndex.mockClear();
+        mockGetWorkspaceDirs.mockClear();
         await testIndexer.testHandleConfigUpdate(configResult);
 
         expect(mockRefreshCodebaseIndex).toHaveBeenCalledTimes(0);
@@ -607,6 +645,8 @@ describe("CodebaseIndexer", () => {
           configLoadInterrupted: false,
         };
 
+        mockRefreshCodebaseIndex.mockClear();
+        mockGetWorkspaceDirs.mockClear();
         await testIndexer.testHandleConfigUpdate(configResult);
 
         expect(mockGetWorkspaceDirs).toHaveBeenCalledTimes(1);
@@ -633,6 +673,8 @@ describe("CodebaseIndexer", () => {
           configLoadInterrupted: false,
         };
 
+        mockRefreshCodebaseIndex.mockClear();
+        mockGetWorkspaceDirs.mockClear();
         await testIndexer.testHandleConfigUpdate(configResult);
 
         // Verify that the config was set
@@ -668,6 +710,8 @@ describe("CodebaseIndexer", () => {
           configLoadInterrupted: false,
         };
 
+        mockRefreshCodebaseIndex.mockClear();
+        mockGetWorkspaceDirs.mockClear();
         await testIndexer.testHandleConfigUpdate(configResult);
 
         expect(mockRefreshCodebaseIndex).toHaveBeenCalledTimes(1);
