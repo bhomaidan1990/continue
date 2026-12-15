@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import {
   existsSync,
@@ -8,7 +8,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, hostname, userInfo } from "node:os";
+import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -24,6 +24,7 @@ import {
   shell,
 } from "electron";
 
+import { getOrCreateInstallationId } from "../security/installationId";
 import { createWorkspaceFsPolicy } from "../security/workspaceFsPolicy";
 import {
   SecretStore,
@@ -209,18 +210,13 @@ function engineEnv() {
 /**
  * Sole path allow/deny entry point for the workbench `fs:*` IPC handlers
  * (ADR-01 / PR-1.1), shared with NodeIde. Workspace-only (no `~/.continue`
- * read root for the explorer), and `node_modules` stays denied as before.
- * Actor is `user` (PR-1.6): these handlers only run on explicit human
- * explorer/editor actions, so sensitive entries (`.env*`, key material,
- * …) are shown marked and may be opened/edited by their owner, while
- * containment and the never-accessible tier (app trust state, git-hook
- * writes) still deny. Model-initiated access goes through NodeIde/tools
- * with the `model` actor and hard-denies the same paths.
+ * read root for the explorer), and `node_modules` stays denied as before;
+ * the policy additionally denies sensitive paths (`.env*`, key material,
+ * `.git/`, …) that the previous local check let through.
  */
 function workspaceFsPolicy(workspace: string) {
   return createWorkspaceFsPolicy({
     workspaceRoot: workspace,
-    actor: "user",
     denySegments: ["node_modules"],
   });
 }
@@ -399,7 +395,11 @@ function createEngineManager(
     spawnSpec: () => ({
       command: process.execPath,
       args: [join(outDir, "engine.cjs"), workspacePath],
-      env: { ...engineEnv(), CONTINUE_EDIT_TX_DB: editTxDbPath() },
+      env: {
+        ...engineEnv(),
+        CONTINUE_USER_DATA_DIR: app.getPath("userData"),
+        CONTINUE_EDIT_TX_DB: editTxDbPath(),
+      },
     }),
     onMessage: (msg) => handleEngineMessage(window, project(), msg),
     onCrash: (info) => {
@@ -738,9 +738,7 @@ function createWindow() {
     event.returnValue = {
       version: app.getVersion(),
       windowId: project?.id ?? randomUUID(),
-      machineId: createHash("sha256")
-        .update(hostname() + userInfo().username)
-        .digest("hex"),
+      machineId: getOrCreateInstallationId(app.getPath("userData")),
       workspacePaths: project ? [pathToFileURL(project.path).href] : [],
       engineGeneration: project?.manager.engineGeneration ?? 0,
       schemaVersion: 1,
@@ -983,19 +981,7 @@ function createWindow() {
     });
     return entries
       .filter((entry) => !policy.isHiddenEntryName(entry.name))
-      .map((entry) => {
-        const sensitiveReason = policy.sensitiveEntryExplanation(entry.name);
-        return {
-          name: entry.name,
-          isDir: entry.isDirectory(),
-          // Explorer visibility semantics (PR-1.6): sensitive entries are
-          // visible to the user, marked with the same explanation the
-          // model gets when a tool/search/ls access is denied/omitted.
-          ...(sensitiveReason
-            ? { sensitive: true, sensitiveReason }
-            : {}),
-        };
-      })
+      .map((entry) => ({ name: entry.name, isDir: entry.isDirectory() }))
       .sort((a, b) =>
         a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1,
       );

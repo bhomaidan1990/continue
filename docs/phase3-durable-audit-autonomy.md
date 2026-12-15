@@ -30,8 +30,10 @@ parent's permission settings, despite the panel claiming inheritance.
   known token formats, credential assignments, long opaque blobs) even
   though the GUI already redacted it. Non-shell tools record argument
   names only. Session ids persist only as a truncated sha256 fingerprint.
-  `permission-audit.jsonl` joined the tier-1 sensitive-path list, so
-  model-initiated tools cannot read/rewrite the log as a workspace file.
+  `permission-audit.jsonl` is on the sensitive-path denylist (PR-1.1
+  `workspaceFsPolicy` + core index ignores; originally the PR-1.6 tier-1
+  list, carried over when PR-1.6 was reverted), so model-initiated tools
+  cannot read/rewrite the log as a workspace file.
 - **Autonomy gate** (`core/tools/permissions/autonomyPolicy.ts`, pure):
   every decision outcome (auto-approved, ask, denied) is appended via
   `audit/append` before `evaluateToolPolicy` returns. An auto-approval

@@ -7,7 +7,11 @@ import FileContextProvider from "../context/providers/FileContextProvider";
 import ProblemsContextProvider from "../context/providers/ProblemsContextProvider";
 import RulesContextProvider from "../context/providers/RulesContextProvider";
 import TerminalContextProvider from "../context/providers/TerminalContextProvider";
-import { loadConfigContextProviders } from "./loadContextProviders";
+import {
+  loadConfigContextProviders,
+  resetUnknownContextProviderWarnings,
+  unknownContextProviderMessage,
+} from "./loadContextProviders";
 
 // Mock the contextProviderClassFromName function
 vi.mock("../context/providers", () => ({
@@ -93,6 +97,7 @@ const mockedContextProviderClassFromName =
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetUnknownContextProviderWarnings();
 });
 
 describe("loadConfigContextProviders", () => {
@@ -336,7 +341,7 @@ describe("error handling", () => {
     expect(result.errors).toEqual([
       {
         fatal: false,
-        message: "Unknown context provider unknown-provider",
+        message: unknownContextProviderMessage("unknown-provider"),
       },
     ]);
 
@@ -368,11 +373,11 @@ describe("error handling", () => {
     expect(result.errors).toEqual([
       {
         fatal: false,
-        message: "Unknown context provider unknown-1",
+        message: unknownContextProviderMessage("unknown-1"),
       },
       {
         fatal: false,
-        message: "Unknown context provider unknown-2",
+        message: unknownContextProviderMessage("unknown-2"),
       },
     ]);
 
@@ -411,7 +416,7 @@ describe("error handling", () => {
     expect(result.errors).toEqual([
       {
         fatal: false,
-        message: "Unknown context provider invalid-provider",
+        message: unknownContextProviderMessage("invalid-provider"),
       },
     ]);
 
@@ -421,6 +426,25 @@ describe("error handling", () => {
       name: "valid",
       key: "value",
     });
+  });
+});
+
+describe("unknown provider warning dedupe", () => {
+  it("warns once for duplicate entries and across reloads, with migration hint", () => {
+    mockedContextProviderClassFromName.mockReturnValue(undefined);
+    const config = [
+      { provider: "google", name: "g1", params: {} },
+      { provider: "google", name: "g2", params: {} },
+    ] as any;
+
+    const first = loadConfigContextProviders(config, false, "vscode");
+    expect(first.errors).toHaveLength(1);
+    expect(first.errors[0].message).toContain("Unknown context provider google");
+    expect(first.errors[0].message).toContain("Migration:");
+
+    // Config reload in the same process: no repeat warning.
+    const second = loadConfigContextProviders(config, false, "vscode");
+    expect(second.errors).toEqual([]);
   });
 });
 
@@ -571,7 +595,7 @@ describe("edge cases", () => {
     expect(result.errors).toEqual([
       {
         fatal: false,
-        message: "Unknown context provider null-provider",
+        message: unknownContextProviderMessage("null-provider"),
       },
     ]);
   });

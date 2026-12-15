@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   access,
   chmod,
@@ -11,18 +11,14 @@ import {
   unlink,
 } from "node:fs/promises";
 import { dirname } from "node:path";
-import { hostname, userInfo } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { rgPath } from "@vscode/ripgrep";
 import type { FileStatsMap, FileType, IdeInfo, Range } from "core";
-import {
-  defaultIgnoresGlob,
-  isSecurityConcern,
-} from "core/indexing/ignore";
-import { SENSITIVE_PATH_EXPLANATION } from "core/security/sensitivePaths";
+import { defaultIgnoresGlob } from "core/indexing/ignore";
 import FileSystemIde from "core/util/filesystem";
 
+import { getOrCreateInstallationId } from "../security/installationId";
 import {
   executeArgv,
   executeRawShell,
@@ -35,8 +31,7 @@ import {
 } from "../security/workspaceFsPolicy";
 
 const NO_MATCHES =
-  "No matches found. Build/dependency dirs and sensitive paths are not " +
-  `included. ${SENSITIVE_PATH_EXPLANATION}`;
+  "No matches found. Build, secrets, etc. dirs and files are not included.";
 
 /**
  * Fixed internal commands only (git, bundled ripgrep): argv form through
@@ -87,9 +82,6 @@ export class NodeIde extends FileSystemIde {
     super(workspaceUri);
     this.fsPolicy = createWorkspaceFsPolicy({
       workspaceRoot: workspaceUri,
-      // Model-initiated surface (PR-1.6): sensitive paths hard-denied and
-      // hidden from listings, unlike the user-actor workbench explorer.
-      actor: "model",
       readOnlyRoots: defaultContinueReadRoots(),
     });
   }
@@ -188,12 +180,14 @@ export class NodeIde extends FileSystemIde {
     });
   }
 
-  getUniqueId(): Promise<string> {
-    return Promise.resolve(
-      createHash("sha256")
-        .update(`${hostname()}:${userInfo().username}`)
-        .digest("hex"),
-    );
+  async getUniqueId(): Promise<string> {
+    const userDataDir = process.env.CONTINUE_USER_DATA_DIR;
+    if (!userDataDir) {
+      throw new Error(
+        "CONTINUE_USER_DATA_DIR is required for installation identity",
+      );
+    }
+    return getOrCreateInstallationId(userDataDir);
   }
 
   async readRangeInFile(fileUri: string, range: Range): Promise<string> {
@@ -312,9 +306,7 @@ export class NodeIde extends FileSystemIde {
       "-C",
       "2",
       "--heading",
-      // --iglob (case-insensitive) so ID_RSA/.ENV cannot slip past search
-      // on a case-insensitive filesystem; same glob source as indexing.
-      "--iglob",
+      "--glob",
       defaultIgnoresGlob,
       ...(maxResults ? ["-m", String(maxResults)] : []),
       "-e",
@@ -335,17 +327,13 @@ export class NodeIde extends FileSystemIde {
       ".continueignore",
       "--ignore-file",
       ".gitignore",
-      "--iglob",
+      "--glob",
       defaultIgnoresGlob,
     ]);
     if (output === NO_MATCHES) {
       return [];
     }
-    // Belt-and-braces over the rg glob: same shared check as tools/index.
-    const files = output
-      .split("\n")
-      .filter(Boolean)
-      .filter((file) => !isSecurityConcern(file));
+    const files = output.split("\n").filter(Boolean);
     return maxResults ? files.slice(0, maxResults) : files;
   }
 

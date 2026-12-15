@@ -68,14 +68,13 @@ The `fs:*` handlers resolve symlinks on both the workspace and the target. They 
 Requires Node.js 24.24.0 (see `.nvmrc`). The order matters: the gui build needs core's dependencies, and the desktop build needs `gui/dist`. From the repository root:
 
 ```bash
-node scripts/build-packages.js
-# Serializes the native-module trees (core, apps/desktop) under a
-# machine-wide flock; parallel `npm ci` corrupts the shared
-# ~/.cache/node-gyp header cache. See scripts/ci-local.sh.
-scripts/ci-local.sh
-(cd gui && npm run build)
+# Single ordered build: stamp version from git tag -> packages/* ->
+# serialized native installs (core, then apps/desktop, under a
+# machine-wide lock; parallel `npm ci` corrupts the shared
+# ~/.cache/node-gyp header cache) -> core/gui -> desktop.
+# Add --skip-install to reuse node_modules, --dry-run to print the plan.
+node scripts/build-desktop.mjs
 cd apps/desktop
-npm run build
 npm start -- /path/to/workspace
 ```
 
@@ -100,10 +99,12 @@ If you keep your own `config.yaml`, list the server's models with `provider: oll
 ## Package
 
 ```bash
-npm run dist
+node scripts/build-desktop.mjs --dist
+# or, with dependencies already installed:
+cd apps/desktop && npm run dist
 ```
 
-This writes the installer for the current OS to `dist/`: a deb on Linux, an .exe on Windows, a .dmg on macOS. Local builds carry the placeholder version in `package.json` (`0.0.1`); only release builds carry the real version. The release workflow stamps the computed `desktop-v*` version with `npm version` before packaging.
+This writes the installer for the current OS to `dist/`: a deb on Linux, an .exe on Windows, a .dmg on macOS. The version is stamped from git tags by `scripts/desktop-version.mjs` (or `DESKTOP_VERSION` in the release workflow) and floored at major 2: the historical `desktop-v0.10.0` tag stamps `2.10.0`, and builds ahead of a tag stamp a `-dev.<count>` prerelease of the next patch. There is no `0.0.1` placeholder artifact. The app ships with `asar: true`; native modules, models, wasm and worker files are `asarUnpack`ed so they remain real files.
 
 ## Tests
 

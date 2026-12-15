@@ -1,6 +1,6 @@
 {
   "name": "continue-desktop",
-  "version": "0.0.1",
+  "version": "2.10.0",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -14,14 +14,16 @@
     "start": "electron out/main.cjs",
     "test:shell": "node --test test/shell.test.mjs",
     "test:model-selection": "node --test test/modelSelection.test.mjs",
-    "dist": "npm run build && electron-builder --publish never",
+    "dist": "node ../../scripts/desktop-version.mjs --write && npm run build && electron-builder --publish never",
     "test:security": "node --test test/workspaceFsPolicy.test.ts",
     "test:secrets": "node --test test/secretStore.test.mjs",
     "test:ipc": "node --test test/ipcEnvelope.test.ts",
     "test:engine-lifecycle": "node --test test/engineManager.test.ts",
     "test:edit-transactions": "node --test test/editTransactions.test.ts",
     "test:providers": "node --test test/providerSettings.test.mjs",
-    "test:shell-service": "node --test test/shellService.test.ts"
+    "test:shell-service": "node --test test/shellService.test.ts",
+    "test:installation-id": "node --test test/installationId.test.ts",
+    "test:packaging": "node --test ../../scripts/build-desktop.test.mjs"
   },
   "dependencies": {
     "@lancedb/lancedb": "^0.42.1",
@@ -80,7 +82,23 @@
   "build": {
     "appId": "dev.continue.desktop",
     "productName": "Continue Desktop",
-    "asar": false,
+    "asar": true,
+    "asarUnpack": [
+      "models/**",
+      "out/*.wasm",
+      "out/tree-sitter-wasms/**",
+      "out/*Worker*.mjs",
+      "out/xhr-sync-worker.js",
+      "node_modules/@lancedb/**",
+      "node_modules/@parcel/watcher*/**",
+      "node_modules/@puppeteer/**",
+      "node_modules/@vscode/ripgrep/**",
+      "node_modules/@vscode/sqlite3/**",
+      "node_modules/esbuild/**",
+      "node_modules/@esbuild/**",
+      "node_modules/onnxruntime-node/**",
+      "node_modules/puppeteer*/**"
+    ],
     "icon": "resources/icon.png",
     "directories": {
       "output": "dist"
