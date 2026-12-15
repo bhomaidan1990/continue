@@ -78,12 +78,11 @@ test("stampVersion writes package.json and lockfile roots", () => {
   assert.equal(lock.packages[""].version, "2.12.0");
 });
 
-test("build plan enforces workspace -> packages -> desktop install -> gui -> desktop", () => {
+test("build plan enforces workspace -> desktop install -> gui -> desktop", () => {
   const ids = buildPlan({ dist: true, ci: true }).map((s) => s.id);
   const order = [
     "stamp-version",
     "native-install-workspace",
-    "packages",
     "native-install-desktop",
     "core-build",
     "gui-build",
@@ -98,7 +97,7 @@ test("build plan enforces workspace -> packages -> desktop install -> gui -> des
   // --skip-install drops installs but keeps build order.
   assert.deepEqual(
     buildPlan({ skipInstall: true }).map((s) => s.id),
-    ["stamp-version", "packages", "core-build", "gui-build", "desktop-build"],
+    ["stamp-version", "core-build", "gui-build", "desktop-build"],
   );
 });
 
@@ -108,7 +107,7 @@ test("dry-run prints the ordered plan without executing it", () => {
     [join(repoRoot, "scripts/build-desktop.mjs"), "--dry-run", "--dist"],
     { encoding: "utf8" },
   );
-  const positions = ["native-install-workspace", "packages", "gui-build", "desktop-build"].map(
+  const positions = ["native-install-workspace", "native-install-desktop", "gui-build", "desktop-build"].map(
     (id) => out.indexOf(id),
   );
   assert.ok(positions.every((p) => p >= 0));

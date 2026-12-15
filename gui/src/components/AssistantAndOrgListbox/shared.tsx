@@ -1,4 +1,4 @@
-import { ConfigValidationError } from "@continuedev/config-yaml";
+import { ConfigValidationError } from "core/config/yaml-schema/browser";
 import {
   ArrowTopRightOnSquareIcon,
   Cog6ToothIcon,

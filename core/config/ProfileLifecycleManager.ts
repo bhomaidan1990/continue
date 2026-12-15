@@ -1,8 +1,4 @@
-import {
-  ConfigResult,
-  ConfigValidationError,
-  FullSlug,
-} from "@continuedev/config-yaml";
+import { ConfigResult, ConfigValidationError, FullSlug } from "./yaml-schema";
 
 import {
   BrowserSerializedContinueConfig,

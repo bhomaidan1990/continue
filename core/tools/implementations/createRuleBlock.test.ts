@@ -1,4 +1,4 @@
-import { parseMarkdownRule } from "@continuedev/config-yaml";
+import { parseMarkdownRule } from "../../config/yaml-schema";
 import { jest } from "@jest/globals";
 import { createRuleBlockImpl } from "./createRuleBlock";
 

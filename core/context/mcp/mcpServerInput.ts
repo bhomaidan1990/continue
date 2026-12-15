@@ -212,7 +212,7 @@ export function normalizeMcpServerInput(input: McpServerInput): McpServerInput {
 
 /**
  * Serialize a normalized input as the single-server JSON format understood
- * by loadJsonMcpConfigs (mcpServersJsonSchema in @continuedev/config-yaml).
+ * by loadJsonMcpConfigs (mcpServersJsonSchema in core/config/yaml-schema).
  * Secret references are stored as written, e.g. ${{ secrets.MY_TOKEN }} in
  * env values are converted by the loader; headers keep the template and are
  * resolved at connect time.

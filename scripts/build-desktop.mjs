@@ -2,17 +2,16 @@
 // Single entry point for building the desktop app, in enforced order:
 //
 //   1. stamp desktop version from git tag / DESKTOP_VERSION (floor 2.x)
-//   2. workspace install     (root npm workspace: packages/*, core, gui)
-//   3. packages/* build      (npm run build:packages)
-//   4. desktop install       (apps/desktop installs the built packages)
-//   5. core build, then gui  (gui needs packages + core)
-//   6. desktop               (build; --dist also packages the installer)
+//   2. workspace install     (root npm workspace: core, gui)
+//   3. desktop install       (apps/desktop)
+//   4. core build, then gui  (gui needs core)
+//   5. desktop               (build; --dist also packages the installer)
 //
 // Why serialized native installs: the root workspace and apps/desktop/
 // both install native modules (@vscode/sqlite3, @lancedb/lancedb,
 // onnxruntime-node). Parallel `npm ci` races on the shared
 // ~/.cache/node-gyp header cache and corrupts the extraction — including
-// from two worktrees/gates on the same machine. Steps 2 and 4 therefore run
+// from two worktrees/gates on the same machine. Steps 2 and 3 therefore run
 // one at a time in this process AND under a machine-wide lock file, so
 // concurrent invocations of this script (or scripts/ci-local.sh users
 // who set the same lock path) cannot overlap native installs either.
@@ -60,13 +59,6 @@ export function buildPlan({ dist = false, skipInstall = false, ci = false } = {}
       env: { PUPPETEER_SKIP_DOWNLOAD: "true" },
     });
   }
-  steps.push({
-    id: "packages",
-    label: "packages/* build",
-    cmd: npm,
-    args: ["run", "build:packages"],
-    cwd: repoRoot,
-  });
   if (!skipInstall) {
     steps.push({
       id: "native-install-desktop",

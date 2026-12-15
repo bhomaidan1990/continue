@@ -1,4 +1,4 @@
-import { fetchwithRequestOptions } from "@continuedev/openai-adapters/fetch";
+import { fetchwithRequestOptions } from "./llm/openai-adapters/fetch";
 import * as URI from "uri-js";
 import { v4 as uuidv4 } from "uuid";
 
@@ -67,7 +67,7 @@ import {
   type IDE,
 } from ".";
 
-import { ConfigYaml } from "@continuedev/config-yaml";
+import { ConfigYaml } from "./config/yaml-schema";
 import { getDiffFn, GitDiffCache } from "./autocomplete/snippets/gitDiffCache";
 import { stringifyMcpPrompt } from "./commands/slash/mcpSlashCommand";
 import { createNewAssistantFile } from "./config/createNewAssistantFile";

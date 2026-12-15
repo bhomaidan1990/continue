@@ -1,11 +1,11 @@
-import { ModelRole } from "@continuedev/config-yaml";
-import { fetchwithRequestOptions } from "@continuedev/openai-adapters/fetch";
+import { ModelRole } from "../config/yaml-schema";
+import { fetchwithRequestOptions } from "./openai-adapters/fetch";
 import { findLlmInfo } from "./llm-info";
 import {
   BaseLlmApi,
   ChatCompletionCreateParams,
   constructLlmApi,
-} from "@continuedev/openai-adapters";
+} from "./openai-adapters";
 import Handlebars from "handlebars";
 
 import { DevDataSqliteDb } from "../data/devdataSqlite.js";

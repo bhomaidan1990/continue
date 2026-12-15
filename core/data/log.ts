@@ -6,8 +6,8 @@ import {
   DataLogLevel,
   DevDataLogEvent,
   devDataVersionedSchemas,
-} from "@continuedev/config-yaml";
-import { fetchwithRequestOptions } from "@continuedev/openai-adapters/fetch";
+} from "../config/yaml-schema";
+import { fetchwithRequestOptions } from "../llm/openai-adapters/fetch";
 import * as URI from "uri-js";
 import { fileURLToPath } from "url";
 import { ZodObject } from "zod";

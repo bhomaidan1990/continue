@@ -1,4 +1,4 @@
-import { ConfigYaml } from "@continuedev/config-yaml";
+import { ConfigYaml } from "./yaml-schema";
 
 export const defaultConfig: ConfigYaml = {
   name: "Main Config",

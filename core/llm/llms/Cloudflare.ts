@@ -1,4 +1,4 @@
-import { streamSse } from "@continuedev/openai-adapters/fetch";
+import { streamSse } from "../openai-adapters/fetch";
 import { ChatMessage, CompletionOptions } from "../../index.js";
 import { renderChatMessage } from "../../util/messageContent.js";
 import { BaseLLM } from "../index.js";

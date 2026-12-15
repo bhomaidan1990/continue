@@ -1,4 +1,4 @@
-import { Prompt } from "@continuedev/config-yaml";
+import { Prompt } from "../../config/yaml-schema";
 import { SlashCommandWithSource } from "../..";
 
 export function convertPromptBlockToSlashCommand(

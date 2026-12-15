@@ -2,7 +2,7 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["DOM", "DOM.Iterable", "ES2024"],
-    "allowJs": false,
+    "allowJs": true,
     "noEmit": true,
     "jsx": "react-jsx",
     "types": ["vitest/globals"]

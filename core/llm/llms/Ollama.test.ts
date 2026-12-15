@@ -1,7 +1,3 @@
-jest.mock("@continuedev/openai-adapters/fetch", () => ({
-  streamResponse: jest.fn(),
-}));
-
 import { ChatMessage } from "../../index.js";
 import Ollama from "./Ollama.js";
 

@@ -1,4 +1,4 @@
-import { ConfigResult } from "@continuedev/config-yaml";
+import { ConfigResult } from "../config/yaml-schema";
 import type {
   BrowserSerializedContinueConfig,
   ContextItemWithId,

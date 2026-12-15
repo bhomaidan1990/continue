@@ -1,7 +1,4 @@
-import {
-  mergeConfigYamlRequestOptions,
-  ModelConfig,
-} from "@continuedev/config-yaml";
+import { mergeConfigYamlRequestOptions, ModelConfig } from "../yaml-schema";
 
 import { ContinueConfig, ILLMLogger, LLMOptions } from "../..";
 import { BaseLLM } from "../../llm";

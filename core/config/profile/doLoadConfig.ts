@@ -5,7 +5,7 @@ import {
   ConfigResult,
   ConfigValidationError,
   PackageIdentifier,
-} from "@continuedev/config-yaml";
+} from "../yaml-schema";
 
 import {
   ContinueConfig,

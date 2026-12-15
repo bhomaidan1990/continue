@@ -1,4 +1,4 @@
-import { parseConfigYaml } from "@continuedev/config-yaml";
+import { parseConfigYaml } from "core/config/yaml-schema/browser";
 import { IndexingStatus } from "core";
 import { useMemo } from "react";
 import { useAuth } from "../../../../context/Auth";

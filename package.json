@@ -2,9 +2,6 @@
   "name": "continue",
   "private": true,
   "workspaces": [
-    "packages/config-yaml",
-    "packages/terminal-security",
-    "packages/openai-adapters",
     "core",
     "gui"
   ],
@@ -16,14 +13,13 @@
     "format:check": "prettier --check \"**/*.{js,jsx,ts,tsx,json,css,md}\" --ignore-path .gitignore --ignore-path .prettierignore",
     "prepare": "husky",
     "build:desktop": "node scripts/build-desktop.mjs",
-    "test:build-scripts": "node --test scripts/build-desktop.test.mjs",
-    "build:packages": "npm run build -w packages/config-yaml -w packages/terminal-security && npm run build -w packages/openai-adapters"
+    "test:build-scripts": "node --test scripts/build-desktop.test.mjs"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx,json,css,md}": "prettier --write"
   },
   "dependencies": {
-    "node-domexception": "file:packages/node-domexception-shim"
+    "node-domexception": "file:core/vendor/node-domexception"
   },
   "devDependencies": {
     "concurrently": "^10.1.0",
@@ -34,7 +30,6 @@
     "typescript": "^6.0.3"
   },
   "overrides": {
-    "node-domexception": "$node-domexception",
     "picomatch": "^4.0.4",
     "glob": "^15.0.3",
     "minimatch": "^11.0.13",
@@ -50,7 +45,8 @@
       "eslint-config-nodebb": {
         "eslint": "^10.17.0"
       }
-    }
+    },
+    "node-domexception": "$node-domexception"
   },
   "allowScripts": {
     "@parcel/watcher@2.6.0": true,

@@ -1,4 +1,4 @@
-import { ConfigResult } from "@continuedev/config-yaml";
+import { ConfigResult } from "../../config/yaml-schema";
 import { open, type Database } from "sqlite";
 import * as sqlite3 from "@vscode/sqlite3";
 

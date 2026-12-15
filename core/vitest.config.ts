@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   // Native addons must be loaded by Node directly, never through Vite's
@@ -18,5 +18,6 @@ export default defineConfig({
     maxWorkers: 1,
     fileParallelism: false,
     include: ["**/*.vitest.ts"],
+    exclude: [...configDefaults.exclude, "**/*.live.vitest.ts"],
   },
 });

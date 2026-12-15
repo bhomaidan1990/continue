@@ -28,12 +28,11 @@ flowchart LR
   Ctx --> DB[("SQLite FTS5<br/>LanceDB vectors")]
 ```
 
-| Part            | Path            | Role                                                                          |
-| --------------- | --------------- | ----------------------------------------------------------------------------- |
-| GUI             | `gui/`          | Chat, settings, history, schedules                                            |
-| Desktop shell   | `apps/desktop/` | Window, secret store, sandboxed file system, engine process                   |
-| Engine          | `core/`         | LLM calls, context, tools, indexing, automation, model metadata               |
-| Shared packages | `packages/`     | Config schema (YAML), OpenAI-compatible adapters and fetch, terminal security |
+| Part          | Path            | Role                                                                           |
+| ------------- | --------------- | ------------------------------------------------------------------------------ |
+| GUI           | `gui/`          | Chat, settings, history, schedules                                             |
+| Desktop shell | `apps/desktop/` | Window, secret store, sandboxed file system, engine process                    |
+| Engine        | `core/`         | LLM calls, context, tools, indexing, automation, model metadata, config schema |
 
 ## How retrieval works
 
@@ -59,7 +58,7 @@ flowchart LR
 | Code search   | codebase RAG, grep, glob, repo map, directory view                      |
 | Files         | read, read range, create, edit, multi-edit, find-and-replace, diff view |
 | Internet      | web search, fetch URL content, docs crawler, HTTP context provider      |
-| Execution     | terminal commands (checked by `terminal-security`)                      |
+| Execution     | terminal commands (checked by `core/tools/terminalSecurity`)            |
 | Extensibility | MCP servers (with tool search), skills, rules, custom context providers |
 | Agentic       | plans, persistent memory, parallel sub-agents (`delegate`)              |
 | Integrations  | Jira issues, problems, terminal output, debug locals                    |
@@ -77,11 +76,10 @@ Desktop releases are tagged `desktop-v*` and built from `devel`, with a Linux de
 
 Requires Node.js **24.24.0** (see `.nvmrc`), npm and Git.
 
-`packages/*`, `core` and `gui` form one npm workspace with a single lockfile at the root. `apps/desktop` keeps its own lockfile because it packages Electron.
+`core` and `gui` form one npm workspace with a single lockfile at the root. `apps/desktop` keeps its own lockfile because it packages Electron.
 
 ```bash
 scripts/ci-local.sh
-npm run build:packages
 (cd gui && npm run build)
 cd apps/desktop
 npm run typecheck

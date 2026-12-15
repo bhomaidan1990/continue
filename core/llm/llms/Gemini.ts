@@ -1,4 +1,4 @@
-import { streamResponse } from "@continuedev/openai-adapters/fetch";
+import { streamResponse } from "../openai-adapters/fetch";
 import { v4 as uuidv4 } from "uuid";
 import {
   AssistantChatMessage,

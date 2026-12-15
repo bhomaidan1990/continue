@@ -16,8 +16,6 @@
     "lint": "eslint --ext ts"
   },
   "dependencies": {
-    "@continuedev/config-yaml": "file:../packages/config-yaml",
-    "@continuedev/terminal-security": "file:../packages/terminal-security",
     "@emotion/is-prop-valid": "^1.4.0",
     "@headlessui/react": "^2.2.10",
     "@heroicons/react": "^2.2.0",
