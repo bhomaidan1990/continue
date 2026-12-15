@@ -311,3 +311,58 @@ Any AI agent implementing this plan must:
 - OpenTelemetry: https://opentelemetry.io/docs/
 
 Re-check the current versions and compatibility status of external specifications during the audit PR. Do not pin implementation decisions to stale assumptions.
+
+
+## 11. Multi-agent orchestration and child PR map
+
+**This PR (#57) is the primary entry point and orchestration hub.** Agents must start here, read the plan, and use the companion checklist as the single source of implementation progress. The child PRs are deliberately small workstream handoffs so separate agents can work concurrently without turning the project into one oversized PR.
+
+### Child PR map
+
+| Child PR | Workstream | Plan mapping | Checklist mapping | Dependency / coordination |
+|---|---|---|---|---|
+| [#58](https://github.com/bhomaidan1990/continue/pull/58) | P0.1 architecture audit (audit-only) | §5 Workstream 0 | P0.1 | First; no runtime implementation |
+| [#59](https://github.com/bhomaidan1990/continue/pull/59) | P0.2 capability metadata/discovery foundation | §3.1, §5 Workstream 1 | P0.2 | Use audit findings from #58 |
+| [#60](https://github.com/bhomaidan1990/continue/pull/60) | P0.3 Agent Skills compatibility | §5 Workstream 2 | P0.3 | Coordinate with #59; avoid parallel registry abstractions |
+| [#61](https://github.com/bhomaidan1990/continue/pull/61) | P0.4 AGENTS.md and scoped rule resolution | §5 Workstream 3 | P0.4 | Coordinate with #59; independent of Skills implementation |
+| [#62](https://github.com/bhomaidan1990/continue/pull/62) | P0.5 MCP audit and adapter boundary | §5 Workstream 4 (adapter/audit) | P0.5 | Coordinate with #59; preserve current trust/auth |
+| [#63](https://github.com/bhomaidan1990/continue/pull/63) | P0.6 MCP features and security regression coverage | §5 Workstream 4 (feature portion) | P0.6 | Depends on #62 adapter decisions/contract |
+| [#64](https://github.com/bhomaidan1990/continue/pull/64) | P0.7 unified tool discovery and context integration | §5 Workstream 5 | P0.7 | Coordinate with #59, #62, and #63 |
+| [#65](https://github.com/bhomaidan1990/continue/pull/65) | P0.8 end-to-end integration and release gates | §6 and §8 | P0.8 + cross-cutting release gates | Integrate after #60–#64 are available/merged |
+
+All child PRs currently target `devel` and are **draft handoff shells**, not completed implementation. Their first commit adds a scoped agent brief under `docs/architecture/agent-workstreams/`. This is intentional: an assigned agent can take ownership, propose an implementation/test plan, and then add the scoped implementation commits to that PR. No checklist item is complete merely because a child PR exists.
+
+### Recommended parallel execution
+
+1. Start #58 first for a fast evidence-backed audit. #59 can begin contract design after reviewing its findings.
+2. #60, #61, and #62 can run as separate focused agents once the shared metadata/API direction from #59 is clear. Agents may do independent code/test reconnaissance earlier, but should not invent incompatible shared abstractions.
+3. #63 can prepare test inventory in parallel, but protocol feature changes should follow #62's adapter decisions.
+4. #64 can inspect existing tool/context integration in parallel; coordinate shared metadata and MCP interfaces with #59/#62/#63.
+5. #65 is the integration/release gate. It may prepare a test strategy early, but final integration depends on the focused workstreams.
+
+### Required coordination protocol
+
+- **Primary entry point:** PR #57. Every agent must read its plan, this orchestration map, and the checklist before changing code.
+- **Single progress ledger:** `docs/architecture/capability-platform-checklist.md` in the primary PR branch. Do not create per-agent competing progress trackers.
+- **Checklist ownership:** each child agent updates only its mapped checklist section and the cross-cutting gates it can substantiate. Include child PR link, implementation commit(s), changed files, exact tests/CI links, and notes. If agents cannot safely push to the primary branch, they must submit a precise checklist patch in their child PR for the primary orchestrator to apply.
+- **Status discipline:** child PR existence means NOT STARTED. Use IN PROGRESS for partial work; COMPLETE only after every mapped acceptance criterion is met and evidence is verifiable. Keep blockers/deferred decisions explicit.
+- **Conflict avoidance:** assign one owner per child PR; coordinate shared types and interfaces in PR comments before editing overlapping files. Avoid cherry-picking the same implementation into multiple children.
+- **Dependency discipline:** do not merge dependent work ahead of prerequisites. Prefer focused PRs targeting `devel`; if a true code dependency requires stacking, document the base-branch change and keep the diff reviewable.
+- **Review/merge gate:** child PRs remain draft until their scope is implemented, tests and required CI pass, security invariants are reviewed, and checklist evidence is added. Only the repository owner/reviewer decides when to mark ready or merge.
+- **No false progress:** draft creation, planning, an agent's assertion, or a passing unrelated CI run is not implementation evidence.
+
+### Agent assignment handoff
+
+The PR description and each child handoff file identify scope, plan/checklist mapping, dependencies, acceptance criteria, and mandatory agent workflow. Assign one agent to each child PR. Agents should communicate blockers and shared-interface decisions in the child PR discussion, while architectural decisions affecting multiple workstreams are escalated to PR #57.
+
+Child handoff briefs:
+- `docs/architecture/agent-workstreams/p0-01-audit.md`
+- `docs/architecture/agent-workstreams/p0-02-registry.md`
+- `docs/architecture/agent-workstreams/p0-03-skills.md`
+- `docs/architecture/agent-workstreams/p0-04-rules.md`
+- `docs/architecture/agent-workstreams/p0-05-mcp-adapter.md`
+- `docs/architecture/agent-workstreams/p0-06-mcp-features.md`
+- `docs/architecture/agent-workstreams/p0-07-tools-context.md`
+- `docs/architecture/agent-workstreams/p0-08-integration.md`
+
+P1 plugin work and P2 A2A/marketplace work remain intentionally unspawned until P0 contracts stabilize and there is an explicit decision to start them.
