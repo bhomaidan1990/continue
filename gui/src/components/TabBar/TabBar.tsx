@@ -1,9 +1,10 @@
-import { PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { ClockIcon, PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import styled from "styled-components";
 import { defaultBorderRadius } from "..";
 import { newSession } from "../../redux/slices/sessionSlice";
+import { toggleHistoryPanel } from "../../redux/slices/uiSlice";
 import {
   addTab,
   handleSessionChange,
@@ -434,6 +435,15 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
         onClick={() => void handleNewTab()}
       >
         <PlusIcon width={15} height={15} />
+      </IconButton>
+      <IconButton
+        type="button"
+        aria-label="History"
+        title="History"
+        data-testid="tab-bar-history"
+        onClick={() => dispatch(toggleHistoryPanel())}
+      >
+        <ClockIcon width={15} height={15} />
       </IconButton>
       <TabBarSpace />
     </TabBarContainer>
