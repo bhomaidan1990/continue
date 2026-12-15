@@ -28,7 +28,7 @@
 
 | Area | Status | Evidence |
 |---|---|---|
-| P0 overall | NOT STARTED | No implementation PRs recorded |
+| P0 overall | IN PROGRESS | P0.1 claimed in [#58](https://github.com/bhomaidan1990/continue/pull/58); audit reconnaissance started, no implementation deliverable yet |
 | P1 plugins | NOT STARTED / deferred until P0 contracts stabilize | None |
 | P2 A2A / marketplace | NOT STARTED / deferred | None |
 
@@ -36,7 +36,8 @@
 
 ### P0.1 — Architecture audit and specification
 
-- [ ] **NOT STARTED** — Audit existing Skills, Recipes, Rules, MCP, tools, context/RAG, GUI, CI, and security behavior.
+- [~] **IN PROGRESS** — Audit existing Skills, Recipes, Rules, MCP, tools, context/RAG, GUI, CI, and security behavior.
+  - Current evidence: ownership claim and scoped plan posted in [PR #58 comment](https://github.com/bhomaidan1990/continue/pull/58#issuecomment-7749495441); source/test reconnaissance started against `devel` at `b9f455aaf80cc282a45ace06bfa7730c33675003`. Audit findings and acceptance evidence remain pending.
   - Acceptance: current source paths, behavior, formats, configuration, tests, and trust boundaries are documented.
 - [ ] **NOT STARTED** — Produce a compatibility/gap analysis and implementation migration notes.
   - Acceptance: every proposed change maps to an existing subsystem or a demonstrated gap; backward compatibility and non-goals are explicit.
@@ -46,11 +47,11 @@
   - Acceptance: PR diff is documentation-only and review confirms scope.
 
 **Evidence / notes**
-- PR:
-- Commit:
-- Files:
-- Tests / CI:
-- Notes:
+- PR: [#58](https://github.com/bhomaidan1990/continue/pull/58)
+- Commit: claim only; no implementation commit yet (child head `b564670a3f5e770ca18c97915f540847fd685c3e`)
+- Files: planned documentation-only audit deliverable; source inventory includes `core/config/markdown/`, `core/config/getWorkspaceContinueRuleDotFiles.ts`, `core/recipes/`, `core/context/mcp/`, `core/tools/`, context/RAG, GUI, and `.github/workflows/`.
+- Tests / CI: not run; documentation-only audit.
+- Notes: P0.1 is IN PROGRESS after a valid claim. No runtime files changed.
 
 ### P0.2 — Lightweight capability metadata and discovery contracts
 
@@ -273,7 +274,7 @@ Do not start until P0 contracts are stable and there is a concrete product need.
 
 | Checklist section | Child PR | Status at creation | Agent coordination |
 |---|---|---|---|
-| P0.1 Audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | NOT STARTED | First audit-only task |
+| P0.1 Audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS | Claimed by ChatGPT master-orchestrator session; audit-only |
 | P0.2 Capability metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | NOT STARTED | Consume #58 findings |
 | P0.3 Agent Skills | [#60](https://github.com/bhomaidan1990/continue/pull/60) | NOT STARTED | Coordinate shared contract with #59 |
 | P0.4 AGENTS.md/rules | [#61](https://github.com/bhomaidan1990/continue/pull/61) | NOT STARTED | Coordinate shared contract with #59 |
@@ -302,7 +303,6 @@ This board is the operational control for parallel work. The detailed acceptance
 
 | Workstream | Sole owner PR | Status | May start when |
 |---|---:|---|---|
-| P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | NOT STARTED | Immediately; audit only |
 | P0.2 Metadata/discovery contract | [#59](https://github.com/bhomaidan1990/continue/pull/59) | NOT STARTED | After reviewing #58 findings |
 | P0.3 Agent Skills | [#60](https://github.com/bhomaidan1990/continue/pull/60) | NOT STARTED | After #59 publishes its contract direction |
 | P0.4 AGENTS.md/rules | [#61](https://github.com/bhomaidan1990/continue/pull/61) | NOT STARTED | After #59 publishes its contract direction |
@@ -315,7 +315,7 @@ This board is the operational control for parallel work. The detailed acceptance
 
 | Workstream | Sole owner PR | Active scope / files | Blockers / coordination |
 |---|---:|---|---|
-| _Empty_ | — | No workstream has been claimed or started. | Move a row here only after its owner posts the required claim and implementation plan in its child PR. |
+| P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS | Documentation-only audit; source inventory and test reconnaissance underway. No runtime changes. |
 
 ### DONE
 
@@ -350,4 +350,4 @@ Dependency PRs/commits reviewed:
 
 ### Board update rule
 
-The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state at this update: all eight workstreams remain TODO / NOT STARTED; no implementation has been claimed or completed.
+The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state at this update: P0.1 is IN PROGRESS with a valid claim in #58; P0.2–P0.8 remain TODO / NOT STARTED. No implementation work is complete.
