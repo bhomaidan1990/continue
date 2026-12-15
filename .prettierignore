@@ -1,21 +1,6 @@
-binary/bin
-binary/build
-binary/out
-binary/tmp
 core/.continue-test
-docs/.docusaurus
-docs/**/*.mdx
-extensions/.continue-debug
-extensions/intellij/src/main/resources
 gui/dist
 **/.continueignore
-.continue/rules/mintlify-formatting.md
-CHANGELOG.md
-**/continue_tutorial.py
 **/node_modules
-**/CODEOWNERS
 core/vendor
 coverage
-# e2e
-packages/continue-sdk
-.conductor
