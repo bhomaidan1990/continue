@@ -112,9 +112,7 @@ function ThinkingBlockPeek({
               "Redacted Thinking"
             ) : (
               "Thought" +
-              (elapsedTime
-                ? ` for ${elapsedTime.replace(/\.0s$/, "s")}`
-                : "") +
+              (elapsedTime ? ` for ${elapsedTime.replace(/\.0s$/, "s")}` : "") +
               (tokens ? ` (${tokens} tokens)` : "") +
               (desktop ? ` · ${open ? "hide" : "show"}` : "")
             )}

@@ -36,7 +36,9 @@ describe("agent working view", () => {
       />,
       { mockIdeMessenger: messenger },
     );
-    expect(screen.getByTestId("tool-call-meta").textContent).toMatch(/^\d+\.\ds$/);
+    expect(screen.getByTestId("tool-call-meta").textContent).toMatch(
+      /^\d+\.\ds$/,
+    );
     fireEvent.click(screen.getByTestId("terminal-stop"));
     expect(request).toHaveBeenCalledWith("process/killTerminalProcess", {
       toolCallId: "t1",

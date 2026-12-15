@@ -20,7 +20,6 @@ import {
   trimDiffContext,
 } from "./changes";
 
-
 function fileDiff(file: PendingFileChanges) {
   const lines = file.applyStates.flatMap(
     (state) => diffApplyState(state) ?? [],
