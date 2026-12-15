@@ -16,13 +16,16 @@ Requirements: Node.js **24.24.0** (see `.nvmrc`), npm, and Git.
 # Build shared packages (parallel)
 node scripts/build-packages.js
 
-# Install core and build the GUI
-(cd core && npm ci)
-(cd gui && npm ci && npm run build)
+# Install dependencies. Use the script, not parallel `npm ci`: core and
+# apps/desktop install native modules and race on the shared
+# ~/.cache/node-gyp cache if installed concurrently (including from
+# another worktree/gate on the same machine). The script serializes the
+# native trees under a machine-wide flock; gui installs in parallel.
+scripts/ci-local.sh
 
-# Desktop app: install, typecheck, build, test
+# Build the GUI, then typecheck/build the desktop app
+(cd gui && npm run build)
 cd apps/desktop
-npm ci
 npm run typecheck
 npm run build
 ```
