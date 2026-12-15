@@ -12,20 +12,13 @@
   "editor.defaultFormatter": "esbenp.prettier-vscode",
   "search.exclude": {
     "**/package-lock.json": true,
-    "core/dist/**": true,
-    "core/edit/lazy/test-examples/**": true,
-    "core/llm/llamaTokenizer.js": true,
-    "core/llm/llamaTokenizer.mjs": true,
-    "core/vendor/**": true,
-    "gui/dist/**": true,
-    "packages/config-yaml/dist/**": true
+    "**/dist/**": true,
+    "**/node_modules/**": true,
+    "core/vendor/**": true
   },
   "editor.formatOnSave": true,
   "eslint.workingDirectories": ["./core"],
   "typescript.tsdk": "node_modules/typescript/lib",
-  "conventionalCommits.showNewVersionNotes": false,
-  "conventionalCommits.promptBody": false,
-  "conventionalCommits.promptFooter": false,
-  "conventionalCommits.promptScopes": true,
-  "conventionalCommits.scopes": ["reg"]
+  "editor.tabSize": 2,
+  "files.eol": "\n"
 }
