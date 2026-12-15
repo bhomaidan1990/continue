@@ -997,7 +997,7 @@ describe("streamResponseThunk - tool calls", () => {
     expect(requestSpy).toHaveBeenCalledWith("history/save", expect.anything());
 
     // Verify final state contains the tool call in "generated" state (waiting for approval)
-    const finalState = mockStoreWithManualApproval.getState();
+    const finalState = mockStoreWithManualApproval.getState() as typeof initialState;
     // Slice 3D: the ask decision is audit-logged (checked separately).
     expect(finalState.ui.permissionAuditLog).toEqual([
       expect.objectContaining({ toolName: grepName, outcome: "ask" }),
@@ -1805,7 +1805,7 @@ describe("streamResponseThunk - tool calls", () => {
     expect(streamCallCount).toBe(2);
 
     // Verify final state shows completed tool call and follow-up response
-    const finalState = mockStoreWithApproval.getState();
+    const finalState = mockStoreWithApproval.getState() as typeof initialState;
     // Slice 3D: the ask decision is audit-logged (checked separately).
     expect(finalState.ui.permissionAuditLog).toEqual([
       expect.objectContaining({ toolName: grepName, outcome: "ask" }),
