@@ -265,3 +265,30 @@ Do not start until P0 contracts are stable and there is a concrete product need.
 | Date (UTC) | Change | PR / commit | Updated by |
 |---|---|---|---|
 | 2026-12-15 | Initial checklist created; all implementation items remain not started. | Planning PR | AI agent |
+
+
+## Child PR assignment map (maintained by the primary orchestrator)
+
+**Primary entry point:** [PR #57 — Capability Platform Modernization Plan](https://github.com/bhomaidan1990/continue/pull/57). Agents must read its plan and this checklist. This table maps the implementation ledger to the draft workstream PRs.
+
+| Checklist section | Child PR | Status at creation | Agent coordination |
+|---|---|---|---|
+| P0.1 Audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | NOT STARTED | First audit-only task |
+| P0.2 Capability metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | NOT STARTED | Consume #58 findings |
+| P0.3 Agent Skills | [#60](https://github.com/bhomaidan1990/continue/pull/60) | NOT STARTED | Coordinate shared contract with #59 |
+| P0.4 AGENTS.md/rules | [#61](https://github.com/bhomaidan1990/continue/pull/61) | NOT STARTED | Coordinate shared contract with #59 |
+| P0.5 MCP adapter | [#62](https://github.com/bhomaidan1990/continue/pull/62) | NOT STARTED | Preserve existing MCP trust/auth |
+| P0.6 MCP features/security | [#63](https://github.com/bhomaidan1990/continue/pull/63) | NOT STARTED | Follow #62 adapter decisions |
+| P0.7 Tools/context | [#64](https://github.com/bhomaidan1990/continue/pull/64) | NOT STARTED | Coordinate with #59/#62/#63 |
+| P0.8 Integration/release gates | [#65](https://github.com/bhomaidan1990/continue/pull/65) | NOT STARTED | Depends on focused implementation PRs |
+
+### Multi-agent checklist rules
+
+- This file is the **only canonical progress checklist**. Child PR handoff files and PR descriptions are task instructions, not alternate status ledgers.
+- The existence of a child draft PR or its handoff document does not change any implementation checkbox from NOT STARTED.
+- Each child agent must update only its mapped section, using the status vocabulary defined above, and provide evidence: PR, commit/merge reference, files, exact test commands/results, CI links, and concise notes.
+- If the agent cannot edit the primary PR branch, it must include a precise checklist patch in its child PR; the primary orchestrator applies it after verifying the evidence.
+- Partial work remains IN PROGRESS. COMPLETE requires every mapped acceptance criterion and required CI/security review to be satisfied. Record BLOCKED/DEFERRED decisions with rationale; never silently drop items.
+- Cross-cutting release gates may be checked only by an agent/reviewer who has directly verified the evidence. The P0.8 integration owner coordinates final reconciliation.
+- One agent owns each child PR. Shared interfaces and overlapping files must be coordinated in child PR discussions before implementation to prevent conflicting edits.
+- The primary orchestrator keeps the child PR map synchronized with actual PR state and updates this checklist in the same change that records progress.
