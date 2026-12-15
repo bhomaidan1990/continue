@@ -3,6 +3,7 @@ import { ToolCallState } from "core";
 import { BuiltInToolNames } from "core/tools/builtIn";
 import { useState } from "react";
 import { useAppSelector } from "../../../redux/hooks";
+import { isDesktopShell } from "../../../util";
 import { RootState } from "../../../redux/store";
 import FunctionSpecificToolCallDiv from "./FunctionSpecificToolCallDiv";
 import { GroupedToolCallHeader } from "./GroupedToolCallHeader";
@@ -105,6 +106,21 @@ export function ToolCallDiv({
     );
   };
 
+  if (shouldShowGroupedUI && isDesktopShell()) {
+    return (
+      <div
+        className="mx-4 divide-y divide-solid divide-vsc-input-border rounded-xl border border-solid border-vsc-input-border bg-[#10131a] px-4"
+        data-testid="tool-call-group"
+      >
+        {toolCallStates.map((toolCallState) => (
+          <div className="py-1" key={toolCallState.toolCallId}>
+            {renderToolCall(toolCallState)}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   if (shouldShowGroupedUI) {
     return (
       <div className="rounded-lg border border-border px-4 py-3 pb-0">
@@ -129,6 +145,20 @@ export function ToolCallDiv({
     );
   }
 
+  if (isDesktopShell()) {
+    return (
+      <div
+        className="mx-4 divide-y divide-solid divide-vsc-input-border rounded-xl border border-solid border-vsc-input-border bg-[#10131a] px-4"
+        data-testid="tool-call-group"
+      >
+        {toolCallStates.map((toolCallState) => (
+          <div className="py-1" key={toolCallState.toolCallId}>
+            {renderToolCall(toolCallState)}
+          </div>
+        ))}
+      </div>
+    );
+  }
   return toolCallStates.map((toolCallState) => (
     <div className="py-1" key={toolCallState.toolCallId}>
       {renderToolCall(toolCallState)}

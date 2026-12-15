@@ -1,8 +1,6 @@
-import { StopIcon } from "@heroicons/react/24/solid";
 import { ChatHistoryItem, ToolCallState } from "core";
 import { useEffect, useState } from "react";
-import { useAppDispatch, useAppSelector } from "../redux/hooks";
-import { cancelStream } from "../redux/thunks/cancelStream";
+import { useAppSelector } from "../redux/hooks";
 
 const activeStatuses: ToolCallState["status"][] = [
   "generating",
@@ -37,9 +35,18 @@ export function describeActivity(
         needsUser: true,
       };
     }
+    const arg =
+      typeof active.parsedArgs?.command === "string"
+        ? active.parsedArgs.command
+        : typeof active.parsedArgs?.query === "string"
+          ? active.parsedArgs.query
+          : typeof active.parsedArgs?.filepath === "string"
+            ? active.parsedArgs.filepath
+            : "";
+    const what = arg ? `${title.toLowerCase()} ${arg}` : title.toLowerCase();
     return {
       label:
-        active.status === "calling" ? `Running ${title}` : `Preparing ${title}`,
+        active.status === "calling" ? `running ${what}` : `preparing ${what}`,
       finished,
       total,
       needsUser: false,
@@ -64,7 +71,6 @@ export function AgentActivityBar({
 }: {
   waitingForModel: boolean;
 }) {
-  const dispatch = useAppDispatch();
   const isStreaming = useAppSelector((state) => state.session.isStreaming);
   const history = useAppSelector((state) => state.session.history);
   const tools = useAppSelector((state) => state.config.config.tools);
@@ -109,27 +115,30 @@ export function AgentActivityBar({
     toolTitles,
   );
   const step = Math.min(finished + 1, total);
+  const progress = total > 0 ? Math.round((finished / total) * 100) : 0;
 
   return (
     <div
-      className={`agent-activity-bar${needsUser ? "needs-user" : ""}`}
+      className={`agent-activity-bar${needsUser ? " needs-user" : ""}`}
       data-testid="agent-activity-bar"
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={total}
+      aria-valuenow={finished}
+      aria-label={label}
     >
-      <span className="agent-activity-pulse" />
+      <span className="agent-activity-track" aria-hidden="true">
+        <span
+          className="agent-activity-fill"
+          style={{ width: `${progress}%` }}
+        />
+      </span>
       <span className="agent-activity-label">
         {total > 0 ? `Step ${step} of ${total} · ${label}` : label}
       </span>
       <span className="agent-activity-meta">
         {formatElapsed(now - startedAt)}
       </span>
-      <button
-        className="agent-activity-stop"
-        onClick={() => void dispatch(cancelStream())}
-        title="Stop"
-      >
-        <StopIcon className="h-3 w-3" />
-        Stop
-      </button>
     </div>
   );
 }

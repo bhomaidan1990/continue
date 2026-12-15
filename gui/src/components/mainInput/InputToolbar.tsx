@@ -98,14 +98,18 @@ function InputToolbar(props: InputToolbarProps) {
               </HoverItem>
             </ToolTip>
           )}
-          {!props.toolbarOptions?.hideSelectModel && (
+          {!desktopMainInput && !props.toolbarOptions?.hideSelectModel && (
             <ToolTip place="top" content="Select Model">
               <HoverItem className="!p-0">
                 <ModelSelect />
               </HoverItem>
             </ToolTip>
           )}
-          <div className="-mb-1 hidden items-center text-description transition-colors duration-200 xs:flex">
+          <div
+            className={`-mb-1 items-center text-description transition-colors duration-200 ${
+              desktopMainInput ? "hidden" : "hidden xs:flex"
+            }`}
+          >
             {props.toolbarOptions?.hideImageUpload ||
               (supportsImages && (
                 <>
@@ -158,11 +162,13 @@ function InputToolbar(props: InputToolbarProps) {
               data-testid="input-scope"
               title="The agent can read the whole workspace folder"
             >
+              <span aria-hidden="true">▱ </span>
               {workspaceName}/ · whole folder
             </span>
           )}
           {!isInEdit && <ContextStatus showLabel={desktopMainInput} />}
-          {useCurrentFileAsContext &&
+          {!desktopMainInput &&
+            useCurrentFileAsContext &&
             !props.toolbarOptions?.hideUseCodebase &&
             !isInEdit && (
               <div className="hidden transition-colors duration-200 hover:underline md:flex">
@@ -217,9 +223,9 @@ function InputToolbar(props: InputToolbarProps) {
                 aria-label="Stop"
                 data-testid="stop-input-button"
                 onClick={() => void dispatch(cancelStream())}
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-primary text-primary-foreground hover:brightness-110"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-solid border-[#f26d6d66] bg-[#2a1418] text-[#f26d6d] hover:brightness-125"
               >
-                <StopIcon className="h-3 w-3" />
+                <StopIcon className="h-3.5 w-3.5" />
               </button>
             </ToolTip>
           ) : desktopMainInput ? (
@@ -237,7 +243,7 @@ function InputToolbar(props: InputToolbarProps) {
                       : !(isMetaEquivalentKeyPressed(e as any) || e.altKey),
                   })
                 }
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-primary text-primary-foreground hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 bg-primary text-primary-foreground hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <ArrowUpIcon className="h-3.5 w-3.5" />
               </button>

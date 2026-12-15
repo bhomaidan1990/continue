@@ -4,7 +4,12 @@ import { selectPendingToolCalls } from "../../../../redux/selectors/selectToolCa
 import { callToolById } from "../../../../redux/thunks/callToolById";
 import { addPermissionRule } from "../../../../redux/slices/uiSlice";
 import { cancelToolCallThunk } from "../../../../redux/thunks/cancelToolCall";
-import { getAltKeyLabel, getMetaKeyLabel, isJetBrains } from "../../../../util";
+import {
+  getAltKeyLabel,
+  getMetaKeyLabel,
+  isDesktopShell,
+  isJetBrains,
+} from "../../../../util";
 import { Button } from "../../../ui";
 import { SplitButton } from "../../../ui/SplitButton";
 import { useMainEditor } from "../../TipTapEditor";
@@ -26,12 +31,12 @@ function RejectLabel({
   return (
     <>
       {/* JetBrains overrides cmd+backspace, so we have to use another shortcut */}
-      {showShortcut && (
+      {showShortcut && !isDesktopShell() && (
         <span className="mr-1 text-2xs">
           {jetbrains ? getAltKeyLabel() : getMetaKeyLabel()}⌫
         </span>
       )}
-      <span>Reject</span>
+      <span>{isDesktopShell() ? "Deny" : "Reject"}</span>
     </>
   );
 }
@@ -39,10 +44,10 @@ function RejectLabel({
 function AcceptLabel({ showShortcut }: { showShortcut: boolean }) {
   return (
     <>
-      {showShortcut && (
+      {showShortcut && !isDesktopShell() && (
         <span className="mr-1 text-2xs">{getMetaKeyLabel()}⏎</span>
       )}
-      <span>Accept</span>
+      <span>{isDesktopShell() ? "Allow once" : "Accept"}</span>
     </>
   );
 }

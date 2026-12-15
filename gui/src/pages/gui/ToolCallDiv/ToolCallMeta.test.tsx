@@ -39,12 +39,12 @@ describe("describeToolCallMeta", () => {
     expect(describeToolCallMeta(state, 0)).toBe("3 lines · 0.1s");
   });
 
-  it("shows whole elapsed seconds while running", () => {
+  it("shows elapsed seconds with one decimal while running", () => {
     const state = {
       ...base,
       status: "calling",
       startedAt: 1000,
     } as ToolCallState;
-    expect(describeToolCallMeta(state, 13500)).toBe("12s");
+    expect(describeToolCallMeta(state, 13500)).toBe("12.5s");
   });
 });

@@ -16,11 +16,7 @@ export function describeToolCallMeta(state: ToolCallState, now: number) {
   }
   if (state.startedAt) {
     const ms = (state.endedAt ?? now) - state.startedAt;
-    parts.push(
-      state.status === "calling"
-        ? `${Math.floor(ms / 1000)}s`
-        : `${(ms / 1000).toFixed(1)}s`,
-    );
+    parts.push(`${(ms / 1000).toFixed(1)}s`);
   }
   return parts.join(" · ");
 }
@@ -36,16 +32,22 @@ export function ToolCallMeta({
     if (!running) {
       return;
     }
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => setNow(Date.now()), 100);
     return () => clearInterval(timer);
   }, [running]);
   const text = describeToolCallMeta(toolCallState, running ? now : Date.now());
-  return text ? (
+  if (!text) {
+    return null;
+  }
+  const [head, ...rest] = text.split(" · ");
+  const headIsResult = /results?$/.test(head);
+  return (
     <span
-      className="text-2xs text-description-muted"
+      className="whitespace-nowrap text-xs text-description"
       data-testid="tool-call-meta"
     >
-      {text}
+      <span className={headIsResult ? "text-success" : undefined}>{head}</span>
+      {rest.length > 0 ? ` · ${rest.join(" · ")}` : ""}
     </span>
-  ) : null;
+  );
 }

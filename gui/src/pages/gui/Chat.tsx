@@ -23,7 +23,10 @@ import ThinkingBlockPeek from "../../components/mainInput/belowMainInput/Thinkin
 import ContinueInputBox from "../../components/mainInput/ContinueInputBox";
 import { useOnboardingCard } from "../../components/OnboardingCard";
 import StepContainer from "../../components/StepContainer";
-import { ChangesPanel } from "../../components/ChangesPanel/ChangesPanel";
+import {
+  ChangesPanel,
+  EditedFilesCard,
+} from "../../components/ChangesPanel/ChangesPanel";
 import { PlanPanel } from "../../components/PlanPanel/PlanPanel";
 import { TabBar } from "../../components/TabBar/TabBar";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
@@ -117,10 +120,10 @@ function DesktopChatHeader() {
   return (
     <header
       data-testid="chat-header"
-      className="flex shrink-0 flex-wrap items-center gap-2 border-0 border-b border-solid border-vsc-input-border px-4 py-2.5"
+      className="flex shrink-0 flex-wrap items-center gap-2 border-0 border-b border-solid border-vsc-input-border px-5 py-3"
     >
-      <h1 className="m-0 min-w-0 flex-1 truncate text-sm font-semibold">
-        {title}
+      <h1 className="m-0 min-w-0 flex-1 truncate text-[15px] font-semibold">
+        {title || "New chat"}
       </h1>
       <button
         type="button"
@@ -128,7 +131,7 @@ function DesktopChatHeader() {
         data-testid="chat-header-new"
         disabled={isStreaming}
         onClick={() => void startNewChat()}
-        className="h-7 cursor-pointer rounded-lg border border-solid border-vsc-input-border bg-transparent px-2.5 text-foreground hover:bg-vsc-input-background disabled:cursor-not-allowed disabled:opacity-50"
+        className="h-8 cursor-pointer rounded-lg border border-solid border-vsc-input-border bg-transparent px-3 text-[13px] text-foreground hover:bg-vsc-input-background disabled:cursor-not-allowed disabled:opacity-50"
       >
         + New
       </button>
@@ -137,7 +140,7 @@ function DesktopChatHeader() {
         aria-label="History"
         data-testid="chat-header-history"
         onClick={() => dispatch(toggleHistoryPanel())}
-        className="h-7 cursor-pointer rounded-lg border border-solid border-vsc-input-border bg-transparent px-2.5 text-description hover:bg-vsc-input-background hover:text-foreground"
+        className="h-8 cursor-pointer rounded-lg border border-solid border-vsc-input-border bg-transparent px-3 text-[13px] text-description hover:bg-vsc-input-background hover:text-foreground"
       >
         History
       </button>
@@ -540,6 +543,7 @@ export function Chat() {
               {index === history.length - 1 && <InlineErrorMessage />}
             </div>
           ))}
+        {desktop && history.length > 0 && <EditedFilesCard />}
       </StepsDiv>
       <div className="relative mx-auto w-full max-w-[808px] shrink-0">
         <SubagentPanel />

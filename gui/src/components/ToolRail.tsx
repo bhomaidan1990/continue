@@ -67,14 +67,14 @@ function RailButton({
         aria-pressed={enabled}
         aria-label={tooltip}
         onClick={onToggle}
-        className={`relative flex w-12 cursor-pointer flex-col items-center gap-0.5 rounded-lg border border-solid px-0 pb-1 pt-1.5 transition-colors duration-150 ${
+        className={`relative flex h-[52px] w-[54px] cursor-pointer flex-col items-center justify-center gap-1 rounded-[10px] border border-solid px-0 transition-colors duration-150 ${
           enabled
-            ? "border-command-border bg-command text-foreground"
+            ? "border-[#4b56a8] bg-[#1d2340] text-foreground"
             : "border-transparent bg-transparent text-description hover:text-foreground"
         }`}
       >
-        <Icon className="h-[18px] w-[18px]" />
-        <span className="max-w-11 truncate text-[10px] leading-tight">
+        <Icon className="h-5 w-5" />
+        <span className="max-w-12 truncate text-[11px] leading-tight">
           {label}
         </span>
         {warning && (
@@ -182,9 +182,9 @@ export function ToolRail() {
     <nav
       aria-label="Tools"
       data-testid="tool-rail"
-      className="flex w-14 shrink-0 flex-col items-center gap-1 overflow-y-auto border-0 border-l border-solid border-vsc-input-border py-2"
+      className="flex w-[70px] shrink-0 flex-col items-center gap-1.5 overflow-y-auto border-0 border-l border-solid border-vsc-input-border px-2 py-2.5"
     >
-      <span className="mb-1 text-[10px] font-semibold text-description">
+      <span className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-description">
         Tools
       </span>
       {supportsReasoning && (
@@ -224,7 +224,7 @@ export function ToolRail() {
           <PopoverButton
             data-testid="tool-rail-more"
             aria-label={`${hiddenServers.length} more MCP servers`}
-            className="h-8 w-12 cursor-pointer rounded-lg border border-dashed border-command-border bg-transparent text-xs text-description hover:text-foreground"
+            className="h-9 w-[54px] cursor-pointer rounded-[10px] border border-dashed border-vsc-input-border bg-transparent text-xs text-description hover:text-foreground"
           >
             +{hiddenServers.length}
           </PopoverButton>

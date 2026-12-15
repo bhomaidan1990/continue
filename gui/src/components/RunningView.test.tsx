@@ -36,7 +36,7 @@ describe("agent working view", () => {
       />,
       { mockIdeMessenger: messenger },
     );
-    expect(screen.getByTestId("tool-call-meta").textContent).toMatch(/^\d+s$/);
+    expect(screen.getByTestId("tool-call-meta").textContent).toMatch(/^\d+\.\ds$/);
     fireEvent.click(screen.getByTestId("terminal-stop"));
     expect(request).toHaveBeenCalledWith("process/killTerminalProcess", {
       toolCallId: "t1",
@@ -73,6 +73,6 @@ describe("agent working view", () => {
     const activity = describeActivity(history, new Map());
     expect(activity.total).toBe(3);
     expect(activity.finished).toBe(2);
-    expect(activity.label).toBe("Running run terminal command");
+    expect(activity.label).toBe("running run terminal command");
   });
 });

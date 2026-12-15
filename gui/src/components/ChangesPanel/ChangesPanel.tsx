@@ -5,15 +5,114 @@ import {
   FolderOpenIcon,
 } from "@heroicons/react/24/outline";
 import { getUriPathBasename } from "core/util/uri";
+import { PencilSquareIcon } from "@heroicons/react/24/outline";
 import { useContext, useMemo, useState } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppSelector } from "../../redux/hooks";
 import AcceptRejectDiffButtons from "../AcceptRejectDiffButtons";
 import FileIcon from "../FileIcon";
 import {
+  diffApplyState,
+  diffStats,
   getReviewableApplyStates,
   groupConversationFileChanges,
+  PendingFileChanges,
+  trimDiffContext,
 } from "./changes";
+
+
+function fileDiff(file: PendingFileChanges) {
+  const lines = file.applyStates.flatMap(
+    (state) => diffApplyState(state) ?? [],
+  );
+  return lines.length > 0 ? lines : null;
+}
+
+function Stats({ file }: { file: PendingFileChanges }) {
+  const { added, removed } = diffStats(fileDiff(file));
+  if (added === 0 && removed === 0) {
+    return file.created ? (
+      <span className="text-success">new</span>
+    ) : (
+      <span className="text-description">
+        {file.diffCount} {file.diffCount === 1 ? "change" : "changes"}
+      </span>
+    );
+  }
+  return (
+    <span className="whitespace-nowrap font-mono text-xs">
+      <span className="text-success">+{added}</span>{" "}
+      <span className="text-error">-{removed}</span>
+    </span>
+  );
+}
+
+/**
+ * In-chat "Edited N files" card (desktop design): per-file mono rows with
+ * +N/-N and accept/reject squares; review happens in the Changes panel.
+ */
+export function EditedFilesCard() {
+  const applyStates = useAppSelector(
+    (state) => state.session.codeBlockApplyStates.states,
+  );
+  const history = useAppSelector((state) => state.session.history);
+  const historyToolCalls = useMemo(
+    () => history.flatMap((item) => item.toolCallStates ?? []),
+    [history],
+  );
+  const files = useMemo(
+    () => groupConversationFileChanges(applyStates, historyToolCalls),
+    [applyStates, historyToolCalls],
+  );
+  if (files.length === 0) {
+    return null;
+  }
+  return (
+    <section
+      aria-label="Edited files"
+      data-testid="edited-files-card"
+      className="mx-4 my-2 rounded-xl border border-solid border-vsc-input-border bg-[#10131a]"
+    >
+      <div className="flex items-center gap-2 px-4 py-2.5">
+        <PencilSquareIcon
+          className="h-4 w-4 text-description"
+          aria-hidden="true"
+        />
+        <span className="text-[13px] font-medium">
+          Edited {files.length} {files.length === 1 ? "file" : "files"}
+        </span>
+        <span className="flex-1" />
+        <span className="text-xs text-description">
+          Review in the Changes panel
+        </span>
+      </div>
+      {files.map((file) => {
+        const reviewable = getReviewableApplyStates(file.applyStates);
+        return (
+          <div
+            key={file.filepath}
+            className="flex items-center gap-3 border-0 border-t border-solid border-vsc-input-border px-4 py-2"
+          >
+            <span
+              className="min-w-0 flex-1 truncate font-mono text-[13px]"
+              title={file.filepath}
+            >
+              {getUriPathBasename(file.filepath)}
+            </span>
+            <Stats file={file} />
+            {reviewable.length > 0 && (
+              <AcceptRejectDiffButtons
+                applyStates={reviewable}
+                variant="icon"
+                testIdPrefix={`edited-card-file-${file.filepath}`}
+              />
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
 
 export function ChangesPanel({
   variant = "inline",
@@ -30,6 +129,7 @@ export function ChangesPanel({
     [history],
   );
   const [expanded, setExpanded] = useState(true);
+  const [activeFile, setActiveFile] = useState<string | undefined>();
 
   const files = useMemo(
     () => groupConversationFileChanges(applyStates, historyToolCalls),
@@ -95,6 +195,19 @@ export function ChangesPanel({
   });
 
   if (variant === "aside") {
+    const totals = files.reduce(
+      (acc, file) => {
+        const stats = diffStats(fileDiff(file));
+        return {
+          added: acc.added + stats.added,
+          removed: acc.removed + stats.removed,
+        };
+      },
+      { added: 0, removed: 0 },
+    );
+    const active =
+      files.find((file) => file.filepath === activeFile) ?? files[0];
+    const activeLines = active ? fileDiff(active) : null;
     return (
       <aside
         aria-label="Changes"
@@ -102,14 +215,21 @@ export function ChangesPanel({
         className="flex w-[min(380px,30%)] min-w-0 shrink-0 flex-col border-0 border-l border-solid border-vsc-input-border"
       >
         <div className="flex flex-wrap items-center gap-2 border-0 border-b border-solid border-vsc-input-border px-3.5 py-2.5">
-          <span className="font-semibold">Changes</span>
-          <span className="rounded-full bg-vsc-input-background px-2 text-2xs text-description">
+          <span className="text-sm font-semibold">Changes</span>
+          <span className="rounded-full bg-vsc-input-background px-2 py-0.5 text-xs text-description">
             {files.length} {files.length === 1 ? "file" : "files"}
           </span>
+          {(totals.added > 0 || totals.removed > 0) && (
+            <span className="font-mono text-xs">
+              <span className="text-success">+{totals.added}</span>{" "}
+              <span className="text-error">-{totals.removed}</span>
+            </span>
+          )}
           <span className="flex-1" />
           {reviewableStates.length > 0 && (
             <AcceptRejectDiffButtons
               applyStates={reviewableStates}
+              variant="labeled"
               testIdPrefix="changes-panel-all"
             />
           )}
@@ -117,19 +237,85 @@ export function ChangesPanel({
         {files.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-1.5 p-6 text-center text-description">
             <DocumentIcon className="h-7 w-7" aria-hidden="true" />
-            <span>No edits yet</span>
+            <span className="text-sm text-foreground">No edits yet</span>
             <span className="text-xs">
               Files the agent changes appear here for review.
             </span>
           </div>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-            {fileRows}
-            <div className="flex items-center gap-1 px-2 py-1.5 text-2xs text-description">
-              <FolderOpenIcon className="h-3 w-3" aria-hidden="true" />
-              Open a file to review its diff in the editor.
+          <>
+            <div
+              role="tablist"
+              aria-label="Changed files"
+              className="flex flex-wrap gap-x-4 gap-y-1 border-0 border-b border-solid border-vsc-input-border px-3.5 pt-2"
+            >
+              {files.map((file) => (
+                <button
+                  key={file.filepath}
+                  type="button"
+                  role="tab"
+                  aria-selected={file.filepath === active?.filepath}
+                  title={file.filepath}
+                  onClick={() => setActiveFile(file.filepath)}
+                  onDoubleClick={() => void openFile(file.filepath)}
+                  className={`flex items-center gap-1.5 border-0 border-b-2 border-solid bg-transparent px-0 pb-2 font-mono text-xs ${
+                    file.filepath === active?.filepath
+                      ? "border-[#7c8cff] text-foreground"
+                      : "border-transparent text-description hover:text-foreground"
+                  }`}
+                >
+                  {getUriPathBasename(file.filepath)}
+                  <Stats file={file} />
+                </button>
+              ))}
             </div>
-          </div>
+            {active && (
+              <div className="truncate px-3.5 py-2 font-mono text-xs text-description">
+                {active.filepath.replace(/^file:\/\//, "")}
+              </div>
+            )}
+            <div className="min-h-0 flex-1 overflow-auto pb-4 font-mono text-xs leading-5">
+              {activeLines ? (
+                trimDiffContext(activeLines).map((line, index) => (
+                  <div
+                    key={index}
+                    className={`flex whitespace-pre ${
+                      line.kind === "added"
+                        ? "bg-[#12251d]"
+                        : line.kind === "removed"
+                          ? "bg-[#2a1418]"
+                          : ""
+                    }`}
+                  >
+                    <span className="w-10 shrink-0 select-none pr-2 text-right text-description">
+                      {line.kind === "added" ? line.newLine : line.oldLine}
+                    </span>
+                    <span
+                      className={`w-4 shrink-0 select-none ${
+                        line.kind === "added"
+                          ? "text-success"
+                          : line.kind === "removed"
+                            ? "text-error"
+                            : "text-description"
+                      }`}
+                    >
+                      {line.kind === "added"
+                        ? "+"
+                        : line.kind === "removed"
+                          ? "-"
+                          : " "}
+                    </span>
+                    <span className="min-w-0">{line.text || " "}</span>
+                  </div>
+                ))
+              ) : (
+                <div className="flex items-center gap-1 px-3.5 py-1.5 text-xs text-description">
+                  <FolderOpenIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  Double-click a file tab to review its diff in the editor.
+                </div>
+              )}
+            </div>
+          </>
         )}
       </aside>
     );

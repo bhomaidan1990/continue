@@ -95,3 +95,99 @@ export function groupConversationFileChanges(
     a.filepath.localeCompare(b.filepath),
   );
 }
+
+export interface DiffLine {
+  kind: "context" | "added" | "removed";
+  text: string;
+  oldLine?: number;
+  newLine?: number;
+}
+
+const MAX_DIFF_LINES = 4000;
+
+/**
+ * Line diff (LCS) between the original and edited file contents carried by
+ * an ApplyState. Returns null when either side is missing or the file is
+ * too large to diff in the renderer; callers then show counts only.
+ */
+export function diffApplyState(state: ApplyState): DiffLine[] | null {
+  if (state.originalFileContent === undefined || !state.fileContent) {
+    return null;
+  }
+  const before = state.originalFileContent.split("\n");
+  const after = state.fileContent.split("\n");
+  if (before.length + after.length > MAX_DIFF_LINES) {
+    return null;
+  }
+  const lcs: number[][] = Array.from({ length: before.length + 1 }, () =>
+    new Array<number>(after.length + 1).fill(0),
+  );
+  for (let i = before.length - 1; i >= 0; i--) {
+    for (let j = after.length - 1; j >= 0; j--) {
+      lcs[i][j] =
+        before[i] === after[j]
+          ? lcs[i + 1][j + 1] + 1
+          : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+    }
+  }
+  const lines: DiffLine[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < before.length && j < after.length) {
+    if (before[i] === after[j]) {
+      lines.push({
+        kind: "context",
+        text: before[i],
+        oldLine: i + 1,
+        newLine: j + 1,
+      });
+      i++;
+      j++;
+    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
+      lines.push({ kind: "removed", text: before[i], oldLine: i + 1 });
+      i++;
+    } else {
+      lines.push({ kind: "added", text: after[j], newLine: j + 1 });
+      j++;
+    }
+  }
+  while (i < before.length) {
+    lines.push({ kind: "removed", text: before[i], oldLine: i + 1 });
+    i++;
+  }
+  while (j < after.length) {
+    lines.push({ kind: "added", text: after[j], newLine: j + 1 });
+    j++;
+  }
+  return lines;
+}
+
+export function diffStats(lines: DiffLine[] | null): {
+  added: number;
+  removed: number;
+} {
+  if (!lines) {
+    return { added: 0, removed: 0 };
+  }
+  return {
+    added: lines.filter((line) => line.kind === "added").length,
+    removed: lines.filter((line) => line.kind === "removed").length,
+  };
+}
+
+/** Context-trimmed diff: keep changed lines plus a few neighbours. */
+export function trimDiffContext(lines: DiffLine[], context = 3): DiffLine[] {
+  const keep = new Set<number>();
+  lines.forEach((line, index) => {
+    if (line.kind !== "context") {
+      for (
+        let k = Math.max(0, index - context);
+        k <= Math.min(lines.length - 1, index + context);
+        k++
+      ) {
+        keep.add(k);
+      }
+    }
+  });
+  return lines.filter((_, index) => keep.has(index));
+}
