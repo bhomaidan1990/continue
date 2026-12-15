@@ -41,6 +41,9 @@
           <button id="toggle-editor" class="icon-button" title="Toggle editor (Ctrl+E)">
             <svg viewBox="0 0 16 16"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" /><path d="M10 2.75v10.5" /><path class="fill" d="M10.5 3.5h3v9h-3z" /></svg>
           </button>
+          <button id="toggle-terminal" class="icon-button" data-testid="toggle-terminal" title="Toggle terminal (Ctrl+`)">
+            <svg viewBox="0 0 16 16"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" /><path d="M4.5 6l2.5 2-2.5 2M8.5 10.5h3" /></svg>
+          </button>
         </div>
         <button id="open-settings" class="icon-button" title="Settings (Ctrl+,)">
           <svg viewBox="0 0 16 16"><path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" /><circle cx="10" cy="4.5" r="1.5" /><circle cx="6" cy="11.5" r="1.5" /></svg>
@@ -102,6 +105,27 @@
           <p>Open a file from the explorer, or let the agent propose an edit.</p>
           <p class="hint">Ctrl+S saves the open file.</p>
         </div>
+      </section>
+      <section id="shell-panel" data-testid="shell-panel" hidden>
+        <div class="shell-head">
+          <select id="shell-mode" data-testid="shell-mode" title="Run mode">
+            <option value="argv" selected>Command (argv, no shell)</option>
+            <option value="raw-shell">Raw shell (confirm each run)</option>
+            <option value="recipe">Recipe</option>
+          </select>
+          <input id="shell-input" data-testid="shell-input" type="text" spellcheck="false" placeholder="git status --short" />
+          <input id="shell-model" data-testid="shell-model" type="text" spellcheck="false" placeholder="Model (optional)" hidden />
+          <button id="shell-run" data-testid="shell-run" class="button primary">Run</button>
+          <button id="shell-cancel" data-testid="shell-cancel" class="button secondary" disabled>Cancel</button>
+          <span id="shell-status" data-testid="shell-status" class="muted"></span>
+          <div class="spacer"></div>
+          <button id="shell-close" class="icon-button small" title="Close terminal">
+            <svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+          </button>
+        </div>
+        <textarea id="shell-params" data-testid="shell-params" spellcheck="false" placeholder="Recipe params, one name=value per line" hidden></textarea>
+        <p id="shell-hint" class="shell-hint muted"></p>
+        <pre id="shell-output" data-testid="shell-output"></pre>
       </section>
     </div>
 
