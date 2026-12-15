@@ -272,17 +272,22 @@ Do not start until P0 contracts are stable and there is a concrete product need.
 | 2026-12-15 | P0.2–P0.8 claimed by Muse orchestrator; P0.1 audit deliverable committed and remains IN PROGRESS pending final Formatting CI and review. | #58 commit `fc8a0c2`; #59–#65 claim comments | ChatGPT master orchestrator / Muse orchestrator cea33e92 |
 
 
+| 2026-12-15 | Owner correction: one stream at a time; P0.2-P0.8 released to TODO, only P0.1 IN PROGRESS. | Release comments above | Muse cea33e92 |
+
 ## Child PR assignment map (maintained by the primary orchestrator)
 
 **Primary entry point:** [PR #57 — Capability Platform Modernization Plan](https://github.com/bhomaidan1990/continue/pull/57). Agents must read its plan and this checklist. This table maps the implementation ledger to the draft workstream PRs.
 
 | Checklist section | Child PR | Status at creation | Agent coordination |
 |---|---|---|---|
-| P0.1 Audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS | Claimed by ChatGPT master-orchestrator session; audit-only |
-| P0.2 Capability metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | IN PROGRESS | Consume #58 findings |
-| P0.5 MCP adapter | [#62](https://github.com/bhomaidan1990/continue/pull/62) | IN PROGRESS | Preserve existing MCP trust/auth |
-| P0.6 MCP features/security | [#63](https://github.com/bhomaidan1990/continue/pull/63) | IN PROGRESS | Follow #62 adapter decisions |
-| P0.8 Integration/release gates | [#65](https://github.com/bhomaidan1990/continue/pull/65) | IN PROGRESS | Depends on focused implementation PRs |
+| P0.1 Audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS | Sole active stream; ChatGPT session; audit-only |
+| P0.2 Capability metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | NOT STARTED | Released 7750024615; partial 7955d1c85 preserved |
+| P0.3 Agent Skills | [#60](https://github.com/bhomaidan1990/continue/pull/60) | NOT STARTED | Released 7750025899; partial 4fd8dafb4 preserved |
+| P0.4 AGENTS.md/rules | [#61](https://github.com/bhomaidan1990/continue/pull/61) | NOT STARTED | Released 7750027055; execution-risk blocked, no code |
+| P0.5 MCP adapter | [#62](https://github.com/bhomaidan1990/continue/pull/62) | NOT STARTED | Released 7750028273; partial 1b7db0ede preserved |
+| P0.6 MCP features/security | [#63](https://github.com/bhomaidan1990/continue/pull/63) | NOT STARTED | Released 7750029480; recon only |
+| P0.7 Tools/context | [#64](https://github.com/bhomaidan1990/continue/pull/64) | NOT STARTED | Released 7750030627; recon only |
+| P0.8 Integration/release gates | [#65](https://github.com/bhomaidan1990/continue/pull/65) | NOT STARTED | Released 7750031678; strategy only |
 
 ### Multi-agent checklist rules
 
@@ -304,20 +309,19 @@ This board is the operational control for parallel work. The detailed acceptance
 
 | Workstream | Sole owner PR | Status | May start when |
 |---|---:|---|---|
-| _Empty_ | — | No unclaimed workstream; all P0.1–P0.8 rows are currently claimed and IN PROGRESS. | — |
+| P0.2 Metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | NOT STARTED (released) | Sequentially after P0.1; partial 7955d1c85 |
+| P0.3 Agent Skills | [#60](https://github.com/bhomaidan1990/continue/pull/60) | NOT STARTED (released) | After P0.2; partial 4fd8dafb4 |
+| P0.4 AGENTS.md/rules | [#61](https://github.com/bhomaidan1990/continue/pull/61) | NOT STARTED (released) | Sequentially; execution-risk approval needed |
+| P0.5 MCP adapter | [#62](https://github.com/bhomaidan1990/continue/pull/62) | NOT STARTED (released) | Sequentially; partial 1b7db0ede |
+| P0.6 MCP features | [#63](https://github.com/bhomaidan1990/continue/pull/63) | NOT STARTED (released) | After P0.5 |
+| P0.7 Tools/context | [#64](https://github.com/bhomaidan1990/continue/pull/64) | NOT STARTED (released) | After P0.2/P0.5/P0.6 |
+| P0.8 Integration | [#65](https://github.com/bhomaidan1990/continue/pull/65) | NOT STARTED (released) | After P0.3-P0.7 |
 
 ### IN PROGRESS
 
 | Workstream | Sole owner PR | Active scope / files | Blockers / coordination |
 |---|---:|---|---|
-| P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS | Audit deliverable committed at `fc8a0c24`; formatting follow-up `734489d5` added the missing final newline. Core checks and dependency audit passed; Formatting failed on the earlier head and the follow-up has no visible CI run yet. |
-| P0.2 | [#59](https://github.com/bhomaidan1990/continue/pull/59) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749525883; recon/dependency-gated implementation | See claim; upstream contract gates apply |
-| P0.3 | [#60](https://github.com/bhomaidan1990/continue/pull/60) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749638914; recon/dependency-gated implementation | See claim; upstream contract gates apply |
-| P0.4 | [#61](https://github.com/bhomaidan1990/continue/pull/61) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749642928; recon/dependency-gated implementation | See claim; upstream contract gates apply |
-| P0.5 | [#62](https://github.com/bhomaidan1990/continue/pull/62) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749650953; recon/dependency-gated implementation | See claim; upstream contract gates apply |
-| P0.6 | [#63](https://github.com/bhomaidan1990/continue/pull/63) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749655719; recon/dependency-gated implementation | See claim; upstream contract gates apply |
-| P0.7 | [#64](https://github.com/bhomaidan1990/continue/pull/64) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749659468; recon/dependency-gated implementation | See claim; upstream contract gates apply |
-| P0.8 | [#65](https://github.com/bhomaidan1990/continue/pull/65) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749662939; recon/dependency-gated implementation | See claim; upstream contract gates apply |
+| P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS — sole active stream | Audit fc8a0c24, formatting 734489d5; CI/review pending. Others released, sequential. |
 
 ### DONE
 
@@ -352,4 +356,4 @@ Dependency PRs/commits reviewed:
 
 ### Board update rule
 
-The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state at this update: P0.1 IN PROGRESS (audit committed at `fc8a0c24`; Core checks and dependency audit passed; Formatting pending); P0.2–P0.8 IN PROGRESS (claimed by Muse orchestrator cea33e92, claims #59:7749525883 #60:7749638914 #61:7749642928 #62:7749650953 #63:7749655719 #64:7749659468 #65:7749662939), dependency-gated. No implementation work is complete; no merges authorized.
+The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: ONLY P0.1 IN PROGRESS. P0.2-P0.8 released (7750024615,7750025899,7750027055,7750028273,7750029480,7750030627,7750031678), TODO/NOT STARTED, partial evidence preserved. No merges authorized.
