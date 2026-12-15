@@ -1,4 +1,5 @@
 import { AtSymbolIcon, PhotoIcon } from "@heroicons/react/24/outline";
+import { StopIcon } from "@heroicons/react/24/solid";
 import { InputModifiers } from "core";
 import { modelSupportsImages } from "core/llm/autodetect";
 import { memo, useContext, useRef } from "react";
@@ -6,6 +7,7 @@ import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { selectUseActiveFile } from "../../redux/selectors";
 import { selectSelectedChatModel } from "../../redux/slices/configSlice";
+import { cancelStream } from "../../redux/thunks/cancelStream";
 import { exitEdit } from "../../redux/thunks/edit";
 import { getMetaKeyLabel, isMetaEquivalentKeyPressed } from "../../util";
 import { ToolTip } from "../gui/Tooltip";
@@ -47,6 +49,8 @@ function InputToolbar(props: InputToolbarProps) {
     (state) => state.config.config.experimental?.useCurrentFileAsContext,
   );
   const isInEdit = useAppSelector((store) => store.session.isInEdit);
+  const isStreaming = useAppSelector((store) => store.session.isStreaming);
+  const showStop = props.isMainInput && isStreaming;
   const codeToEdit = useAppSelector((store) => store.editModeState.codeToEdit);
   const isEnterDisabled =
     props.disabled || (isInEdit && codeToEdit.length === 0);
@@ -182,30 +186,43 @@ function InputToolbar(props: InputToolbarProps) {
               </span>
             </HoverItem>
           )}
-          <ToolTip place="top" content="Send (⏎)">
+          {showStop ? (
             <Button
               type="button"
-              variant={props.isMainInput ? "primary" : "secondary"}
+              variant="primary"
               size="sm"
-              data-testid="submit-input-button"
-              onClick={async (e) => {
-                if (props.onEnter) {
-                  props.onEnter({
-                    useCodebase: false,
-                    noContext: useActiveFile
-                      ? isMetaEquivalentKeyPressed(e as any) || e.altKey
-                      : !(isMetaEquivalentKeyPressed(e as any) || e.altKey),
-                  });
-                }
-              }}
-              disabled={isEnterDisabled}
+              data-testid="stop-input-button"
+              onClick={() => void dispatch(cancelStream())}
             >
-              <span className="hidden md:inline">
-                ⏎ {props.toolbarOptions?.enterText ?? "Enter"}
-              </span>
-              <span className="md:hidden">⏎</span>
+              <StopIcon className="mr-1 inline h-3 w-3" />
+              Stop
             </Button>
-          </ToolTip>
+          ) : (
+            <ToolTip place="top" content="Send (⏎)">
+              <Button
+                type="button"
+                variant={props.isMainInput ? "primary" : "secondary"}
+                size="sm"
+                data-testid="submit-input-button"
+                onClick={async (e) => {
+                  if (props.onEnter) {
+                    props.onEnter({
+                      useCodebase: false,
+                      noContext: useActiveFile
+                        ? isMetaEquivalentKeyPressed(e as any) || e.altKey
+                        : !(isMetaEquivalentKeyPressed(e as any) || e.altKey),
+                    });
+                  }
+                }}
+                disabled={isEnterDisabled}
+              >
+                <span className="hidden md:inline">
+                  ⏎ {props.toolbarOptions?.enterText ?? "Enter"}
+                </span>
+                <span className="md:hidden">⏎</span>
+              </Button>
+            </ToolTip>
+          )}
         </div>
       </div>
     </>
