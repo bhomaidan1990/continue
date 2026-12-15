@@ -1,13 +1,26 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import {
+  access,
+  readFile,
+  readdir,
+  stat,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import { hostname, userInfo } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { rgPath } from "@vscode/ripgrep";
-import type { IdeInfo, Range } from "core";
+import type { FileStatsMap, FileType, IdeInfo, Range } from "core";
 import { defaultIgnoresGlob } from "core/indexing/ignore";
 import FileSystemIde from "core/util/filesystem";
+
+import {
+  createWorkspaceFsPolicy,
+  defaultContinueReadRoots,
+  type WorkspaceFsPolicy,
+} from "../security/workspaceFsPolicy";
 
 const NO_MATCHES =
   "No matches found. Build, secrets, etc. dirs and files are not included.";
@@ -33,8 +46,75 @@ function splitDiff(diff: string): string[] {
 }
 
 export class NodeIde extends FileSystemIde {
+  /**
+   * Sole path allow/deny entry point (ADR-01 / PR-1.1): every filesystem
+   * path this IDE touches is authorized here first. The workspace root is
+   * read/write; the global `~/.continue` root is read-only (config, rules,
+   * skills) with the sensitive denylist still applied inside it. The
+   * inherited FileSystemIde fs methods are all overridden below so no
+   * unchecked path remains reachable through this class.
+   */
+  private readonly fsPolicy: WorkspaceFsPolicy;
+
   constructor(private readonly workspaceUri: string) {
     super(workspaceUri);
+    this.fsPolicy = createWorkspaceFsPolicy({
+      workspaceRoot: workspaceUri,
+      readOnlyRoots: defaultContinueReadRoots(),
+    });
+  }
+
+  async readFile(fileUri: string): Promise<string> {
+    return readFile(this.fsPolicy.authorize(fileUri, "read"), "utf8");
+  }
+
+  async writeFile(fileUri: string, contents: string): Promise<void> {
+    await writeFile(this.fsPolicy.authorize(fileUri, "write"), contents);
+  }
+
+  async removeFile(fileUri: string): Promise<void> {
+    await unlink(this.fsPolicy.authorize(fileUri, "delete"));
+  }
+
+  async listDir(dir: string): Promise<[string, FileType][]> {
+    const entries = await readdir(this.fsPolicy.authorize(dir, "list"), {
+      withFileTypes: true,
+    });
+    return entries
+      .filter((entry) => !this.fsPolicy.isHiddenEntryName(entry.name))
+      .map(
+        (entry): [string, FileType] => [
+          entry.name,
+          entry.isDirectory()
+            ? (2 as FileType.Directory)
+            : entry.isSymbolicLink()
+              ? (64 as FileType.SymbolicLink)
+              : (1 as FileType.File),
+        ],
+      );
+  }
+
+  async fileExists(fileUri: string): Promise<boolean> {
+    try {
+      await access(this.fsPolicy.authorize(fileUri, "read"));
+      return true;
+    } catch {
+      // Denied and missing are indistinguishable to callers on purpose.
+      return false;
+    }
+  }
+
+  async getFileStats(fileUris: string[]): Promise<FileStatsMap> {
+    const result: FileStatsMap = {};
+    for (const uri of fileUris) {
+      try {
+        const stats = await stat(this.fsPolicy.authorize(uri, "read"));
+        result[uri] = { lastModified: stats.mtimeMs, size: stats.size };
+      } catch {
+        // Denied/missing files are omitted, matching prior behavior.
+      }
+    }
+    return result;
   }
 
   getIdeInfo(): Promise<IdeInfo> {
@@ -57,7 +137,9 @@ export class NodeIde extends FileSystemIde {
   }
 
   async readRangeInFile(fileUri: string, range: Range): Promise<string> {
-    const lines = (await readFile(fileURLToPath(fileUri), "utf8")).split("\n");
+    const lines = (
+      await readFile(this.fsPolicy.authorize(fileUri, "read"), "utf8")
+    ).split("\n");
     const selected = lines.slice(range.start.line, range.end.line + 1);
     if (selected.length === 0) {
       return "";
@@ -80,28 +162,46 @@ export class NodeIde extends FileSystemIde {
   }
 
   async getBranch(dir: string): Promise<string> {
+    let cwd: string;
+    try {
+      cwd = this.fsPolicy.authorize(dir, "list");
+    } catch {
+      return "NONE";
+    }
     const { code, stdout } = await run(
       "git",
       ["rev-parse", "--abbrev-ref", "HEAD"],
-      fileURLToPath(dir),
+      cwd,
     );
     return code === 0 ? stdout.trim() : "NONE";
   }
 
   async getGitRootPath(dir: string): Promise<string | undefined> {
+    let cwd: string;
+    try {
+      cwd = this.fsPolicy.authorize(dir, "list");
+    } catch {
+      return undefined;
+    }
     const { code, stdout } = await run(
       "git",
       ["rev-parse", "--show-toplevel"],
-      fileURLToPath(dir),
+      cwd,
     );
     return code === 0 ? pathToFileURL(stdout.trim()).href : undefined;
   }
 
   async getRepoName(dir: string): Promise<string | undefined> {
+    let cwd: string;
+    try {
+      cwd = this.fsPolicy.authorize(dir, "list");
+    } catch {
+      return undefined;
+    }
     const { code, stdout } = await run(
       "git",
       ["remote", "get-url", "origin"],
-      fileURLToPath(dir),
+      cwd,
     );
     if (code !== 0) {
       return undefined;
@@ -174,7 +274,9 @@ export class NodeIde extends FileSystemIde {
     const { code, stdout, stderr } = await run(
       "sh",
       ["-c", command],
-      cwd ?? fileURLToPath(this.workspaceUri),
+      // cwd is policy-checked (PR-1.1); replacing the `sh -c` command
+      // execution itself is PR-1.2.
+      this.fsPolicy.authorize(cwd ?? this.workspaceUri, "list"),
     );
     if (code !== 0) {
       throw new Error(stderr);

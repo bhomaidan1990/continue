@@ -5,20 +5,11 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
-  realpathSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, hostname, userInfo } from "node:os";
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  relative,
-  resolve,
-  sep,
-} from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -33,6 +24,7 @@ import {
   shell,
 } from "electron";
 
+import { createWorkspaceFsPolicy } from "../security/workspaceFsPolicy";
 import { guiTheme, palette } from "./theme";
 
 interface Message {
@@ -64,7 +56,6 @@ interface Project {
 }
 
 const outDir = __dirname;
-const hiddenEntries = new Set([".git", "node_modules"]);
 const managedConfigName = "Continue Desktop";
 const providerKinds = new Set([
   "openai",
@@ -177,22 +168,18 @@ function engineEnv() {
   return env;
 }
 
-function insideWorkspace(workspace: string, target: string) {
-  const root = realpathSync(workspace);
-  const requested = resolve(root, target);
-  const full = existsSync(requested)
-    ? realpathSync(requested)
-    : join(realpathSync(dirname(requested)), basename(requested));
-  const rel = relative(root, full);
-  if (
-    rel === ".." ||
-    rel.startsWith(".." + sep) ||
-    isAbsolute(rel) ||
-    rel.split(sep).some((part) => hiddenEntries.has(part))
-  ) {
-    throw new Error(`Path outside the workspace: ${target}`);
-  }
-  return full;
+/**
+ * Sole path allow/deny entry point for the workbench `fs:*` IPC handlers
+ * (ADR-01 / PR-1.1), shared with NodeIde. Workspace-only (no `~/.continue`
+ * read root for the explorer), and `node_modules` stays denied as before;
+ * the policy additionally denies sensitive paths (`.env*`, key material,
+ * `.git/`, …) that the previous local check let through.
+ */
+function workspaceFsPolicy(workspace: string) {
+  return createWorkspaceFsPolicy({
+    workspaceRoot: workspace,
+    denySegments: ["node_modules"],
+  });
 }
 
 function gitBranch(workspace: string): Promise<string> {
@@ -649,21 +636,25 @@ function createWindow() {
   ipcMain.handle("settings:openConfig", () => shell.openPath(configPath()));
 
   ipcMain.handle("fs:list", async (_event, dir: string) => {
-    const entries = await readdir(insideWorkspace(requireActive(), dir), {
+    const policy = workspaceFsPolicy(requireActive());
+    const entries = await readdir(policy.authorize(dir, "list"), {
       withFileTypes: true,
     });
     return entries
-      .filter((entry) => !hiddenEntries.has(entry.name))
+      .filter((entry) => !policy.isHiddenEntryName(entry.name))
       .map((entry) => ({ name: entry.name, isDir: entry.isDirectory() }))
       .sort((a, b) =>
         a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1,
       );
   });
   ipcMain.handle("fs:read", (_event, path: string) =>
-    readFile(insideWorkspace(requireActive(), path), "utf8"),
+    readFile(workspaceFsPolicy(requireActive()).authorize(path, "read"), "utf8"),
   );
   ipcMain.handle("fs:write", (_event, path: string, content: string) =>
-    writeFile(insideWorkspace(requireActive(), path), content),
+    writeFile(
+      workspaceFsPolicy(requireActive()).authorize(path, "write"),
+      content,
+    ),
   );
   ipcMain.on("diff:settle", (_event, accept: boolean, streamId: string) => {
     if (active) {
