@@ -980,7 +980,7 @@ function createWindow() {
 
   ipcMain.handle("fs:list", async (_event, dir: string) => {
     const policy = workspaceFsPolicy(requireActive());
-    const entries = await listAuthorized(policy, dir);
+    const entries = await listAuthorized(policy, dir || ".");
     return entries
       .filter((entry) => !policy.isHiddenEntryName(entry.name))
       .map((entry) => ({ name: entry.name, isDir: entry.isDirectory() }))

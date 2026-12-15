@@ -430,7 +430,7 @@ async function renderDir(dir: string, container: HTMLElement, depth: number) {
   const entries = await desktop.list(dir);
   container.replaceChildren(
     ...entries.map((entry) => {
-      const path = dir ? `${dir}/${entry.name}` : entry.name;
+      const path = dir && dir !== "." ? `${dir}/${entry.name}` : entry.name;
       const wrapper = document.createElement("div");
       const node = document.createElement("div");
       node.className = "node";
@@ -688,7 +688,7 @@ async function switchProject(state: ProjectState) {
   }
   setEditorVisible(tabs.length > 0);
   renderTabs();
-  await renderDir("", tree, 0);
+  await renderDir(".", tree, 0);
   syncChatBounds();
 }
 
@@ -1260,7 +1260,7 @@ async function init() {
   byId("palette-button").onclick = () => void openPalette();
   byId("new-chat").onclick = () => runShortcut("new-chat");
   byId("history").onclick = () => runShortcut("history");
-  byId("refresh").onclick = () => void renderDir("", tree, 0);
+  byId("refresh").onclick = () => void renderDir(".", tree, 0);
   byId("toggle-explorer").onclick = toggleExplorer;
   byId("toggle-editor").onclick = toggleEditor;
   for (const overlay of overlays) {

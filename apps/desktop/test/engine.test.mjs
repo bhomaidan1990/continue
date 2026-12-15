@@ -398,9 +398,11 @@ test(
       ["chat"],
     );
     if (embedModel) {
+      // The built-in Transformers.js embedder is always registered
+      // alongside configured embed models.
       assert.deepEqual(
-        config.modelsByRole.embed.map((m) => m.title),
-        ["embed"],
+        config.modelsByRole.embed.map((m) => m.title).sort(),
+        ["Transformers.js (Built-In)", "embed"].sort(),
       );
     }
   },

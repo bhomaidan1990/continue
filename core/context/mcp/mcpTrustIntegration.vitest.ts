@@ -93,8 +93,8 @@ describe("MCP trust integration (workspace .mcp.json lifecycle)", () => {
     toasts = [];
     toastChoice = "Don't allow";
     toastGate = undefined;
-    // Unique per test: the prompted set is keyed by fingerprint only,
-    // so identical definitions would suppress later prompts.
+    // Unique per test so prompt-suppression state cannot leak across
+    // tests (keyed by server identity + source + fingerprint).
     baseArg = `echo-${counter}.mjs`;
     ide = {
       getWorkspaceDirs: async () => [pathToFileURL(workspaceDir).toString()],
@@ -151,6 +151,33 @@ describe("MCP trust integration (workspace .mcp.json lifecycle)", () => {
         trustStore,
       ),
     ).toBe("untrusted");
+  });
+
+  it("two servers with identical definitions each prompt for their own trust", async () => {
+    // Regression: prompt suppression was keyed by fingerprint alone, so
+    // "echo" (.mcp.json) never prompted when "echo-yaml" with the same
+    // command/args had already prompted (ai-pc engine gate 2026-12-15).
+    fs.writeFileSync(
+      path.join(workspaceDir, ".mcp.json"),
+      JSON.stringify({
+        mcpServers: {
+          [serverName]: { command: "node", args: [baseArg] },
+          [`${serverName}-twin`]: { command: "node", args: [baseArg] },
+        },
+      }),
+    );
+    const { allowed, loaded } = await loadAndFilter();
+    await vi.waitFor(() => expect(toasts.length).toBe(2));
+    expect(loaded.map((s) => s.name).sort()).toEqual(
+      [serverName, `${serverName}-twin`].sort(),
+    );
+    expect(allowed).toEqual([]);
+    expect(toasts.some((t) => t.includes(`"${serverName}"`))).toBe(true);
+    expect(toasts.some((t) => t.includes(`"${serverName}-twin"`))).toBe(true);
+    // Reload: neither re-prompts.
+    await loadAndFilter();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(toasts).toHaveLength(2);
   });
 
   it("Allow is remembered across reloads until a security field changes; the change re-prompts with a diff and re-consent restores trust", async () => {

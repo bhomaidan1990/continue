@@ -20,6 +20,16 @@ import {
 const promptedServers = new Set<string>();
 
 /**
+ * Prompt suppression is per server identity + definition, not per
+ * fingerprint alone: two distinct servers (e.g. "echo" from .mcp.json
+ * and "echo-yaml" from a YAML block) can share a fingerprint when
+ * command/args match, and each must prompt for its own trust.
+ */
+function promptedKey(server: InternalMcpOptions): string {
+  return `${server.id}\0${server.sourceFile ?? ""}\0${mcpServerFingerprint(server)}`;
+}
+
+/**
  * Workspace servers dropped by the trust filter on the last config load.
  * The MCP manager GUI lists these as "untrusted" instead of hiding them;
  * they are never started until the user explicitly trusts them.
@@ -489,7 +499,7 @@ export function revokeWorkspaceServerTrust(
   );
   // It was already prompted for once; revoking in the GUI should not
   // immediately re-prompt with a toast on the next config load.
-  promptedServers.add(mcpServerFingerprint(server));
+  promptedServers.add(promptedKey(server));
 }
 
 function describeServer(server: InternalMcpOptions) {
@@ -553,9 +563,9 @@ export async function filterUntrustedWorkspaceServers(
         : `MCP server "${server.name}" from ${server.sourceFile} was not started because it is not trusted yet`,
       uri: server.sourceFile,
     });
-    const fingerprint = mcpServerFingerprint(server);
-    if (!promptedServers.has(fingerprint)) {
-      promptedServers.add(fingerprint);
+    const key = promptedKey(server);
+    if (!promptedServers.has(key)) {
+      promptedServers.add(key);
       void askToTrust(ide, server, storePath);
     }
     return false;
