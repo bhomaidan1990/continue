@@ -1,4 +1,5 @@
 import * as JSONC from "comment-json";
+import * as YAML from "yaml";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,23 +15,30 @@ import { localPathToUri } from "../../util/pathToUri";
 import { joinPathsToUri } from "../../util/uri";
 import { MCPManagerSingleton } from "./MCPManagerSingleton";
 import {
+  isMcpServerDisabled,
   readDisabledMcpServers,
+  renameDisabledMcpServer,
   setMcpServerDisabled,
 } from "./mcpDisabledStore";
 import { mcpServerFingerprint } from "./mcpFingerprint";
 import {
   classifyMcpServerOrigin,
   maskMcpRecord,
+  maskMcpValue,
   mcpServerFileSlug,
   mcpServerInputToJsonConfig,
   McpServerInput,
   normalizeMcpServerInput,
   unmaskMcpRecord,
+  unmaskMcpValue,
 } from "./mcpServerInput";
 import {
   getMcpTrustDiff,
   getMcpTrustState,
   getUntrustedWorkspaceServers,
+  isWorkspaceMcpServer,
+  renameMcpTrustIdentity,
+  revokeMcpTrustIdentity,
   revokeWorkspaceServerTrust,
   trustWorkspaceServer,
 } from "./workspaceTrust";
@@ -41,12 +49,42 @@ import {
  * Design adapted from aaif-goose/goose (Apache-2.0) extension manager
  * (ui/desktop/src/components/settings/extensions), reimplemented against
  * Continue's existing MCP loading, workspace trust (#24) and tool
- * pinning (#25). Adding/editing writes the same JSON files the loader
- * already reads; nothing here starts a server directly, so trust and
- * pinning are never bypassed.
+ * pinning (#25). Adding/editing writes the same JSON/YAML files the
+ * loader already reads; nothing here starts a server directly, so
+ * trust and pinning are never bypassed. See MANAGE-RENAME-OAUTH.md
+ * for the rename/YAML/OAuth rules (slice 3B).
  */
 
 export type McpServerScope = "global" | "workspace";
+
+export interface McpManagerStores {
+  trustStorePath?: string;
+  disabledStorePath?: string;
+}
+
+/** Outcome of an edit, so the GUI can re-key pinning and warn. */
+export interface McpServerUpdateResult {
+  renamed?: {
+    oldName: string;
+    /** Actual loaded name (single-file JSON servers load by slug). */
+    newName: string;
+    /** Tools known at rename time; empty if it was not connected. */
+    toolNames: string[];
+  };
+  fingerprintChanged: boolean;
+  /** Workspace server that will not start until (re-)trusted. */
+  requiresReconsent: boolean;
+  /** On rename: trust carried over (fingerprint unchanged). */
+  trustPreserved?: boolean;
+}
+
+function isEditableSourceFile(sourceFile: string | undefined): boolean {
+  return !!sourceFile && /\.(json|ya?ml)$/i.test(sourceFile);
+}
+
+function isYamlSourceFile(sourceFile: string | undefined): boolean {
+  return !!sourceFile && /\.ya?ml$/i.test(sourceFile);
+}
 
 function transportOf(
   options: InternalMcpOptions,
@@ -82,7 +120,7 @@ function toManaged(
     // Only an untrusted-by-change server has a re-consent diff to show.
     trustDiff: trust === "untrusted" ? getMcpTrustDiff(options) : undefined,
     enabled: status !== "disabled" && !disabled.has(options.id),
-    editable: !!options.sourceFile?.endsWith(".json"),
+    editable: isEditableSourceFile(options.sourceFile),
     transport: transportOf(options),
     command: "command" in options ? options.command : undefined,
     args: "command" in options ? options.args : undefined,
@@ -92,6 +130,7 @@ function toManaged(
     headers: maskMcpRecord(
       "url" in options ? options.requestOptions?.headers : undefined,
     ),
+    apiKey: maskMcpValue("apiKey" in options ? options.apiKey : undefined),
     tools: [],
     prompts: [],
     resources: [],
@@ -293,102 +332,395 @@ function locateJsonEntry(
   };
 }
 
-/**
- * Edit a JSON-defined server in place, preserving unknown fields and
- * other servers in the same file. Name is immutable here (it is the
- * connection id and the tool-policy key). Editing a workspace server's
- * security-relevant fields (command/args/cwd/url/env names/transport)
- * changes its fingerprint, so it will ask for trust again, with a diff,
- * before starting; cosmetic or env-value edits do not.
- */
-export async function updateMcpServer(
-  ide: IDE,
-  id: string,
-  input: McpServerInput,
-): Promise<void> {
-  const options = await findServerOptions(id);
-  if (!options) {
-    throw new Error(`MCP server "${id}" not found`);
-  }
-  if (!options.sourceFile?.endsWith(".json")) {
-    throw new Error(
-      `MCP server "${options.name}" is defined in ${options.sourceFile ?? "config"} and cannot be edited here; edit that file instead`,
-    );
-  }
-  const normalized = normalizeMcpServerInput({ ...input, name: options.name });
-  const content = await ide.readFile(options.sourceFile);
-  const located = locateJsonEntry(content, options.name, options.sourceFile);
-
-  // Restore masked placeholders from what is on disk right now.
-  const previousEnv =
-    located.entry.env && typeof located.entry.env === "object"
-      ? (located.entry.env as Record<string, string>)
-      : undefined;
-  const previousHeaders =
-    located.entry.headers && typeof located.entry.headers === "object"
-      ? (located.entry.headers as Record<string, string>)
-      : undefined;
-  const withSecrets: McpServerInput = {
-    ...normalized,
-    env: unmaskMcpRecord(normalized.env, previousEnv),
-    headers: unmaskMcpRecord(normalized.headers, previousHeaders),
-  };
-
-  const nextEntry: Record<string, unknown> = {
-    ...located.entry,
-    ...mcpServerInputToJsonConfig(withSecrets),
-  };
-  // Drop fields that no longer apply after a transport switch / clearing.
-  if (withSecrets.command) {
-    delete nextEntry.url;
-    delete nextEntry.headers;
-    if (!withSecrets.args?.length) delete nextEntry.args;
-    if (!withSecrets.cwd) delete nextEntry.cwd;
-    if (!withSecrets.env) delete nextEntry.env;
-  } else {
-    delete nextEntry.command;
-    delete nextEntry.args;
-    delete nextEntry.cwd;
-    delete nextEntry.env;
-    delete nextEntry.envFile;
-    if (!withSecrets.headers) delete nextEntry.headers;
-  }
-  located.replace(nextEntry);
-  await ide.writeFile(
-    options.sourceFile,
-    JSONC.stringify(located.root, null, 2) + "\n",
-  );
-  walkDirCache.invalidate();
+interface YamlFileEntry {
+  doc: YAML.Document;
+  entry: YAML.YAMLMap;
+  seq: YAML.YAMLSeq;
+  index: number;
+  /** Plain-object view of the entry, for previous env/headers/apiKey. */
+  previous: Record<string, unknown>;
 }
 
-/** Remove a JSON-defined server. YAML/config servers are left alone. */
-export async function removeMcpServer(ide: IDE, id: string): Promise<void> {
-  const options = await findServerOptions(id);
-  if (!options) {
-    throw new Error(`MCP server "${id}" not found`);
-  }
-  if (!options.sourceFile?.endsWith(".json")) {
+function locateYamlEntry(
+  content: string,
+  serverName: string,
+  sourceFile: string,
+): YamlFileEntry {
+  const doc = YAML.parseDocument(content);
+  if (doc.errors.length > 0) {
     throw new Error(
-      `MCP server "${options.name}" is defined in ${options.sourceFile ?? "config"} and cannot be removed here; edit that file instead`,
+      `Cannot edit ${sourceFile}: invalid YAML (${doc.errors[0].message})`,
     );
   }
-  const content = await ide.readFile(options.sourceFile);
-  const located = locateJsonEntry(content, options.name, options.sourceFile);
-  if (located.entry === located.root) {
-    await ide.removeFile(options.sourceFile);
-  } else {
-    located.remove();
-    await ide.writeFile(
-      options.sourceFile,
-      JSONC.stringify(located.root, null, 2) + "\n",
+  const seq = doc.get("mcpServers", true);
+  if (!YAML.isSeq(seq)) {
+    throw new Error(
+      `Cannot edit ${sourceFile}: no "mcpServers" list found for "${serverName}"`,
     );
   }
-  walkDirCache.invalidate();
+  for (let index = 0; index < seq.items.length; index++) {
+    const item = seq.items[index];
+    if (!YAML.isMap(item)) {
+      continue;
+    }
+    if (item.get("name") === serverName) {
+      return {
+        doc,
+        entry: item,
+        seq,
+        index,
+        previous: item.toJSON() as Record<string, unknown>,
+      };
+    }
+    // Hub block reference: name lives in the override, definition
+    // elsewhere. Refuse explicitly instead of "not found".
+    const override = item.get("override", true);
+    if (
+      item.has("uses") &&
+      YAML.isMap(override) &&
+      override.get("name") === serverName
+    ) {
+      throw new Error(
+        `Cannot edit ${sourceFile} from the MCP manager: "${serverName}" is a "uses" block reference; edit that block or its override by hand`,
+      );
+    }
+  }
+  throw new Error(
+    `Cannot edit ${sourceFile}: no "mcpServers" entry named "${serverName}"`,
+  );
+}
+
+function stringRecordOrUndefined(
+  value: unknown,
+): Record<string, string> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).map(([k, v]) => [
+      k,
+      String(v),
+    ]),
+  );
+}
+
+/** The definition as it will load after the edit, for fingerprinting. */
+function optionsFromInput(
+  base: InternalMcpOptions,
+  input: McpServerInput,
+  actualName: string,
+  sourceFile: string,
+): InternalMcpOptions {
+  const shared = {
+    id: actualName,
+    name: actualName,
+    timeout: base.timeout,
+    faviconUrl: base.faviconUrl,
+    sourceFile,
+  };
+  if (input.command) {
+    return {
+      ...shared,
+      type: "stdio",
+      command: input.command,
+      args: input.args,
+      cwd: input.cwd,
+      env: input.env,
+    };
+  }
+  return {
+    ...shared,
+    type: input.type === "sse" ? "sse" : "streamable-http",
+    url: input.url!,
+    apiKey: input.apiKey,
+    requestOptions: input.headers ? { headers: input.headers } : undefined,
+  };
+}
+
+async function disconnectConnection(id: string) {
   const connection = MCPManagerSingleton.getInstance().getConnection(id);
   if (connection) {
     await connection.disconnect().catch(() => undefined);
     MCPManagerSingleton.getInstance().connections.delete(id);
   }
+}
+
+/**
+ * Edit a JSON- or YAML-defined server in place, preserving unknown
+ * fields, comments, and other servers in the same file. The name may
+ * change (rename): a JSON record key, a single-server JSON file
+ * (renamed to `<slug>.json`, the name it loads under), or a YAML
+ * `name:` field. Trust/disabled identity is re-keyed on rename, but
+ * trust itself carries over only if the fingerprint is unchanged;
+ * editing a workspace server's security-relevant fields (command/
+ * args/cwd/url/env names/transport/headers/apiKey) changes its
+ * fingerprint, so it will ask for trust again, with a diff, before
+ * starting. Cosmetic or secret-value edits do not.
+ */
+export async function updateMcpServer(
+  ide: IDE,
+  id: string,
+  input: McpServerInput,
+  stores?: McpManagerStores,
+): Promise<McpServerUpdateResult> {
+  const options = await findServerOptions(id);
+  if (!options) {
+    throw new Error(`MCP server "${id}" not found`);
+  }
+  if (!isEditableSourceFile(options.sourceFile)) {
+    throw new Error(
+      `MCP server "${options.name}" is defined in ${options.sourceFile ?? "config"} and cannot be edited here; edit that file instead`,
+    );
+  }
+  const sourceFile = options.sourceFile!;
+  const normalized = normalizeMcpServerInput(input);
+  const renaming = normalized.name !== options.name;
+  if (renaming && (await findServerOptions(normalized.name))) {
+    throw new Error(
+      `An MCP server named "${normalized.name}" already exists; rename refused`,
+    );
+  }
+  const connection = MCPManagerSingleton.getInstance().getConnection(id);
+  const toolNames = connection?.tools.map((tool) => tool.name) ?? [];
+  const content = await ide.readFile(sourceFile);
+
+  let actualName = normalized.name;
+  let newSourceFile = sourceFile;
+  let withSecrets: McpServerInput;
+
+  if (isYamlSourceFile(sourceFile)) {
+    const located = locateYamlEntry(content, options.name, sourceFile);
+    const previousRequestOptions =
+      located.previous.requestOptions &&
+      typeof located.previous.requestOptions === "object"
+        ? (located.previous.requestOptions as Record<string, unknown>)
+        : undefined;
+    withSecrets = {
+      ...normalized,
+      env: unmaskMcpRecord(
+        normalized.env,
+        stringRecordOrUndefined(located.previous.env),
+      ),
+      headers: unmaskMcpRecord(
+        normalized.headers,
+        stringRecordOrUndefined(previousRequestOptions?.headers),
+      ),
+      apiKey: unmaskMcpValue(
+        normalized.apiKey,
+        typeof located.previous.apiKey === "string"
+          ? located.previous.apiKey
+          : undefined,
+      ),
+    };
+    const entry = located.entry;
+    entry.set("name", actualName);
+    if (withSecrets.command) {
+      entry.set("type", "stdio");
+      entry.set("command", withSecrets.command);
+      if (withSecrets.args?.length) entry.set("args", withSecrets.args);
+      else entry.delete("args");
+      if (withSecrets.cwd) entry.set("cwd", withSecrets.cwd);
+      else entry.delete("cwd");
+      if (withSecrets.env) entry.set("env", withSecrets.env);
+      else entry.delete("env");
+      entry.delete("url");
+      entry.delete("apiKey");
+      entry.delete("requestOptions");
+    } else {
+      entry.set("type", withSecrets.type === "sse" ? "sse" : "streamable-http");
+      entry.set("url", withSecrets.url);
+      if (withSecrets.apiKey) entry.set("apiKey", withSecrets.apiKey);
+      else entry.delete("apiKey");
+      // Preserve other requestOptions (timeout, proxy, …); only the
+      // headers are manager-owned.
+      const existingRequestOptions = entry.get("requestOptions", true);
+      const requestOptions: YAML.YAMLMap = YAML.isMap(existingRequestOptions)
+        ? existingRequestOptions
+        : new YAML.YAMLMap();
+      if (!YAML.isMap(existingRequestOptions)) {
+        entry.set("requestOptions", requestOptions);
+      }
+      if (withSecrets.headers) {
+        requestOptions.set("headers", withSecrets.headers);
+      } else {
+        requestOptions.delete("headers");
+      }
+      if (requestOptions.items.length === 0) {
+        entry.delete("requestOptions");
+      }
+      entry.delete("command");
+      entry.delete("args");
+      entry.delete("cwd");
+      entry.delete("env");
+    }
+    await ide.writeFile(sourceFile, located.doc.toString());
+  } else {
+    const located = locateJsonEntry(content, options.name, sourceFile);
+    const previousEnv =
+      located.entry.env && typeof located.entry.env === "object"
+        ? (located.entry.env as Record<string, string>)
+        : undefined;
+    const previousHeaders =
+      located.entry.headers && typeof located.entry.headers === "object"
+        ? (located.entry.headers as Record<string, string>)
+        : undefined;
+    withSecrets = {
+      ...normalized,
+      env: unmaskMcpRecord(normalized.env, previousEnv),
+      headers: unmaskMcpRecord(normalized.headers, previousHeaders),
+      // JSON has no apiKey field; a masked placeholder here can only
+      // come from a YAML-shaped form state, so drop it rather than
+      // storing the mask as a credential.
+      apiKey: unmaskMcpValue(normalized.apiKey, undefined),
+    };
+    const nextEntry: Record<string, unknown> = {
+      ...located.entry,
+      ...mcpServerInputToJsonConfig(withSecrets),
+    };
+    // Drop fields that no longer apply after a transport switch / clearing.
+    if (withSecrets.command) {
+      delete nextEntry.url;
+      delete nextEntry.headers;
+      if (!withSecrets.args?.length) delete nextEntry.args;
+      if (!withSecrets.cwd) delete nextEntry.cwd;
+      if (!withSecrets.env) delete nextEntry.env;
+    } else {
+      delete nextEntry.command;
+      delete nextEntry.args;
+      delete nextEntry.cwd;
+      delete nextEntry.env;
+      delete nextEntry.envFile;
+      if (!withSecrets.headers && !withSecrets.apiKey) {
+        delete nextEntry.headers;
+      }
+    }
+    if (located.entry === located.root) {
+      // Single-server file: the loaded name is the filename slug.
+      actualName = mcpServerFileSlug(normalized.name);
+      located.replace(nextEntry);
+      const serialized = JSONC.stringify(located.root, null, 2) + "\n";
+      if (actualName !== options.id) {
+        const dirUri = sourceFile.slice(0, sourceFile.lastIndexOf("/"));
+        newSourceFile = joinPathsToUri(dirUri, `${actualName}.json`);
+        if (await ide.fileExists(newSourceFile)) {
+          throw new Error(
+            `${newSourceFile} already exists; rename refused rather than overwriting it`,
+          );
+        }
+        // Write the new file before removing the old, so a failure
+        // cannot lose the definition.
+        await ide.writeFile(newSourceFile, serialized);
+        await ide.removeFile(sourceFile);
+      } else {
+        await ide.writeFile(sourceFile, serialized);
+      }
+    } else {
+      if (renaming) {
+        const record = located.root.mcpServers as Record<string, unknown>;
+        if (actualName in record) {
+          throw new Error(
+            `${sourceFile} already has an "mcpServers" entry named "${actualName}"; rename refused`,
+          );
+        }
+        // Rebuild preserving entry order and comment-json metadata.
+        const nextRecord: Record<string, unknown> = {};
+        for (const key of Object.keys(record)) {
+          nextRecord[key === options.name ? actualName : key] =
+            key === options.name ? nextEntry : record[key];
+        }
+        for (const symbol of Object.getOwnPropertySymbols(record)) {
+          (nextRecord as any)[symbol] = (record as any)[symbol];
+        }
+        located.root.mcpServers = nextRecord;
+      } else {
+        located.replace(nextEntry);
+      }
+      await ide.writeFile(
+        sourceFile,
+        JSONC.stringify(located.root, null, 2) + "\n",
+      );
+    }
+  }
+  walkDirCache.invalidate();
+
+  const renamedOptions = optionsFromInput(
+    options,
+    withSecrets,
+    actualName,
+    newSourceFile,
+  );
+  const fingerprintChanged =
+    mcpServerFingerprint(options) !== mcpServerFingerprint(renamedOptions);
+  const isRenamed = actualName !== options.id;
+  let trustPreserved: boolean | undefined;
+  if (isRenamed) {
+    trustPreserved = renameMcpTrustIdentity(
+      options.id,
+      sourceFile,
+      renamedOptions,
+      stores?.trustStorePath,
+    ).trustPreserved;
+    renameDisabledMcpServer(options.id, actualName, stores?.disabledStorePath);
+    await disconnectConnection(id);
+  }
+  const workspaceDirs = await ide.getWorkspaceDirs();
+  const requiresReconsent =
+    isWorkspaceMcpServer(renamedOptions, workspaceDirs) &&
+    getMcpTrustState(renamedOptions, workspaceDirs, stores?.trustStorePath) ===
+      "untrusted";
+  return {
+    renamed: isRenamed
+      ? { oldName: options.id, newName: actualName, toolNames }
+      : undefined,
+    fingerprintChanged,
+    requiresReconsent,
+    trustPreserved,
+  };
+}
+
+/**
+ * Remove a JSON- or YAML-defined server. Also revokes its trust entry
+ * and clears disabled state, so re-adding a same-named server cannot
+ * resurrect a previous trust decision.
+ */
+export async function removeMcpServer(
+  ide: IDE,
+  id: string,
+  stores?: McpManagerStores,
+): Promise<void> {
+  const options = await findServerOptions(id);
+  if (!options) {
+    throw new Error(`MCP server "${id}" not found`);
+  }
+  if (!isEditableSourceFile(options.sourceFile)) {
+    throw new Error(
+      `MCP server "${options.name}" is defined in ${options.sourceFile ?? "config"} and cannot be removed here; edit that file instead`,
+    );
+  }
+  const sourceFile = options.sourceFile!;
+  const content = await ide.readFile(sourceFile);
+  if (isYamlSourceFile(sourceFile)) {
+    const located = locateYamlEntry(content, options.name, sourceFile);
+    located.seq.delete(located.index);
+    await ide.writeFile(sourceFile, located.doc.toString());
+  } else {
+    const located = locateJsonEntry(content, options.name, sourceFile);
+    if (located.entry === located.root) {
+      await ide.removeFile(sourceFile);
+    } else {
+      located.remove();
+      await ide.writeFile(
+        sourceFile,
+        JSONC.stringify(located.root, null, 2) + "\n",
+      );
+    }
+  }
+  walkDirCache.invalidate();
+  revokeMcpTrustIdentity(id, sourceFile, stores?.trustStorePath);
+  if (isMcpServerDisabled(id, stores?.disabledStorePath)) {
+    setMcpServerDisabled(id, false, stores?.disabledStorePath);
+  }
+  await disconnectConnection(id);
 }
 
 /**
@@ -403,7 +735,7 @@ export async function removeMcpServer(ide: IDE, id: string): Promise<void> {
 export async function setMcpServerTrust(
   id: string,
   trusted: boolean,
-  stores?: { trustStorePath?: string; disabledStorePath?: string },
+  stores?: McpManagerStores,
 ): Promise<void> {
   const options = await findServerOptions(id);
   if (!options) {

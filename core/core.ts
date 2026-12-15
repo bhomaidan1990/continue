@@ -637,9 +637,13 @@ export class Core {
       return listManagedMcpServers(this.ide);
     });
     on("mcp/updateServer", async (msg) => {
-      await updateMcpServer(this.ide, msg.data.id, msg.data.server);
+      const update = await updateMcpServer(
+        this.ide,
+        msg.data.id,
+        msg.data.server,
+      );
       await this.configHandler.reloadConfig("MCP server updated");
-      return listManagedMcpServers(this.ide);
+      return { servers: await listManagedMcpServers(this.ide), update };
     });
     on("mcp/removeServer", async (msg) => {
       await removeMcpServer(this.ide, msg.data.id);
@@ -665,6 +669,11 @@ export class Core {
       };
     });
     on("mcp/startAuthentication", async (msg) => {
+      if (!MCPManagerSingleton.getInstance().getConnection(msg.data.serverId)) {
+        throw new Error(
+          `MCP server "${msg.data.serverId}" is not loaded (untrusted, disabled, or removed); trust/enable it before authenticating`,
+        );
+      }
       await new Promise((resolve) => setTimeout(resolve, 5000));
       MCPManagerSingleton.getInstance().setStatus(
         msg.data.serverId,
@@ -683,9 +692,11 @@ export class Core {
     });
     on("mcp/removeAuthentication", async (msg) => {
       removeMCPAuth(msg.data.serverUrl, this.ide);
-      await MCPManagerSingleton.getInstance().refreshConnection(
-        msg.data.serverId,
-      );
+      if (MCPManagerSingleton.getInstance().getConnection(msg.data.serverId)) {
+        await MCPManagerSingleton.getInstance().refreshConnection(
+          msg.data.serverId,
+        );
+      }
     });
 
     // Context providers

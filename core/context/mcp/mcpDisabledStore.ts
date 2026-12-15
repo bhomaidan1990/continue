@@ -44,3 +44,21 @@ export function setMcpServerDisabled(
   fs.writeFileSync(storePath, JSON.stringify(next, null, 2), { mode: 0o600 });
   return next;
 }
+
+/** Re-key a persisted disabled choice after a manager rename. */
+export function renameDisabledMcpServer(
+  oldName: string,
+  newName: string,
+  storePath: string = mcpDisabledStorePath(),
+): boolean {
+  const current = readDisabledMcpServers(storePath);
+  if (!current.includes(oldName)) {
+    return false;
+  }
+  const next = Array.from(
+    new Set(current.map((entry) => (entry === oldName ? newName : entry))),
+  );
+  fs.mkdirSync(path.dirname(storePath), { recursive: true });
+  fs.writeFileSync(storePath, JSON.stringify(next, null, 2), { mode: 0o600 });
+  return true;
+}

@@ -23,6 +23,12 @@ export interface McpServerInput {
   env?: Record<string, string>;
   url?: string;
   headers?: Record<string, string>;
+  /**
+   * HTTP/SSE credential. Stored as the YAML `apiKey` field; JSON
+   * definitions have no apiKey field, so there it is written as an
+   * `Authorization: Bearer …` header. Prefer a secret reference.
+   */
+  apiKey?: string;
 }
 
 /**
@@ -51,6 +57,25 @@ export function maskMcpRecord(
       SENSITIVE_KEY.test(key) && !isSecretRef(value) ? MASKED_MCP_VALUE : value,
     ]),
   );
+}
+
+/** Mask a single sensitive value (apiKey) for the GUI. */
+export function maskMcpValue(value: string | undefined): string | undefined {
+  if (!value) {
+    return undefined;
+  }
+  return isSecretRef(value) ? value : MASKED_MCP_VALUE;
+}
+
+/** Restore a masked placeholder from the value currently on disk. */
+export function unmaskMcpValue(
+  next: string | undefined,
+  previous: string | undefined,
+): string | undefined {
+  if (!next) {
+    return undefined;
+  }
+  return next === MASKED_MCP_VALUE ? previous : next;
 }
 
 /** Restore masked placeholders from the values currently on disk. */
@@ -138,6 +163,11 @@ export function normalizeMcpServerInput(input: McpServerInput): McpServerInput {
   const headers = cleanRecord(input.headers, "header");
 
   if (input.command?.trim()) {
+    if (input.apiKey?.trim()) {
+      throw new Error(
+        `MCP server "${name}" is a stdio server; apiKey only applies to URL servers (use env for credentials)`,
+      );
+    }
     if (input.url?.trim()) {
       throw new Error(
         `MCP server "${name}" has both a command and a URL; keep only one`,
@@ -171,6 +201,7 @@ export function normalizeMcpServerInput(input: McpServerInput): McpServerInput {
       type: input.type === "sse" ? "sse" : "streamable-http",
       url,
       headers,
+      apiKey: input.apiKey?.trim() || undefined,
     };
   }
 
@@ -216,10 +247,28 @@ export function mcpServerInputToJsonConfig(
         : {}),
     };
   }
+  // JSON definitions have no apiKey field (see mcpServersJsonSchema);
+  // store it as the Authorization header the loader/connection would
+  // derive from apiKey anyway, refusing to clobber an explicit one.
+  let headers = normalized.headers;
+  if (normalized.apiKey) {
+    const existing = Object.keys(headers ?? {}).find(
+      (key) => key.toLowerCase() === "authorization",
+    );
+    if (existing) {
+      throw new Error(
+        `MCP server "${normalized.name}" has both an apiKey and an Authorization header; keep only one`,
+      );
+    }
+    headers = {
+      ...(headers ?? {}),
+      Authorization: `Bearer ${normalized.apiKey}`,
+    };
+  }
   return {
     type: normalized.type === "sse" ? "sse" : "http",
     url: normalized.url,
-    ...(normalized.headers ? { headers: normalized.headers } : {}),
+    ...(headers ? { headers } : {}),
   };
 }
 
@@ -268,6 +317,7 @@ function inputFromJsonEntry(name: string, entry: unknown): McpServerInput {
     env: stringRecord(record.env, "env"),
     url: typeof record.url === "string" ? record.url : undefined,
     headers: stringRecord(record.headers, "headers"),
+    apiKey: typeof record.apiKey === "string" ? record.apiKey : undefined,
   });
 }
 

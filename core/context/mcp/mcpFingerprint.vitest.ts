@@ -3,8 +3,11 @@ import { InternalMcpOptions } from "../..";
 import golden from "./mcpFingerprint.golden.json";
 import {
   canonicalMcpFingerprintInput,
+  canonicalMcpFingerprintInputV1,
   diffMcpFingerprintFields,
+  diffMcpFingerprintFieldsV1,
   mcpFingerprintFields,
+  mcpFingerprintFieldsV1,
   mcpServerFingerprint,
 } from "./mcpFingerprint";
 
@@ -24,21 +27,35 @@ describe("mcp fingerprint golden fixtures", () => {
     expect(golden.length).toBeGreaterThan(0);
     for (const fixture of golden) {
       const server = fixture.server as unknown as InternalMcpOptions;
-      expect(
-        canonicalMcpFingerprintInput(mcpFingerprintFields(server)),
-        fixture.name,
-      ).toBe(fixture.canonical);
-      expect(mcpServerFingerprint(server), fixture.name).toBe(
-        fixture.fingerprint,
-      );
+      if (fixture.canonical.startsWith("mcp-fp-v1\n")) {
+        // Retained v1 fixtures pin the legacy canonicalization used to
+        // integrity-check pre-v2 trust entries; they are never trusted.
+        expect(
+          canonicalMcpFingerprintInputV1(
+            mcpFingerprintFieldsV1(mcpFingerprintFields(server)),
+          ),
+          fixture.name,
+        ).toBe(fixture.canonical);
+      } else {
+        expect(
+          canonicalMcpFingerprintInput(mcpFingerprintFields(server)),
+          fixture.name,
+        ).toBe(fixture.canonical);
+        expect(mcpServerFingerprint(server), fixture.name).toBe(
+          fixture.fingerprint,
+        );
+      }
     }
   });
 
   it("never includes env values, apiKey, or header values", () => {
     for (const fixture of golden) {
-      expect(fixture.canonical).not.toContain("secret");
+      // Secret *values* never appear; "secret-ref:NAME" identity and
+      // an auth scheme word (Bearer) are not values.
+      expect(fixture.canonical).not.toContain("secret-value-1");
+      expect(fixture.canonical).not.toContain("secret-api-key");
+      expect(fixture.canonical).not.toContain("plaintext-key");
       expect(fixture.canonical).not.toContain("hunter2");
-      expect(fixture.canonical).not.toContain("Bearer");
     }
   });
 });
@@ -58,12 +75,11 @@ describe("mcp fingerprint stability (no re-consent)", () => {
       command: "node",
       type: "stdio",
       faviconUrl: "https://example.com/icon.png",
-      requestOptions: { headers: { Authorization: "Bearer rotated" } },
     } as unknown as InternalMcpOptions;
     expect(mcpServerFingerprint(reordered)).toBe(mcpServerFingerprint(base));
   });
 
-  it("ignores env value rotation and apiKey changes", () => {
+  it("ignores env value rotation and plaintext apiKey/header rotation", () => {
     expect(
       mcpServerFingerprint({
         ...base,
@@ -79,6 +95,98 @@ describe("mcp fingerprint stability (no re-consent)", () => {
     expect(mcpServerFingerprint({ ...http, apiKey: "key-2" })).toBe(
       mcpServerFingerprint(http),
     );
+    const withHeader = {
+      ...http,
+      requestOptions: { headers: { Authorization: "Bearer hunter2" } },
+    } as InternalMcpOptions;
+    expect(
+      mcpServerFingerprint({
+        ...withHeader,
+        requestOptions: { headers: { authorization: "Bearer rotated" } },
+      } as InternalMcpOptions),
+    ).toBe(mcpServerFingerprint(withHeader));
+  });
+
+  it("re-consents when headers/apiKey are added, removed, or re-pointed", () => {
+    const http: InternalMcpOptions = {
+      id: "web",
+      name: "web",
+      url: "https://example.com/mcp",
+    };
+    const bare = mcpServerFingerprint(http);
+    // Adding an apiKey or an Authorization header alone must change it.
+    expect(mcpServerFingerprint({ ...http, apiKey: "key-1" })).not.toBe(bare);
+    expect(
+      mcpServerFingerprint({
+        ...http,
+        requestOptions: { headers: { Authorization: "Bearer hunter2" } },
+      } as InternalMcpOptions),
+    ).not.toBe(bare);
+    // Switching which secret a credential points at must change it.
+    const refA = {
+      ...http,
+      apiKey: "${{ secrets.KEY_A }}",
+      requestOptions: {
+        headers: { Authorization: "Bearer ${{ secrets.TOKEN_A }}" },
+      },
+    } as InternalMcpOptions;
+    expect(
+      mcpServerFingerprint({
+        ...refA,
+        apiKey: "${{ secrets.KEY_B }}",
+      } as InternalMcpOptions),
+    ).not.toBe(mcpServerFingerprint(refA));
+    expect(
+      mcpServerFingerprint({
+        ...refA,
+        requestOptions: {
+          headers: { Authorization: "Bearer ${{ secrets.TOKEN_B }}" },
+        },
+      } as InternalMcpOptions),
+    ).not.toBe(mcpServerFingerprint(refA));
+    // Non-sensitive header values are covered verbatim.
+    const team = {
+      ...http,
+      requestOptions: { headers: { "X-Team": "core" } },
+    } as InternalMcpOptions;
+    expect(
+      mcpServerFingerprint({
+        ...team,
+        requestOptions: { headers: { "X-Team": "other" } },
+      } as InternalMcpOptions),
+    ).not.toBe(mcpServerFingerprint(team));
+    // Diff shows markers, never secret values.
+    const diff = diffMcpFingerprintFields(
+      mcpFingerprintFields(http),
+      mcpFingerprintFields({
+        ...http,
+        apiKey: "hunter2",
+        requestOptions: { headers: { Authorization: "Bearer hunter2" } },
+      } as InternalMcpOptions),
+    );
+    expect(diff).toEqual([
+      'headers: [] -> ["authorization=Bearer present"]',
+      'apiKey: null -> "present"',
+    ]);
+    expect(diff.join(" ")).not.toContain("hunter2");
+  });
+
+  it("diffs a v1 snapshot as untrusted-by-change with headers/apiKey shown", () => {
+    const http: InternalMcpOptions = {
+      id: "web",
+      name: "web",
+      url: "https://example.com/mcp",
+      apiKey: "hunter2",
+    };
+    const diff = diffMcpFingerprintFieldsV1(
+      mcpFingerprintFieldsV1(
+        mcpFingerprintFields({ ...http, apiKey: undefined }),
+      ),
+      mcpFingerprintFields(http),
+    );
+    expect(diff[0]).toContain("mcp-fp-v1 -> mcp-fp-v2");
+    expect(diff).toContain('apiKey: (not covered by mcp-fp-v1) -> "present"');
+    expect(diff.join(" ")).not.toContain("hunter2");
   });
 
   it("normalizes absent vs empty args/env/cwd and URL casing/default port", () => {

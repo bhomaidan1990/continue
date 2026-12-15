@@ -90,5 +90,70 @@
       "name": "u",
       "url": "https://alice:hunter2@example.com/mcp"
     }
+  },
+  {
+    "canonical": "mcp-fp-v2\n{\"apiKey\":null,\"args\":[\"echo.mjs\",\"--port\",\"3000\"],\"command\":\"node\",\"cwd\":\"/ws/tools\",\"envKeys\":[\"DEBUG\",\"TOKEN\"],\"headers\":[],\"transport\":\"stdio\",\"url\":null}",
+    "fingerprint": "mcp-fp-v2:b2048ab7ddd2590b833891ae27c10bd11705b7c751eb3671d65dc57168350c41",
+    "name": "stdio-basic-v2",
+    "server": {
+      "args": ["echo.mjs", "--port", "3000"],
+      "command": "node",
+      "cwd": "/ws/tools",
+      "env": {
+        "DEBUG": "1",
+        "TOKEN": "secret-value-1"
+      },
+      "id": "echo",
+      "name": "echo",
+      "sourceFile": "file:///ws/.mcp.json",
+      "type": "stdio"
+    }
+  },
+  {
+    "canonical": "mcp-fp-v2\n{\"apiKey\":\"secret-ref:API_KEY\",\"args\":[],\"command\":null,\"cwd\":null,\"envKeys\":[],\"headers\":[\"authorization=Bearer secret-ref:TOKEN\",\"x-api-key=present\",\"x-team=core\"],\"transport\":\"streamable-http\",\"url\":\"https://example.com/Mcp?mode=Fast\"}",
+    "fingerprint": "mcp-fp-v2:a3806c10b431389c73d20dd3460ab15aaf713e6a0d9fb2ffb1725a1de86e26e8",
+    "name": "http-headers-apikey-ref",
+    "server": {
+      "apiKey": "${{ secrets.API_KEY }}",
+      "id": "web",
+      "name": "web",
+      "requestOptions": {
+        "headers": {
+          "Authorization": "Bearer ${{ secrets.TOKEN }}",
+          "X-Api-Key": "plaintext-key",
+          "X-Team": "core"
+        }
+      },
+      "type": "streamable-http",
+      "url": "HTTPS://Example.COM:443/Mcp?mode=Fast#frag"
+    }
+  },
+  {
+    "canonical": "mcp-fp-v2\n{\"apiKey\":\"present\",\"args\":[],\"command\":null,\"cwd\":null,\"envKeys\":[],\"headers\":[\"authorization=Bearer present\"],\"transport\":\"streamable-http\",\"url\":\"https://example.com/mcp\"}",
+    "fingerprint": "mcp-fp-v2:381d3c390868ac3350ff95bc1938e10a8d850c2c1ead53b31848f7b0903a4cf4",
+    "name": "http-plaintext-auth",
+    "server": {
+      "apiKey": "secret-api-key",
+      "id": "web",
+      "name": "web",
+      "requestOptions": {
+        "headers": {
+          "Authorization": "Bearer hunter2"
+        }
+      },
+      "type": "streamable-http",
+      "url": "https://example.com/mcp"
+    }
+  },
+  {
+    "canonical": "mcp-fp-v2\n{\"apiKey\":null,\"args\":[],\"command\":null,\"cwd\":null,\"envKeys\":[],\"headers\":[],\"transport\":\"sse\",\"url\":\"http://localhost:8080/sse\"}",
+    "fingerprint": "mcp-fp-v2:b939c163740608dd36c8a64f0abb21f366b26bff889231f127294678ed6d1f0d",
+    "name": "sse-no-auth-v2",
+    "server": {
+      "id": "sse",
+      "name": "sse",
+      "type": "sse",
+      "url": "http://localhost:8080/sse"
+    }
   }
 ]

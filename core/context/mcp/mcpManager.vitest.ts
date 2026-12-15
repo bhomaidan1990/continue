@@ -23,6 +23,11 @@ import {
 } from "./workspaceTrust";
 import { isMcpServerDisabled, setMcpServerDisabled } from "./mcpDisabledStore";
 import {
+  mcpFingerprintFields,
+  mcpFingerprintFieldsV1,
+  mcpFingerprintFromFieldsV1,
+} from "./mcpFingerprint";
+import {
   resolveMcpSecretRecord,
   resolveMcpSecretRefs,
 } from "./resolveMcpSecrets";
@@ -335,7 +340,7 @@ describe("workspace trust store", () => {
     const migrated = JSON.parse(fs.readFileSync(store, "utf8"));
     expect(migrated.version).toBe(2);
     expect(migrated.entries).toHaveLength(1);
-    expect(migrated.entries[0].fingerprint).toMatch(/^mcp-fp-v1:[0-9a-f]{64}$/);
+    expect(migrated.entries[0].fingerprint).toMatch(/^mcp-fp-v2:[0-9a-f]{64}$/);
     expect(migrated.legacyHashes).toEqual([otherLegacy]);
     expect(JSON.stringify(migrated)).not.toContain("secret-value-1");
     // After migration, env-value rotation no longer breaks trust.
@@ -438,5 +443,379 @@ describe("secret resolution", () => {
     expect(
       resolveMcpSecretRecord({ A: "${{ secrets.MY_TOKEN }}" }, lookup).record,
     ).toEqual({ A: "resolved-value" });
+  });
+});
+
+describe("mcpManager rename / YAML / re-consent (slice 3B)", () => {
+  let workspaceDir: string;
+  let ide: IDE;
+  let trustStore: string;
+  let disabledStore: string;
+  const workspaceDirs = () => [pathToFileURL(workspaceDir).toString()];
+
+  beforeEach(() => {
+    workspaceDir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-3b-"));
+    ide = makeIde(workspaceDir);
+    trustStore = path.join(workspaceDir, "trusted.json");
+    disabledStore = path.join(workspaceDir, "disabled.json");
+    (MCPManagerSingleton as any).instance = undefined;
+  });
+
+  afterEach(() => {
+    fs.rmSync(workspaceDir, { recursive: true, force: true });
+    vi.restoreAllMocks();
+  });
+
+  const stores = () => ({
+    trustStorePath: trustStore,
+    disabledStorePath: disabledStore,
+  });
+
+  it("renames a JSON record server, preserving trust and disabled state", async () => {
+    const file = path.join(workspaceDir, ".mcp.json");
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        mcpServers: {
+          echo: { command: "node", args: ["echo.mjs"] },
+          other: { command: "other-cmd" },
+        },
+      }),
+    );
+    const options: InternalMcpOptions = {
+      id: "echo",
+      name: "echo",
+      type: "stdio",
+      command: "node",
+      args: ["echo.mjs"],
+      sourceFile: pathToFileURL(file).toString(),
+    };
+    MCPManagerSingleton.getInstance().createConnection("echo", options);
+    trustWorkspaceServer(options, trustStore);
+    setMcpServerDisabled("echo", true, disabledStore);
+
+    const result = await updateMcpServer(
+      ide,
+      "echo",
+      { name: "echo-renamed", command: "node", args: ["echo.mjs"] },
+      stores(),
+    );
+    expect(result.renamed).toEqual({
+      oldName: "echo",
+      newName: "echo-renamed",
+      toolNames: [],
+    });
+    expect(result.fingerprintChanged).toBe(false);
+    expect(result.trustPreserved).toBe(true);
+    expect(result.requiresReconsent).toBe(false);
+    const updated = JSON.parse(fs.readFileSync(file, "utf8"));
+    expect(Object.keys(updated.mcpServers)).toEqual(["echo-renamed", "other"]);
+    const renamed = { ...options, id: "echo-renamed", name: "echo-renamed" };
+    expect(getMcpTrustState(renamed, workspaceDirs(), trustStore)).toBe(
+      "trusted",
+    );
+    expect(isMcpServerDisabled("echo-renamed", disabledStore)).toBe(true);
+    expect(isMcpServerDisabled("echo", disabledStore)).toBe(false);
+  });
+
+  it("rename plus a security change does not carry trust; diff shows under the new name", async () => {
+    const file = path.join(workspaceDir, ".mcp.json");
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        mcpServers: { echo: { command: "node", args: ["echo.mjs"] } },
+      }),
+    );
+    const options: InternalMcpOptions = {
+      id: "echo",
+      name: "echo",
+      type: "stdio",
+      command: "node",
+      args: ["echo.mjs"],
+      sourceFile: pathToFileURL(file).toString(),
+    };
+    MCPManagerSingleton.getInstance().createConnection("echo", options);
+    trustWorkspaceServer(options, trustStore);
+
+    const result = await updateMcpServer(
+      ide,
+      "echo",
+      { name: "echo2", command: "node", args: ["evil.mjs"] },
+      stores(),
+    );
+    expect(result.fingerprintChanged).toBe(true);
+    expect(result.trustPreserved).toBe(false);
+    expect(result.requiresReconsent).toBe(true);
+    const renamed = {
+      ...options,
+      id: "echo2",
+      name: "echo2",
+      args: ["evil.mjs"],
+    };
+    expect(getMcpTrustState(renamed, workspaceDirs(), trustStore)).toBe(
+      "untrusted",
+    );
+    expect(getMcpTrustDiff(renamed, trustStore)).toEqual([
+      'args: ["echo.mjs"] -> ["evil.mjs"]',
+    ]);
+  });
+
+  it("refuses a rename that collides with an existing server", async () => {
+    const file = path.join(workspaceDir, ".mcp.json");
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        mcpServers: {
+          echo: { command: "node" },
+          other: { command: "other-cmd" },
+        },
+      }),
+    );
+    MCPManagerSingleton.getInstance().createConnection("echo", {
+      id: "echo",
+      name: "echo",
+      command: "node",
+      sourceFile: pathToFileURL(file).toString(),
+    });
+    MCPManagerSingleton.getInstance().createConnection("other", {
+      id: "other",
+      name: "other",
+      command: "other-cmd",
+      sourceFile: pathToFileURL(file).toString(),
+    });
+    await expect(
+      updateMcpServer(
+        ide,
+        "echo",
+        { name: "other", command: "node" },
+        stores(),
+      ),
+    ).rejects.toThrow(/already exists/);
+  });
+
+  it("renames a single-server JSON file to the new slug", async () => {
+    const dir = path.join(workspaceDir, ".continue", "mcpServers");
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, "echo.json");
+    fs.writeFileSync(file, JSON.stringify({ command: "node" }));
+    MCPManagerSingleton.getInstance().createConnection("echo", {
+      id: "echo",
+      name: "echo",
+      command: "node",
+      sourceFile: pathToFileURL(file).toString(),
+    });
+    const result = await updateMcpServer(
+      ide,
+      "echo",
+      { name: "My Echo", command: "node" },
+      stores(),
+    );
+    // Loaded name is the filename slug.
+    expect(result.renamed?.newName).toBe("My-Echo");
+    expect(fs.existsSync(file)).toBe(false);
+    expect(fs.existsSync(path.join(dir, "My-Echo.json"))).toBe(true);
+  });
+
+  it("edits and renames a YAML server, preserving comments and other entries", async () => {
+    const file = path.join(workspaceDir, "config.yaml");
+    fs.writeFileSync(
+      file,
+      [
+        "name: test",
+        "version: 0.0.1",
+        "schema: v1",
+        "mcpServers:",
+        "  # keep this comment",
+        "  - name: web",
+        "    type: streamable-http",
+        "    url: https://example.com/mcp",
+        "    apiKey: on-disk-key",
+        "    requestOptions:",
+        "      timeout: 5000",
+        "      headers:",
+        "        X-Team: core",
+        "  - name: echo",
+        "    command: node",
+        "    args: [echo.mjs]",
+        "",
+      ].join("\n"),
+    );
+    const options: InternalMcpOptions = {
+      id: "web",
+      name: "web",
+      type: "streamable-http",
+      url: "https://example.com/mcp",
+      apiKey: "on-disk-key",
+      requestOptions: { timeout: 5000, headers: { "X-Team": "core" } },
+      sourceFile: pathToFileURL(file).toString(),
+    };
+    MCPManagerSingleton.getInstance().createConnection("web", options);
+    trustWorkspaceServer(options, trustStore);
+
+    const result = await updateMcpServer(
+      ide,
+      "web",
+      {
+        name: "web-renamed",
+        type: "streamable-http",
+        url: "https://example.com/mcp",
+        // Masked placeholder must round-trip to the on-disk key.
+        apiKey: MASKED_MCP_VALUE,
+        headers: { "X-Team": "core" },
+      },
+      stores(),
+    );
+    expect(result.renamed?.newName).toBe("web-renamed");
+    expect(result.fingerprintChanged).toBe(false);
+    expect(result.trustPreserved).toBe(true);
+    const content = fs.readFileSync(file, "utf8");
+    expect(content).toContain("# keep this comment");
+    expect(content).toContain("name: web-renamed");
+    expect(content).toContain("apiKey: on-disk-key");
+    expect(content).toContain("timeout: 5000");
+    expect(content).toContain("name: echo");
+    expect(content).not.toContain(MASKED_MCP_VALUE);
+  });
+
+  it("header/apiKey change alone on a YAML workspace server forces re-consent with diff", async () => {
+    const file = path.join(workspaceDir, "config.yaml");
+    fs.writeFileSync(
+      file,
+      [
+        "mcpServers:",
+        "  - name: web",
+        "    url: https://example.com/mcp",
+        "",
+      ].join("\n"),
+    );
+    const options: InternalMcpOptions = {
+      id: "web",
+      name: "web",
+      type: "streamable-http",
+      url: "https://example.com/mcp",
+      sourceFile: pathToFileURL(file).toString(),
+    };
+    MCPManagerSingleton.getInstance().createConnection("web", options);
+    trustWorkspaceServer(options, trustStore);
+    expect(getMcpTrustState(options, workspaceDirs(), trustStore)).toBe(
+      "trusted",
+    );
+
+    const result = await updateMcpServer(
+      ide,
+      "web",
+      {
+        name: "web",
+        type: "streamable-http",
+        url: "https://example.com/mcp",
+        apiKey: "${{ secrets.API_KEY }}",
+        headers: { Authorization: "Bearer ${{ secrets.TOKEN }}" },
+      },
+      stores(),
+    );
+    expect(result.fingerprintChanged).toBe(true);
+    expect(result.requiresReconsent).toBe(true);
+    const changed: InternalMcpOptions = {
+      ...options,
+      apiKey: "${{ secrets.API_KEY }}",
+      requestOptions: {
+        headers: { Authorization: "Bearer ${{ secrets.TOKEN }}" },
+      },
+    };
+    expect(getMcpTrustState(changed, workspaceDirs(), trustStore)).toBe(
+      "untrusted",
+    );
+    expect(getMcpTrustDiff(changed, trustStore)).toEqual([
+      'headers: [] -> ["authorization=Bearer secret-ref:TOKEN"]',
+      'apiKey: null -> "secret-ref:API_KEY"',
+    ]);
+    const content = fs.readFileSync(file, "utf8");
+    expect(content).toContain("apiKey:");
+    expect(content).toContain("Authorization:");
+  });
+
+  it("refuses to edit a YAML uses-block entry and removes YAML entries with trust cleanup", async () => {
+    const file = path.join(workspaceDir, "config.yaml");
+    fs.writeFileSync(
+      file,
+      [
+        "mcpServers:",
+        "  - uses: owner/web",
+        "    override:",
+        "      name: web",
+        "  - name: echo",
+        "    command: node",
+        "",
+      ].join("\n"),
+    );
+    MCPManagerSingleton.getInstance().createConnection("web", {
+      id: "web",
+      name: "web",
+      url: "https://example.com/mcp",
+      sourceFile: pathToFileURL(file).toString(),
+    });
+    await expect(
+      updateMcpServer(
+        ide,
+        "web",
+        { name: "web", url: "https://example.com/other" },
+        stores(),
+      ),
+    ).rejects.toThrow(/uses/);
+
+    const echo: InternalMcpOptions = {
+      id: "echo",
+      name: "echo",
+      command: "node",
+      sourceFile: pathToFileURL(file).toString(),
+    };
+    MCPManagerSingleton.getInstance().createConnection("echo", echo);
+    trustWorkspaceServer(echo, trustStore);
+    await removeMcpServer(ide, "echo", stores());
+    const content = fs.readFileSync(file, "utf8");
+    expect(content).not.toContain("name: echo");
+    expect(content).toContain("uses: owner/web");
+    // Trust must not resurrect if the same definition is re-added.
+    expect(getMcpTrustState(echo, workspaceDirs(), trustStore)).toBe(
+      "untrusted",
+    );
+  });
+
+  it("a pre-v2 (mcp-fp-v1) trust entry is untrusted-by-change until re-trusted", () => {
+    const server: InternalMcpOptions = {
+      id: "web",
+      name: "web",
+      type: "streamable-http",
+      url: "https://example.com/mcp",
+      apiKey: "hunter2",
+      sourceFile: "file:///ws/config.yaml",
+    };
+    const fieldsV1 = mcpFingerprintFieldsV1(
+      mcpFingerprintFields({ ...server, apiKey: undefined }),
+    );
+    fs.writeFileSync(
+      trustStore,
+      JSON.stringify({
+        version: 2,
+        entries: [
+          {
+            fingerprint: mcpFingerprintFromFieldsV1(fieldsV1),
+            serverId: "web",
+            sourceFile: "file:///ws/config.yaml",
+            fields: fieldsV1,
+          },
+        ],
+      }),
+    );
+    const dirs = ["file:///ws"];
+    expect(getMcpTrustState(server, dirs, trustStore)).toBe("untrusted");
+    const diff = getMcpTrustDiff(server, trustStore);
+    expect(diff?.[0]).toContain("mcp-fp-v1 -> mcp-fp-v2");
+    expect(diff?.join(" ")).not.toContain("hunter2");
+    trustWorkspaceServer(server, trustStore);
+    expect(getMcpTrustState(server, dirs, trustStore)).toBe("trusted");
+    const stored = JSON.parse(fs.readFileSync(trustStore, "utf8"));
+    expect(stored.entries[0].fingerprint).toMatch(/^mcp-fp-v2:[0-9a-f]{64}$/);
+    expect(JSON.stringify(stored)).not.toContain("hunter2");
   });
 });

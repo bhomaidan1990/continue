@@ -57,3 +57,46 @@ export function mcpToolPinningState(
 }
 
 export { toolDefinition };
+
+export interface ToolPolicyRenamePlan {
+  moves: { from: string; to: string }[];
+  /** New keys that already exist; those approvals are not overwritten. */
+  collisions: string[];
+}
+
+/**
+ * Plan re-keying tool policies/pinning after a server rename. Tool
+ * function names derive from the server name, so each known tool's
+ * key moves old -> new. A move is refused (collision) when the new
+ * key already has a policy or pinned definition: transferring an
+ * approval onto a different tool that happens to share the new key
+ * would silently auto-approve it. Tools unknown at rename time
+ * (server not connected) are not guessed by prefix; they fail safe
+ * to ask-first under the new name.
+ */
+export function planToolPolicyRename(
+  oldServerName: string,
+  newServerName: string,
+  toolNames: string[],
+  toolSettings: ToolPolicies,
+  approvedToolDefinitions: Record<string, string>,
+): ToolPolicyRenamePlan {
+  const moves: { from: string; to: string }[] = [];
+  const collisions: string[] = [];
+  for (const toolName of toolNames) {
+    const from = getToolNameFromMCPServer(oldServerName, toolName);
+    const to = getToolNameFromMCPServer(newServerName, toolName);
+    if (from === to) {
+      continue;
+    }
+    if (!(from in toolSettings) && !(from in approvedToolDefinitions)) {
+      continue;
+    }
+    if (to in toolSettings || to in approvedToolDefinitions) {
+      collisions.push(to);
+      continue;
+    }
+    moves.push({ from, to });
+  }
+  return { moves, collisions };
+}
