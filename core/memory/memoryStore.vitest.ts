@@ -59,6 +59,10 @@ describe("MemoryStore", () => {
       "password: hunter2hunter2",
       "-----BEGIN PRIVATE KEY-----",
       "Authorization: Bearer abcdefghijklmnop1234",
+      "google key AIza" + "A".repeat(35),
+      "gitlab glpat-" + "a".repeat(20),
+      "db postgres://user:hunter2pass@host/db",
+      "client_secret: abc123supersecret",
     ]) {
       expect(() => store.add(secret)).toThrow(/Refusing to store/);
     }

@@ -6,12 +6,13 @@ import { ListHistoryOptions } from "../protocol/core.js";
 import { NEW_SESSION_TITLE } from "./constants.js";
 import {
   getSessionFilePath,
+  getSessionSearchIndexPath,
   getSessionsFolderPath,
   getSessionsListPath,
 } from "./paths.js";
+import { SessionSearchIndex } from "./sessionIndex.js";
 import {
   exportSession,
-  searchSessions,
   SessionExportFormat,
   SessionSearchResult,
 } from "./sessionSearchExport.js";
@@ -28,6 +29,15 @@ function safeParseArray<T>(
 }
 
 export class HistoryManager {
+  private searchIndex: SessionSearchIndex | undefined;
+
+  private getSearchIndex(): SessionSearchIndex {
+    if (!this.searchIndex) {
+      this.searchIndex = new SessionSearchIndex(getSessionSearchIndexPath());
+    }
+    return this.searchIndex;
+  }
+
   list(options: ListHistoryOptions): BaseSessionMetadata[] {
     const filepath = getSessionsListPath();
     if (!fs.existsSync(filepath)) {
@@ -88,15 +98,24 @@ export class HistoryManager {
       sessionsListFile,
       JSON.stringify(sessionsList, undefined, 2),
     );
+    this.searchIndex?.remove(sessionId);
   }
 
   clearAll() {
+    // The persisted search index lives in the sessions folder, so it is
+    // removed with it; drop the in-memory copy too.
     fs.rmSync(getSessionsFolderPath(), { recursive: true, force: true });
+    this.searchIndex?.clear();
   }
 
-  /** Full-text search over session titles and message bodies. */
+  /**
+   * Full-text search over session titles and message bodies, backed by
+   * the incremental index: only new/changed sessions are loaded, a
+   * repeat query reads no session files at all.
+   */
   search(query: string, limit = 50): SessionSearchResult[] {
-    return searchSessions(
+    const index = this.getSearchIndex();
+    index.sync(
       this.list({}),
       (sessionId) => {
         // Avoid load()'s heal-on-missing side effect during search.
@@ -114,9 +133,16 @@ export class HistoryManager {
           return undefined;
         }
       },
-      query,
-      limit,
+      (sessionId) => {
+        try {
+          const stat = fs.statSync(getSessionFilePath(sessionId));
+          return { size: stat.size, mtimeMs: stat.mtimeMs };
+        } catch {
+          return undefined;
+        }
+      },
     );
+    return index.search(query, limit);
   }
 
   export(
@@ -242,6 +268,8 @@ export class HistoryManager {
         `It looks like there is a validation error in your sessions.json file (${sessionsListFilePath}). Please fix this before creating a new session. Error: ${error}`,
       );
     }
+    // Cheap: the next search reindexes exactly this session.
+    this.searchIndex?.invalidate(session.sessionId);
   }
 }
 

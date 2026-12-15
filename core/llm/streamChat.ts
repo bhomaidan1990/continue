@@ -3,6 +3,7 @@ import { ChatMessage, IDE, PromptLog } from "..";
 import { ConfigHandler } from "../config/ConfigHandler";
 import { FromCoreProtocol, ToCoreProtocol } from "../protocol";
 import { IMessenger, Message } from "../protocol/messenger";
+import { assembleChatContext } from "../memory/contextAssembly";
 
 import { TTS } from "../util/tts";
 
@@ -112,8 +113,11 @@ export async function* llmStreamChat(
 
       return next.value;
     } else {
+      // Same assembly API as llm/compileChat; idempotent, so GUI
+      // precompiled messages (already injected) are not injected twice,
+      // while direct streamChat callers still get memory.
       const gen = model.streamChat(
-        messages,
+        assembleChatContext(messages),
         abortController.signal,
         completionOptions,
         messageOptions,
