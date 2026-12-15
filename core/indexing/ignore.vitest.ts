@@ -245,6 +245,37 @@ describe("isSecurityConcern", () => {
     });
   });
 
+  describe("PR-1.6 hardening (shared sensitive-path source)", () => {
+    it("matches any segment, case-insensitively", () => {
+      expect(isSecurityConcern("a/b/.aws/credentials")).toBe(true);
+      expect(isSecurityConcern("x/y/.ssh/config")).toBe(true);
+      expect(isSecurityConcern("ID_RSA")).toBe(true);
+      expect(isSecurityConcern(".ENV")).toBe(true);
+      expect(isSecurityConcern("a/secrets/b/c.txt")).toBe(true);
+      expect(isSecurityConcern(".git/config")).toBe(true);
+      expect(isSecurityConcern(".npmrc")).toBe(true);
+      expect(isSecurityConcern("credentials")).toBe(true);
+      expect(isSecurityConcern("main.tfstate")).toBe(true);
+    });
+
+    it("handles Windows spellings on any host", () => {
+      expect(isSecurityConcern("keys\\ID_RSA")).toBe(true);
+      expect(isSecurityConcern("C:\\Users\\user\\.env")).toBe(true);
+      expect(isSecurityConcern("src\\index.ts")).toBe(false);
+    });
+
+    it("exempts env templates on the model-facing check", () => {
+      expect(isSecurityConcern(".env.example")).toBe(false);
+      expect(isSecurityConcern("a/.env.sample")).toBe(false);
+      expect(isSecurityConcern(".env.local")).toBe(true);
+    });
+
+    it("keeps tier-2 index-only names refused for explicit tool reads", () => {
+      expect(isSecurityConcern("config.json")).toBe(true);
+      expect(isSecurityConcern("private/foo.ts")).toBe(true);
+    });
+  });
+
   describe("Integration with ignore library", () => {
     it("should use the same ignore instance as defaultFileAndFolderSecurityIgnores", () => {
       // Test that our function uses the same logic as the exported ignore instance
