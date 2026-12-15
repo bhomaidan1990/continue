@@ -4,7 +4,9 @@ import { PROMPTS_DIR_NAME, RULES_DIR_NAME } from "../../promptFiles";
 import { joinPathsToUri } from "../../util/uri";
 import { getAllDotContinueDefinitionFiles } from "../loadLocalAssistants";
 
-export const SUPPORTED_AGENT_FILES = ["AGENTS.md", "AGENT.md", "CLAUDE.md"];
+import { SUPPORTED_AGENT_FILES } from "../../llm/rules/constants";
+
+export { SUPPORTED_AGENT_FILES };
 /**
  * Loads rules from markdown files in the .continue/rules and .continue/prompts directories
  * and agent files (AGENTS.md, AGENT.md, CLAUDE.md) at workspace root
@@ -16,38 +18,49 @@ export async function loadMarkdownRules(ide: IDE): Promise<{
   const errors: ConfigValidationError[] = [];
   const rules: RuleWithSource[] = [];
 
-  // First, try to load agent files from workspace root
+  // Load the root agent file from every workspace root (multi-root safe).
+  // Per directory, filename precedence is AGENTS.md > AGENT.md > CLAUDE.md;
+  // only the first existing file in a directory is used. Nested agent files
+  // are discovered by loadCodebaseRules and scoped to their subtree.
   const workspaceDirs = await ide.getWorkspaceDirs();
+  const seenAgentFiles = new Set<string>();
 
   for (const workspaceDir of workspaceDirs) {
-    let agentFileFound = false;
     for (const fileName of SUPPORTED_AGENT_FILES) {
-      try {
-        const agentFileUri = joinPathsToUri(workspaceDir, fileName);
-        const exists = await ide.fileExists(agentFileUri);
-        if (exists) {
-          const agentContent = await ide.readFile(agentFileUri);
-
-          const rule = markdownToRule(agentContent, {
-            uriType: "file",
-            fileUri: agentFileUri,
-          });
-          rules.push({
-            ...rule,
-            source: "agentFile",
-            sourceFile: agentFileUri,
-            alwaysApply: true,
-          });
-          agentFileFound = true;
-        }
-
-        break; // Use the first found agent file in this workspace
-      } catch (e) {
-        // File doesn't exist or can't be read, continue to next file
+      const agentFileUri = joinPathsToUri(workspaceDir, fileName);
+      if (seenAgentFiles.has(agentFileUri)) {
+        break;
       }
-    }
-    if (agentFileFound) {
-      break; // Use agent file from first workspace that has one
+      try {
+        const exists = await ide.fileExists(agentFileUri);
+        if (!exists) {
+          continue;
+        }
+        const agentContent = await ide.readFile(agentFileUri);
+        const rule = markdownToRule(agentContent, {
+          uriType: "file",
+          fileUri: agentFileUri,
+        });
+        seenAgentFiles.add(agentFileUri);
+        rules.push({
+          ...rule,
+          source: "agentFile",
+          sourceFile: agentFileUri,
+          // Single-root keeps historical always-apply behavior; with
+          // multiple roots the rule is scoped to its own workspace so it
+          // cannot leak into sibling roots.
+          alwaysApply: workspaceDirs.length === 1,
+          scopeDirectory: workspaceDir,
+          scopeWorkspaceDirectory: workspaceDir,
+        });
+        break; // Highest-precedence agent file in this workspace root
+      } catch (e) {
+        errors.push({
+          fatal: false,
+          message: `Failed to load agent instruction file ${agentFileUri}: ${e instanceof Error ? e.message : e}`,
+        });
+        break;
+      }
     }
   }
 

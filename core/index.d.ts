@@ -2167,6 +2167,14 @@ export interface RuleMetadata {
   sourceFile?: string;
   alwaysApply?: boolean;
   invokable?: boolean;
+  /**
+   * Directory (URI or path) this rule is scoped to, e.g. the directory
+   * containing an AGENTS.md. Scoped rules only apply to target files inside
+   * this directory subtree; sibling directories never match.
+   */
+  scopeDirectory?: string;
+  /** Workspace root URI containing scopeDirectory, for multi-root isolation. */
+  scopeWorkspaceDirectory?: string;
 }
 export interface RuleWithSource extends RuleMetadata {
   rule: string;

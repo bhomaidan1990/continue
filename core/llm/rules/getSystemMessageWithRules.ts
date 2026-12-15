@@ -7,7 +7,6 @@ import {
   UserChatMessage,
 } from "../..";
 import { renderChatMessage } from "../../util/messageContent";
-import { getCleanUriPath } from "../../util/uri";
 import { extractContentFromCodeBlock } from "../utils/extractContentFromCodeBlocks";
 import { extractPathsFromCodeBlocks } from "../utils/extractPathsFromCodeBlocks";
 import { RulePolicies } from "./types";
@@ -102,31 +101,77 @@ const contentMatchesRegex = (
  * @param directoryPath - The directory path to check against
  * @returns true if the file is in the directory or subdirectory, false otherwise
  */
+const normalizePathSegments = (path: string): string[] => {
+  let normalized = path.replace(/\\/g, "/");
+  normalized = normalized.replace(/^file:\/\//, "");
+  try {
+    normalized = decodeURIComponent(normalized);
+  } catch {
+    // Keep the raw path if it is not valid URI encoding.
+  }
+  return normalized.split("/").filter((part) => part && part !== ".");
+};
+
+const isAbsolutePath = (path: string): boolean =>
+  path.startsWith("/") ||
+  path.startsWith("file://") ||
+  /^[a-zA-Z]:[\\/]/.test(path);
+
+/**
+ * Segment-boundary containment: a file is in a directory only when the
+ * directory segments are a prefix of the file segments. This prevents
+ * sibling leaks such as `src/` matching `src-other/` or a same-named
+ * directory elsewhere in the path. When the file path is relative and the
+ * directory is absolute, the relative path is treated as workspace-relative
+ * and matched against the directory's workspace-relative suffix when the
+ * workspace root is known; otherwise it must match the directory's trailing
+ * segments exactly as a prefix (documented ambiguity for bare relative
+ * paths, which carry no root information).
+ */
 const isFileInDirectory = (
   filePath: string,
   directoryPath: string,
+  workspaceDirectory?: string,
 ): boolean => {
-  // Normalize paths for consistent comparison
-  let normalizedFilePath = filePath.replace(/\\/g, "/");
-  let normalizedDirPath = directoryPath.replace(/\\/g, "/");
+  const fileSegments = normalizePathSegments(filePath);
+  const dirSegments = normalizePathSegments(directoryPath);
+  if (dirSegments.length === 0) {
+    return false;
+  }
 
-  // Strip the file:// protocol if present
-  normalizedFilePath = normalizedFilePath.replace(/^file:\/\//, "");
-  normalizedDirPath = normalizedDirPath.replace(/^file:\/\//, "");
+  const hasPrefix = (segments: string[], prefix: string[]): boolean =>
+    prefix.length <= segments.length &&
+    prefix.every((part, i) => segments[i] === part);
 
-  // Extract the last parts of the paths for comparison
-  // This allows matching relative paths with absolute paths
-  // e.g., "nested-folder/file.py" should match "/path/to/nested-folder/"
-  const dirPathParts = normalizedDirPath.split("/");
+  if (isAbsolutePath(filePath) || !isAbsolutePath(directoryPath)) {
+    return hasPrefix(fileSegments, dirSegments);
+  }
 
-  // Get the directory name (last part of the directory path)
-  const dirName = dirPathParts[dirPathParts.length - 1];
+  // Relative file path, absolute directory.
+  if (workspaceDirectory) {
+    const workspaceSegments = normalizePathSegments(workspaceDirectory);
+    if (hasPrefix(dirSegments, workspaceSegments)) {
+      const relativeDir = dirSegments.slice(workspaceSegments.length);
+      // Workspace-root scope matches any workspace-relative file.
+      return relativeDir.length === 0 || hasPrefix(fileSegments, relativeDir);
+    }
+    return false;
+  }
+  // Legacy unscoped rules carry no workspace root: a workspace-relative
+  // path may match only when it starts with the directory's own name
+  // segment. A same-named directory deeper in the path does not match.
+  // Scoped rules (scopeWorkspaceDirectory set) never take this path.
+  return fileSegments[0] === dirSegments[dirSegments.length - 1];
+};
 
-  // Check if the file path contains this directory followed by a slash
-  // This is a simple check to see if the file might be in this directory
-  const containsDir = normalizedFilePath.includes(`${dirName}/`);
-
-  return containsDir;
+/** Depth of a rule's scope for ancestor-to-descendant ordering. */
+const ruleScopeDepth = (rule: RuleWithSource): number => {
+  const scope =
+    rule.scopeDirectory ??
+    (rule.sourceFile && !isRootLevelRule(rule)
+      ? rule.sourceFile.substring(0, rule.sourceFile.lastIndexOf("/"))
+      : undefined);
+  return scope ? normalizePathSegments(scope).length : -1;
 };
 
 /**
@@ -210,9 +255,34 @@ export const shouldApplyRule = (
 ): boolean => {
   const policy = rulePolicies[rule.name || ""];
 
-  // Never apply if policy is "off"
+  // Never apply if policy is "off". Runtime policy/security always wins
+  // over instruction-file content.
   if (policy === "off") {
     return false;
+  }
+
+  // Scoped rules (e.g. AGENTS.md) only apply inside their directory
+  // subtree. With no target files, only an always-apply scoped rule
+  // (single-root workspace root) applies.
+  if (rule.scopeDirectory) {
+    if (filePaths.length === 0) {
+      return rule.alwaysApply === true;
+    }
+    const filesInScope = filePaths.filter((filePath) =>
+      isFileInDirectory(
+        filePath,
+        rule.scopeDirectory!,
+        rule.scopeWorkspaceDirectory,
+      ),
+    );
+    if (filesInScope.length === 0) {
+      return false;
+    }
+    return checkGlobsAndRegex({
+      filePaths: filesInScope,
+      fileContents,
+      rule,
+    });
   }
 
   // If it's a global rule, always apply it regardless of file paths
@@ -232,7 +302,7 @@ export const shouldApplyRule = (
 
   // For non-root rules, we need to check if any files are in the rule's directory
   if (!isRootRule && rule.sourceFile) {
-    const ruleDirectory = getCleanUriPath(rule.sourceFile);
+    const ruleDirectory = rule.sourceFile;
     const lastSlashIndex = ruleDirectory.lastIndexOf("/");
     const ruleDirPath =
       lastSlashIndex !== -1 ? ruleDirectory.substring(0, lastSlashIndex) : "";
@@ -322,7 +392,22 @@ export const getApplicableRules = (
     shouldApplyRule(rule, allFilePaths, rulePolicies, fileContents),
   );
 
-  return applicableRules;
+  // Deterministic ancestor-to-descendant order: unscoped/global rules
+  // first, then shallower scopes before deeper scopes, so descendant
+  // instructions are read last (most specific wins on conflict).
+  return applicableRules
+    .map((rule, index) => ({ rule, index }))
+    .sort((a, b) => {
+      const depthDiff = ruleScopeDepth(a.rule) - ruleScopeDepth(b.rule);
+      if (depthDiff !== 0) {
+        return depthDiff;
+      }
+      const fileDiff = (a.rule.sourceFile ?? "").localeCompare(
+        b.rule.sourceFile ?? "",
+      );
+      return fileDiff !== 0 ? fileDiff : a.index - b.index;
+    })
+    .map(({ rule }) => rule);
 };
 
 export function getRuleId(rule: RuleMetadata): string {
