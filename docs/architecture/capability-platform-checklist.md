@@ -28,7 +28,7 @@
 
 | Area | Status | Evidence |
 |---|---|---|
-| P0 overall | IN PROGRESS | P0.1 audit-only workstream merged via [#58](https://github.com/bhomaidan1990/continue/pull/58), merge commit `fff788e1c8804388a74f501305a40befb24dc91e`. Formatting, Core checks, and Dependency security audit all completed successfully on the reviewed head in run [49658731991](https://github.com/bhomaidan1990/continue/actions/runs/49658731991). The merge was performed before Core checks completed, per explicit project-owner instruction; the subsequent result was PASS. No runtime tests were run because the PR is documentation-only. P0.2–P0.8 remain unstarted/released or paused as recorded below. |
+| P0 overall | IN PROGRESS | P0.1 audit-only workstream merged via [#58](https://github.com/bhomaidan1990/continue/pull/58), merge commit `fff788e1c8804388a74f501305a40befb24dc91e`. Formatting, Core checks, and Dependency security audit all completed successfully on the reviewed head in run [49658731991](https://github.com/bhomaidan1990/continue/actions/runs/49658731991). The merge was performed before Core checks completed, per explicit project-owner instruction; the subsequent result was PASS. No runtime tests were run because the PR is documentation-only. P0.3 is the sole active stream under resumed claim 7751016146 on PR #60; P0.2 and P0.4–P0.8 remain released/TODO or dependency-gated as recorded below. |
 | P1 plugins | NOT STARTED / deferred until P0 contracts stabilize | None |
 | P2 A2A / marketplace | NOT STARTED / deferred | None |
 
@@ -98,7 +98,7 @@
 - Commit: 4fd8dafb4 + 44b5a1585 (head)
 - Files: core/config/markdown/loadMarkdownSkills.ts (+vitest), core/index.d.ts, core/tools/{definitions,implementations}/readSkill.ts
 - Tests / CI: loadMarkdownSkills vitest 33/33 PASS; config/markdown+recipes 58/58 PASS; core tsc PASS; Prettier PASS; CI run 49653151065 ALL PASS (Formatting/Core/Audit/Version/Package linux+windows, release skipped)
-- Notes: partial implementation by Muse session 45e9b74f is preserved, but ownership was released/paused in comment 7750802448. No active P0.3 owner; do not resume until P0.1 is reviewed/closed and the orchestrator explicitly reopens the stream.
+- Notes: P0.3 was resumed by the sole-owner claim in comment 7751016146 after P0.2 integration (66e64cb01) and is now the only active stream. P0.1 is now merged/closed, satisfying its earlier sequencing gate. Current head `44b5a15853827b4b3d63a88f594c44624bc01ed2` has all applicable CI jobs green, including Linux/Windows package jobs; release is skipped. Claim remains active; do not start another stream until a handoff/release is posted.
 
 ### P0.4 — AGENTS.md discovery and rule resolution
 
@@ -320,13 +320,14 @@ This board is the operational control for parallel work. The detailed acceptance
 
 | Workstream | Sole owner PR | Active scope / files | Blockers / coordination |
 |---|---:|---|---|
+| P0.3 Agent Skills | [#60](https://github.com/bhomaidan1990/continue/pull/60) | Resumed claim 7751016146; active owner: Muse session 45e9b74f. Scope: Skills loader/frontmatter/discovery/resource safety/readSkill. | P0.1 is merged; P0.2 contract/discovery integration is present at #59 head. #60 head `44b5a15853827b4b3d63a88f594c44624bc01ed2`; all applicable CI incl. Linux/Windows packaging PASS. Owner must finish review/evidence/handoff before another stream starts. |
 
 
 ### PAUSED — partial work preserved, no active owner
 
 | Workstream | Sole owner PR | Status | Resume condition |
 |---|---:|---|---|
-| P0.3 Agent Skills | [#60](https://github.com/bhomaidan1990/continue/pull/60) | PAUSED (partial implementation; ownership released) | After P0.1 is reviewed/closed and the orchestrator explicitly reassigns the stream; preserve commits 4fd8dafb4 and 44b5a1585. |
+
 
 ### DONE
 
@@ -361,6 +362,8 @@ Dependency PRs/commits reviewed:
 
 ### Board update rule
 
-The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: P0.1 is DONE and merged in #58 as `fff788e1c8804388a74f501305a40befb24dc91e`. Formatting, Core checks, and Dependency security audit all passed in run 49658731991; Core checks completed after the merge. P0.3 has partial implementation but is PAUSED with ownership released and no active agent. P0.2 and P0.4-P0.8 are released/TODO, with prior partial evidence preserved. No other workstream is active.
+The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: P0.1 is DONE and merged in #58 as `fff788e1c8804388a74f501305a40befb24dc91e`. P0.3 is the sole ACTIVE stream under resumed claim 7751016146 on #60; its applicable CI/package jobs passed, but it remains unmerged and IN PROGRESS. P0.2 is released/TODO pending review; P0.4-P0.8 remain released/TODO or dependency-gated. Do not start a second stream until P0.3 posts a handoff/release.
 
 | 2026-12-15 | P0.1 audit reviewed and merged; checklist reconciled to DONE. All three required jobs (Formatting, Core checks, Dependency security audit) passed in run 49658731991; Core checks completed after merge. | #58 merge `fff788e1c8804388a74f501305a40befb24dc91e` | ChatGPT master orchestrator |
+
+| 2026-12-15 | Reconciled ownership board after P0.1 merge: P0.3 resumed claim 7751016146 is sole active stream; verified all applicable #60 CI/package jobs green. No second stream started. | #60 head `44b5a15853827b4b3d63a88f594c44624bc01ed2`; #57 checklist | ChatGPT master orchestrator |
