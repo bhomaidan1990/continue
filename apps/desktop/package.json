@@ -20,7 +20,8 @@
     "test:engine-lifecycle": "node --test test/engineManager.test.ts",
     "test:edit-transactions": "node --test test/editTransactions.test.ts",
     "test:providers": "node --test test/providerSettings.test.mjs",
-    "test:shell-service": "node --test test/shellService.test.ts"
+    "test:shell-service": "node --test test/shellService.test.ts",
+    "test:installation-id": "node --test test/installationId.test.ts"
   },
   "dependencies": {
     "@lancedb/lancedb": "^0.42.1",
