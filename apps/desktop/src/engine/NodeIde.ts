@@ -1,7 +1,7 @@
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { rgPath } from "@vscode/ripgrep";
-import type { FileStatsMap, FileType, IdeInfo, Range } from "core";
+import type { FileStatsMap, FileType, IdeInfo, Range, Screenshot } from "core";
 import { defaultIgnoresGlob } from "core/indexing/ignore";
 import FileSystemIde from "core/util/filesystem";
 
@@ -70,6 +70,8 @@ export class NodeIde extends FileSystemIde {
    * unchecked path remains reachable through this class.
    */
   private readonly fsPolicy: WorkspaceFsPolicy;
+
+  captureScreenshot?: () => Promise<Screenshot | null>;
 
   constructor(private readonly workspaceUri: string) {
     super(workspaceUri);

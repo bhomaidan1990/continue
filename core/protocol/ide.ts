@@ -10,6 +10,7 @@ import type {
   Problem,
   Range,
   RangeInFile,
+  Screenshot,
   SignatureHelp,
   TerminalOptions,
   Thread,
@@ -76,6 +77,7 @@ export type ToIdeFromWebviewOrCoreProtocol = {
     Parameters<IDE["showToast"]>,
     Awaited<ReturnType<IDE["showToast"]>>,
   ];
+  captureScreenshot: [undefined, Screenshot | null];
   getGitRootPath: [{ dir: string }, string | undefined];
   listDir: [{ dir: string }, [string, FileType][]];
   getFileStats: [{ files: string[] }, FileStatsMap];

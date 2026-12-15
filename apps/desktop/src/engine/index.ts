@@ -74,6 +74,8 @@ async function startEngine(workspaceDir: string) {
 
   const messenger = new EngineMessenger();
   ide.showToast = (...params) => messenger.request("showToast", params);
+  ide.captureScreenshot = () =>
+    messenger.request("captureScreenshot", undefined);
   const core = new Core(messenger, ide);
   new ReverseMessageIde(messenger.on.bind(messenger) as any, ide);
   // Durable edit transactions (PR-2.1): main injects the userData DB

@@ -5,6 +5,7 @@ const History = lazy(() =>
     default: module.History,
   })),
 );
+import { ToolRail } from "../../components/ToolRail";
 import { Chat } from "./Chat";
 
 export default function GUI() {
@@ -18,6 +19,7 @@ export default function GUI() {
       <main className="no-scrollbar flex min-h-0 flex-1 flex-col">
         <Chat />
       </main>
+      <ToolRail />
     </div>
   );
 }

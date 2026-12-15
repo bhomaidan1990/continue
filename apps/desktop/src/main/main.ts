@@ -17,9 +17,11 @@ import {
   WebContentsView,
   app,
   clipboard,
+  desktopCapturer,
   dialog,
   ipcMain,
   safeStorage,
+  screen,
   shell,
 } from "electron";
 
@@ -341,11 +343,47 @@ function sendGui(project: Project, msg: Message) {
   }
 }
 
+async function capturePrimaryScreen(maxWidth: number) {
+  const display = screen.getPrimaryDisplay();
+  const scale = Math.min(1, maxWidth / display.size.width);
+  const sources = await desktopCapturer.getSources({
+    types: ["screen"],
+    thumbnailSize: {
+      width: Math.round(display.size.width * scale),
+      height: Math.round(display.size.height * scale),
+    },
+  });
+  const source =
+    sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
+  if (!source || source.thumbnail.isEmpty()) {
+    return null;
+  }
+  const { width, height } = source.thumbnail.getSize();
+  const jpeg = source.thumbnail.toJPEG(80).toString("base64");
+  return { dataUrl: `data:image/jpeg;base64,${jpeg}`, width, height };
+}
+
 function handleEngineMessage(
   window: BrowserWindow,
   project: Project,
   msg: EngineMessage,
 ) {
+  if (msg.messageType === "captureScreenshot") {
+    const generation = project.manager.engineGeneration;
+    void capturePrimaryScreen(
+      Number(process.env.CONTINUE_SCREENSHOT_MAX_WIDTH) || 1568,
+    )
+      .catch((error: Error) => {
+        console.error(`Screen capture failed: ${error.message}`);
+        return null;
+      })
+      .then((data) => {
+        if (project.manager.engineGeneration === generation) {
+          sendEngine(project, { ...msg, data });
+        }
+      });
+    return;
+  }
   const [type, message, ...buttons] =
     msg.messageType === "showToast" ? (msg.data as string[]) : [];
   if (buttons.length) {

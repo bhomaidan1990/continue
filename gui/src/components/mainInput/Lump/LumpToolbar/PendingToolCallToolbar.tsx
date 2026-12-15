@@ -6,6 +6,7 @@ import { addPermissionRule } from "../../../../redux/slices/uiSlice";
 import { cancelToolCallThunk } from "../../../../redux/thunks/cancelToolCall";
 import { getAltKeyLabel, getMetaKeyLabel, isJetBrains } from "../../../../util";
 import { Button } from "../../../ui";
+import { SplitButton } from "../../../ui/SplitButton";
 import { useMainEditor } from "../../TipTapEditor";
 
 export const generateToolCallButtonTestId = (
@@ -14,6 +15,37 @@ export const generateToolCallButtonTestId = (
 ) => {
   return `${action}-tool-call-button-${toolCallId}`;
 };
+
+function RejectLabel({
+  showShortcut,
+  jetbrains,
+}: {
+  showShortcut: boolean;
+  jetbrains: boolean;
+}) {
+  return (
+    <>
+      {/* JetBrains overrides cmd+backspace, so we have to use another shortcut */}
+      {showShortcut && (
+        <span className="mr-1 text-2xs">
+          {jetbrains ? getAltKeyLabel() : getMetaKeyLabel()}⌫
+        </span>
+      )}
+      <span>Reject</span>
+    </>
+  );
+}
+
+function AcceptLabel({ showShortcut }: { showShortcut: boolean }) {
+  return (
+    <>
+      {showShortcut && (
+        <span className="mr-1 text-2xs">{getMetaKeyLabel()}⏎</span>
+      )}
+      <span>Accept</span>
+    </>
+  );
+}
 
 export function PendingToolCallToolbar() {
   const dispatch = useAppDispatch();
@@ -60,6 +92,9 @@ export function PendingToolCallToolbar() {
     }
   };
 
+  const canRemember = (toolCall: (typeof pendingToolCalls)[number]) =>
+    toolCall.toolCall.function.name !== BuiltInToolNames.CallMcpTool;
+
   const handleReject = (toolCallId: string) => {
     // put cursor in editor after last rejection
     if (pendingToolCalls.length === 1) {
@@ -80,63 +115,79 @@ export function PendingToolCallToolbar() {
           </span>
 
           <div className="flex items-center gap-1">
-            {toolCall.toolCall.function.name !==
-              BuiltInToolNames.CallMcpTool && (
-              <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="my-1 font-medium text-description-muted"
-                  title="Remember a deny rule for this tool (shell: this exact command) and reject"
-                  onClick={() => handleRemember(toolCall, "deny")}
-                >
-                  Always deny
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="my-1 font-medium text-description-muted"
-                  title="Remember an allow rule for this tool (shell: this exact command) and accept"
-                  onClick={() => handleRemember(toolCall, "allow")}
-                >
-                  Always allow
-                </Button>
-              </>
+            {canRemember(toolCall) ? (
+              <SplitButton
+                variant="ghost"
+                onClick={() => handleReject(toolCall.toolCallId)}
+                testId={generateToolCallButtonTestId(
+                  "reject",
+                  toolCall.toolCallId,
+                )}
+                menuTestId={`reject-options-${toolCall.toolCallId}`}
+                optionsLabel="More reject options"
+                options={[
+                  {
+                    label: "Always deny",
+                    title:
+                      "Remember a deny rule for this tool (shell: this exact command) and reject",
+                    testId: `always-deny-${toolCall.toolCallId}`,
+                    onClick: () => handleRemember(toolCall, "deny"),
+                  },
+                ]}
+              >
+                <RejectLabel showShortcut={index === 0} jetbrains={jetbrains} />
+              </SplitButton>
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="my-1 font-medium text-description-muted"
+                onClick={() => handleReject(toolCall.toolCallId)}
+                data-testid={generateToolCallButtonTestId(
+                  "reject",
+                  toolCall.toolCallId,
+                )}
+              >
+                <RejectLabel showShortcut={index === 0} jetbrains={jetbrains} />
+              </Button>
             )}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="my-1 font-medium text-description-muted"
-              onClick={() => handleReject(toolCall.toolCallId)}
-              data-testid={generateToolCallButtonTestId(
-                "reject",
-                toolCall.toolCallId,
-              )}
-            >
-              {/* JetBrains overrides cmd+backspace, so we have to use another shortcut */}
-              {index === 0 && (
-                <span className="mr-1 text-2xs">
-                  {jetbrains ? getAltKeyLabel() : getMetaKeyLabel()}⌫
-                </span>
-              )}
-              <span>Reject</span>
-            </Button>
 
-            <Button
-              variant="primary"
-              size="sm"
-              className="my-1 font-medium"
-              onClick={() => handleAccept(toolCall.toolCallId)}
-              data-testid={generateToolCallButtonTestId(
-                "accept",
-                toolCall.toolCallId,
-              )}
-            >
-              {index === 0 && (
-                <span className="mr-1 text-2xs">{getMetaKeyLabel()}⏎</span>
-              )}
-              <span>Accept</span>
-            </Button>
+            {canRemember(toolCall) ? (
+              <SplitButton
+                variant="primary"
+                onClick={() => handleAccept(toolCall.toolCallId)}
+                testId={generateToolCallButtonTestId(
+                  "accept",
+                  toolCall.toolCallId,
+                )}
+                menuTestId={`accept-options-${toolCall.toolCallId}`}
+                optionsLabel="More accept options"
+                options={[
+                  {
+                    label: "Always allow",
+                    title:
+                      "Remember an allow rule for this tool (shell: this exact command) and accept",
+                    testId: `always-allow-${toolCall.toolCallId}`,
+                    onClick: () => handleRemember(toolCall, "allow"),
+                  },
+                ]}
+              >
+                <AcceptLabel showShortcut={index === 0} />
+              </SplitButton>
+            ) : (
+              <Button
+                variant="primary"
+                size="sm"
+                className="my-1 font-medium"
+                onClick={() => handleAccept(toolCall.toolCallId)}
+                data-testid={generateToolCallButtonTestId(
+                  "accept",
+                  toolCall.toolCallId,
+                )}
+              >
+                <AcceptLabel showShortcut={index === 0} />
+              </Button>
+            )}
           </div>
         </div>
       ))}

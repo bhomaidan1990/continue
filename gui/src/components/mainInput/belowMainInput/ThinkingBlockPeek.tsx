@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import styled from "styled-components";
 
 import { AnimatedEllipsis } from "../../AnimatedEllipsis";
+import { BrainIcon } from "../../svg/BrainIcon";
 import StyledMarkdownPreview from "../../StyledMarkdownPreview";
 import { Button } from "../../ui";
 
@@ -67,6 +68,10 @@ function ThinkingBlockPeek({
             aria-controls={`thinking-block-content-${index}`}
             onClick={() => setOpen(!open)}
           >
+            <BrainIcon
+              data-testid="thinking-brain-icon"
+              className={`h-3.5 w-3.5 flex-shrink-0 text-[#c39bff] ${inProgress ? "animate-pulse" : ""}`}
+            />
             {inProgress ? (
               <span>
                 {redactedThinking ? "Redacted Thinking" : "Thinking"}
