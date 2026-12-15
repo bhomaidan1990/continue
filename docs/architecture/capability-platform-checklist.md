@@ -28,7 +28,7 @@
 
 | Area | Status | Evidence |
 |---|---|---|
-| P0 overall | IN PROGRESS | P0.1 audit deliverable committed in [#58](https://github.com/bhomaidan1990/continue/pull/58) at `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; P0.1 CI run [49648380992](https://github.com/bhomaidan1990/continue/actions/runs/49648380992) on head `734489d5eb697d2031267173d483c2972892a60a`: Core checks PASS; dependency security audit PASS; Formatting FAILED again on `docs/architecture/capability-platform-audit.md`. Adding a final newline did not resolve Prettier formatting. P0.1 remains IN PROGRESS. No implementation workstream is complete. |
+| P0 overall | IN PROGRESS | P0.1 audit deliverable is implemented in [#58](https://github.com/bhomaidan1990/continue/pull/58), current head `cafd4e3d7246ef63787d4b24882272058a8871f5`. CI run [49650688807](https://github.com/bhomaidan1990/continue/actions/runs/49650688807) on this exact head: Core checks PASS, Formatting PASS, Dependency security audit PASS. P0.1 remains IN PROGRESS pending primary-orchestrator review and merge; no P0 workstream is DONE. P0.3 has partial code but is paused/released with no active owner. |
 | P1 plugins | NOT STARTED / deferred until P0 contracts stabilize | None |
 | P2 A2A / marketplace | NOT STARTED / deferred | None |
 
@@ -51,10 +51,10 @@
 
 **Evidence / notes**
 - PR: [#58](https://github.com/bhomaidan1990/continue/pull/58)
-- Commit: audit document `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; formatting follow-up `734489d5eb697d2031267173d483c2972892a60a`; current PR head `734489d5eb697d2031267173d483c2972892a60a`
+- Commit: audit document `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; formatting correction `0e1ba2a23fa2c1c232add828fe0fa78c050250e1`; current PR head `cafd4e3d7246ef63787d4b24882272058a8871f5`
 - Files: `docs/architecture/agent-workstreams/p0-01-audit.md`; `docs/architecture/capability-platform-audit.md` (237 lines). PR #58 compare against `devel`: 3 commits ahead, 0 behind, 2 documentation files added; no runtime, dependency, generated, or lockfile changes.
-- Tests / CI: no runtime tests run (documentation-only). CI run [49648380992](https://github.com/bhomaidan1990/continue/actions/runs/49648380992) on current head: Core checks PASS; Dependency security audit PASS; Formatting FAILED again (Prettier flagged `docs/architecture/capability-platform-audit.md`). The final-newline follow-up did not fix the formatting failure. No runtime tests were run (documentation-only). Previous run `49647441501` was cancelled and is not evidence of success.
-- Notes: P0.1 remains IN PROGRESS. The formatting follow-up was verified and still failed Prettier; a proper formatting correction is outstanding. Do not mark DONE until Formatting passes and the audit is reviewed; no implementation workstream is complete.
+- Tests / CI: no runtime tests run (documentation-only). CI run [49650688807](https://github.com/bhomaidan1990/continue/actions/runs/49650688807) on exact current head: Core checks PASS; Formatting PASS; Dependency security audit PASS. No runtime tests were run because this PR changes documentation only.
+- Notes: audit deliverables and applicable CI checks are complete. P0.1 remains IN PROGRESS because the draft PR is unmerged and awaits primary-orchestrator review; do not mark DONE until the required review/merge gate is satisfied.
 
 ### P0.2 — Lightweight capability metadata and discovery contracts
 
@@ -98,7 +98,7 @@
 - Commit: 4fd8dafb4 + 44b5a1585 (head)
 - Files: core/config/markdown/loadMarkdownSkills.ts (+vitest), core/index.d.ts, core/tools/{definitions,implementations}/readSkill.ts
 - Tests / CI: loadMarkdownSkills vitest 33/33 PASS; config/markdown+recipes 58/58 PASS; core tsc PASS; Prettier PASS; CI run 49653151065 ALL PASS (Formatting/Core/Audit/Version/Package linux+windows, release skipped)
-- Notes: sole stream claimed by Muse 45e9b74f, claim 7750544244; P0.2 released, P0.1 external
+- Notes: partial implementation by Muse session 45e9b74f is preserved, but ownership was released/paused in comment 7750802448. No active P0.3 owner; do not resume until P0.1 is reviewed/closed and the orchestrator explicitly reopens the stream.
 
 ### P0.4 — AGENTS.md discovery and rule resolution
 
@@ -280,9 +280,9 @@ Do not start until P0 contracts are stable and there is a concrete product need.
 
 | Checklist section | Child PR | Status at creation | Agent coordination |
 |---|---|---|---|
-| P0.1 Audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS | Sole active stream; ChatGPT session; audit-only |
+| P0.1 Audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS | Sole active stream; ChatGPT master-orchestrator session (claim posted from repo-owner account); audit-only |
 | P0.2 Capability metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | NOT STARTED | Released 7750539838 pending review; head 40b35d5d9 preserved |
-| P0.3 Agent Skills | [#60](https://github.com/bhomaidan1990/continue/pull/60) | IN PROGRESS | Sole stream Muse 45e9b74f claim 7750544244; partial 4fd8dafb4 |
+| P0.3 Agent Skills | [#60](https://github.com/bhomaidan1990/continue/pull/60) | PAUSED (partial work preserved; no active owner) | Muse session released ownership in comment 7750802448; partial commits preserved; cannot resume until P0.1 closes and orchestrator reassigns |
 | P0.4 AGENTS.md/rules | [#61](https://github.com/bhomaidan1990/continue/pull/61) | NOT STARTED | Released 7750027055; execution-risk blocked, no code |
 | P0.5 MCP adapter | [#62](https://github.com/bhomaidan1990/continue/pull/62) | NOT STARTED | Released 7750028273; partial 1b7db0ede preserved |
 | P0.6 MCP features/security | [#63](https://github.com/bhomaidan1990/continue/pull/63) | NOT STARTED | Released 7750029480; recon only |
@@ -320,8 +320,13 @@ This board is the operational control for parallel work. The detailed acceptance
 
 | Workstream | Sole owner PR | Active scope / files | Blockers / coordination |
 |---|---:|---|---|
-| P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS — externally claimed | Audit fc8a0c24, formatting 734489d5; CI/review pending. Not raced. |
-| P0.3 Agent Skills | [#60](https://github.com/bhomaidan1990/continue/pull/60) | IN PROGRESS — sole stream claimed by Muse 45e9b74f | Claim 7750544244; partial 4fd8dafb4; P0.2 released pending review, P0.4-P0.8 TODO. |
+| P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS — active owner: ChatGPT master-orchestrator session | Audit deliverables complete; current-head CI run 49650688807 green; review/merge pending. |
+
+### PAUSED — partial work preserved, no active owner
+
+| Workstream | Sole owner PR | Status | Resume condition |
+|---|---:|---|---|
+| P0.3 Agent Skills | [#60](https://github.com/bhomaidan1990/continue/pull/60) | PAUSED (partial implementation; ownership released) | After P0.1 is reviewed/closed and the orchestrator explicitly reassigns the stream; preserve commits 4fd8dafb4 and 44b5a1585. |
 
 ### DONE
 
@@ -356,4 +361,4 @@ Dependency PRs/commits reviewed:
 
 ### Board update rule
 
-The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: P0.1 IN PROGRESS (external) + P0.3 IN PROGRESS (Muse 45e9b74f, claim 7750544244). P0.2 released pending review (7750539838); P0.4-P0.8 released (7750024615,7750025899,7750027055,7750028273,7750029480,7750030627,7750031678), TODO/NOT STARTED, partial evidence preserved. No merges authorized.
+The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: P0.1 is the sole ACTIVE stream, owned by the ChatGPT master-orchestrator session; its documentation deliverables and current-head CI are complete, but it remains IN PROGRESS pending review/merge. P0.3 has partial implementation but is PAUSED with ownership released and no active agent. P0.2 and P0.4-P0.8 are released/TODO, with prior partial evidence preserved. No merges authorized.
