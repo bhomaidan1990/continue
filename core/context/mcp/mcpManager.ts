@@ -13,7 +13,11 @@ import { getContinueGlobalPath } from "../../util/paths";
 import { localPathToUri } from "../../util/pathToUri";
 import { joinPathsToUri } from "../../util/uri";
 import { MCPManagerSingleton } from "./MCPManagerSingleton";
-import { readDisabledMcpServers } from "./mcpDisabledStore";
+import {
+  readDisabledMcpServers,
+  setMcpServerDisabled,
+} from "./mcpDisabledStore";
+import { mcpServerFingerprint } from "./mcpFingerprint";
 import {
   classifyMcpServerOrigin,
   maskMcpRecord,
@@ -24,6 +28,7 @@ import {
   unmaskMcpRecord,
 } from "./mcpServerInput";
 import {
+  getMcpTrustDiff,
   getMcpTrustState,
   getUntrustedWorkspaceServers,
   revokeWorkspaceServerTrust,
@@ -65,13 +70,17 @@ function toManaged(
     globalDirUri,
     workspaceDirs,
   );
+  const trust = getMcpTrustState(options, workspaceDirs);
   return {
     id: options.id,
     name: options.name,
     origin,
     sourceFile: options.sourceFile,
     status,
-    trust: getMcpTrustState(options, workspaceDirs),
+    trust,
+    fingerprint: mcpServerFingerprint(options),
+    // Only an untrusted-by-change server has a re-consent diff to show.
+    trustDiff: trust === "untrusted" ? getMcpTrustDiff(options) : undefined,
     enabled: status !== "disabled" && !disabled.has(options.id),
     editable: !!options.sourceFile?.endsWith(".json"),
     transport: transportOf(options),
@@ -287,8 +296,10 @@ function locateJsonEntry(
 /**
  * Edit a JSON-defined server in place, preserving unknown fields and
  * other servers in the same file. Name is immutable here (it is the
- * connection id and the tool-policy key). Editing a workspace server
- * changes its trust hash, so it will ask for trust again before starting.
+ * connection id and the tool-policy key). Editing a workspace server's
+ * security-relevant fields (command/args/cwd/url/env names/transport)
+ * changes its fingerprint, so it will ask for trust again, with a diff,
+ * before starting; cosmetic or env-value edits do not.
  */
 export async function updateMcpServer(
   ide: IDE,
@@ -384,19 +395,26 @@ export async function removeMcpServer(ide: IDE, id: string): Promise<void> {
  * Trust or revoke trust for a workspace server. This only records the
  * user's explicit decision; the server starts on the config reload that
  * follows, through the same filter as every other load.
+ *
+ * Revoking also disables the server (persisted) and disconnects any live
+ * connection, so it cannot keep running or restart on the next reload.
+ * Trusting clears that disabled flag again ("Trust & start").
  */
 export async function setMcpServerTrust(
   id: string,
   trusted: boolean,
+  stores?: { trustStorePath?: string; disabledStorePath?: string },
 ): Promise<void> {
   const options = await findServerOptions(id);
   if (!options) {
     throw new Error(`MCP server "${id}" not found`);
   }
   if (trusted) {
-    trustWorkspaceServer(options);
+    trustWorkspaceServer(options, stores?.trustStorePath);
+    setMcpServerDisabled(id, false, stores?.disabledStorePath);
   } else {
-    revokeWorkspaceServerTrust(options);
+    revokeWorkspaceServerTrust(options, stores?.trustStorePath);
+    setMcpServerDisabled(id, true, stores?.disabledStorePath);
     const connection = MCPManagerSingleton.getInstance().getConnection(id);
     if (connection) {
       await connection.disconnect().catch(() => undefined);

@@ -1571,6 +1571,17 @@ export interface ManagedMcpServer {
   sourceFile?: string;
   status: MCPConnectionStatus | "untrusted";
   trust: McpTrustState;
+  /**
+   * Canonical `mcp-fp-v1:<sha256>` fingerprint of the security-relevant
+   * definition (command/args/cwd/url/env key names/transport). Trust is
+   * pinned to this value; env values never enter it.
+   */
+  fingerprint?: string;
+  /**
+   * When a previously trusted definition changed in a security-relevant
+   * field, the field-level diff to review before re-trusting.
+   */
+  trustDiff?: string[];
   enabled: boolean;
   /** True when the definition lives in a JSON file the manager can rewrite. */
   editable: boolean;
