@@ -12,28 +12,30 @@ import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { selectChatModel } from "./modelSelection.mjs";
+
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ollamaUrl = process.env.OLLAMA_HOST ?? "http://localhost:11434";
 const port = 9400 + Math.floor(Math.random() * 500);
 
 // Default: deterministic fake provider (core MockLLM, provider "mock"), so the
 // shell suite needs no Ollama, no model download and no idle-model warm-up.
-// Opt in to a real model with TEST_OLLAMA=1 (first chat model on OLLAMA_HOST)
-// or by pinning TEST_CHAT_MODEL.
+// Opt in to a real model with TEST_OLLAMA=1 or by pinning TEST_CHAT_MODEL.
+// Selection never auto-picks muse-glimmer (or any first-listed model):
+// pin wins, else lfm3-vl, else no Ollama chat model. See
+// modelSelection.mjs.
 const useOllama =
   process.env.TEST_OLLAMA === "1" || Boolean(process.env.TEST_CHAT_MODEL);
 const FAKE_REPLY = "BANANA";
 
-async function findChatModel() {
+async function listOllamaModels() {
   try {
     const response = await fetch(`${ollamaUrl}/api/tags`, {
       signal: AbortSignal.timeout(5000),
     });
-    return (await response.json()).models
-      .map((m) => m.name)
-      .find((name) => !name.includes("embed"));
+    return (await response.json()).models.map((m) => m.name);
   } catch {
-    return undefined;
+    return [];
   }
 }
 
@@ -46,16 +48,26 @@ function hasCommand(command) {
   }
 }
 
-const chatModel = useOllama
-  ? (process.env.TEST_CHAT_MODEL ?? (await findChatModel()))
-  : undefined;
+const chatSelection = useOllama
+  ? selectChatModel({
+      pin: process.env.TEST_CHAT_MODEL,
+      models: await listOllamaModels(),
+    })
+  : { model: undefined, source: "mock" };
+const chatModel = chatSelection.model;
+console.error(
+  `shell test chat model: ${chatModel ?? (chatSelection.source === "mock" ? "mock" : "none")} (${chatSelection.source})`,
+);
 const headless = !process.env.DISPLAY;
 const skip =
-  useOllama && !chatModel
-    ? "TEST_OLLAMA=1 needs a running Ollama with a chat model"
-    : headless && !hasCommand("xvfb-run")
-      ? "needs a display or xvfb-run"
-      : false;
+  chatSelection.source === "pin-missing"
+    ? chatSelection.reason
+    : useOllama && !chatModel
+      ? "TEST_OLLAMA=1 needs lfm3-vl on Ollama or a TEST_CHAT_MODEL pin " +
+        "(never auto-picks muse-glimmer or another first-listed model)"
+      : headless && !hasCommand("xvfb-run")
+        ? "needs a display or xvfb-run"
+        : false;
 
 let root;
 let shell;
@@ -320,28 +332,67 @@ test("shell sends a chat message and shows the reply", { skip }, async () => {
   );
 });
 
-test("workbench explorer opens a file in the editor", { skip }, async () => {
-  const listed = await waitFor(
-    () =>
+test(
+  "workbench explorer opens a file in the editor",
+  { skip, timeout: 120000 },
+  async () => {
+    const explorerState = () =>
       workbench.evaluate(
-        `!!document.querySelector('.node[data-path="calc.py"]')`,
-      ),
-    15000,
-  );
-  assert.ok(listed, "calc.py is not listed in the explorer");
-  await workbench.evaluate(
-    `document.querySelector('.node[data-path="calc.py"]').click()`,
-  );
-  const opened = await waitFor(
-    () =>
-      workbench.evaluate(
-        `document.querySelector(".tab.active")?.textContent.includes("calc.py") &&
-         document.querySelector(".monaco-editor .view-lines")?.textContent.replace(/\\u00a0/g, " ").includes("return a - b")`,
-      ),
-    15000,
-  );
-  assert.ok(opened, "calc.py did not open in the editor");
-});
+        `JSON.stringify({
+          title: document.title,
+          workspace: document.getElementById("workspace-name")?.textContent,
+          nodes: [...document.querySelectorAll(".node")].map(
+            (n) => n.dataset.path,
+          ),
+          tree: document.getElementById("tree")?.innerText?.slice(0, 500),
+          body: document.body.innerText.slice(0, 1000),
+        })`,
+      );
+    // The tree renders on project switch; on a slow first load (engine
+    // start + config + indexing) calc.py can miss a single 15s wait
+    // (2026-12-15 verification). Retry via the explorer refresh button,
+    // which re-renders the root directory, before giving up.
+    let listed = false;
+    for (let attempt = 0; attempt < 4 && !listed; attempt++) {
+      listed = await waitFor(
+        () =>
+          workbench.evaluate(
+            `!!document.querySelector('.node[data-path="calc.py"]')`,
+          ),
+        15000,
+      );
+      if (!listed) {
+        await workbench
+          .evaluate(`document.getElementById("refresh")?.click()`)
+          .catch(() => {});
+      }
+    }
+    assert.ok(
+      listed,
+      `calc.py is not listed in the explorer after refresh retries:\n` +
+        `${await explorerState()}\n${diagnostics("")}`,
+    );
+    let opened = false;
+    for (let attempt = 0; attempt < 2 && !opened; attempt++) {
+      await workbench.evaluate(
+        `document.querySelector('.node[data-path="calc.py"]')?.click()`,
+      );
+      opened = await waitFor(
+        () =>
+          workbench.evaluate(
+            `document.querySelector(".tab.active")?.textContent.includes("calc.py") &&
+             document.querySelector(".monaco-editor .view-lines")?.textContent.replace(/\\u00a0/g, " ").includes("return a - b")`,
+          ),
+        15000,
+      );
+    }
+    assert.ok(
+      opened,
+      `calc.py did not open in the editor:\n${await explorerState()}\n` +
+        diagnostics(""),
+    );
+  },
+);
 
 test("workbench reviews an applied edit and accepts it", { skip }, async () => {
   const fixed = "def add(a, b):\n    return a + b\n";

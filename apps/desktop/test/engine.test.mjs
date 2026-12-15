@@ -13,35 +13,66 @@ import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { selectChatModel, selectEmbedModel } from "./modelSelection.mjs";
+
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ollamaUrl = process.env.OLLAMA_HOST ?? "http://localhost:11434";
 
 async function listOllamaModels() {
   try {
-    const response = await fetch(`${ollamaUrl}/api/tags`);
+    const response = await fetch(`${ollamaUrl}/api/tags`, {
+      signal: AbortSignal.timeout(5000),
+    });
     return (await response.json()).models.map((m) => m.name);
   } catch {
     return [];
   }
 }
 
+// Never auto-pick muse-glimmer (or any first-listed chat model): honour
+// TEST_CHAT_MODEL, else prefer lfm3-vl, else the deterministic mock
+// provider. A pin that matches nothing installed skips the suite with
+// the reason instead of silently testing a different model. See
+// modelSelection.mjs.
 const models = await listOllamaModels();
-const embedModel =
-  process.env.TEST_EMBED_MODEL ?? models.find((name) => name.includes("embed"));
-const chatModel =
-  process.env.TEST_CHAT_MODEL ?? models.find((name) => !name.includes("embed"));
+const chat = selectChatModel({
+  pin: process.env.TEST_CHAT_MODEL,
+  models,
+});
+const embed = selectEmbedModel({
+  pin: process.env.TEST_EMBED_MODEL,
+  models,
+});
+const chatModel = chat.model;
+const embedModel = embed.model;
 const skip =
-  !chatModel || !embedModel
-    ? "needs a running Ollama with a chat and an embedding model"
-    : false;
+  chat.source === "pin-missing"
+    ? chat.reason
+    : embed.source === "pin-missing"
+      ? embed.reason
+      : false;
+const indexSkip =
+  skip ||
+  (!embedModel &&
+    "needs an embedding model on Ollama (or TEST_EMBED_MODEL) to index");
+console.error(
+  `engine test models: chat=${chatModel ?? (chat.source === "mock" ? "mock" : "none")} (${chat.source}), ` +
+    `embed=${embedModel ?? "none"} (${embed.source}), ` +
+    `ollama=[${models.join(", ")}]`,
+);
+
+// MCP workspace-trust prompts this suite expects and auto-answers.
+const TRUSTED_SERVERS = ["echo", "echo-yaml"];
 
 class EngineClient {
   constructor(workspace, globalDir) {
     this.pending = new Map();
     this.events = [];
     this.eventWaiters = [];
+    this.trustPrompts = [];
     this.buffer = "";
     this.stderr = "";
+    this.exit = undefined;
     this.child = spawn(
       process.execPath,
       [join(appDir, "out", "engine.cjs"), workspace],
@@ -49,8 +80,49 @@ class EngineClient {
         env: { ...process.env, CONTINUE_GLOBAL_DIR: globalDir },
       },
     );
-    this.child.stderr.on("data", (data) => (this.stderr += data.toString()));
+    this.child.stderr.on("data", (data) => {
+      this.stderr = (this.stderr + data.toString()).slice(-16000);
+    });
     this.child.stdout.on("data", (data) => this.onData(data.toString()));
+    this.child.on("exit", (code, signal) => {
+      this.exit = { code, signal };
+      const error = new Error(
+        `engine exited (code=${code} signal=${signal})\n${this.diagnostics()}`,
+      );
+      for (const { reject, timer } of this.pending.values()) {
+        clearTimeout(timer);
+        reject(error);
+      }
+      this.pending.clear();
+      for (const waiter of this.eventWaiters.splice(0)) {
+        clearTimeout(waiter.timer);
+        waiter.reject(error);
+      }
+    });
+  }
+
+  diagnostics() {
+    const lastConfig = [...this.events]
+      .reverse()
+      .find((m) => m.messageType === "configUpdate");
+    const statuses =
+      lastConfig?.data?.result?.config?.mcpServerStatuses ?? [];
+    const counts = {};
+    for (const event of this.events) {
+      counts[event.messageType] = (counts[event.messageType] ?? 0) + 1;
+    }
+    return [
+      `events seen: ${JSON.stringify(counts)}`,
+      `trust prompts: ${JSON.stringify(
+        this.trustPrompts.map((p) => ({
+          name: p.name,
+          notStartedAtArrival: p.notStartedAtArrival,
+        })),
+      )}`,
+      `last mcpServerStatuses: ${JSON.stringify(statuses)}`,
+      `engine exit: ${JSON.stringify(this.exit ?? null)}`,
+      `--- engine stderr (tail) ---\n${this.stderr.slice(-4000)}`,
+    ].join("\n");
   }
 
   onData(chunk) {
@@ -61,14 +133,48 @@ class EngineClient {
       const message = JSON.parse(line);
       const handler = this.pending.get(message.messageId);
       if (handler) {
-        handler(message.data);
+        handler.onMessage(message.data);
         continue;
       }
       this.events.push(message);
-      this.eventWaiters = this.eventWaiters.filter(
-        (waiter) => !waiter(message),
-      );
+      this.eventWaiters = this.eventWaiters.filter((waiter) => {
+        if (!waiter.predicate(message)) {
+          return true;
+        }
+        clearTimeout(waiter.timer);
+        waiter.resolve(message);
+        return false;
+      });
+      this.maybeAnswerTrustPrompt(message);
     }
+  }
+
+  // Answer MCP workspace-trust toasts the moment they arrive. The
+  // engine's IPC request behind showToast times out after 120s
+  // (PendingRequests), so answering in the last test — after the slow
+  // index/chat tests — replied to a dead request: trust was never
+  // stored, no config reload followed, and the suite hung until the
+  // outer harness killed it at 600s (2026-12-15 verification).
+  // The not-started assertion is captured here, before answering:
+  // at prompt time no configUpdate may list the server yet.
+  maybeAnswerTrustPrompt(message) {
+    if (message.messageType !== "showToast" || !Array.isArray(message.data)) {
+      return;
+    }
+    const match = /wants to start the MCP server "([^"]+)"/.exec(
+      message.data[1] ?? "",
+    );
+    if (!match || !TRUSTED_SERVERS.includes(match[1])) {
+      return;
+    }
+    const name = match[1];
+    const notStartedAtArrival = !this.events.some((m) =>
+      m.data?.result?.config?.mcpServerStatuses?.some(
+        (server) => server.name === name,
+      ),
+    );
+    this.trustPrompts.push({ name, message, notStartedAtArrival });
+    this.send("showToast", "Allow", message.messageId);
   }
 
   send(messageType, data, messageId = randomUUID()) {
@@ -78,40 +184,73 @@ class EngineClient {
     return messageId;
   }
 
-  request(messageType, data) {
+  request(messageType, data, timeoutMs = 120_000) {
+    if (this.exit) {
+      return Promise.reject(
+        new Error(
+          `engine already exited before ${messageType} request\n${this.diagnostics()}`,
+        ),
+      );
+    }
     return new Promise((resolve, reject) => {
       const chunks = [];
       const messageId = randomUUID();
-      this.pending.set(messageId, (response) => {
-        if (response.status === "error") {
-          this.pending.delete(messageId);
-          reject(new Error(response.error));
-          return;
-        }
-        chunks.push(response.content);
-        if (response.done) {
-          this.pending.delete(messageId);
-          resolve(chunks);
-        }
+      const timer = setTimeout(() => {
+        this.pending.delete(messageId);
+        reject(
+          new Error(
+            `engine request ${messageType} timed out after ${timeoutMs}ms\n${this.diagnostics()}`,
+          ),
+        );
+      }, timeoutMs);
+      timer.unref?.();
+      this.pending.set(messageId, {
+        reject,
+        timer,
+        onMessage: (response) => {
+          if (response.status === "error") {
+            clearTimeout(timer);
+            this.pending.delete(messageId);
+            reject(new Error(response.error));
+            return;
+          }
+          chunks.push(response.content);
+          if (response.done) {
+            clearTimeout(timer);
+            this.pending.delete(messageId);
+            resolve(chunks);
+          }
+        },
       });
       this.send(messageType, data, messageId);
     });
   }
 
-  waitForEvent(predicate) {
+  waitForEvent(predicate, { timeoutMs = 60_000, label = "event" } = {}) {
     const seen = this.events.find(predicate);
     if (seen) {
       return Promise.resolve(seen);
     }
-    return new Promise((resolve) =>
-      this.eventWaiters.push((message) => {
-        if (!predicate(message)) {
-          return false;
-        }
-        resolve(message);
-        return true;
-      }),
-    );
+    if (this.exit) {
+      return Promise.reject(
+        new Error(
+          `engine already exited while waiting for ${label}\n${this.diagnostics()}`,
+        ),
+      );
+    }
+    return new Promise((resolve, reject) => {
+      const waiter = { predicate, resolve, reject, timer: undefined };
+      waiter.timer = setTimeout(() => {
+        this.eventWaiters = this.eventWaiters.filter((w) => w !== waiter);
+        reject(
+          new Error(
+            `timed out after ${timeoutMs}ms waiting for ${label}\n${this.diagnostics()}`,
+          ),
+        );
+      }, timeoutMs);
+      waiter.timer.unref?.();
+      this.eventWaiters.push(waiter);
+    });
   }
 
   close() {
@@ -188,6 +327,33 @@ before(async () => {
     { cwd: workspace },
   );
   execFileSync("git", ["add", "."], { cwd: workspace });
+  const chatLines = chatModel
+    ? [
+        "  - name: chat",
+        "    provider: ollama",
+        `    model: ${chatModel}`,
+        "    roles: [chat]",
+      ]
+    : [
+        "  - name: chat",
+        "    provider: mock",
+        "    model: mock",
+        "    roles: [chat]",
+        "    contextLength: 8192",
+        "    requestOptions:",
+        "      extraBodyProperties:",
+        "        chatStream:",
+        "          - - role: assistant",
+        "              content: PONG",
+      ];
+  const embedLines = embedModel
+    ? [
+        "  - name: embed",
+        "    provider: ollama",
+        `    model: ${embedModel}`,
+        "    roles: [embed]",
+      ]
+    : [];
   writeFileSync(
     join(globalDir, "config.yaml"),
     [
@@ -195,14 +361,8 @@ before(async () => {
       "version: 0.0.1",
       "schema: v1",
       "models:",
-      "  - name: chat",
-      "    provider: ollama",
-      `    model: ${chatModel}`,
-      "    roles: [chat]",
-      "  - name: embed",
-      "    provider: ollama",
-      `    model: ${embedModel}`,
-      "    roles: [embed]",
+      ...chatLines,
+      ...embedLines,
       "",
     ].join("\n"),
   );
@@ -216,33 +376,45 @@ after(() => {
   }
 });
 
-test("engine answers ping", { skip }, async () => {
+test("engine answers ping", { skip, timeout: 60_000 }, async () => {
   assert.deepEqual(await client.request("ping", "ping"), ["pong"]);
 });
 
-test("engine loads config.yaml with both models", { skip }, async () => {
-  const update = await client.waitForEvent(
-    (m) => m.messageType === "configUpdate",
-  );
-  const config = update.data.result.config;
-  assert.ok(
-    config,
-    `config failed: ${JSON.stringify(update.data.result.errors)}`,
-  );
-  assert.deepEqual(
-    config.modelsByRole.chat.map((m) => m.title),
-    ["chat"],
-  );
-});
+test(
+  "engine loads config.yaml with both models",
+  { skip, timeout: 120_000 },
+  async () => {
+    const update = await client.waitForEvent(
+      (m) => m.messageType === "configUpdate",
+      { label: "configUpdate" },
+    );
+    const config = update.data.result.config;
+    assert.ok(
+      config,
+      `config failed: ${JSON.stringify(update.data.result.errors)}`,
+    );
+    assert.deepEqual(
+      config.modelsByRole.chat.map((m) => m.title),
+      ["chat"],
+    );
+    if (embedModel) {
+      assert.deepEqual(
+        config.modelsByRole.embed.map((m) => m.title),
+        ["embed"],
+      );
+    }
+  },
+);
 
 test(
   "engine indexes the workspace with sqlite, lancedb and ollama embeddings",
-  { skip, timeout: 300_000 },
+  { skip: indexSkip, timeout: 330_000 },
   async () => {
     const done = client.waitForEvent(
       (m) =>
         m.messageType === "indexProgress" &&
         ["done", "failed"].includes(m.data.status),
+      { timeoutMs: 300_000, label: "indexProgress done/failed" },
     );
     await client.request("index/forceReIndex", undefined);
     const progress = await done;
@@ -261,13 +433,19 @@ test(
 
 test(
   "engine streams a chat reply from ollama",
-  { skip, timeout: 300_000 },
+  { skip, timeout: 330_000 },
   async () => {
-    const chunks = await client.request("llm/streamChat", {
-      title: "chat",
-      completionOptions: { maxTokens: 2000 },
-      messages: [{ role: "user", content: "Reply with the single word PONG." }],
-    });
+    const chunks = await client.request(
+      "llm/streamChat",
+      {
+        title: "chat",
+        completionOptions: { maxTokens: 2000 },
+        messages: [
+          { role: "user", content: "Reply with the single word PONG." },
+        ],
+      },
+      chatModel ? 300_000 : 30_000,
+    );
     const text = chunks
       .filter(Boolean)
       .flatMap((c) => (Array.isArray(c) ? c : [c]))
@@ -279,7 +457,7 @@ test(
 
 test(
   "engine tools read, search and write files and run git and commands",
-  { skip, timeout: 60_000 },
+  { skip, timeout: 120_000 },
   async () => {
     const [read] = await client.request(
       "tools/call",
@@ -342,78 +520,108 @@ test(
   },
 );
 
-test("engine answers IDE requests from the GUI", { skip }, async () => {
-  const [content] = await client.request("readFile", {
-    filepath: pathToFileURL(join(workspace, "calc.py")).href,
-  });
-  assert.match(content, /def add/);
-});
+test(
+  "engine answers IDE requests from the GUI",
+  { skip, timeout: 60_000 },
+  async () => {
+    const [content] = await client.request("readFile", {
+      filepath: pathToFileURL(join(workspace, "calc.py")).href,
+    });
+    assert.match(content, /def add/);
+  },
+);
 
-test("engine applies, accepts and rejects edits", { skip }, async () => {
-  const file = join(workspace, "calc.py");
-  const original = readFileSync(file, "utf8");
-  const fixed = original.replace("a - b", "a + b");
-  const states = (streamId, status) =>
-    client.waitForEvent(
-      (m) =>
-        m.messageType === "updateApplyState" &&
-        m.data.streamId === streamId &&
-        m.data.status === status,
-    );
+test(
+  "engine applies, accepts and rejects edits",
+  { skip, timeout: 120_000 },
+  async () => {
+    const file = join(workspace, "calc.py");
+    const original = readFileSync(file, "utf8");
+    const fixed = original.replace("a - b", "a + b");
+    const states = (streamId, status) =>
+      client.waitForEvent(
+        (m) =>
+          m.messageType === "updateApplyState" &&
+          m.data.streamId === streamId &&
+          m.data.status === status,
+        { label: `updateApplyState ${streamId}/${status}` },
+      );
 
-  await client.request("applyToFile", {
-    streamId: "accept",
-    filepath: "calc.py",
-    text: fixed,
-    isSearchAndReplace: true,
-  });
-  const done = await states("accept", "done");
-  assert.equal(done.data.fileContent, fixed);
-  assert.equal(readFileSync(file, "utf8"), original);
-  await client.request("acceptDiff", { streamId: "accept" });
-  await states("accept", "closed");
-  assert.equal(readFileSync(file, "utf8"), fixed);
+    await client.request("applyToFile", {
+      streamId: "accept",
+      filepath: "calc.py",
+      text: fixed,
+      isSearchAndReplace: true,
+    });
+    const done = await states("accept", "done");
+    assert.equal(done.data.fileContent, fixed);
+    assert.equal(readFileSync(file, "utf8"), original);
+    await client.request("acceptDiff", { streamId: "accept" });
+    await states("accept", "closed");
+    assert.equal(readFileSync(file, "utf8"), fixed);
 
-  await client.request("applyToFile", {
-    streamId: "reject",
-    filepath: "calc.py",
-    text: "broken\n",
-    isSearchAndReplace: true,
-  });
-  await states("reject", "done");
-  await client.request("rejectDiff", { streamId: "reject" });
-  await states("reject", "closed");
-  assert.equal(readFileSync(file, "utf8"), fixed);
-});
+    await client.request("applyToFile", {
+      streamId: "reject",
+      filepath: "calc.py",
+      text: "broken\n",
+      isSearchAndReplace: true,
+    });
+    await states("reject", "done");
+    await client.request("rejectDiff", { streamId: "reject" });
+    await states("reject", "closed");
+    assert.equal(readFileSync(file, "utf8"), fixed);
+  },
+);
 
 test(
   "engine asks before connecting MCP servers from workspace files",
-  { skip },
+  { skip, timeout: 180_000 },
   async () => {
-    const isServer = (name) => (server) => server.name === name;
-    for (const name of ["echo", "echo-yaml"]) {
-      const prompt = await client.waitForEvent(
-        (m) => m.messageType === "showToast" && m.data[1].includes(`"${name}"`),
+    // Prompts were auto-answered on arrival (see maybeAnswerTrustPrompt);
+    // wait for any still outstanding, then assert on the recorded ones.
+    for (const name of TRUSTED_SERVERS) {
+      await client.waitForEvent(
+        (m) =>
+          m.messageType === "showToast" &&
+          Array.isArray(m.data) &&
+          m.data[1]?.includes(`"${name}"`),
+        { label: `MCP trust prompt for "${name}"` },
       );
-      assert.deepEqual(prompt.data.slice(2), ["Allow", "Don't allow"]);
-      assert.ok(prompt.data[1].includes("mcp-echo.mjs"));
-      assert.ok(
-        !client.events.some((m) =>
-          m.data?.result?.config?.mcpServerStatuses?.some(isServer(name)),
-        ),
-      );
-      client.send("showToast", "Allow", prompt.messageId);
     }
-    const update = await client.waitForEvent((m) =>
-      ["echo", "echo-yaml"].every((name) =>
-        m.data?.result?.config?.mcpServerStatuses?.some(
-          (server) => server.name === name && server.status === "connected",
+    for (const name of TRUSTED_SERVERS) {
+      const prompts = client.trustPrompts.filter((p) => p.name === name);
+      assert.equal(
+        prompts.length,
+        1,
+        `expected exactly one trust prompt for "${name}"\n${client.diagnostics()}`,
+      );
+      const [prompt] = prompts;
+      assert.deepEqual(prompt.message.data.slice(2), [
+        "Allow",
+        "Don't allow",
+      ]);
+      assert.ok(prompt.message.data[1].includes("mcp-echo.mjs"));
+      assert.ok(
+        prompt.notStartedAtArrival,
+        `"${name}" was already listed in mcpServerStatuses before its ` +
+          `trust prompt was answered\n${client.diagnostics()}`,
+      );
+    }
+    const update = await client.waitForEvent(
+      (m) =>
+        TRUSTED_SERVERS.every((name) =>
+          m.data?.result?.config?.mcpServerStatuses?.some(
+            (server) => server.name === name && server.status === "connected",
+          ),
         ),
-      ),
+      {
+        timeoutMs: 120_000,
+        label: "configUpdate with echo and echo-yaml connected",
+      },
     );
-    for (const name of ["echo", "echo-yaml"]) {
+    for (const name of TRUSTED_SERVERS) {
       const server = update.data.result.config.mcpServerStatuses.find(
-        isServer(name),
+        (s) => s.name === name,
       );
       assert.deepEqual(
         server.tools.map((tool) => tool.name),
