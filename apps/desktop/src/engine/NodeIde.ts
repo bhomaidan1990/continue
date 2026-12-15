@@ -46,8 +46,7 @@ async function run(
     args,
     cwd,
     allowWorkspaceExecutable: true,
-    maxOutputBytesPerStream:
-      PROCESS_EXECUTION_LIMITS.maxOutputBytesPerStream,
+    maxOutputBytesPerStream: PROCESS_EXECUTION_LIMITS.maxOutputBytesPerStream,
     context: { permissionMode: "argv", approver: "internal" },
   });
   return {
@@ -109,16 +108,14 @@ export class NodeIde extends FileSystemIde {
     const entries = await listAuthorized(this.fsPolicy, dir);
     return entries
       .filter((entry) => !this.fsPolicy.isHiddenEntryName(entry.name))
-      .map(
-        (entry): [string, FileType] => [
-          entry.name,
-          entry.isDirectory()
-            ? (2 as FileType.Directory)
-            : entry.isSymbolicLink()
-              ? (64 as FileType.SymbolicLink)
-              : (1 as FileType.File),
-        ],
-      );
+      .map((entry): [string, FileType] => [
+        entry.name,
+        entry.isDirectory()
+          ? (2 as FileType.Directory)
+          : entry.isSymbolicLink()
+            ? (64 as FileType.SymbolicLink)
+            : (1 as FileType.File),
+      ]);
   }
 
   async fileExists(fileUri: string): Promise<boolean> {

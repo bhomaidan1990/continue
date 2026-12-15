@@ -30,7 +30,13 @@ test("accepts current traffic and stamped envelope", () => {
 });
 
 test("rejects malformed", () => {
-  for (const raw of ["not json", "{}", '{"messageType":1,"messageId":"x"}', 42, null]) {
+  for (const raw of [
+    "not json",
+    "{}",
+    '{"messageType":1,"messageId":"x"}',
+    42,
+    null,
+  ]) {
     const r = validateEnvelope(raw as any);
     assert.equal(r.ok, false, String(raw));
     if (!r.ok) assert.equal(r.reason, "malformed");
@@ -53,17 +59,24 @@ test("rejects unsupported version and stale generation and wrong workspace", () 
   );
   assert.equal(g.ok, false);
   if (!g.ok) assert.equal(g.reason, "stale-generation");
-  const w = validateEnvelope({ ...good, workspaceId: "a" }, { workspaceId: "b" });
+  const w = validateEnvelope(
+    { ...good, workspaceId: "a" },
+    { workspaceId: "b" },
+  );
   assert.equal(w.ok, false);
   if (!w.ok) assert.equal(w.reason, "wrong-workspace");
 });
 
 test("handshake fail-closed", () => {
   assert.equal(
-    checkHandshake({ schemaVersion: IPC_SCHEMA_VERSION, engineGeneration: 1 }).ok,
+    checkHandshake({ schemaVersion: IPC_SCHEMA_VERSION, engineGeneration: 1 })
+      .ok,
     true,
   );
-  assert.equal(checkHandshake({ schemaVersion: 2, engineGeneration: 1 }).ok, false);
+  assert.equal(
+    checkHandshake({ schemaVersion: 2, engineGeneration: 1 }).ok,
+    false,
+  );
   assert.equal(checkHandshake({}).ok, false);
   assert.equal(checkHandshake(null).ok, false);
 });

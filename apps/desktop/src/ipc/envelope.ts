@@ -117,9 +117,7 @@ export function stampEnvelope<T extends object>(
     ...(ctx.engineGeneration !== undefined
       ? { engineGeneration: ctx.engineGeneration }
       : {}),
-    ...(ctx.workspaceId !== undefined
-      ? { workspaceId: ctx.workspaceId }
-      : {}),
+    ...(ctx.workspaceId !== undefined ? { workspaceId: ctx.workspaceId } : {}),
   };
 }
 

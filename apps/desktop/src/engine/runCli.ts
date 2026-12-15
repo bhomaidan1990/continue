@@ -39,9 +39,11 @@ export async function runHeadlessCli(argv: string[]): Promise<number> {
     ? createMockExecutor()
     : {
         label: "config",
-        async execute(input: Parameters<
-          ReturnType<typeof createConfigExecutor>["execute"]
-        >[0]) {
+        async execute(
+          input: Parameters<
+            ReturnType<typeof createConfigExecutor>["execute"]
+          >[0],
+        ) {
           const [
             { ConfigHandler },
             { LLMLogger },
@@ -56,10 +58,9 @@ export async function runHeadlessCli(argv: string[]): Promise<number> {
           const ide = new NodeIde(
             pathToFileURL(resolve(input.workspaceDir ?? workspaceDir)).href,
           );
-          return createConfigExecutor(
-            new ConfigHandler(ide, new LLMLogger()),
-            { untrustedMcpServers: getUntrustedWorkspaceServers },
-          ).execute(input);
+          return createConfigExecutor(new ConfigHandler(ide, new LLMLogger()), {
+            untrustedMcpServers: getUntrustedWorkspaceServers,
+          }).execute(input);
         },
       };
   const result = await runSchedulerCli(argv, { store, executor });

@@ -102,10 +102,7 @@ export function buildSessionIndexEntry(
       if (!text) {
         continue;
       }
-      const slice = text.slice(
-        0,
-        MAX_INDEXED_CHARS_PER_SESSION - bodyChars,
-      );
+      const slice = text.slice(0, MAX_INDEXED_CHARS_PER_SESSION - bodyChars);
       bodyParts.push(slice);
       bodyChars += slice.length;
       if (bodyChars >= MAX_INDEXED_CHARS_PER_SESSION) {

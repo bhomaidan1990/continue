@@ -25,15 +25,15 @@ runs did not apply recipe model/MCP/mode through a bounded process path.
    `executeArgv`/`executeRawShell`. Main injects the native confirmation
    dialog, the headless-engine launch command, and audit logging.
 2. **Terminal panel** in the workbench (bottom row, Ctrl+`, palette,
-   View menu, topbar button; `data-testid="shell-panel"` etc.) with
-   three modes: argv (default), raw shell, recipe. Run/Cancel, status
-   line (exit/killed, duration, truncation), capped output rendered as
-   text. IPC: `shell:runArgv`, `shell:runRawShell`,
-   `shell:launchRecipe`, `shell:cancel`, `shell:started` (runId for
+View menu, topbar button; `data-testid="shell-panel"`etc.) with
+three modes: argv (default), raw shell, recipe. Run/Cancel, status
+line (exit/killed, duration, truncation), capped output rendered as
+text. IPC:`shell:runArgv`, `shell:runRawShell`,
+`shell:launchRecipe`, `shell:cancel`, `shell:started` (runId for
    Cancel). Only the workbench preload exposes these.
 3. **Recipe launch** as argv execution of the headless engine:
    `engine.cjs run --recipe <path> --workspace <root> --json
-   [--model m] [--param k=v ...]`, same caps/cancel/audit as the panel.
+[--model m] [--param k=v ...]`, same caps/cancel/audit as the panel.
 
 ## Trust rules (deny-tested)
 

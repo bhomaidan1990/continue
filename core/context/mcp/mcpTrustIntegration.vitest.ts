@@ -247,19 +247,16 @@ describe("MCP trust integration (workspace .mcp.json lifecycle)", () => {
     await flushPrompts();
     const { allowed } = await loadAndFilter();
     expect(allowed).toHaveLength(1);
-    MCPManagerSingleton.getInstance().createConnection(
-      serverName,
-      allowed[0],
-    );
+    MCPManagerSingleton.getInstance().createConnection(serverName, allowed[0]);
 
     await setMcpServerTrust(serverName, false, {
       trustStorePath: trustStore,
       disabledStorePath: disabledStore,
     });
     expect(isMcpServerDisabled(serverName, disabledStore)).toBe(true);
-    expect(
-      MCPManagerSingleton.getInstance().connections.has(serverName),
-    ).toBe(false);
+    expect(MCPManagerSingleton.getInstance().connections.has(serverName)).toBe(
+      false,
+    );
 
     const afterRevoke = await loadAndFilter();
     await new Promise((resolve) => setImmediate(resolve));
@@ -314,9 +311,9 @@ describe("MCP trust integration (workspace .mcp.json lifecycle)", () => {
     expect(errors.join("\n")).toContain("untrusted workspace server");
     expect(errors.join("\n")).toContain("will not be started or trusted");
     expect(errors.join("\n")).toContain("never imply autonomous");
-    expect(() =>
-      assertUnattendedRecipeAllowed(recipe, { config }),
-    ).toThrow(/untrusted/);
+    expect(() => assertUnattendedRecipeAllowed(recipe, { config })).toThrow(
+      /untrusted/,
+    );
     // The denied run must not have trusted or started anything.
     expect(MCPManagerSingleton.getInstance().connections.size).toBe(0);
     expect(fs.existsSync(trustStore)).toBe(false);
@@ -328,9 +325,12 @@ describe("MCP trust integration (workspace .mcp.json lifecycle)", () => {
       "name: chat\nmodel: Local\nmode: chat\nmcpServers: []\nprompt: hi\n",
     );
     expect(
-      assertUnattendedRecipeAllowed(resolveRunRecipe({ recipePath: chatPath }), {
-        config,
-      }),
+      assertUnattendedRecipeAllowed(
+        resolveRunRecipe({ recipePath: chatPath }),
+        {
+          config,
+        },
+      ),
     ).toBe("Local");
   });
 });
@@ -405,9 +405,7 @@ describe("permission bypass integration (trust/pinning -> mode -> audit gate)", 
         outcome: "auto-approved",
         downgraded: false,
       });
-      expect(fs.readFileSync(auditFile, "utf8")).not.toContain(
-        "secret-value",
-      );
+      expect(fs.readFileSync(auditFile, "utf8")).not.toContain("secret-value");
 
       // Corrupt the log: the next auto-approval must degrade to ask.
       fs.appendFileSync(auditFile, "{tampered\n");
@@ -486,9 +484,7 @@ describe("subagent cancellation integration (parent Stop -> durable audit)", () 
       expect(listed.entries).toHaveLength(1);
       expect(listed.entries[0].reason).toBe("subagent-cancelled");
       expect(listed.entries[0].outcome).toBe("denied");
-      expect(fs.readFileSync(auditFile, "utf8")).not.toContain(
-        "secret-value",
-      );
+      expect(fs.readFileSync(auditFile, "utf8")).not.toContain("secret-value");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

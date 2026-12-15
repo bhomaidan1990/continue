@@ -639,11 +639,13 @@ export function executeRawShell(
       timestamp: new Date().toISOString(),
       mode: "raw-shell",
       executable: process.platform === "win32" ? "cmd.exe" : "/bin/sh",
-      argv: ["-c", `[raw shell command redacted, ${(options.command ?? "").length} chars]`],
+      argv: [
+        "-c",
+        `[raw shell command redacted, ${(options.command ?? "").length} chars]`,
+      ],
       cwd: options.cwd,
       envNamesGranted: [],
-      timeoutMs:
-        options.timeoutMs ?? PROCESS_EXECUTION_LIMITS.defaultTimeoutMs,
+      timeoutMs: options.timeoutMs ?? PROCESS_EXECUTION_LIMITS.defaultTimeoutMs,
       maxOutputBytesPerStream:
         options.maxOutputBytesPerStream ??
         PROCESS_EXECUTION_LIMITS.defaultMaxOutputBytesPerStream,
@@ -665,7 +667,11 @@ export function executeRawShell(
           args: ["/d", "/s", "/c", options.command],
           mode: "raw-shell",
         }
-      : { executable: "/bin/sh", args: ["-c", options.command], mode: "raw-shell" };
+      : {
+          executable: "/bin/sh",
+          args: ["-c", options.command],
+          mode: "raw-shell",
+        };
   // The shell binary itself is fixed, not workspace-chosen.
   return runPrepared(prepared, { ...options, allowWorkspaceExecutable: true });
 }

@@ -192,10 +192,7 @@ export async function writeAuthorizedText(
     }
     const handle = await open(
       tmp,
-      constants.O_CREAT |
-        constants.O_EXCL |
-        constants.O_WRONLY |
-        O_NOFOLLOW,
+      constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | O_NOFOLLOW,
       0o600,
     );
     try {

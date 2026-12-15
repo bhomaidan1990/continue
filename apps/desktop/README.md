@@ -104,7 +104,7 @@ node scripts/build-desktop.mjs --dist
 cd apps/desktop && npm run dist
 ```
 
-This writes the installer for the current OS to `dist/`: a deb on Linux, an .exe on Windows, a .dmg on macOS. The version is stamped from git tags by `scripts/desktop-version.mjs` (or `DESKTOP_VERSION` in the release workflow) and floored at major 2: the historical `desktop-v0.10.0` tag stamps `2.10.0`, and builds ahead of a tag stamp a `-dev.<count>` prerelease of the next patch. There is no `0.0.1` placeholder artifact. The app ships with `asar: true`; native modules, models, wasm and worker files are `asarUnpack`ed so they remain real files.
+This writes the installer for the current OS to `dist/`: a deb on Linux and an .exe on Windows (no AppImage or macOS release). The version is stamped from git tags by `scripts/desktop-version.mjs` (or `DESKTOP_VERSION` in the release workflow) and floored at major 2: the historical `desktop-v0.10.0` tag stamps `2.10.0`, and builds ahead of a tag stamp a `-dev.<count>` prerelease of the next patch. There is no `0.0.1` placeholder artifact. The app ships with `asar: true`; native modules, models, wasm and worker files are `asarUnpack`ed so they remain real files.
 
 ## Tests
 

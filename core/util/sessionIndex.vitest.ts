@@ -45,7 +45,11 @@ describe("SessionSearchIndex", () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "continue-session-index-"));
     indexPath = path.join(dir, "search-index.json");
     sessions = {
-      a: makeSession("a", "Fixing the parser", "The tokenizer chokes on umlauts; fixed the tokenizer"),
+      a: makeSession(
+        "a",
+        "Fixing the parser",
+        "The tokenizer chokes on umlauts; fixed the tokenizer",
+      ),
       b: makeSession("b", "Lunch ideas", "What about tokenizer soup?"),
       c: makeSession("c", "Unrelated", "hello world"),
     };

@@ -63,9 +63,9 @@ export class SqliteDb {
     // Migration for DBs created before owner tokens: additive column only,
     // so older engines sharing the DB keep working (their rows have a NULL
     // owner and can only be cleared via the stale-steal path).
-    const lockColumns = (await db.all(
-      `PRAGMA table_info(indexing_lock)`,
-    )) as { name: string }[];
+    const lockColumns = (await db.all(`PRAGMA table_info(indexing_lock)`)) as {
+      name: string;
+    }[];
     if (!lockColumns.some((c) => c.name === "owner")) {
       await db.exec(`ALTER TABLE indexing_lock ADD COLUMN owner STRING`);
     }
@@ -166,7 +166,8 @@ export class SqliteDb {
   static async close(): Promise<void> {
     const promise = SqliteDb.dbPromise;
     SqliteDb.dbPromise = null;
-    const db = SqliteDb.db ?? (promise ? await promise.catch(() => null) : null);
+    const db =
+      SqliteDb.db ?? (promise ? await promise.catch(() => null) : null);
     SqliteDb.db = null;
     if (db) {
       await db.close().catch(() => undefined);

@@ -5,10 +5,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { runSchedulerCli } from "./cli";
-import {
-  resolveRunRecipe,
-  validateUnattendedRecipe,
-} from "./recipeApply";
+import { resolveRunRecipe, validateUnattendedRecipe } from "./recipeApply";
 import { createConfigExecutor, createMockExecutor } from "./runner";
 import { SchedulerStore } from "./store";
 
@@ -135,9 +132,7 @@ describe("fail-closed deny cases", () => {
       deps(),
     );
     expect(result.exitCode).toBe(1);
-    expect(JSON.parse(result.stdout).error).toMatch(
-      /never imply autonomous/,
-    );
+    expect(JSON.parse(result.stdout).error).toMatch(/never imply autonomous/);
   });
 
   it("mode: autonomous is rejected at parse time", async () => {
@@ -202,9 +197,7 @@ describe("fail-closed deny cases", () => {
       deps(executor),
     );
     expect(result.exitCode).toBe(1);
-    expect(JSON.parse(result.stdout).error).toMatch(
-      /do not execute MCP tools/,
-    );
+    expect(JSON.parse(result.stdout).error).toMatch(/do not execute MCP tools/);
   });
 
   it("recipe defining an MCP server (command:) is rejected", async () => {

@@ -70,7 +70,13 @@ test("argv run: metacharacters are inert args, cwd confined to workspace", async
   const manager = new ShellRunManager();
   const outcome = await manager.startArgv(ws, {
     executable: node,
-    args: ["-e", "console.log(JSON.stringify(process.argv.slice(1)))", "; rm -rf /", "$(id)", "a|b"],
+    args: [
+      "-e",
+      "console.log(JSON.stringify(process.argv.slice(1)))",
+      "; rm -rf /",
+      "$(id)",
+      "a|b",
+    ],
   }).done;
   assert.equal(outcome.kind, "argv");
   assert.equal(outcome.exitCode, 0);

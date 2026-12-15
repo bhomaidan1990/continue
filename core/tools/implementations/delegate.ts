@@ -217,7 +217,6 @@ export function mergeToolCallDeltas(
   return calls;
 }
 
-
 /**
  * Active delegate trees in this core process, keyed by tree id.
  * Parent Stop reaches children two ways, both ending here:

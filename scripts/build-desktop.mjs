@@ -132,7 +132,7 @@ function runStep(step) {
       cwd: step.cwd,
       stdio: "inherit",
       env: { ...process.env, ...step.env },
-      shell: process.platform === "win32",
+      shell: process.platform === "win32" && step.cmd.endsWith(".cmd"),
     });
     child.on("error", reject);
     child.on("close", (code) =>

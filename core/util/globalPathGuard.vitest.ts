@@ -7,7 +7,9 @@ import { assertSafeSessionId, resolveWithinRoot } from "./globalPathGuard";
 
 describe("assertSafeSessionId", () => {
   test("accepts ordinary ids", () => {
-    expect(() => assertSafeSessionId("550e8400-e29b-41d4-a716-446655440000")).not.toThrow();
+    expect(() =>
+      assertSafeSessionId("550e8400-e29b-41d4-a716-446655440000"),
+    ).not.toThrow();
   });
 
   test.each(["../secret", "..\\secret", "a/b", "a\\b", "..", ".", "", "x\0y"])(
@@ -39,7 +41,9 @@ describe("resolveWithinRoot", () => {
   });
 
   test("inside path resolves", () => {
-    expect(resolveWithinRoot(root, "abc.json")).toBe(path.join(root, "abc.json"));
+    expect(resolveWithinRoot(root, "abc.json")).toBe(
+      path.join(root, "abc.json"),
+    );
   });
 
   test("dot-dot escape throws", () => {

@@ -298,9 +298,9 @@ describe("CodebaseIndexer", () => {
     test("should call messenger with progress updates when refreshing codebase index", async () => {
       jest
         .spyOn(codebaseIndexer as any, "refreshDirs")
-        .mockImplementation((async function* () {
+        .mockImplementation(async function* () {
           yield { status: "done", progress: 1, desc: "Completed" };
-        }) as any);
+        } as any);
 
       await codebaseIndexer.refreshCodebaseIndex([TEST_DIR]);
 
@@ -337,7 +337,7 @@ describe("CodebaseIndexer", () => {
       const signals: AbortSignal[] = [];
       jest
         .spyOn(codebaseIndexer as any, "refreshDirs")
-        .mockImplementation((async function* (
+        .mockImplementation(async function* (
           _paths: string[],
           signal: AbortSignal,
         ) {
@@ -353,7 +353,7 @@ describe("CodebaseIndexer", () => {
             return;
           }
           yield { status: "done", progress: 1, desc: "Completed" };
-        }) as any);
+        } as any);
 
       const first = codebaseIndexer.refreshCodebaseIndex([TEST_DIR]);
       // Wait until the first run is actually inside refreshDirs.

@@ -87,7 +87,10 @@ test("raw shell denied without explicit per-run user grant", async () => {
         command: "echo hi",
         cwd: ws,
         workspaceRoots: [ws],
-        permission: { kind: "raw-shell", grantedBy } as unknown as RawShellPermission,
+        permission: {
+          kind: "raw-shell",
+          grantedBy,
+        } as unknown as RawShellPermission,
       }),
       denied,
     );
@@ -162,7 +165,10 @@ test("output is bounded with truncation marker; total bytes counted", async () =
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdoutBytes, 100000);
   assert.equal(result.truncated.stdout, true);
-  assert.ok(result.stdout.length < 1100, `stdout length ${result.stdout.length}`);
+  assert.ok(
+    result.stdout.length < 1100,
+    `stdout length ${result.stdout.length}`,
+  );
   assert.match(result.stdout, /\[output truncated at 1000 bytes\]$/);
 });
 

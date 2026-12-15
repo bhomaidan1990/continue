@@ -440,10 +440,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     { parentToolCallId?: string } | undefined,
     { cancelled: number },
   ];
-  "subagent/cards": [
-    { sessionId?: string } | undefined,
-    SubagentCardRecord[],
-  ];
+  "subagent/cards": [{ sessionId?: string } | undefined, SubagentCardRecord[]];
   "subagent/cards/clear": [undefined, void];
   "clipboardCache/add": [{ content: string }, void];
   isItemTooBig: [{ item: ContextItemWithId }, boolean];

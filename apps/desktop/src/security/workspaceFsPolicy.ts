@@ -112,9 +112,7 @@ export interface WorkspaceFsPolicy {
  * denylist still blocks `.env`, `trustedMcpServers.json`, etc. inside it.
  */
 export function defaultContinueReadRoots(): string[] {
-  return [
-    process.env.CONTINUE_GLOBAL_DIR ?? path.join(homedir(), ".continue"),
-  ];
+  return [process.env.CONTINUE_GLOBAL_DIR ?? path.join(homedir(), ".continue")];
 }
 
 // ---------------------------------------------------------------------------
@@ -174,10 +172,7 @@ function normalizeSegment(segment: string, platform: NodeJS.Platform): string {
   return normalized;
 }
 
-function splitSegments(
-  target: string,
-  platform: NodeJS.Platform,
-): string[] {
+function splitSegments(target: string, platform: NodeJS.Platform): string[] {
   const separators = platform === "win32" ? /[\\/]+/ : /\/+/;
   return target.split(separators).filter((part) => part !== "" && part !== ".");
 }
@@ -334,11 +329,7 @@ function canonicalize(absolutePath: string): string {
 
 function relativeInside(root: string, target: string): string | null {
   const rel = path.relative(root, target);
-  if (
-    rel === ".." ||
-    rel.startsWith(".." + path.sep) ||
-    path.isAbsolute(rel)
-  ) {
+  if (rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) {
     return null;
   }
   return rel;
@@ -411,9 +402,7 @@ export function createWorkspaceFsPolicy(
     }
     const roots: RegisteredRoot[] = [
       workspace,
-      ...(options.readOnlyRoots ?? []).map((root) =>
-        registerRoot(root, true),
-      ),
+      ...(options.readOnlyRoots ?? []).map((root) => registerRoot(root, true)),
     ].filter((root) => root.canonical !== null);
 
     const isRelative = !path.isAbsolute(plain!);

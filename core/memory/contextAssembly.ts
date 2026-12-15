@@ -36,11 +36,7 @@ function sanitizeFactText(text: string): string {
   // One bullet per fact: collapse newlines so a fact cannot forge its own
   // heading/block (including a fake MEMORY_BLOCK_HEADING that would make
   // a later pass think memory was already injected).
-  return text
-    .replace(/\s+/g, " ")
-    .split(MEMORY_BLOCK_HEADING)
-    .join("")
-    .trim();
+  return text.replace(/\s+/g, " ").split(MEMORY_BLOCK_HEADING).join("").trim();
 }
 
 /**

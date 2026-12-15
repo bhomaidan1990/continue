@@ -6,11 +6,7 @@ export default defineConfig({
   // re-registers N-API modules in the same process, which aborts with
   // Napi::Error on some platforms (seen on ai-pc after 2 files).
   ssr: {
-    external: [
-      "@vscode/sqlite3",
-      "@lancedb/lancedb",
-      "onnxruntime-node",
-    ],
+    external: ["@vscode/sqlite3", "@lancedb/lancedb", "onnxruntime-node"],
   },
   test: {
     globalSetup: "./test/vitest.global-setup.ts",
