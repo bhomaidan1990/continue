@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 
 import { fileURLToPath } from "node:url";
+import { normalizeBranchTag } from "../context/retrieval/branchTags.js";
 import {
   DocumentSymbol,
   FileStatsMap,
@@ -124,7 +125,9 @@ class FileSystemIde implements IDE {
     return [
       {
         artifactId,
-        branch: await this.getBranch(directory),
+        // Must match the tag the indexer writes (empty branch -> "NONE"),
+        // otherwise lookups by tag miss everything that was indexed.
+        branch: normalizeBranchTag(await this.getBranch(directory)),
         directory,
       },
     ];
