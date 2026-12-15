@@ -263,6 +263,7 @@ describe("streamResponseThunk - tool calls", () => {
       "session/setInlineErrorMessage",
       "session/setIsPruned",
       "session/setContextPercentage",
+      "session/setContextBreakdown",
       "symbols/updateFromContextItems/fulfilled",
       "session/streamUpdate",
       "session/streamUpdate",
@@ -283,6 +284,7 @@ describe("streamResponseThunk - tool calls", () => {
       "session/setInlineErrorMessage",
       "session/setIsPruned",
       "session/setContextPercentage",
+      "session/setContextBreakdown",
       "session/streamUpdate",
       "session/addPromptCompletionPair",
       "session/setInactive",
@@ -749,6 +751,10 @@ describe("streamResponseThunk - tool calls", () => {
       {
         type: "session/setContextPercentage",
         payload: 0.9,
+      },
+      {
+        type: "session/setContextBreakdown",
+        payload: undefined,
       },
       {
         type: "symbols/updateFromContextItems/fulfilled",
@@ -1305,6 +1311,10 @@ describe("streamResponseThunk - tool calls", () => {
         payload: 0.85,
       },
       {
+        type: "session/setContextBreakdown",
+        payload: undefined,
+      },
+      {
         type: "symbols/updateFromContextItems/fulfilled",
         meta: {
           arg: [],
@@ -1599,6 +1609,10 @@ describe("streamResponseThunk - tool calls", () => {
       {
         type: "session/setContextPercentage",
         payload: 0.85,
+      },
+      {
+        type: "session/setContextBreakdown",
+        payload: undefined,
       },
       {
         type: "session/streamUpdate",
@@ -1904,7 +1918,7 @@ describe("streamResponseThunk - tool calls", () => {
       initialState.ui.toolSettings = {
         [terminalName]: "allowedWithoutPermission",
       };
-      initialState.config.config.tools = [grepTool];
+      initialState.config.config.tools = [terminalTool];
       const mockStore = createMockStore(initialState);
 
       const mockIdeMessenger = mockStore.mockIdeMessenger;
@@ -2206,7 +2220,7 @@ describe("streamResponseThunk - tool calls", () => {
       const initialState = getRootStateWithClaude();
       initialState.config.config.tools = [terminalTool];
       initialState.ui.toolSettings = {
-        runTerminalCommand: "allowedWithPermission",
+        [terminalName]: "allowedWithPermission",
       };
       const mockStoreWithTerminalTool = createMockStore(initialState);
 
@@ -2261,7 +2275,7 @@ describe("streamResponseThunk - tool calls", () => {
                 id: "tool-call-eval",
                 type: "function",
                 function: {
-                  name: "runTerminalCommand",
+                  name: terminalName,
                   arguments: JSON.stringify({ command: 'eval "echo hello"' }),
                 },
               },

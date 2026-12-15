@@ -69,10 +69,12 @@ Requires Node.js 24.24.0 (see `.nvmrc`). The order matters: the gui build needs 
 
 ```bash
 node scripts/build-packages.js
-(cd core && npm ci)
-(cd gui && npm ci && npm run build)
+# Serializes the native-module trees (core, apps/desktop) under a
+# machine-wide flock; parallel `npm ci` corrupts the shared
+# ~/.cache/node-gyp header cache. See scripts/ci-local.sh.
+scripts/ci-local.sh
+(cd gui && npm run build)
 cd apps/desktop
-npm ci
 npm run build
 npm start -- /path/to/workspace
 ```
@@ -110,7 +112,7 @@ npm run test:engine
 xvfb-run -a npm run test:shell
 ```
 
-Both suites need a running Ollama and skip otherwise. `test:engine` also needs an embedding model (`ollama pull nomic-embed-text`); without one it skips every test. They pick the first chat and embedding models from `ollama list`. Set `TEST_CHAT_MODEL` and `TEST_EMBED_MODEL` to pin small, fast models, for example `TEST_CHAT_MODEL=qwen2.5-coder:1.5b`.
+`test:shell` uses a deterministic fake provider (`provider: mock`) by default and needs no Ollama; it submits chat via the submit button rather than a synthetic Enter key. Set `TEST_OLLAMA=1` to run it against the first chat model on `OLLAMA_HOST`, or pin one with `TEST_CHAT_MODEL`. `test:engine` still needs a running Ollama with a chat and an embedding model (`ollama pull nomic-embed-text`) and skips otherwise; set `TEST_CHAT_MODEL` and `TEST_EMBED_MODEL` to pin small, fast models, for example `TEST_CHAT_MODEL=qwen2.5-coder:1.5b`.
 
 Codebase indexing in the app needs a model with the `embed` role in `config.yaml`: either an Ollama embedding model or `provider: transformers.js`, which uses the bundled all-MiniLM-L6-v2 and needs no download.
 

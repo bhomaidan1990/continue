@@ -16,9 +16,19 @@ const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ollamaUrl = process.env.OLLAMA_HOST ?? "http://localhost:11434";
 const port = 9400 + Math.floor(Math.random() * 500);
 
+// Default: deterministic fake provider (core MockLLM, provider "mock"), so the
+// shell suite needs no Ollama, no model download and no idle-model warm-up.
+// Opt in to a real model with TEST_OLLAMA=1 (first chat model on OLLAMA_HOST)
+// or by pinning TEST_CHAT_MODEL.
+const useOllama =
+  process.env.TEST_OLLAMA === "1" || Boolean(process.env.TEST_CHAT_MODEL);
+const FAKE_REPLY = "BANANA";
+
 async function findChatModel() {
   try {
-    const response = await fetch(`${ollamaUrl}/api/tags`);
+    const response = await fetch(`${ollamaUrl}/api/tags`, {
+      signal: AbortSignal.timeout(5000),
+    });
     return (await response.json()).models
       .map((m) => m.name)
       .find((name) => !name.includes("embed"));
@@ -36,24 +46,39 @@ function hasCommand(command) {
   }
 }
 
-const chatModel = process.env.TEST_CHAT_MODEL ?? (await findChatModel());
+const chatModel = useOllama
+  ? (process.env.TEST_CHAT_MODEL ?? (await findChatModel()))
+  : undefined;
 const headless = !process.env.DISPLAY;
-const skip = !chatModel
-  ? "needs a running Ollama with a chat model"
-  : headless && !hasCommand("xvfb-run")
-    ? "needs a display or xvfb-run"
-    : false;
+const skip =
+  useOllama && !chatModel
+    ? "TEST_OLLAMA=1 needs a running Ollama with a chat model"
+    : headless && !hasCommand("xvfb-run")
+      ? "needs a display or xvfb-run"
+      : false;
 
 let root;
 let shell;
+let shellOutput = "";
 let cdp;
 let workbench;
 let workspace;
 
+function diagnostics(bodyText) {
+  const tail = shellOutput.slice(-4000);
+  return tail
+    ? `${bodyText}\n--- shell stdout/stderr (tail) ---\n${tail}`
+    : bodyText;
+}
+
 async function connect(urlPart) {
   for (let attempt = 0; attempt < 60; attempt++) {
     try {
-      const pages = await (await fetch(`http://localhost:${port}/json`)).json();
+      const pages = await (
+        await fetch(`http://localhost:${port}/json`, {
+          signal: AbortSignal.timeout(2000),
+        })
+      ).json();
       const page = pages.find(
         (p) => p.type === "page" && p.url.includes(urlPart),
       );
@@ -63,40 +88,79 @@ async function connect(urlPart) {
     } catch {}
     await new Promise((r) => setTimeout(r, 500));
   }
-  throw new Error("Electron window did not open");
+  throw new Error(`Electron window did not open: ${diagnostics("")}`);
 }
 
 async function openCdp(url) {
   const ws = new WebSocket(url);
   await new Promise((resolve, reject) => {
     ws.onopen = resolve;
-    ws.onerror = reject;
+    ws.onerror = () => reject(new Error("CDP websocket failed to open"));
   });
   let id = 0;
   const pending = new Map();
+  const rejectAll = (error) => {
+    for (const { reject, timer } of pending.values()) {
+      clearTimeout(timer);
+      reject(error);
+    }
+    pending.clear();
+  };
   ws.onmessage = (event) => {
     const message = JSON.parse(event.data);
-    pending.get(message.id)?.(message.result);
+    const entry = pending.get(message.id);
+    if (!entry) {
+      return;
+    }
+    pending.delete(message.id);
+    clearTimeout(entry.timer);
+    if (message.error) {
+      entry.reject(new Error(`CDP error: ${JSON.stringify(message.error)}`));
+    } else {
+      entry.resolve(message.result);
+    }
   };
-  const call = (method, params = {}) =>
-    new Promise((resolve) => {
-      pending.set(++id, resolve);
-      ws.send(JSON.stringify({ id, method, params }));
+  // A closed/errored socket must fail fast instead of leaving every pending
+  // call (and therefore the test) hanging until its outer timeout.
+  ws.onclose = () => rejectAll(new Error("CDP websocket closed"));
+  ws.onerror = () => rejectAll(new Error("CDP websocket error"));
+  const call = (method, params = {}, timeoutMs = 30000) =>
+    new Promise((resolve, reject) => {
+      const callId = ++id;
+      const timer = setTimeout(() => {
+        pending.delete(callId);
+        reject(new Error(`CDP ${method} timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+      pending.set(callId, { resolve, reject, timer });
+      ws.send(JSON.stringify({ id: callId, method, params }));
     });
   return {
     call,
     close: () => ws.close(),
-    evaluate: async (expression) =>
-      (await call("Runtime.evaluate", { expression, returnByValue: true }))
-        .result.value,
+    evaluate: async (expression) => {
+      const result = await call("Runtime.evaluate", {
+        expression,
+        returnByValue: true,
+      });
+      if (result.exceptionDetails) {
+        throw new Error(
+          `Runtime.evaluate failed: ${JSON.stringify(result.exceptionDetails).slice(0, 1000)}`,
+        );
+      }
+      return result.result.value;
+    },
   };
 }
 
 async function waitFor(check, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (await check()) {
-      return true;
+    try {
+      if (await check()) {
+        return true;
+      }
+    } catch {
+      // Page may still be loading/navigating; keep polling until deadline.
     }
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -116,6 +180,25 @@ before(async () => {
     join(workspace, "calc.py"),
     "def add(a, b):\n    return a - b\n",
   );
+  const modelLines = useOllama
+    ? [
+        "  - name: chat",
+        "    provider: ollama",
+        `    model: ${chatModel}`,
+        "    roles: [chat, apply]",
+      ]
+    : [
+        "  - name: chat",
+        "    provider: mock",
+        "    model: mock",
+        "    roles: [chat, apply]",
+        "    contextLength: 8192",
+        "    requestOptions:",
+        "      extraBodyProperties:",
+        "        chatStream:",
+        "          - - role: assistant",
+        `              content: ${FAKE_REPLY}`,
+      ];
   writeFileSync(
     join(globalDir, "config.yaml"),
     [
@@ -123,10 +206,7 @@ before(async () => {
       "version: 0.0.1",
       "schema: v1",
       "models:",
-      "  - name: chat",
-      "    provider: ollama",
-      `    model: ${chatModel}`,
-      "    roles: [chat, apply]",
+      ...modelLines,
       "",
     ].join("\n"),
   );
@@ -148,9 +228,16 @@ before(async () => {
     : electronArgs;
   shell = spawn(command, args, {
     env: { ...process.env, CONTINUE_GLOBAL_DIR: globalDir },
-    stdio: "ignore",
+    stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });
+  for (const stream of [shell.stdout, shell.stderr]) {
+    stream.on("data", (data) => {
+      shellOutput = (shellOutput + data.toString()).slice(-16000);
+    });
+    // Diagnostics only; never keep the test process alive for the shell.
+    stream.unref?.();
+  }
   cdp = await openCdp(await connect("gui/index.html"));
   workbench = await openCdp(await connect("workbench/index.html"));
 });
@@ -159,7 +246,11 @@ after(() => {
   cdp?.close();
   workbench?.close();
   if (shell) {
-    process.kill(-shell.pid);
+    try {
+      process.kill(-shell.pid);
+    } catch {
+      // Already exited.
+    }
   }
   if (root) {
     rmSync(root, { recursive: true, force: true });
@@ -174,7 +265,7 @@ test("shell loads the GUI with the configured model", { skip }, async () => {
       ),
     30000,
   );
-  assert.ok(loaded, await cdp.evaluate("document.body.innerText"));
+  assert.ok(loaded, diagnostics(await cdp.evaluate("document.body.innerText")));
 });
 
 test("shell sends a chat message and shows the reply", { skip }, async () => {
@@ -182,23 +273,51 @@ test("shell sends a chat message and shows the reply", { skip }, async () => {
   await cdp.call("Input.insertText", {
     text: "Reply with only the word banana in uppercase letters.",
   });
-  await cdp.call("Input.dispatchKeyEvent", {
-    type: "keyDown",
-    key: "Enter",
-    code: "Enter",
-    windowsVirtualKeyCode: 13,
-  });
-  await cdp.call("Input.dispatchKeyEvent", {
-    type: "keyUp",
-    key: "Enter",
-    code: "Enter",
-    windowsVirtualKeyCode: 13,
-  });
-  const replied = await waitFor(
-    () => cdp.evaluate(`/BAN+A+NA/.test(document.body.innerText)`),
-    300000,
+  // Submit via the button, not a synthetic Enter key event: CDP Enter
+  // dispatch intermittently never reaches TipTap's submit handler, leaving
+  // the prompt in the composer (the original shell flake).
+  const buttonReady = await waitFor(
+    () =>
+      cdp.evaluate(
+        `(() => { const b = document.querySelector('[data-testid="submit-input-button"]'); return !!b && !b.disabled; })()`,
+      ),
+    15000,
   );
-  assert.ok(replied, await cdp.evaluate("document.body.innerText"));
+  assert.ok(
+    buttonReady,
+    diagnostics(await cdp.evaluate("document.body.innerText")),
+  );
+  await cdp.evaluate(
+    `document.querySelector('[data-testid="submit-input-button"]').click()`,
+  );
+  // Distinguish "never submitted" (composer still holds the prompt) from
+  // "submitted but no reply yet".
+  const submitted = await waitFor(
+    () =>
+      cdp.evaluate(
+        `document.querySelector(".ProseMirror")?.textContent.trim() === ""`,
+      ),
+    15000,
+  );
+  assert.ok(
+    submitted,
+    `prompt was not submitted; composer still holds it:\n${diagnostics(
+      await cdp.evaluate("document.body.innerText"),
+    )}`,
+  );
+  const replied = await waitFor(
+    () =>
+      cdp.evaluate(
+        useOllama
+          ? `/BAN+A+NA/.test(document.body.innerText)`
+          : `document.body.innerText.includes(${JSON.stringify(FAKE_REPLY)})`,
+      ),
+    useOllama ? 300000 : 30000,
+  );
+  assert.ok(
+    replied,
+    diagnostics(await cdp.evaluate("document.body.innerText")),
+  );
 });
 
 test("workbench explorer opens a file in the editor", { skip }, async () => {
