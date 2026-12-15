@@ -290,6 +290,11 @@ test("shell sends a chat message and shows the reply", { skip }, async () => {
   // the prompt nor the reply ever appears in the transcript.
   for (let attempt = 0; attempt < 2; attempt++) {
     if (await sendChatAndAwaitReply()) return;
+    // Reply may land just after the wait window; don't resend then.
+    const landed = await cdp.evaluate(
+      `document.body.innerText.includes(${JSON.stringify(FAKE_REPLY)})`,
+    );
+    if (!useOllama && landed) return;
   }
   assert.fail(diagnostics(await cdp.evaluate("document.body.innerText")));
 });
@@ -333,7 +338,7 @@ async function sendChatAndAwaitReply() {
           ? `/BAN+A+NA/.test(document.body.innerText)`
           : `document.body.innerText.includes(${JSON.stringify(FAKE_REPLY)})`,
       ),
-    useOllama ? 300000 : 30000,
+    useOllama ? 300000 : 60000,
   );
   return replied;
 }

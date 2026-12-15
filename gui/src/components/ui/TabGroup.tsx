@@ -41,6 +41,7 @@ export function TabGroup({
         <TabButton
           key={tab.id}
           label={tab.label}
+          tabId={tab.id}
           icon={tab.icon}
           isActive={activeTab === tab.id}
           onClick={() => onTabClick(tab.id)}
