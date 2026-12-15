@@ -89,9 +89,18 @@ export function SimpleToolCallUI({
           }`}
         >
           {shownContextItems.length > 0 ? (
-            shownContextItems.map((contextItem, idx) => (
-              <ContextItemsPeekItem key={idx} contextItem={contextItem} />
-            ))
+            shownContextItems.map((contextItem, idx) =>
+              contextItem.imageUrl ? (
+                <img
+                  key={idx}
+                  src={contextItem.imageUrl}
+                  alt={contextItem.name}
+                  className="ml-5 max-w-[90%] rounded border border-solid border-command-border"
+                />
+              ) : (
+                <ContextItemsPeekItem key={idx} contextItem={contextItem} />
+              ),
+            )
           ) : (
             <div className="pl-5 text-xs italic text-description">
               No tool call output

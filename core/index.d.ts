@@ -481,8 +481,15 @@ export interface ContextItemUri {
   value: string;
 }
 
+export interface Screenshot {
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
 export interface ContextItem {
   content: string;
+  imageUrl?: string;
   name: string;
   description: string;
   editing?: boolean;
@@ -946,6 +953,8 @@ export interface IDE {
     message: string,
     ...otherParams: any[]
   ): Promise<any>;
+
+  captureScreenshot?(): Promise<Screenshot | null>;
 
   getGitRootPath(dir: string): Promise<string | undefined>;
 

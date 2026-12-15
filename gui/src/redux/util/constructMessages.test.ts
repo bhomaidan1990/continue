@@ -310,6 +310,58 @@ describe("constructMessages", () => {
     expect(toolMessage.content).toContain("Search result content");
   });
 
+  test("should follow tool messages with a user message carrying tool output images", () => {
+    const toolCall = {
+      id: "tool-call-1",
+      type: "function" as const,
+      function: { name: BuiltInToolNames.TakeScreenshot, arguments: "{}" },
+    };
+    mockHistory = [
+      {
+        message: { role: "user", content: "What is on my screen?" },
+        contextItems: [],
+      },
+      {
+        message: { role: "assistant", content: "", toolCalls: [toolCall] },
+        contextItems: [],
+        toolCallStates: [
+          {
+            toolCallId: "tool-call-1",
+            toolCall,
+            status: "done",
+            parsedArgs: {},
+            output: [
+              {
+                ...createContextItem("screenshot", "Screenshot attached"),
+                name: "Screenshot",
+                imageUrl: "data:image/jpeg;base64,AAAA",
+              },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const { messages } = constructMessages(
+      mockHistory,
+      undefined,
+      mockRules,
+      {},
+    );
+
+    const toolIndex = messages.findIndex((m) => m.role === "tool");
+    expect(messages[toolIndex + 1]).toEqual({
+      role: "user",
+      content: [
+        { type: "text", text: "Screenshot:" },
+        {
+          type: "imageUrl",
+          imageUrl: { url: "data:image/jpeg;base64,AAAA" },
+        },
+      ],
+    });
+  });
+
   test("should show cancelled message for cancelled tool calls", () => {
     const assistantWithToolCall: AssistantChatMessage = {
       role: "assistant",

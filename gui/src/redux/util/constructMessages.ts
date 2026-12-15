@@ -158,6 +158,29 @@ export function constructMessages(
             },
           });
         }
+
+        const toolImages = item.toolCallStates.flatMap((state) =>
+          state.status === "canceled"
+            ? []
+            : (state.output ?? []).flatMap((output) =>
+                output.imageUrl ? [output] : [],
+              ),
+        );
+        if (toolImages.length) {
+          msgs.push({
+            ctxItems: [],
+            message: {
+              role: "user",
+              content: toolImages.flatMap((output) => [
+                { type: "text" as const, text: `${output.name}:` },
+                {
+                  type: "imageUrl" as const,
+                  imageUrl: { url: output.imageUrl! },
+                },
+              ]),
+            },
+          });
+        }
       } else if (item.toolCallStates && item.toolCallStates.length > 0) {
         // This case indicates a potential mismatch - we have tool call states but no message.toolCalls
         console.error(
