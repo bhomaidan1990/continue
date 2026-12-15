@@ -105,29 +105,29 @@
 
 ### P0.4 — AGENTS.md discovery and rule resolution
 
-- [~] **IN PROGRESS** — Implement root and nested agent-instruction discovery.
+- [x] **COMPLETE** — Implement root and nested agent-instruction discovery.
   - Acceptance: applicable instructions are discovered for the active target file.
-- [~] **IN PROGRESS** — Support multi-root workspace behavior.
+- [x] **COMPLETE** — Support multi-root workspace behavior.
   - Acceptance: roots are isolated and each target file receives instructions from its own workspace ancestry.
-- [~] **IN PROGRESS** — Implement deterministic ancestor-to-descendant scoping and precedence.
+- [x] **COMPLETE** — Implement deterministic ancestor-to-descendant scoping and precedence.
   - Acceptance: root and ancestor rules apply; sibling/unrelated directory rules do not leak.
-- [~] **IN PROGRESS** — Preserve existing Continue rule formats and compatibility behavior.
+- [x] **COMPLETE** — Preserve existing Continue rule formats and compatibility behavior.
   - Acceptance: existing configuration and rule tests pass.
-- [~] **IN PROGRESS** — Add watcher/cache invalidation and deletion/rename handling.
+- [x] **COMPLETE** — Add watcher/cache invalidation and deletion/rename handling.
   - Acceptance: changes to instruction files update effective rules without stale context.
-- [~] **IN PROGRESS** — Add tests for root, nested, sibling isolation, precedence, and multi-root cases.
+- [x] **COMPLETE** — Add tests for root, nested, sibling isolation, precedence, and multi-root cases.
   - Acceptance: all cases are covered and pass.
-- [~] **IN PROGRESS** — Document that instructions cannot override runtime security.
+- [x] **COMPLETE** — Document that instructions cannot override runtime security.
   - Acceptance: tests confirm tool permissions and terminal/file policies remain authoritative.
 
 **Evidence / notes**
 
-- PR: [#61](https://github.com/bhomaidan1990/continue/pull/61), draft
-- Claim: comment 7751551051; owner-directed single-stream assignment
-- Commit: implementation not yet pushed
-- Files: planned existing core/config rule loader, focused tests, and `docs/architecture/agent-workstreams/p0-04-rules.md`
-- Tests / CI: not run yet; implementation not yet pushed
-- Notes: P0.4 is the sole active stream. P0.2/#59 remains unmerged; P0.4 will consume no unsettled metadata contract and will coordinate before any shared-contract edit.
+- PR: [#61](https://github.com/bhomaidan1990/continue/pull/61) MERGED, merge commit `22ddeccbfe3cc2d39811a15b073af2db5690d90e`
+- Claim: external 7751551051 (blocked, no clone); takeover/fix claim 7751684293 (Muse 9a4d9ead, single writer)
+- Commit: squashed `4602fe5e4` feat(rules): scoped AGENTS.md discovery and rule resolution (P0.4)
+- Files: core/config/markdown/loadMarkdownRules.ts, loadCodebaseRules.ts, agentInstructionDiscovery.vitest.ts, core/config/loadLocalAssistants.ts, core/llm/rules/getSystemMessageWithRules.ts, constants.ts, agentInstructionScoping.vitest.ts, core/index.d.ts
+- Tests / CI: vitest llm/rules + config/markdown 103/103 PASS (rebased head); core tsc --noEmit PASS; Prettier PASS; CI on 4602fe5e4 ALL PASS (Formatting/Core checks/Dependency audit/Calculate version/Package linux+windows, release skipped)
+- Notes: DONE. Root agent file per workspace (AGENTS.md > AGENT.md > CLAUDE.md), nested discovery via existing walk/cache, segment-boundary scoping, sibling/multi-root isolation, ancestor-to-descendant ordering, watcher create/delete/change (rename) invalidation. Instructions advisory only: policy off wins, runtime permissions authoritative. Known limit: bare relative target paths carry no root info; scoped rules resolve against known workspace root.
 
 ### P0.5 — MCP compatibility audit and incremental adapter modernization
 
@@ -324,9 +324,8 @@ This board is the operational control for parallel work. The detailed acceptance
 
 ### IN PROGRESS
 
-| Workstream           |                                            Sole owner PR | Active scope / files                                                                                                                                                  | Blockers / coordination                                                                                                                                                       |
-| -------------------- | -------------------------------------------------------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P0.4 AGENTS.md/rules | [#61](https://github.com/bhomaidan1990/continue/pull/61) | Owner-directed claim 7751551051; existing core/config rule loader, target-file scoped resolution, multi-root isolation, watcher/cache invalidation, regression tests. | Sole active stream by repository-owner instruction. #59 is unmerged; no capability metadata contract changes are planned. P0.3/#60 is paused; preserve its head and CI state. |
+| Workstream | Sole owner PR | Active scope / files | Blockers / coordination |
+| ---------- | ------------: | -------------------- | ----------------------- |
 
 ### PAUSED — partial work preserved, no active owner
 
@@ -337,6 +336,7 @@ This board is the operational control for parallel work. The detailed acceptance
 
 | Workstream              |                                            Sole owner PR | Merged implementation / commit             | Evidence                                                                                                                                  |
 | ----------------------- | -------------------------------------------------------: | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| P0.4 AGENTS.md/rules    | [#61](https://github.com/bhomaidan1990/continue/pull/61) | merge `22ddeccbf`                          | CI all PASS on 4602fe5e4; rules+markdown vitest 103/103; claim 7751684293                                                                 |
 | P0.2 Metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | merge `6929a80b7`                          | CI all PASS on 8964dc317; capabilities 25/25; review 7751487379                                                                           |
 | P0.3 Agent Skills       | [#60](https://github.com/bhomaidan1990/continue/pull/60) | merge `f60c7ffdd`                          | CI all PASS on ccda69004; skills 33/33; review 7751536654                                                                                 |
 | P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | `fff788e1c8804388a74f501305a40befb24dc91e` | Documentation-only audit merged; Formatting and Dependency security audit passed; Core checks were pending at merge by owner instruction. |
