@@ -28,7 +28,7 @@
 
 | Area | Status | Evidence |
 |---|---|---|
-| P0 overall | IN PROGRESS | P0.1 audit-only workstream merged via [#58](https://github.com/bhomaidan1990/continue/pull/58), merge commit `fff788e1c8804388a74f501305a40befb24dc91e`. Formatting and Dependency security audit passed on the merged head; Core checks were still running at merge per explicit project-owner instruction and are not represented as passed. No runtime tests were run because the PR is documentation-only. P0.2–P0.8 remain unstarted/released or paused as recorded below. |
+| P0 overall | IN PROGRESS | P0.1 audit-only workstream merged via [#58](https://github.com/bhomaidan1990/continue/pull/58), merge commit `fff788e1c8804388a74f501305a40befb24dc91e`. Formatting, Core checks, and Dependency security audit all completed successfully on the reviewed head in run [49658731991](https://github.com/bhomaidan1990/continue/actions/runs/49658731991). The merge was performed before Core checks completed, per explicit project-owner instruction; the subsequent result was PASS. No runtime tests were run because the PR is documentation-only. P0.2–P0.8 remain unstarted/released or paused as recorded below. |
 | P1 plugins | NOT STARTED / deferred until P0 contracts stabilize | None |
 | P2 A2A / marketplace | NOT STARTED / deferred | None |
 
@@ -46,15 +46,15 @@
   - Evidence: audit section 4 records Agent Skills, AGENTS.md, and MCP/TypeScript SDK references, dated 2026-12-15.
   - Acceptance: standards/version assumptions are checked and dated; uncertain or evolving features are called out.
 - [x] **COMPLETE** — Confirm audit-only PR contains no runtime implementation or unrelated changes.
-  - Evidence: merged PR #58 changed exactly two documentation files (308 additions, 0 deletions); no runtime code, dependencies, generated artifacts, or lockfiles. Formatting and Dependency security audit passed on head `80dc951b2a17920400cbea272ac482b2ebb00af2` in [run 49658731991](https://github.com/bhomaidan1990/continue/actions/runs/49658731991). Core checks were still in progress at merge, as explicitly accepted by the project owner; their result is not claimed here.
+  - Evidence: merged PR #58 changed exactly two documentation files (308 additions, 0 deletions); no runtime code, dependencies, generated artifacts, or lockfiles. Formatting and Dependency security audit passed on head `80dc951b2a17920400cbea272ac482b2ebb00af2` in [run 49658731991](https://github.com/bhomaidan1990/continue/actions/runs/49658731991). Core checks subsequently completed successfully in the same run; all three CI jobs passed.
   - Acceptance: PR diff is documentation-only and review confirms scope.
 
 **Evidence / notes**
 - PR: [#58](https://github.com/bhomaidan1990/continue/pull/58) — merged.
 - Merge commit: `fff788e1c8804388a74f501305a40befb24dc91e`; reviewed head: `80dc951b2a17920400cbea272ac482b2ebb00af2`.
 - Files: `docs/architecture/agent-workstreams/p0-01-audit.md`; `docs/architecture/capability-platform-audit.md`.
-- Tests / CI: no runtime tests run (documentation-only). Formatting PASS and Dependency security audit PASS in [run 49658731991](https://github.com/bhomaidan1990/continue/actions/runs/49658731991). Core checks were IN PROGRESS at merge and are not asserted as passing.
-- Notes: P0.1 is marked COMPLETE because the project owner explicitly authorized merging and completion without waiting for the still-running Core checks. Any later Core-check failure must be triaged and corrected; this status does not imply those checks passed.
+- Tests / CI: no runtime tests run (documentation-only). Formatting PASS, Core checks PASS, and Dependency security audit PASS in [run 49658731991](https://github.com/bhomaidan1990/continue/actions/runs/49658731991). Core checks completed successfully after the merge.
+- Notes: P0.1 is COMPLETE. The merge preceded Core-check completion by explicit project-owner instruction; the same workflow subsequently finished with all three jobs passing.
 
 ### P0.2 — Lightweight capability metadata and discovery contracts
 
@@ -361,6 +361,6 @@ Dependency PRs/commits reviewed:
 
 ### Board update rule
 
-The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: P0.1 is DONE and merged in #58 as `fff788e1c8804388a74f501305a40befb24dc91e`. Formatting and Dependency security audit passed; Core checks were still running at merge under the project owner's explicit instruction and must not be described as passed. P0.3 has partial implementation but is PAUSED with ownership released and no active agent. P0.2 and P0.4-P0.8 are released/TODO, with prior partial evidence preserved. No other workstream is active.
+The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: P0.1 is DONE and merged in #58 as `fff788e1c8804388a74f501305a40befb24dc91e`. Formatting, Core checks, and Dependency security audit all passed in run 49658731991; Core checks completed after the merge. P0.3 has partial implementation but is PAUSED with ownership released and no active agent. P0.2 and P0.4-P0.8 are released/TODO, with prior partial evidence preserved. No other workstream is active.
 
-| 2026-12-15 | P0.1 audit reviewed and merged; checklist reconciled to DONE. Formatting/security passed; Core checks were pending at merge by explicit project-owner instruction. | #58 merge `fff788e1c8804388a74f501305a40befb24dc91e` | ChatGPT master orchestrator |
+| 2026-12-15 | P0.1 audit reviewed and merged; checklist reconciled to DONE. All three required jobs (Formatting, Core checks, Dependency security audit) passed in run 49658731991; Core checks completed after merge. | #58 merge `fff788e1c8804388a74f501305a40befb24dc91e` | ChatGPT master orchestrator |
