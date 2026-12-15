@@ -20,6 +20,13 @@ export type ToIdeFromWebviewProtocol = ToIdeFromWebviewOrCoreProtocol & {
   showTutorial: [undefined, void];
   showFile: [ShowFilePayload, void];
   toggleDevTools: [undefined, void];
+  "desktop/chatModels": [
+    {
+      models: { title: string; provider: string; apiBase?: string }[];
+      selected: string | null;
+    },
+    void,
+  ];
   reloadWindow: [undefined, void];
   focusEditor: [undefined, void];
   toggleFullScreen: [{ newWindow?: boolean } | undefined, void];
@@ -57,6 +64,7 @@ export type ToWebviewFromIdeProtocol = ToWebviewFromIdeOrCoreProtocol & {
   newSessionWithPrompt: [{ prompt: string }, void];
   userInput: [{ input: string }, void];
   focusContinueInput: [undefined, void];
+  "desktop/selectChatModel": [{ title: string }, void];
   focusContinueInputWithoutClear: [undefined, void];
   focusContinueInputWithNewSession: [undefined, void];
   highlightedCode: [HighlightedCodePayload, void];

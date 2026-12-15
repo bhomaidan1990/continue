@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld("desktop", {
   removeProvider: (id: string) =>
     ipcRenderer.invoke("settings:removeProvider", id),
   openConfig: () => ipcRenderer.invoke("settings:openConfig"),
+  showLogs: () => ipcRenderer.invoke("logs:show"),
   listPlaintextSecrets: () => ipcRenderer.invoke("secrets:listPlaintext"),
   migratePlaintextSecret: (id: string) =>
     ipcRenderer.invoke("secrets:migratePlaintext", id),
@@ -49,4 +50,5 @@ contextBridge.exposeInMainWorld("desktop", {
   onCommand: on("command"),
   onOpenFile: on("open-file"),
   onApplyState: on("apply-state"),
+  onChatModels: on("chat-models"),
 });

@@ -436,3 +436,29 @@ test("workbench reviews an applied edit and accepts it", { skip }, async () => {
   assert.ok(closed, "review bar did not close after accepting");
   assert.equal(readFileSync(join(workspace, "calc.py"), "utf8"), fixed);
 });
+
+test("sidebar lists chat models and marks the active one", { skip }, async () => {
+  const listed = await waitFor(
+    () =>
+      workbench.evaluate(
+        `[...document.querySelectorAll("#model-rows .model-row")].some(
+          (row) => row.textContent.includes("chat") && row.getAttribute("aria-pressed") === "true",
+        )`,
+      ),
+    30000,
+  );
+  assert.ok(
+    listed,
+    await workbench.evaluate(`document.getElementById("models")?.outerHTML`),
+  );
+  await workbench.evaluate(`document.getElementById("models-add").click()`);
+  const settingsOpen = await waitFor(
+    () =>
+      workbench.evaluate(
+        `!document.getElementById("settings-title").closest("[hidden]")`,
+      ),
+    5000,
+  );
+  assert.ok(settingsOpen, "+ did not open model server settings");
+  await workbench.evaluate(`document.querySelector(".close-overlay")?.click()`);
+});

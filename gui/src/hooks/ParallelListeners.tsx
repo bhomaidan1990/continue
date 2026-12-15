@@ -1,8 +1,10 @@
+import { createSelector } from "@reduxjs/toolkit";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { IdeMessengerContext } from "../context/IdeMessenger";
 
 import { FromCoreProtocol } from "core/protocol";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
+import { RootState } from "../redux/store";
 import { setConfigLoading, setConfigResult } from "../redux/slices/configSlice";
 import { setLastNonEditSessionEmpty } from "../redux/slices/editState";
 import { updateIndexingStatus } from "../redux/slices/indexingSlice";
@@ -21,7 +23,9 @@ import {
 import { setTTSActive } from "../redux/slices/uiSlice";
 
 import { modelSupportsReasoning } from "core/llm/autodetect";
+import { selectSelectedProfile } from "../redux/slices/profilesSlice";
 import { cancelStream } from "../redux/thunks/cancelStream";
+import { updateSelectedModelByRole } from "../redux/thunks/updateSelectedModelByRole";
 import { handleApplyStateUpdate } from "../redux/thunks/handleApplyStateUpdate";
 import { loadSession, refreshSessionMetadata } from "../redux/thunks/session";
 import { updateFileSymbolsFromHistory } from "../redux/thunks/updateFileSymbols";
@@ -33,6 +37,21 @@ import { isJetBrains } from "../util";
 import { setLocalStorage } from "../util/localStorage";
 import { migrateLocalStorage } from "../util/migrateLocalStorage";
 import { useWebviewListener } from "./useWebviewListener";
+
+const selectChatModelsPayload = createSelector(
+  [
+    (store: RootState) => store.config.config.modelsByRole.chat,
+    (store: RootState) => store.config.config.selectedModelByRole.chat?.title,
+  ],
+  (models, selected) => ({
+    models: models.map(({ title, provider, apiBase }) => ({
+      title,
+      provider,
+      apiBase,
+    })),
+    selected: selected ?? null,
+  }),
+);
 
 function ParallelListeners() {
   const dispatch = useAppDispatch();
@@ -46,6 +65,8 @@ function ParallelListeners() {
     (store) => store.ui.reasoningSettings,
   );
   const hasDoneInitialConfigLoad = useRef(false);
+  const selectedProfile = useAppSelector(selectSelectedProfile);
+  const chatModelsPayload = useAppSelector(selectChatModelsPayload);
 
   // Load symbols for chat on any session change
   const sessionId = useAppSelector((state) => state.session.id);
@@ -257,6 +278,24 @@ function ParallelListeners() {
   useEffect(() => {
     migrateLocalStorage(dispatch);
   }, []);
+
+  useEffect(() => {
+    ideMessenger.post("desktop/chatModels", chatModelsPayload);
+  }, [chatModelsPayload]);
+
+  useWebviewListener(
+    "desktop/selectChatModel",
+    async ({ title }) => {
+      await dispatch(
+        updateSelectedModelByRole({
+          selectedProfile,
+          role: "chat",
+          modelTitle: title,
+        }),
+      );
+    },
+    [selectedProfile],
+  );
 
   return <></>;
 }

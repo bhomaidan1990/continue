@@ -6,6 +6,7 @@ import { memo, useContext, useRef } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { selectUseActiveFile } from "../../redux/selectors";
+import { selectToolCallsByStatus } from "../../redux/selectors/selectToolCalls";
 import { selectSelectedChatModel } from "../../redux/slices/configSlice";
 import { cancelStream } from "../../redux/thunks/cancelStream";
 import { exitEdit } from "../../redux/thunks/edit";
@@ -50,7 +51,10 @@ function InputToolbar(props: InputToolbarProps) {
   );
   const isInEdit = useAppSelector((store) => store.session.isInEdit);
   const isStreaming = useAppSelector((store) => store.session.isStreaming);
-  const showStop = props.isMainInput && isStreaming;
+  const hasCallingTools = useAppSelector(
+    (store) => selectToolCallsByStatus(store, "calling").length > 0,
+  );
+  const showStop = props.isMainInput && (isStreaming || hasCallingTools);
   const codeToEdit = useAppSelector((store) => store.editModeState.codeToEdit);
   const isEnterDisabled =
     props.disabled || (isInEdit && codeToEdit.length === 0);

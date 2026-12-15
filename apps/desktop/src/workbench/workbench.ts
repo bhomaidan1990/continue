@@ -92,6 +92,7 @@ interface Desktop {
     provider: unknown,
   ): Promise<{ hasKey: boolean; persisted: boolean; warning?: string }>;
   removeProvider(id: string): Promise<{ removed: boolean; hasKey: boolean }>;
+  showLogs(): Promise<void>;
   openConfig(): Promise<void>;
   listPlaintextSecrets(): Promise<PlaintextSecretInfo[]>;
   migratePlaintextSecret(
@@ -108,6 +109,7 @@ interface Desktop {
   onCommand(handler: (command: string) => void): void;
   onOpenFile(handler: (path: string) => void): void;
   onApplyState(handler: (state: ApplyState) => void): void;
+  onChatModels(handler: (state: ChatModels) => void): void;
 }
 
 interface ShellOutcome {
@@ -494,6 +496,74 @@ const modelPlaceholders: Record<string, string> = {
 
 const tree = byId("tree");
 const overlays = ["settings", "palette"].map((id) => byId(id));
+
+interface ChatModels {
+  models: { title: string; provider: string; apiBase?: string }[];
+  selected: string | null;
+}
+
+const modelIcons = {
+  local:
+    '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+  ssh: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 9l2 2-2 2M11 13h4M8 20h8M12 16v4"/></svg>',
+  cloud:
+    '<svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18z"/></svg>',
+};
+
+function modelLocation(
+  provider: string,
+  apiBase: string | undefined,
+  ollamaUrl: string,
+): { kind: keyof typeof modelIcons; where: string } {
+  if (provider !== "ollama") {
+    return {
+      kind: "cloud",
+      where: `Cloud · ${providerLabels[provider] ?? provider}`,
+    };
+  }
+  const url = new URL(apiBase || ollamaUrl);
+  const port = url.port || "11434";
+  if (!["localhost", "127.0.0.1", "::1", "[::1]"].includes(url.hostname)) {
+    return { kind: "ssh", where: `Remote · ${url.host}` };
+  }
+  return port === "11434"
+    ? { kind: "local", where: `Local · port ${port}` }
+    : { kind: "ssh", where: `SSH tunnel → :${port}` };
+}
+
+async function renderChatModels(state: ChatModels) {
+  const { ollamaUrl } = await desktop.settings();
+  const rows = byId("model-rows");
+  if (!state.models.length) {
+    rows.replaceChildren(
+      element("div", "models-empty", "No models yet. Add a model server."),
+    );
+    return;
+  }
+  rows.replaceChildren(
+    ...state.models.map((model) => {
+      const { kind, where } = modelLocation(
+        model.provider,
+        model.apiBase,
+        ollamaUrl,
+      );
+      const row = element("button", `model-row ${kind}`);
+      row.type = "button";
+      row.setAttribute("aria-pressed", String(model.title === state.selected));
+      row.innerHTML = modelIcons[kind];
+      const text = element("span", "model-text");
+      text.append(
+        element("span", "", model.title),
+        element("span", "model-where", where),
+      );
+      row.append(text);
+      row.title = `${model.title} (${where})`;
+      row.onclick = () =>
+        desktop.sendToChat("desktop/selectChatModel", { title: model.title });
+      return row;
+    }),
+  );
+}
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -1153,6 +1223,7 @@ async function commandsFor(): Promise<Command[]> {
         ]
       : []),
     { label: "Model Servers", hint: "Ctrl ,", run: openSettings },
+    { label: "Show Logs", run: () => void desktop.showLogs() },
     { label: "Home", run: () => desktop.activate(null) },
     ...state.projects.map((p) => ({
       label: `Switch to ${p.name}`,
@@ -1291,6 +1362,8 @@ async function init() {
   byId("reject").onclick = () => settleReview(false);
 
   desktop.onOpenFile((path) => void openFile(path));
+  desktop.onChatModels((state) => void renderChatModels(state));
+  byId("models-add").onclick = () => void openSettings();
   desktop.onApplyState((state) => {
     if (state.workspaceId && state.workspaceId !== activeProjectId) {
       return; // another project's edit; it replays on activate

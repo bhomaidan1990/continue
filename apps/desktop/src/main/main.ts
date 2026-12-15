@@ -506,6 +506,8 @@ function hostHandlers(
     showFile: ({ filepath }: { filepath: string }) =>
       window.webContents.send("open-file", filepath.replace(/^file:\/\//, "")),
     focusEditor: () => undefined,
+    "desktop/chatModels": (data: unknown) =>
+      window.webContents.send("chat-models", data),
     showTutorial: () => undefined,
     insertAtCursor: () => undefined,
     "vscode/openMoveRightMarkdown": () => undefined,
@@ -521,7 +523,7 @@ function createWindow() {
     title: "Continue",
     icon: join(outDir, "icon.png"),
     backgroundColor: palette.background,
-    autoHideMenuBar: true,
+    autoHideMenuBar: false,
     webPreferences: {
       preload: join(outDir, "workbench-preload.cjs"),
       contextIsolation: true,
@@ -990,6 +992,7 @@ function createWindow() {
     }
     return { migrated: item.label, remaining: listPlaintextSecrets() };
   });
+  ipcMain.handle("logs:show", () => showLogsWindow());
   ipcMain.handle("settings:openConfig", () => shell.openPath(configPath()));
 
   // Shell panel + recipe launch (3E). Requests are validated and
@@ -1111,18 +1114,25 @@ function showLogsWindow() {
     autoHideMenuBar: true,
     webPreferences: { sandbox: true, contextIsolation: true },
   });
-  const url = pathToFileURL(logFilePath()).href;
+  const load = () => {
+    const text = existsSync(logFilePath())
+      ? readFileSync(logFilePath(), "utf8").slice(-500_000)
+      : "";
+    return logsWindow?.loadURL(
+      `data:text/plain;charset=utf-8,${encodeURIComponent(text)}`,
+    );
+  };
   const scrollToEnd = () =>
     void logsWindow?.webContents
       .executeJavaScript("window.scrollTo(0, document.body.scrollHeight)")
       .catch(() => undefined);
   logsWindow.webContents.on("did-finish-load", scrollToEnd);
-  const refresh = setInterval(() => void logsWindow?.loadURL(url), 3000);
+  const refresh = setInterval(() => void load(), 3000);
   logsWindow.on("closed", () => {
     clearInterval(refresh);
     logsWindow = undefined;
   });
-  void logsWindow.loadURL(url);
+  void load();
 }
 
 async function main() {
