@@ -28,7 +28,7 @@
 
 | Area | Status | Evidence |
 |---|---|---|
-| P0 overall | IN PROGRESS | P0.1 audit deliverable committed in [#58](https://github.com/bhomaidan1990/continue/pull/58) at `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; P0.1 CI run [49647574605](https://github.com/bhomaidan1990/continue/actions/runs/49647574605) has Core checks and dependency audit green; Formatting failed on the audit Markdown file; a formatting follow-up commit `734489d5eb697d2031267173d483c2972892a60a` adds the missing final newline. No CI run for that follow-up commit is currently visible. No implementation workstream is complete. |
+| P0 overall | IN PROGRESS | P0.1 audit deliverable committed in [#58](https://github.com/bhomaidan1990/continue/pull/58) at `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; P0.1 CI run [49648380992](https://github.com/bhomaidan1990/continue/actions/runs/49648380992) on head `734489d5eb697d2031267173d483c2972892a60a`: Core checks PASS; dependency security audit PASS; Formatting FAILED again on `docs/architecture/capability-platform-audit.md`. Adding a final newline did not resolve Prettier formatting. P0.1 remains IN PROGRESS. No implementation workstream is complete. |
 | P1 plugins | NOT STARTED / deferred until P0 contracts stabilize | None |
 | P2 A2A / marketplace | NOT STARTED / deferred | None |
 
@@ -37,7 +37,7 @@
 ### P0.1 — Architecture audit and specification
 
 - [~] **IN PROGRESS** — Audit existing Skills, Recipes, Rules, MCP, tools, context/RAG, GUI, CI, and security behavior.
-  - Current evidence: audit document committed in [PR #58](https://github.com/bhomaidan1990/continue/pull/58) at `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; it records source paths, behavior, formats/configuration, test inventory, trust boundaries, compatibility gaps, migration sequence, and unresolved decisions. CI run [49647574605](https://github.com/bhomaidan1990/continue/actions/runs/49647574605): Core checks and dependency security audit passed; Formatting FAILED in run [49647574605](https://github.com/bhomaidan1990/continue/actions/runs/49647574605) because Prettier reported `docs/architecture/capability-platform-audit.md`. Follow-up commit `734489d5eb697d2031267173d483c2972892a60a` adds the missing final newline; no new CI run is visible yet. The PR remains draft and unmerged.
+  - Current evidence: audit document committed in [PR #58](https://github.com/bhomaidan1990/continue/pull/58) at `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; it records source paths, behavior, formats/configuration, test inventory, trust boundaries, compatibility gaps, migration sequence, and unresolved decisions. CI run [49648380992](https://github.com/bhomaidan1990/continue/actions/runs/49648380992) on current PR head `734489d5eb697d2031267173d483c2972892a60a`: Core checks PASS; dependency security audit PASS; Formatting FAILED again because Prettier still reports `docs/architecture/capability-platform-audit.md`. The final-newline follow-up was insufficient. PR #58 remains draft and unmerged.
   - Acceptance: current source paths, behavior, formats, configuration, tests, and trust boundaries are documented.
 - [~] **IN PROGRESS** — Produce a compatibility/gap analysis and implementation migration notes.
   - Evidence: audit document sections 3, 7, and 8 map gaps to existing subsystems, preserve backward compatibility, state non-goals, and assign migration ownership. Final review remains pending.
@@ -46,15 +46,15 @@
   - Evidence: audit section 4 records Agent Skills, AGENTS.md, and MCP/TypeScript SDK references and the 2026-12-15 audit date. Current SDK documentation confirms v1.x is maintenance for the 2025-11-25 spec and v2 is the stable line for 2026-07-28; final review remains pending.
   - Acceptance: standards/version assumptions are checked and dated; uncertain or evolving features are called out.
 - [~] **IN PROGRESS** — Confirm audit-only PR contains no runtime implementation or unrelated changes.
-  - Evidence: PR #58 compare against `devel` shows only `docs/architecture/agent-workstreams/p0-01-audit.md` and `docs/architecture/capability-platform-audit.md`; no runtime, dependency, generated, or lockfile changes. Formatting CI failed on the initial audit head; the final-newline follow-up is awaiting a fresh CI result and final review.
+  - Evidence: PR #58 compare against `devel` shows only `docs/architecture/agent-workstreams/p0-01-audit.md` and `docs/architecture/capability-platform-audit.md`; no runtime, dependency, generated, or lockfile changes. Formatting CI failed on the initial audit head and failed again on the current head in run [49648380992](https://github.com/bhomaidan1990/continue/actions/runs/49648380992); the final-newline follow-up was insufficient. A real Prettier-formatting correction and a passing CI run remain required.
   - Acceptance: PR diff is documentation-only and review confirms scope.
 
 **Evidence / notes**
 - PR: [#58](https://github.com/bhomaidan1990/continue/pull/58)
 - Commit: audit document `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; formatting follow-up `734489d5eb697d2031267173d483c2972892a60a`; current PR head `734489d5eb697d2031267173d483c2972892a60a`
 - Files: `docs/architecture/agent-workstreams/p0-01-audit.md`; `docs/architecture/capability-platform-audit.md` (237 lines). PR #58 compare against `devel`: 3 commits ahead, 0 behind, 2 documentation files added; no runtime, dependency, generated, or lockfile changes.
-- Tests / CI: no runtime tests run (documentation-only). CI run [49647574605](https://github.com/bhomaidan1990/continue/actions/runs/49647574605): Core checks PASS; Dependency security audit PASS; Formatting FAILED (Prettier flagged `docs/architecture/capability-platform-audit.md`). Follow-up commit adds a final newline; validation of that commit remains pending because no new workflow run is visible. Previous run `49647441501` was cancelled and is not evidence of success.
-- Notes: P0.1 remains IN PROGRESS. The original Formatting failure has a narrow follow-up commit but is not yet verified by CI. Do not mark DONE until Formatting passes and the audit is reviewed; no implementation workstream is complete.
+- Tests / CI: no runtime tests run (documentation-only). CI run [49648380992](https://github.com/bhomaidan1990/continue/actions/runs/49648380992) on current head: Core checks PASS; Dependency security audit PASS; Formatting FAILED again (Prettier flagged `docs/architecture/capability-platform-audit.md`). The final-newline follow-up did not fix the formatting failure. No runtime tests were run (documentation-only). Previous run `49647441501` was cancelled and is not evidence of success.
+- Notes: P0.1 remains IN PROGRESS. The formatting follow-up was verified and still failed Prettier; a proper formatting correction is outstanding. Do not mark DONE until Formatting passes and the audit is reviewed; no implementation workstream is complete.
 
 ### P0.2 — Lightweight capability metadata and discovery contracts
 
