@@ -23,7 +23,6 @@ import { SENSITIVE_PATH_EXPLANATION } from "core/security/sensitivePaths";
 import FileSystemIde from "core/util/filesystem";
 
 import { getOrCreateInstallationId } from "../security/installationId";
-
 import {
   executeArgv,
   executeRawShell,

@@ -24,8 +24,8 @@ import {
   shell,
 } from "electron";
 
-import { createWorkspaceFsPolicy } from "../security/workspaceFsPolicy";
 import { getOrCreateInstallationId } from "../security/installationId";
+import { createWorkspaceFsPolicy } from "../security/workspaceFsPolicy";
 import {
   SecretStore,
   applyPlaintextMigration,
