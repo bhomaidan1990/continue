@@ -19,12 +19,21 @@ import { ConfigResult } from "@continuedev/config-yaml";
 import { ContinueServerClient } from "../continueServer/stubs/client";
 import { LLMError } from "../llm/index.js";
 import { getRootCause } from "../util/errors.js";
+import {
+  normalizeBranchTag,
+  rememberBranchTag,
+} from "../context/retrieval/branchTags.js";
+import { sleepAbortable, waitWhilePaused } from "./cancelTimers.js";
 import { ChunkCodebaseIndex } from "./chunk/ChunkCodebaseIndex.js";
 import { CodeSnippetsCodebaseIndex } from "./CodeSnippetsIndex.js";
 import { embedModelsAreEqual } from "./docs/DocsService.js";
 import { FullTextSearchCodebaseIndex } from "./FullTextSearchCodebaseIndex.js";
 import { LanceDbIndex } from "./LanceDbIndex.js";
-import { getComputeDeleteAddRemove, IndexLock } from "./refreshIndex.js";
+import {
+  getComputeDeleteAddRemove,
+  IndexLock,
+  SqliteDb,
+} from "./refreshIndex.js";
 import {
   CodebaseIndex,
   IndexResultType,
@@ -61,6 +70,30 @@ export class CodebaseIndexer {
   private readonly pauseToken: PauseToken;
   private builtIndexes: CodebaseIndex[] = [];
 
+  /**
+   * One indexing run at a time per workspace (engine): the active run
+   * (full refresh or file refresh) plus at most one queued full refresh
+   * with the latest paths. Previously refreshCodebaseIndex aborted the
+   * previous controller but did not await its settle, so two refreshDirs
+   * ran concurrently against the same sqlite/LanceDB and lock.
+   */
+  private activeRun: {
+    controller: AbortController;
+    promise: Promise<void>;
+  } | null = null;
+  private queuedRefresh: {
+    paths: string[];
+    promise: Promise<void>;
+    resolve: () => void;
+    reject: (e: unknown) => void;
+  } | null = null;
+
+  /** Serializes handleConfigUpdate so config changes cannot interleave. */
+  private configUpdateTail: Promise<void> = Promise.resolve();
+
+  /** Single-flight getIndexesToBuild (concurrent callers share one build). */
+  private indexesToBuildPromise: Promise<CodebaseIndex[]> | null = null;
+
   private getUserFriendlyIndexName(artifactId: string): string {
     if (artifactId === FullTextSearchCodebaseIndex.artifactId)
       return "Full text search";
@@ -74,7 +107,7 @@ export class CodebaseIndexer {
   // Note that we exclude certain Sqlite errors that we do not want to clear the indexes on,
   // e.g. a `SQLITE_BUSY` error.
   errorsRegexesToClearIndexesOn = [
-    /Invalid argument error: Values length (d+) is less than the length ((d+)) multiplied by the value size (d+)/,
+    /Invalid argument error: Values length (\d+) is less than the length ((\d+)) multiplied by the value size (\d+)/,
     /SQLITE_CONSTRAINT/,
     /SQLITE_ERROR/,
     /SQLITE_CORRUPT/,
@@ -97,19 +130,22 @@ export class CodebaseIndexer {
     // Initialize pause token
     this.pauseToken = new PauseToken(initialPaused);
 
-    this.initPromise = this.init(configHandler);
-
     this.indexingCancellationController = new AbortController();
     this.indexingCancellationController.abort(); // initialize and abort so that a new one can be created
+
+    this.initPromise = this.init(configHandler);
   }
 
-  // Initialization - load config and attach config listener
+  // Initialization - attach config listener first (updates during the
+  // initial load were previously missed), then load. Both paths go
+  // through the serialized handleConfigUpdate queue; a duplicate initial
+  // update is harmless because needsReindex is then false.
   private async init(configHandler: ConfigHandler) {
-    const result = await configHandler.loadConfig();
-    await this.handleConfigUpdate(result);
     configHandler.onConfigUpdate(
       this.handleConfigUpdate.bind(this) as (arg: any) => void,
     );
+    const result = await configHandler.loadConfig();
+    await this.handleConfigUpdate(result);
   }
 
   set paused(value: boolean) {
@@ -120,30 +156,79 @@ export class CodebaseIndexer {
     return this.pauseToken.paused;
   }
 
-  async clearIndexes() {
+  /**
+   * Delete the shared index DB + LanceDB. Only under lock ownership:
+   * another workspace's engine may be indexing into these files, and
+   * unlinking them mid-run corrupts its index. Returns false (and
+   * deletes nothing) if the lock is held elsewhere.
+   */
+  async clearIndexes(): Promise<boolean> {
+    // Stop our own run first so we are not deleting under ourselves.
+    // A queued refresh is dropped (callers re-trigger refresh after a
+    // clear); otherwise it would start on settle and race the delete.
+    if (this.queuedRefresh) {
+      const queued = this.queuedRefresh;
+      this.queuedRefresh = null;
+      queued.resolve();
+    }
+    while (this.activeRun) {
+      const run = this.activeRun;
+      run.controller.abort();
+      await run.promise.catch(() => undefined);
+    }
+
+    const owner = await IndexLock.tryLock("clearIndexes");
+    if (!owner) {
+      console.warn(
+        "clearIndexes skipped: another workspace holds the index lock",
+      );
+      return false;
+    }
+
     const sqliteFilepath = getIndexSqlitePath();
     const lanceDbFolder = getLanceDbPath();
 
     try {
-      await fs.unlink(sqliteFilepath);
-    } catch (error) {
-      Logger.error(error, {
-        filepath: sqliteFilepath,
-      });
-      console.error(`Error deleting ${sqliteFilepath} folder: ${error}`);
-    }
+      // Close our connection before unlinking so we don't keep writing
+      // to an unlinked inode; the lock row goes away with the file, so
+      // there is no unlock afterwards.
+      await SqliteDb.close();
+      // WAL sidecars must go too, or a reopened DB could replay them.
+      for (const suffix of ["", "-wal", "-shm"]) {
+        await fs.unlink(sqliteFilepath + suffix).catch((error) => {
+          if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") {
+            Logger.error(error, { filepath: sqliteFilepath + suffix });
+            console.error(
+              `Error deleting ${sqliteFilepath + suffix}: ${error}`,
+            );
+          }
+        });
+      }
 
-    try {
       await fs.rm(lanceDbFolder, { recursive: true, force: true });
+      return true;
     } catch (error) {
-      Logger.error(error, {
-        folderPath: lanceDbFolder,
-      });
+      Logger.error(error, { folderPath: lanceDbFolder });
       console.error(`Error deleting ${lanceDbFolder}: ${error}`);
+      // Best effort: release the lock if the DB file still exists.
+      await IndexLock.unlock(owner).catch(() => undefined);
+      return false;
     }
   }
 
   protected async getIndexesToBuild(): Promise<CodebaseIndex[]> {
+    // Single-flight: concurrent callers (refreshFile vs refreshDirs vs
+    // wasAnyOneIndexAdded) previously rebuilt index objects in parallel
+    // and raced on builtIndexes / LanceDB open.
+    if (!this.indexesToBuildPromise) {
+      this.indexesToBuildPromise = this.buildIndexes().finally(() => {
+        this.indexesToBuildPromise = null;
+      });
+    }
+    return this.indexesToBuildPromise;
+  }
+
+  private async buildIndexes(): Promise<CodebaseIndex[]> {
     const { config } = await this.configHandler.loadConfig();
     if (!config) {
       return [];
@@ -252,7 +337,8 @@ export class CodebaseIndexer {
     if (!foundInDir) {
       return;
     }
-    const branch = await this.ide.getBranch(foundInDir);
+    const branch = normalizeBranchTag(await this.ide.getBranch(foundInDir));
+    rememberBranchTag(foundInDir, branch);
     const repoName = await this.ide.getRepoName(foundInDir);
     const indexesToBuild = await this.getIndexesToBuild();
     const stats = await this.ide.getFileStats([file]);
@@ -293,6 +379,7 @@ export class CodebaseIndexer {
 
   private async *refreshFiles(
     files: string[],
+    abortSignal?: AbortSignal,
   ): AsyncGenerator<IndexingProgressUpdate> {
     let progress = 0;
     if (files.length === 0) {
@@ -308,6 +395,14 @@ export class CodebaseIndexer {
     const progressPer = 1 / files.length;
     try {
       for (const file of files) {
+        if (abortSignal?.aborted) {
+          yield {
+            progress: 0,
+            desc: "Indexing cancelled",
+            status: "cancelled",
+          };
+          return;
+        }
         yield {
           progress,
           desc: `Indexing file ${file}...`,
@@ -318,7 +413,15 @@ export class CodebaseIndexer {
         progress += progressPer;
 
         if (this.pauseToken.paused) {
-          yield* this.yieldUpdateAndPause();
+          yield* this.yieldUpdateAndPause(abortSignal);
+          if (abortSignal?.aborted) {
+            yield {
+              progress: 0,
+              desc: "Indexing cancelled",
+              status: "cancelled",
+            };
+            return;
+          }
         }
       }
 
@@ -379,71 +482,121 @@ export class CodebaseIndexer {
     let collectedWarnings: string[] = [];
 
     for (const directory of dirs) {
-      const dirBasename = getUriPathBasename(directory);
-      yield {
-        progress,
-        desc: `Discovering files in ${dirBasename}...`,
-        status: "indexing",
-      };
-      const directoryFiles = [];
-      for await (const p of walkDirAsync(directory, this.ide, {
-        source: "codebase indexing: refresh dirs",
-      })) {
-        directoryFiles.push(p);
-        if (directoryFiles.length % this.filesPerBatch === 0) {
-          await new Promise<void>((resolve) => setImmediate(resolve));
-        }
-        if (abortSignal.aborted) {
-          yield {
-            progress: 0,
-            desc: "Indexing cancelled",
-            status: "cancelled",
-          };
-          return;
-        }
-        if (this.pauseToken.paused) {
-          yield* this.yieldUpdateAndPause();
-        }
-      }
+      // Branch metadata is captured before walking and re-checked after
+      // the walk and after indexing. A branch switch mid-run previously
+      // wrote new-branch files under the old (stale) tag; now the dir is
+      // re-queued once under the new branch instead.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const branch = normalizeBranchTag(
+          await this.ide.getBranch(directory),
+        );
+        rememberBranchTag(directory, branch);
 
-      const branch = await this.ide.getBranch(directory);
-      const repoName = await this.ide.getRepoName(directory);
-      let nextLogThreshold = 0;
-
-      for await (const updateDesc of this.indexFiles(
-        directory,
-        directoryFiles,
-        branch,
-        repoName,
-      )) {
-        // Handle pausing in this loop because it's the only one really taking time
-        if (abortSignal.aborted) {
-          yield {
-            progress: 0,
-            desc: "Indexing cancelled",
-            status: "cancelled",
-          };
-          return;
-        }
-        if (this.pauseToken.paused) {
-          yield* this.yieldUpdateAndPause();
+        const dirBasename = getUriPathBasename(directory);
+        yield {
+          progress,
+          desc: `Discovering files in ${dirBasename}...`,
+          status: "indexing",
+        };
+        const directoryFiles: string[] = [];
+        for await (const p of walkDirAsync(directory, this.ide, {
+          source: "codebase indexing: refresh dirs",
+        })) {
+          directoryFiles.push(p);
+          if (directoryFiles.length % this.filesPerBatch === 0) {
+            await new Promise<void>((resolve) => setImmediate(resolve));
+          }
+          if (abortSignal.aborted) {
+            yield {
+              progress: 0,
+              desc: "Indexing cancelled",
+              status: "cancelled",
+            };
+            return;
+          }
+          if (this.pauseToken.paused) {
+            yield* this.yieldUpdateAndPause(abortSignal);
+            if (abortSignal.aborted) {
+              yield {
+                progress: 0,
+                desc: "Indexing cancelled",
+                status: "cancelled",
+              };
+              return;
+            }
+          }
         }
 
-        // Collect warnings from indexFiles
-        if (updateDesc.warnings && updateDesc.warnings.length > 0) {
-          collectedWarnings = [...updateDesc.warnings];
+        const branchAfterWalk = normalizeBranchTag(
+          await this.ide.getBranch(directory),
+        );
+        if (branchAfterWalk !== branch && attempt === 0) {
+          // Files were discovered under a different branch than the tag
+          // we would write; re-walk under the new branch.
+          continue;
+        }
+        rememberBranchTag(directory, branchAfterWalk);
+
+        const repoName = await this.ide.getRepoName(directory);
+        let nextLogThreshold = 0;
+
+        for await (const updateDesc of this.indexFiles(
+          directory,
+          directoryFiles,
+          branchAfterWalk,
+          repoName,
+          abortSignal,
+        )) {
+          // Handle pausing in this loop because it's the only one really taking time
+          if (abortSignal.aborted) {
+            yield {
+              progress: 0,
+              desc: "Indexing cancelled",
+              status: "cancelled",
+            };
+            return;
+          }
+          if (this.pauseToken.paused) {
+            yield* this.yieldUpdateAndPause(abortSignal);
+            if (abortSignal.aborted) {
+              yield {
+                progress: 0,
+                desc: "Indexing cancelled",
+                status: "cancelled",
+              };
+              return;
+            }
+          }
+
+          // Collect warnings from indexFiles
+          if (updateDesc.warnings && updateDesc.warnings.length > 0) {
+            collectedWarnings = [...updateDesc.warnings];
+          }
+
+          progress = updateDesc.progress;
+          yield updateDesc;
+          if (updateDesc.progress >= nextLogThreshold) {
+            // log progress every 2.5%
+            nextLogThreshold += 0.025;
+            this.logProgress(
+              beginTime,
+              Math.floor(directoryFiles.length * updateDesc.progress),
+              updateDesc.progress,
+            );
+          }
         }
 
-        yield updateDesc;
-        if (updateDesc.progress >= nextLogThreshold) {
-          // log progress every 2.5%
-          nextLogThreshold += 0.025;
-          this.logProgress(
-            beginTime,
-            Math.floor(directoryFiles.length * updateDesc.progress),
-            updateDesc.progress,
-          );
+        const branchAfterIndex = normalizeBranchTag(
+          await this.ide.getBranch(directory),
+        );
+        rememberBranchTag(directory, branchAfterIndex);
+        if (branchAfterIndex !== branchAfterWalk && attempt === 0) {
+          // Branch switched while indexing: what we just wrote is tagged
+          // with the old branch, so re-index once under the new tag
+          // rather than leaving retrieval pointing at a stale/empty tag.
+          continue;
         }
+        break;
       }
     }
 
@@ -518,15 +671,17 @@ export class CodebaseIndexer {
     // );
   }
 
-  private async *yieldUpdateAndPause(): AsyncGenerator<IndexingProgressUpdate> {
+  private async *yieldUpdateAndPause(
+    abortSignal?: AbortSignal,
+  ): AsyncGenerator<IndexingProgressUpdate> {
     yield {
       progress: 0,
       desc: "Indexing Paused",
       status: "paused",
     };
-    while (this.pauseToken.paused) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    // Abort-aware: pause + cancel previously hung here forever, holding
+    // the index lock with the heartbeat running.
+    await waitWhilePaused(() => this.pauseToken.paused, abortSignal);
   }
 
   /*
@@ -558,6 +713,7 @@ export class CodebaseIndexer {
     files: string[],
     branch: string,
     repoName: string | undefined,
+    abortSignal?: AbortSignal,
   ): AsyncGenerator<IndexingProgressUpdate> {
     const stats = await this.ide.getFileStats(files);
     const indexesToBuild = await this.getIndexesToBuild();
@@ -592,6 +748,9 @@ export class CodebaseIndexer {
         // Don't update if nothing to update. Some of the indices might do unnecessary setup work
         if (totalOps > 0) {
           for (const subResult of this.batchRefreshIndexResults(results)) {
+            if (abortSignal?.aborted) {
+              return;
+            }
             try {
               for await (const { desc } of codebaseIndex.update(
                 tag,
@@ -640,6 +799,9 @@ export class CodebaseIndexer {
           }
         }
 
+        if (abortSignal?.aborted) {
+          return;
+        }
         await markComplete(lastUpdated, IndexResultType.UpdateLastUpdated);
         completedIndexCount += 1;
       } catch (err) {
@@ -694,29 +856,46 @@ export class CodebaseIndexer {
   }
 
   /**
-   * We want to prevent sqlite concurrent write errors
-   * when there are 2 indexing happening from different windows.
-   * We want the other window to wait until the first window's indexing finishes.
-   * Incase the first window closes before indexing is finished,
-   * we want to unlock the IndexLock by checking the last timestamp.
+   * Acquire the cross-engine index lock, waiting for another workspace's
+   * engine to finish. Prevents sqlite concurrent-write errors when two
+   * windows/projects index into the shared DB.
+   *
+   * Acquisition is an atomic tryLock (no wait-then-lock race between two
+   * waiters). A held lock is only stolen after IndexLock.STALE_AFTER_MS
+   * without a heartbeat, via a conditional delete of the exact observed
+   * row. Waiting is abort-aware: cancel while waiting returns promptly
+   * instead of polling forever. Returns the owner token, or null if
+   * aborted before acquiring.
    */
-  private async *waitForDBIndex(): AsyncGenerator<IndexingProgressUpdate> {
-    let foundLock = await IndexLock.isLocked();
-    while (foundLock?.locked) {
-      if ((Date.now() - foundLock.timestamp) / 1000 > 10) {
-        console.log(`${foundLock.dirs} is not being indexed... unlocking`);
-        await IndexLock.unlock();
-        break;
+  private async acquireIndexLock(
+    paths: string[],
+    abortSignal: AbortSignal,
+  ): Promise<string | null> {
+    while (!abortSignal.aborted) {
+      const owner = await IndexLock.tryLock(paths.join(", "));
+      if (owner) {
+        return owner;
       }
-      console.log(`indexing ${foundLock.dirs}`);
-      yield {
+      const foundLock = await IndexLock.isLocked();
+      if (!foundLock?.locked) {
+        continue; // released between tryLock and isLocked; retry claim
+      }
+      if (await IndexLock.stealIfStale(foundLock)) {
+        console.log(
+          `${foundLock.dirs} lock heartbeat stale... stealing index lock`,
+        );
+        continue;
+      }
+      this.updateProgress({
         progress: 0,
         desc: "",
         status: "waiting",
-      };
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      foundLock = await IndexLock.isLocked();
+      });
+      if (!(await sleepAbortable(1000, abortSignal))) {
+        return null;
+      }
     }
+    return null;
   }
 
   public async wasAnyOneIndexAdded() {
@@ -728,28 +907,99 @@ export class CodebaseIndexer {
     );
   }
 
-  public async refreshCodebaseIndex(paths: string[]) {
-    if (!this.indexingCancellationController.signal.aborted) {
-      this.indexingCancellationController.abort();
-    }
-    const localController = new AbortController();
-    this.indexingCancellationController = localController;
+  /**
+   * Claim the single active-run slot synchronously (before any await),
+   * so check-then-set races between full and file refreshes cannot both
+   * start. On settle, drains the queued full refresh if one arrived.
+   */
+  private startRun(
+    run: (signal: AbortSignal) => Promise<void>,
+  ): Promise<void> {
+    const controller = new AbortController();
+    this.indexingCancellationController = controller;
+    const promise = (async () => {
+      try {
+        await run(controller.signal);
+      } finally {
+        if (this.indexingCancellationController === controller) {
+          controller.abort();
+        }
+        if (this.activeRun?.controller === controller) {
+          this.activeRun = null;
+        }
+        if (this.queuedRefresh && !this.activeRun) {
+          const queued = this.queuedRefresh;
+          this.queuedRefresh = null;
+          this.startRun((signal) =>
+            this.refreshCodebaseIndexInner(queued.paths, signal),
+          ).then(queued.resolve, queued.reject);
+        }
+      }
+    })();
+    this.activeRun = { controller, promise };
+    return promise;
+  }
 
-    for await (const update of this.waitForDBIndex()) {
-      this.updateProgress(update);
+  public refreshCodebaseIndex(paths: string[]): Promise<void> {
+    if (!this.activeRun) {
+      return this.startRun((signal) =>
+        this.refreshCodebaseIndexInner(paths, signal),
+      );
+    }
+    // A run is active: cancel it and queue this refresh to start only
+    // after it settles. Concurrent calls collapse to the latest paths;
+    // every queued caller resolves when that run completes.
+    this.activeRun.controller.abort();
+    if (this.queuedRefresh) {
+      this.queuedRefresh.paths = paths;
+      return this.queuedRefresh.promise;
+    }
+    let resolve!: () => void;
+    let reject!: (e: unknown) => void;
+    const promise = new Promise<void>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    this.queuedRefresh = { paths, promise, resolve, reject };
+    return promise;
+  }
+
+  private async refreshCodebaseIndexInner(
+    paths: string[],
+    signal: AbortSignal,
+  ): Promise<void> {
+    let owner: string | null;
+    try {
+      owner = await this.acquireIndexLock(paths, signal);
+    } catch (e: any) {
+      console.log(`Failed acquiring index lock: ${e}`);
+      await this.handleIndexingError(e);
+      return;
+    }
+    if (!owner) {
+      this.updateProgress({
+        progress: 0,
+        desc: "Indexing cancelled",
+        status: "cancelled",
+      });
+      return;
     }
 
-    await IndexLock.lock(paths.join(", ")); // acquire the index lock to prevent multiple windows to begin indexing
-    const indexLockTimestampUpdateInterval = setInterval(
-      () => void IndexLock.updateTimestamp(),
-      5_000,
-    );
+    const heartbeat = setInterval(() => {
+      void IndexLock.updateTimestamp(owner)
+        .then((stillOwner) => {
+          if (!stillOwner && !signal.aborted) {
+            // Lock was stolen (heartbeat stale too long); stop writing
+            // rather than racing the new holder.
+            console.warn("Index lock ownership lost; cancelling indexing");
+            this.activeRun?.controller.abort();
+          }
+        })
+        .catch(() => undefined);
+    }, 5_000);
 
     try {
-      for await (const update of this.refreshDirs(
-        paths,
-        localController.signal,
-      )) {
+      for await (const update of this.refreshDirs(paths, signal)) {
         this.updateProgress(update);
 
         if (update.status === "failed") {
@@ -759,52 +1009,50 @@ export class CodebaseIndexer {
     } catch (e: any) {
       console.log(`Failed refreshing codebase index directories: ${e}`);
       await this.handleIndexingError(e);
+    } finally {
+      // Heartbeat + owner-conditional unlock on every path, including
+      // errors in unlock/messenger send (previously leaked the interval
+      // and could delete another run's lock).
+      clearInterval(heartbeat);
+      await IndexLock.unlock(owner).catch(() => undefined);
     }
-
-    clearInterval(indexLockTimestampUpdateInterval); // interval will also be cleared when window closes before indexing is finished
-    await IndexLock.unlock();
 
     // Directly refresh submenu items
     if (this.messenger) {
       this.messenger.send("refreshSubmenuItems", {
         providers: "all",
       });
-    }
-    if (this.indexingCancellationController === localController) {
-      this.indexingCancellationController.abort();
     }
   }
 
-  public async refreshCodebaseIndexFiles(files: string[]) {
-    // Can be cancelled by codebase index but not vice versa
-    if (!this.indexingCancellationController.signal.aborted) {
+  public async refreshCodebaseIndexFiles(files: string[]): Promise<void> {
+    // Can be cancelled by codebase index but not vice versa. The slot is
+    // claimed synchronously in startRun, so a full refresh starting in
+    // the same tick cannot slip between the check and the claim.
+    if (this.activeRun) {
       return;
     }
-    const localController = new AbortController();
-    this.indexingCancellationController = localController;
+    return this.startRun(async (signal) => {
+      try {
+        for await (const update of this.refreshFiles(files, signal)) {
+          this.updateProgress(update);
 
-    try {
-      for await (const update of this.refreshFiles(files)) {
-        this.updateProgress(update);
-
-        if (update.status === "failed") {
-          await this.sendIndexingErrorTelemetry(update);
+          if (update.status === "failed") {
+            await this.sendIndexingErrorTelemetry(update);
+          }
         }
+      } catch (e: any) {
+        console.log(`Failed refreshing codebase index files: ${e}`);
+        await this.handleIndexingError(e);
       }
-    } catch (e: any) {
-      console.log(`Failed refreshing codebase index files: ${e}`);
-      await this.handleIndexingError(e);
-    }
 
-    // Directly refresh submenu items
-    if (this.messenger) {
-      this.messenger.send("refreshSubmenuItems", {
-        providers: "all",
-      });
-    }
-    if (this.indexingCancellationController === localController) {
-      this.indexingCancellationController.abort();
-    }
+      // Directly refresh submenu items
+      if (this.messenger) {
+        this.messenger.send("refreshSubmenuItems", {
+          providers: "all",
+        });
+      }
+    });
   }
 
   public async handleIndexingError(e: any) {
@@ -844,7 +1092,19 @@ export class CodebaseIndexer {
     );
   }
 
-  private async handleConfigUpdate({
+  private handleConfigUpdate(
+    result: ConfigResult<ContinueConfig>,
+  ): Promise<void> {
+    // Serialize: a second config change must not interleave with the
+    // first one's this.config assignment / needsReindex computation.
+    const run = this.configUpdateTail.then(() =>
+      this.handleConfigUpdateOnce(result),
+    );
+    this.configUpdateTail = run.catch(() => undefined);
+    return run;
+  }
+
+  private async handleConfigUpdateOnce({
     config: newConfig,
   }: ConfigResult<ContinueConfig>) {
     if (newConfig) {
