@@ -65,7 +65,10 @@ async function buildPackage(packageName, cleanNodeModules = false) {
     }
   }
 
-  await runCommand(npmInstallCmd, packagePath, `${packageName} (install)`);
+  // scripts/build-desktop.mjs --skip-install reuses existing node_modules.
+  if (process.env.CONTINUE_SKIP_PACKAGE_INSTALL !== "1") {
+    await runCommand(npmInstallCmd, packagePath, `${packageName} (install)`);
+  }
 
   return runCommand("npm run build", packagePath, `${packageName} (build)`);
 }
