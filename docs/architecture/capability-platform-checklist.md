@@ -266,6 +266,7 @@ Do not start until P0 contracts are stable and there is a concrete product need.
 | Date (UTC) | Change | PR / commit | Updated by |
 |---|---|---|---|
 | 2026-12-15 | Initial checklist created; all implementation items remain not started. | Planning PR | AI agent |
+| 2026-12-15 | P0.2–P0.8 claimed by Muse orchestrator; P0.1 already externally claimed and not raced. All IN PROGRESS, none complete. | #59–#65 claim comments | Muse orchestrator cea33e92 |
 
 
 ## Child PR assignment map (maintained by the primary orchestrator)
@@ -275,13 +276,10 @@ Do not start until P0 contracts are stable and there is a concrete product need.
 | Checklist section | Child PR | Status at creation | Agent coordination |
 |---|---|---|---|
 | P0.1 Audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS | Claimed by ChatGPT master-orchestrator session; audit-only |
-| P0.2 Capability metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | NOT STARTED | Consume #58 findings |
-| P0.3 Agent Skills | [#60](https://github.com/bhomaidan1990/continue/pull/60) | NOT STARTED | Coordinate shared contract with #59 |
-| P0.4 AGENTS.md/rules | [#61](https://github.com/bhomaidan1990/continue/pull/61) | NOT STARTED | Coordinate shared contract with #59 |
-| P0.5 MCP adapter | [#62](https://github.com/bhomaidan1990/continue/pull/62) | NOT STARTED | Preserve existing MCP trust/auth |
-| P0.6 MCP features/security | [#63](https://github.com/bhomaidan1990/continue/pull/63) | NOT STARTED | Follow #62 adapter decisions |
-| P0.7 Tools/context | [#64](https://github.com/bhomaidan1990/continue/pull/64) | NOT STARTED | Coordinate with #59/#62/#63 |
-| P0.8 Integration/release gates | [#65](https://github.com/bhomaidan1990/continue/pull/65) | NOT STARTED | Depends on focused implementation PRs |
+| P0.2 Capability metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | IN PROGRESS | Consume #58 findings |
+| P0.5 MCP adapter | [#62](https://github.com/bhomaidan1990/continue/pull/62) | IN PROGRESS | Preserve existing MCP trust/auth |
+| P0.6 MCP features/security | [#63](https://github.com/bhomaidan1990/continue/pull/63) | IN PROGRESS | Follow #62 adapter decisions |
+| P0.8 Integration/release gates | [#65](https://github.com/bhomaidan1990/continue/pull/65) | IN PROGRESS | Depends on focused implementation PRs |
 
 ### Multi-agent checklist rules
 
@@ -303,19 +301,20 @@ This board is the operational control for parallel work. The detailed acceptance
 
 | Workstream | Sole owner PR | Status | May start when |
 |---|---:|---|---|
-| P0.2 Metadata/discovery contract | [#59](https://github.com/bhomaidan1990/continue/pull/59) | NOT STARTED | After reviewing #58 findings |
-| P0.3 Agent Skills | [#60](https://github.com/bhomaidan1990/continue/pull/60) | NOT STARTED | After #59 publishes its contract direction |
-| P0.4 AGENTS.md/rules | [#61](https://github.com/bhomaidan1990/continue/pull/61) | NOT STARTED | After #59 publishes its contract direction |
-| P0.5 MCP adapter/audit | [#62](https://github.com/bhomaidan1990/continue/pull/62) | NOT STARTED | Coordinate with #59 where metadata is touched |
-| P0.6 MCP features/security | [#63](https://github.com/bhomaidan1990/continue/pull/63) | NOT STARTED | Test inventory may start early; implementation after #62 contract |
-| P0.7 Tools/context integration | [#64](https://github.com/bhomaidan1990/continue/pull/64) | NOT STARTED | Reconnaissance may start early; implementation after #59/#62 interfaces |
-| P0.8 Integration/release gates | [#65](https://github.com/bhomaidan1990/continue/pull/65) | NOT STARTED | Test strategy may start early; final integration after #60–#64 |
+| P0.2 Metadata/discovery contract | [#59](https://github.com/bhomaidan1990/continue/pull/59) | IN PROGRESS | After reviewing #58 findings |
 
 ### IN PROGRESS
 
 | Workstream | Sole owner PR | Active scope / files | Blockers / coordination |
 |---|---:|---|---|
 | P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS | Documentation-only audit; source inventory and test reconnaissance underway. No runtime changes. |
+| P0.2 | [#59](https://github.com/bhomaidan1990/continue/pull/59) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749525883; recon/dependency-gated implementation | See claim; upstream contract gates apply |
+| P0.3 | [#60](https://github.com/bhomaidan1990/continue/pull/60) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749638914; recon/dependency-gated implementation | See claim; upstream contract gates apply |
+| P0.4 | [#61](https://github.com/bhomaidan1990/continue/pull/61) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749642928; recon/dependency-gated implementation | See claim; upstream contract gates apply |
+| P0.5 | [#62](https://github.com/bhomaidan1990/continue/pull/62) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749650953; recon/dependency-gated implementation | See claim; upstream contract gates apply |
+| P0.6 | [#63](https://github.com/bhomaidan1990/continue/pull/63) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749655719; recon/dependency-gated implementation | See claim; upstream contract gates apply |
+| P0.7 | [#64](https://github.com/bhomaidan1990/continue/pull/64) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749659468; recon/dependency-gated implementation | See claim; upstream contract gates apply |
+| P0.8 | [#65](https://github.com/bhomaidan1990/continue/pull/65) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749662939; recon/dependency-gated implementation | See claim; upstream contract gates apply |
 
 ### DONE
 
@@ -350,4 +349,4 @@ Dependency PRs/commits reviewed:
 
 ### Board update rule
 
-The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state at this update: P0.1 is IN PROGRESS with a valid claim in #58; P0.2–P0.8 remain TODO / NOT STARTED. No implementation work is complete.
+The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state at this update: P0.1 IN PROGRESS (externally claimed, ChatGPT session); P0.2–P0.8 IN PROGRESS (claimed by Muse orchestrator cea33e92, claims #59:7749525883 #60:7749638914 #61:7749642928 #62:7749650953 #63:7749655719 #64:7749659468 #65:7749662939), dependency-gated. No implementation work is complete; no merges authorized.
