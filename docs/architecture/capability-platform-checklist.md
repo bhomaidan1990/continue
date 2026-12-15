@@ -74,7 +74,7 @@
 - Commit: 7955d1c85 + e61d609e4 + 40b35d5d9 (head)
 - Files: core/capabilities/{types,registry,adapters,index}.ts, capabilities.vitest.ts, README.md
 - Tests / CI: claim 7750136791; vitest capabilities 22/22 PASS, core tsc PASS; CI run 49651110486 Formatting/Core/Audit PASS, package linux/windows in progress at record time
-- Notes: claim released 7750539838 at owner direction (one stream at a time); pending review/merge by Belal, evidence preserved, not DONE
+- Notes: released pending review/merge by Belal, not DONE; Grok discovery entry points integrated adapted at 66e64cb01 (comment 7750946989), capabilities 25/25, CI Formatting/Core/Audit PASS package in progress at record time
 
 ### P0.3 — Agent Skills compatibility
 
@@ -97,7 +97,7 @@
 - PR: #60 (draft, not merged)
 - Commit: 4fd8dafb4 + 44b5a1585 (head)
 - Files: core/config/markdown/loadMarkdownSkills.ts (+vitest), core/index.d.ts, core/tools/{definitions,implementations}/readSkill.ts
-- Tests / CI: loadMarkdownSkills vitest 33/33 PASS; config/markdown+recipes 58/58 PASS; core tsc PASS; Prettier PASS; CI run 49653151065 Formatting/Core/Audit/Version PASS, Package linux/windows in progress at record time
+- Tests / CI: loadMarkdownSkills vitest 33/33 PASS; config/markdown+recipes 58/58 PASS; core tsc PASS; Prettier PASS; CI run 49653151065 ALL PASS (Formatting/Core/Audit/Version/Package linux+windows, release skipped)
 - Notes: sole stream claimed by Muse 45e9b74f, claim 7750544244; P0.2 released, P0.1 external
 
 ### P0.4 — AGENTS.md discovery and rule resolution
