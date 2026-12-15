@@ -71,9 +71,9 @@
 
 **Evidence / notes**
 - PR: #59 (draft, not merged)
-- Commit: partial 7955d1c85; completion commit pending
+- Commit: 7955d1c85 + e61d609e4 + 40b35d5d9 (head)
 - Files: core/capabilities/{types,registry,adapters,index}.ts, capabilities.vitest.ts, README.md
-- Tests / CI: claim 7750136791; results pending this run
+- Tests / CI: claim 7750136791; vitest capabilities 22/22 PASS, core tsc PASS; CI run 49651110486 Formatting/Core/Audit PASS, package linux/windows in progress at record time
 - Notes: sole stream claimed by Muse 03b2881f; P0.1 external, P0.3-P0.8 released/TODO
 
 ### P0.3 — Agent Skills compatibility
