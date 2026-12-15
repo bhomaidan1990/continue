@@ -2,9 +2,12 @@ import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import Anser, { AnserJsonEntry } from "anser";
 import { ToolCallState } from "core";
 import { escapeCarriageReturn } from "escape-carriage";
-import { type JSX, useMemo, useState } from "react";
+import { type JSX, useContext, useMemo, useState } from "react";
 import styled, { keyframes } from "styled-components";
+import { IdeMessengerContext } from "../../context/IdeMessenger";
+import { ToolCallMeta } from "../../pages/gui/ToolCallDiv/ToolCallMeta";
 import { useAppDispatch } from "../../redux/hooks";
+import { cancelToolCall } from "../../redux/slices/sessionSlice";
 import { moveTerminalProcessToBackground } from "../../redux/thunks/moveTerminalProcessToBackground";
 import { getFontSize } from "../../util";
 import { CopyButton } from "../StyledMarkdownPreview/StepContainerPreToolbar/CopyButton";
@@ -397,6 +400,14 @@ export function UnifiedTerminalCommand({
     statusType = "background";
   }
 
+  const ideMessenger = useContext(IdeMessengerContext);
+  const handleStop = async () => {
+    if (toolCallId) {
+      await ideMessenger.request("process/killTerminalProcess", { toolCallId });
+      dispatch(cancelToolCall({ toolCallId }));
+    }
+  };
+
   const handleMoveToBackground = () => {
     if (toolCallId) {
       void dispatch(
@@ -517,6 +528,21 @@ export function UnifiedTerminalCommand({
           >
             <StatusIcon status={statusType} />
             {isRunning ? "Running" : statusMessage}
+            {toolCallState && (
+              <span className="ml-2">
+                <ToolCallMeta toolCallState={toolCallState} />
+              </span>
+            )}
+            {isRunning && toolCallId && (
+              <button
+                type="button"
+                onClick={() => void handleStop()}
+                className="ml-auto cursor-pointer rounded border border-solid border-error bg-transparent px-2 py-0.5 text-2xs text-error hover:brightness-125"
+                data-testid="terminal-stop"
+              >
+                Stop
+              </button>
+            )}
             {isRunning && toolCallId && (
               <a
                 href="#"

@@ -962,6 +962,7 @@ export const sessionSlice = createSlice({
       );
       if (toolCallState) {
         toolCallState.status = "canceled";
+        toolCallState.endedAt = Date.now();
       }
     },
     errorToolCall: (
@@ -977,6 +978,7 @@ export const sessionSlice = createSlice({
       );
       if (toolCallState) {
         toolCallState.status = "errored";
+        toolCallState.endedAt = Date.now();
         if (action.payload.output) {
           toolCallState.output = action.payload.output;
         }
@@ -994,6 +996,7 @@ export const sessionSlice = createSlice({
       );
       if (toolCallState) {
         toolCallState.status = "done";
+        toolCallState.endedAt = Date.now();
       }
     },
     setToolCallCalling: (
@@ -1008,6 +1011,7 @@ export const sessionSlice = createSlice({
       );
       if (toolCallState) {
         toolCallState.status = "calling";
+        toolCallState.startedAt = Date.now();
       }
     },
     setMode: (state, action: PayloadAction<MessageModes>) => {

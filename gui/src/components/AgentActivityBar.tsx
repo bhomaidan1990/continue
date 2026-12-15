@@ -10,7 +10,7 @@ const activeStatuses: ToolCallState["status"][] = [
   "calling",
 ];
 
-function describeActivity(
+export function describeActivity(
   history: ChatHistoryItem[],
   toolTitles: Map<string, string>,
 ) {
@@ -20,6 +20,7 @@ function describeActivity(
   const turn = history.slice(turnStart + 1);
   const toolCalls = turn.flatMap((item) => item.toolCallStates ?? []);
   const finished = toolCalls.filter((call) => call.status === "done").length;
+  const total = toolCalls.length;
   const active = toolCalls.findLast((call) =>
     activeStatuses.includes(call.status),
   );
@@ -32,6 +33,7 @@ function describeActivity(
       return {
         label: `Waiting for your approval: ${title}`,
         finished,
+        total,
         needsUser: true,
       };
     }
@@ -39,16 +41,17 @@ function describeActivity(
       label:
         active.status === "calling" ? `Running ${title}` : `Preparing ${title}`,
       finished,
+      total,
       needsUser: false,
     };
   }
   if (!last || last.isGatheringContext) {
-    return { label: "Gathering context", finished, needsUser: false };
+    return { label: "Gathering context", finished, total, needsUser: false };
   }
   if (last.message.role === "thinking") {
-    return { label: "Thinking", finished, needsUser: false };
+    return { label: "Thinking", finished, total, needsUser: false };
   }
-  return { label: "Writing", finished, needsUser: false };
+  return { label: "Writing", finished, total, needsUser: false };
 }
 
 function formatElapsed(ms: number) {
@@ -101,7 +104,11 @@ export function AgentActivityBar({
       tool.displayTitle ?? tool.function.name,
     ]),
   );
-  const { label, finished, needsUser } = describeActivity(history, toolTitles);
+  const { label, finished, total, needsUser } = describeActivity(
+    history,
+    toolTitles,
+  );
+  const step = Math.min(finished + 1, total);
 
   return (
     <div
@@ -109,12 +116,9 @@ export function AgentActivityBar({
       data-testid="agent-activity-bar"
     >
       <span className="agent-activity-pulse" />
-      <span className="agent-activity-label">{label}</span>
-      {finished > 0 && (
-        <span className="agent-activity-meta">
-          {finished} step{finished === 1 ? "" : "s"} done
-        </span>
-      )}
+      <span className="agent-activity-label">
+        {total > 0 ? `Step ${step} of ${total} · ${label}` : label}
+      </span>
       <span className="agent-activity-meta">
         {formatElapsed(now - startedAt)}
       </span>

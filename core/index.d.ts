@@ -554,6 +554,8 @@ interface ToolCallState {
   output?: ContextItem[];
   tool?: Tool;
   mcpUiState?: McpUiState;
+  startedAt?: number;
+  endedAt?: number;
 }
 
 interface Reasoning {

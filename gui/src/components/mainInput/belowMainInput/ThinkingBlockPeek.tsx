@@ -91,6 +91,15 @@ function ThinkingBlockPeek({
             )}
           </Button>
         </div>
+        {inProgress && !open && !redactedThinking && content && (
+          <div
+            className="mb-2 line-clamp-3 border-0 border-l-2 border-solid border-[#c39bff66] pl-3 text-xs italic text-description"
+            data-testid="thinking-live"
+          >
+            {content.slice(-400)}
+            <span className="ml-0.5 animate-pulse not-italic">▍</span>
+          </div>
+        )}
         <div
           id={`thinking-block-content-${index}`}
           className={`overflow-y-auto transition-all duration-300 ease-in-out ${

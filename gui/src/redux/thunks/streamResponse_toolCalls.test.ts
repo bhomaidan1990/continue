@@ -513,6 +513,8 @@ describe("streamResponseThunk - tool calls", () => {
                 },
                 parsedArgs: { query: "test function" },
                 status: "done",
+                startedAt: expect.any(Number),
+                endedAt: expect.any(Number),
                 output: [
                   {
                     name: "Search Results",
@@ -1879,6 +1881,8 @@ describe("streamResponseThunk - tool calls", () => {
                 },
                 parsedArgs: { query: "test function" },
                 status: "done", // Tool call completed successfully
+                startedAt: expect.any(Number),
+                endedAt: expect.any(Number),
                 output: [
                   {
                     name: "Search Results",

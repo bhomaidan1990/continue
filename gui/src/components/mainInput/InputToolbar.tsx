@@ -191,16 +191,17 @@ function InputToolbar(props: InputToolbarProps) {
             </HoverItem>
           )}
           {showStop ? (
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              data-testid="stop-input-button"
-              onClick={() => void dispatch(cancelStream())}
-            >
-              <StopIcon className="mr-1 inline h-3 w-3" />
-              Stop
-            </Button>
+            <ToolTip place="top" content="Stop">
+              <button
+                type="button"
+                aria-label="Stop"
+                data-testid="stop-input-button"
+                onClick={() => void dispatch(cancelStream())}
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-primary text-primary-foreground hover:brightness-110"
+              >
+                <StopIcon className="h-3 w-3" />
+              </button>
+            </ToolTip>
           ) : (
             <ToolTip place="top" content="Send (⏎)">
               <Button

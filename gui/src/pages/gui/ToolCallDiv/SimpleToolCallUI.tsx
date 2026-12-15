@@ -6,6 +6,7 @@ import {
 } from "../../../components/mainInput/belowMainInput/ContextItemsPeek";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
 import { ToggleWithIcon } from "./ToggleWithIcon";
+import { ToolCallMeta } from "./ToolCallMeta";
 import { ToolCallStatusMessage } from "./ToolCallStatusMessage";
 import { ToolTruncateHistoryIcon } from "./ToolTruncateHistoryIcon";
 import {
@@ -74,6 +75,7 @@ export function SimpleToolCallUI({
         </div>
 
         <div className="flex flex-shrink-0 items-center gap-1.5">
+          <ToolCallMeta toolCallState={toolCallState} />
           {!!toolCallState.output?.length && (
             <ToolTruncateHistoryIcon historyIndex={historyIndex} />
           )}
