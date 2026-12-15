@@ -14,7 +14,13 @@ import {
   ToolCallDelta,
   ToolExtras,
 } from "../..";
+import { killTerminalProcess } from "../../util/processTerminalStates";
 import { BuiltInToolNames, CLIENT_TOOLS_IMPLS } from "../builtIn";
+import { getDurableAuditLog } from "../../audit/durableAuditLog";
+import {
+  classifyToolRisk,
+  redactArgSummary,
+} from "../permissions/permissionModes";
 import { safeParseToolCallArgs } from "../parseArgs";
 import { ToolImpl } from ".";
 
@@ -69,7 +75,7 @@ export interface SubagentTask {
 export interface SubagentResult {
   title: string;
   model: string;
-  status: "done" | "error";
+  status: "done" | "error" | "cancelled";
   report: string;
   toolCalls: string[];
 }
@@ -211,13 +217,106 @@ export function mergeToolCallDeltas(
   return calls;
 }
 
+
+/**
+ * Active delegate trees in this core process, keyed by tree id.
+ * Parent Stop reaches children two ways, both ending here:
+ *   1. `extras.abortSignal` (in-process callers / scheduler / tests);
+ *   2. the "subagent/cancel" protocol message -> cancelSubagentTrees()
+ *      (GUI Stop: cancelStream cannot abort an in-flight tools/call,
+ *      so it explicitly cancels every tree; this core serves one user).
+ * Cancelling a tree aborts each child's AbortController, which ends
+ * its model stream, rejects any pending approval fail-closed, kills a
+ * running terminal tool process, and prevents queued children and
+ * further tool calls from starting. Trees unregister in a finally, so
+ * a finished/cancelled tree leaves no registry entry behind.
+ */
+interface ActiveSubagentTree {
+  controller: AbortController;
+  parentToolCallId?: string;
+  childIds: Set<string>;
+}
+
+const activeSubagentTrees = new Map<string, ActiveSubagentTree>();
+
+export function cancelSubagentTrees(filter?: {
+  parentToolCallId?: string;
+}): number {
+  let cancelled = 0;
+  for (const tree of activeSubagentTrees.values()) {
+    if (
+      filter?.parentToolCallId &&
+      tree.parentToolCallId !== filter.parentToolCallId
+    ) {
+      continue;
+    }
+    if (!tree.controller.signal.aborted) {
+      tree.controller.abort();
+      cancelled++;
+    }
+  }
+  return cancelled;
+}
+
+export function getActiveSubagentIds(): Set<string> {
+  const ids = new Set<string>();
+  for (const tree of activeSubagentTrees.values()) {
+    for (const id of tree.childIds) {
+      ids.add(id);
+    }
+  }
+  return ids;
+}
+
+export function activeSubagentTreeCount(): number {
+  return activeSubagentTrees.size;
+}
+
+export class SubagentCancelledError extends Error {
+  constructor() {
+    super("Subagent cancelled by parent Stop");
+    this.name = "SubagentCancelledError";
+  }
+}
+
+/**
+ * Race a promise against an abort signal. The losing promise gets a
+ * swallow-handler so a late rejection (e.g. a tool that finishes after
+ * cancellation) never surfaces as an unhandled rejection, and its
+ * result is discarded - in particular a late approval can never cause
+ * a tool to execute after Stop.
+ */
+export function raceAbort<T>(
+  promise: Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  if (signal.aborted) {
+    promise.catch(() => {});
+    return Promise.reject(new SubagentCancelledError());
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new SubagentCancelledError());
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
 /**
  * Approval inheritance, core-side fallback: when no GUI approval channel is
  * wired (headless/tests), only read-only tools whose default policy needs no
  * permission may run. Anything else is denied rather than silently allowed,
  * so a subagent is never more permissive than a Manual-mode parent.
  */
-export async function requestApproval(
+async function requestApprovalInner(
   extras: ToolExtras,
   request: {
     subagentId: string;
@@ -225,10 +324,15 @@ export async function requestApproval(
     tool: Tool;
     args: Record<string, unknown>;
   },
+  signal?: AbortSignal,
 ): Promise<{ approved: boolean; reason?: string }> {
+  // Cancelled before asking: never prompt, never approve.
+  if (signal?.aborted) {
+    return { approved: false, reason: "Cancelled by parent Stop" };
+  }
   if (extras.requestSubagentApproval) {
     try {
-      return await extras.requestSubagentApproval({
+      const pending = extras.requestSubagentApproval({
         subagentId: request.subagentId,
         title: request.title,
         toolName: request.tool.function.name,
@@ -236,7 +340,13 @@ export async function requestApproval(
         readonly: request.tool.readonly,
         args: request.args,
       });
+      // Parent Stop while the prompt is open denies fail-closed; a
+      // late GUI approval is discarded by raceAbort, never executed.
+      return signal ? await raceAbort(pending, signal) : await pending;
     } catch (e) {
+      if (e instanceof SubagentCancelledError || signal?.aborted) {
+        return { approved: false, reason: "Cancelled by parent Stop" };
+      }
       if (
         request.tool.readonly &&
         request.tool.defaultToolPolicy === "allowedWithoutPermission"
@@ -262,6 +372,65 @@ export async function requestApproval(
   };
 }
 
+/**
+ * 3F->3D wiring: every subagent approval decision (approved/denied/
+ * cancelled) is appended to the durable audit log. An approval only
+ * executes after the append succeeds; audit failure downgrades it to a
+ * fail-closed denial. Denials/cancellations stay denied even if the
+ * append fails.
+ */
+export async function requestApproval(
+  extras: ToolExtras,
+  request: {
+    subagentId: string;
+    title: string;
+    tool: Tool;
+    args: Record<string, unknown>;
+  },
+  signal?: AbortSignal,
+  auditSink: (entry: {
+    timestamp: number;
+    toolName: string;
+    risk: ReturnType<typeof classifyToolRisk>;
+    mode: "manual";
+    reason: "subagent-approved" | "subagent-denied" | "subagent-cancelled";
+    outcome: "approved" | "denied";
+    argSummary: string;
+  }) => void = (entry) => {
+    getDurableAuditLog().append(entry);
+  },
+): Promise<{ approved: boolean; reason?: string }> {
+  const decision = await requestApprovalInner(extras, request, signal);
+  const cancelled =
+    !decision.approved &&
+    (signal?.aborted || decision.reason === "Cancelled by parent Stop");
+  try {
+    auditSink({
+      timestamp: Date.now(),
+      toolName: request.tool.function.name,
+      risk: classifyToolRisk(request.tool.function.name, {
+        readonly: request.tool.readonly,
+      }),
+      mode: "manual",
+      reason: decision.approved
+        ? "subagent-approved"
+        : cancelled
+          ? "subagent-cancelled"
+          : "subagent-denied",
+      outcome: decision.approved ? "approved" : "denied",
+      argSummary: redactArgSummary(request.tool.function.name, request.args),
+    });
+  } catch {
+    if (decision.approved) {
+      return {
+        approved: false,
+        reason: "Durable audit unavailable; denied fail-closed",
+      };
+    }
+  }
+  return decision;
+}
+
 async function runSubagent(
   task: SubagentTask,
   index: number,
@@ -270,21 +439,47 @@ async function runSubagent(
   emit: (event: SubagentEvent) => void,
   maxSteps: number,
   timeoutMs: number,
+  treeSignal: AbortSignal,
 ): Promise<SubagentResult> {
   const title = task.title?.trim() || `Subagent ${index + 1}`;
   const toolCalls: string[] = [];
+  let terminalEmitted = false;
+  const emitTerminal = (
+    status: "done" | "error" | "cancelled",
+    model: string | undefined,
+    message: string,
+  ) => {
+    if (terminalEmitted) {
+      return;
+    }
+    terminalEmitted = true;
+    emit({
+      subagentId,
+      parentToolCallId: extras.toolCallId,
+      title,
+      model,
+      status,
+      message,
+    });
+  };
+  const cancelledResult = (model: string): SubagentResult => {
+    const report = `Subagent cancelled by parent Stop. Tools used: ${toolCalls.join(", ") || "none"}.`;
+    emitTerminal("cancelled", model, report);
+    return { title, model, status: "cancelled", report, toolCalls };
+  };
+
+  // Queued child whose tree was stopped before a parallel slot freed:
+  // never call the model, never prompt for approval.
+  if (treeSignal.aborted) {
+    return cancelledResult(task.model ?? "unknown");
+  }
+
   let model: ILLM;
   try {
     model = selectSubagentModel(extras, task.model);
   } catch (e) {
     const report = e instanceof Error ? e.message : `${e}`;
-    emit({
-      subagentId,
-      parentToolCallId: extras.toolCallId,
-      title,
-      status: "error",
-      message: report,
-    });
+    emitTerminal("error", undefined, report);
     return {
       title,
       model: task.model ?? "unknown",
@@ -320,23 +515,64 @@ async function runSubagent(
     { role: "user", content: task.prompt },
   ];
 
+  // Child controller: aborted by parent Stop (tree) or by its own
+  // timeout; `cancelReason` keeps the two outcomes distinguishable.
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), timeoutMs);
+  let cancelReason: "parent" | "timeout" | undefined;
+  const onTreeAbort = () => {
+    cancelReason = "parent";
+    abort.abort();
+  };
+  if (treeSignal.aborted) {
+    onTreeAbort();
+  } else {
+    treeSignal.addEventListener("abort", onTreeAbort, { once: true });
+  }
+  const timer = setTimeout(() => {
+    cancelReason = "timeout";
+    abort.abort();
+  }, timeoutMs);
   let finalText = "";
   try {
     for (let step = 0; step < maxSteps; step++) {
+      if (abort.signal.aborted) {
+        throw new SubagentCancelledError();
+      }
       let text = "";
       const calls: ToolCall[] = [];
       const stream = model.streamChat(messages, abort.signal, {
         tools: tools.length > 0 ? tools : undefined,
       });
-      for await (const chunk of stream) {
-        if (chunk.role === "assistant" || chunk.role === "thinking") {
-          text += messageText(chunk.content);
-          if (chunk.toolCalls?.length) {
-            mergeToolCallDeltas(calls, chunk.toolCalls);
+      // Manual iteration raced against abort: a provider that ignores
+      // the signal (or hangs) cannot keep a stopped child alive.
+      const iterator = stream[Symbol.asyncIterator]();
+      try {
+        for (;;) {
+          const next = await raceAbort(iterator.next(), abort.signal);
+          if (next.done) {
+            break;
+          }
+          const chunk = next.value;
+          if (chunk.role === "assistant" || chunk.role === "thinking") {
+            text += messageText(chunk.content);
+            if (chunk.toolCalls?.length) {
+              mergeToolCallDeltas(calls, chunk.toolCalls);
+            }
           }
         }
+      } catch (e) {
+        // Fire-and-forget: return() queues behind a pending next() in
+        // an async generator, so awaiting it would deadlock exactly
+        // the hanging-provider case cancellation exists for.
+        try {
+          void iterator.return?.(undefined as any)?.catch?.(() => {});
+        } catch {
+          // Provider cleanup is best-effort; cancellation already won.
+        }
+        throw e;
+      }
+      if (abort.signal.aborted) {
+        throw new SubagentCancelledError();
       }
       const namedCalls = calls.filter((c) => c.function.name);
       if (namedCalls.length === 0) {
@@ -353,6 +589,9 @@ async function runSubagent(
       const executeTool =
         extras.subagentToolExecutor ?? (await import("../callTool")).callTool;
       for (const call of namedCalls) {
+        if (abort.signal.aborted) {
+          throw new SubagentCancelledError();
+        }
         const tool = toolByName.get(call.function.name);
         let output: string;
         if (!tool) {
@@ -377,14 +616,20 @@ async function runSubagent(
             status: "awaiting_approval",
             toolName: tool.function.name,
             toolCallId: call.id,
-            message: truncate(JSON.stringify(parsedArgs), 300),
+            // Redacted summary only (3D audit pattern): raw arg values
+            // must not land in live card lines or the persisted card.
+            // The approval prompt itself still receives full args.
+            message: redactArgSummary(tool.function.name, parsedArgs),
           });
-          const approval = await requestApproval(extras, {
-            subagentId,
-            title,
-            tool,
-            args: parsedArgs,
-          });
+          const approval = await requestApproval(
+            extras,
+            { subagentId, title, tool, args: parsedArgs },
+            abort.signal,
+          );
+          if (abort.signal.aborted) {
+            // Stop won over a (possibly late) approval: do not execute.
+            throw new SubagentCancelledError();
+          }
           if (!approval.approved) {
             output = `Error: user/policy denied ${tool.function.name}${approval.reason ? `: ${approval.reason}` : ""}`;
           } else {
@@ -398,18 +643,35 @@ async function runSubagent(
               toolName: tool.function.name,
               toolCallId: call.id,
             });
-            const result = await executeTool(tool, call, {
-              ...extras,
-              llm: model,
-              tool,
-              toolCallId: call.id,
-              subagentDepth: (extras.subagentDepth ?? 0) + 1,
-              onPartialOutput: undefined,
+            const onAbortKill = () => {
+              // Best-effort: kill a running terminal process owned by
+              // this inner tool call; other tools are raced/discarded.
+              void killTerminalProcess(call.id).catch(() => {});
+            };
+            abort.signal.addEventListener("abort", onAbortKill, {
+              once: true,
             });
-            output = result.errorMessage
-              ? `Error: ${result.errorMessage}`
-              : result.contextItems.map((item) => item.content).join("\n\n") ||
-                "(no output)";
+            try {
+              const result = await raceAbort(
+                executeTool(tool, call, {
+                  ...extras,
+                  llm: model,
+                  tool,
+                  toolCallId: call.id,
+                  subagentDepth: (extras.subagentDepth ?? 0) + 1,
+                  abortSignal: abort.signal,
+                  onPartialOutput: undefined,
+                }),
+                abort.signal,
+              );
+              output = result.errorMessage
+                ? `Error: ${result.errorMessage}`
+                : result.contextItems
+                    .map((item) => item.content)
+                    .join("\n\n") || "(no output)";
+            } finally {
+              abort.signal.removeEventListener("abort", onAbortKill);
+            }
           }
         }
         messages.push({
@@ -425,34 +687,28 @@ async function runSubagent(
       }
     }
   } catch (e) {
-    const report = abort.signal.aborted
-      ? `Subagent timed out after ${Math.round(timeoutMs / 1000)}s. Tools used: ${toolCalls.join(", ") || "none"}.`
-      : `Subagent failed: ${e instanceof Error ? e.message : e}`;
-    emit({
-      subagentId,
-      parentToolCallId: extras.toolCallId,
-      title,
-      model: modelName,
-      status: "error",
-      message: report,
-    });
+    if (cancelReason === "parent" || treeSignal.aborted) {
+      return cancelledResult(modelName);
+    }
+    const report =
+      cancelReason === "timeout" || abort.signal.aborted
+        ? `Subagent timed out after ${Math.round(timeoutMs / 1000)}s. Tools used: ${toolCalls.join(", ") || "none"}.`
+        : `Subagent failed: ${e instanceof Error ? e.message : e}`;
+    emitTerminal("error", modelName, report);
     return { title, model: modelName, status: "error", report, toolCalls };
   } finally {
     clearTimeout(timer);
+    treeSignal.removeEventListener("abort", onTreeAbort);
   }
 
+  if (treeSignal.aborted) {
+    return cancelledResult(modelName);
+  }
   const report = truncate(
     finalText || "(subagent returned no report)",
     MAX_REPORT_CHARS,
   );
-  emit({
-    subagentId,
-    parentToolCallId: extras.toolCallId,
-    title,
-    model: modelName,
-    status: "done",
-    message: report.slice(0, 500),
-  });
+  emitTerminal("done", modelName, report.slice(0, 500));
   return { title, model: modelName, status: "done", report, toolCalls };
 }
 
@@ -501,6 +757,17 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
 
   const lines: string[] = [];
   const emit = (event: SubagentEvent) => {
+    // Persist first (write-ahead, 2.1 pattern): the queued card is on
+    // disk before any child runs, and every transition - including
+    // cancelled - is recorded even if the GUI is gone. A store failure
+    // must not kill the tree; cards are display state, not settlement.
+    try {
+      extras.subagentCardSink?.record(event, {
+        sessionId: extras.sessionId,
+      });
+    } catch (e) {
+      console.warn(`Failed to persist subagent card: ${e}`);
+    }
     extras.onSubagentEvent?.(event);
     if (extras.toolCallId && extras.onPartialOutput) {
       const line = `[${event.title}] ${event.status}${event.toolName ? ` ${event.toolName}` : ""}${event.message ? `: ${event.message.slice(0, 200)}` : ""}`;
@@ -518,7 +785,26 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
     }
   };
 
+  // Tree controller: linked to the parent's abort signal (when the
+  // caller provides one) and registered so "subagent/cancel" (GUI
+  // Stop) can reach it. Unregistered in the finally below - a stopped
+  // or finished tree leaves nothing behind.
+  const treeController = new AbortController();
+  const onParentAbort = () => treeController.abort();
+  if (extras.abortSignal?.aborted) {
+    treeController.abort();
+  } else {
+    extras.abortSignal?.addEventListener("abort", onParentAbort, {
+      once: true,
+    });
+  }
   const subagentIds = tasks.map(() => uuidv4());
+  const treeId = uuidv4();
+  activeSubagentTrees.set(treeId, {
+    controller: treeController,
+    parentToolCallId: extras.toolCallId,
+    childIds: new Set(subagentIds),
+  });
   tasks.forEach((task, i) =>
     emit({
       subagentId: subagentIds[i],
@@ -529,17 +815,24 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
     }),
   );
 
-  const results = await runWithParallelCap(tasks, cap, (index) =>
-    runSubagent(
-      tasks[index],
-      index,
-      subagentIds[index],
-      extras,
-      emit,
-      maxSteps,
-      timeoutMs,
-    ),
-  );
+  let results: SubagentResult[];
+  try {
+    results = await runWithParallelCap(tasks, cap, (index) =>
+      runSubagent(
+        tasks[index],
+        index,
+        subagentIds[index],
+        extras,
+        emit,
+        maxSteps,
+        timeoutMs,
+        treeController.signal,
+      ),
+    );
+  } finally {
+    activeSubagentTrees.delete(treeId);
+    extras.abortSignal?.removeEventListener("abort", onParentAbort);
+  }
 
   const content = results
     .map(

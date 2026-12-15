@@ -30,7 +30,11 @@ export interface PermissionRule {
   createdAt: number;
 }
 
-export type PermissionAuditOutcome = "auto-approved" | "ask" | "denied";
+export type PermissionAuditOutcome =
+  | "auto-approved"
+  | "approved"
+  | "ask"
+  | "denied";
 
 export interface PermissionAuditEntry {
   timestamp: number;
@@ -58,6 +62,7 @@ export const TOOL_RISKS: readonly ToolRisk[] = [
 ];
 export const PERMISSION_AUDIT_OUTCOMES: readonly PermissionAuditOutcome[] = [
   "auto-approved",
+  "approved",
   "ask",
   "denied",
 ];
@@ -104,7 +109,10 @@ export type PermissionReason =
   | "unknown-tool-deny"
   | "dynamic-policy-ask"
   | "dynamic-policy-deny"
-  | "audit-unavailable";
+  | "audit-unavailable"
+  | "subagent-approved"
+  | "subagent-denied"
+  | "subagent-cancelled";
 
 export const PERMISSION_REASONS: readonly PermissionReason[] = [
   "base-disabled",
@@ -126,6 +134,9 @@ export const PERMISSION_REASONS: readonly PermissionReason[] = [
   "dynamic-policy-ask",
   "dynamic-policy-deny",
   "audit-unavailable",
+  "subagent-approved",
+  "subagent-denied",
+  "subagent-cancelled",
 ];
 
 export interface PermissionDecision {

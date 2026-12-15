@@ -1,8 +1,12 @@
 // Design adapted from aaif-goose/goose (Apache-2.0) subagents: expandable
 // subagent cards with live tool calls. Clean-room implementation reusing
 // Continue's BackgroundMode/AgentActivityBar area; no goose code/branding.
-import type { SubagentApprovalRequest, SubagentEvent } from "core";
-import { useContext, useRef, useState } from "react";
+import type {
+  SubagentApprovalRequest,
+  SubagentCardRecord,
+  SubagentEvent,
+} from "core";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useStore } from "react-redux";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useWebviewListener } from "../../hooks/useWebviewListener";
@@ -32,6 +36,7 @@ const STATUS_LABEL: Record<SubagentEvent["status"], string> = {
   tool_call: "running tool",
   done: "done",
   error: "error",
+  cancelled: "cancelled",
 };
 
 /**
@@ -50,7 +55,59 @@ export function SubagentPanel() {
   const [pending, setPending] = useState<PendingApproval[]>([]);
   const pendingRef = useRef<PendingApproval[]>([]);
 
+  // Restore persisted cards across restart (3F). Core reconciles any
+  // card left non-terminal by the previous process to "cancelled";
+  // restored cards are inert history and never resume execution or an
+  // approval. Live events for the same id merge over the restored card.
+  useEffect(() => {
+    let alive = true;
+    ideMessenger
+      .request("subagent/cards", {})
+      .then((result) => {
+        if (!alive || result.status !== "success") {
+          return;
+        }
+        setCards((prev) => {
+          const liveIds = new Set(prev.map((c) => c.id));
+          const restored = result.content
+            .filter((c: SubagentCardRecord) => !liveIds.has(c.id))
+            .map((c: SubagentCardRecord) => ({
+              id: c.id,
+              title: c.title,
+              model: c.model,
+              status: c.status,
+              lines: c.lines,
+            }));
+          return [...restored, ...prev].slice(-12);
+        });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [ideMessenger]);
+
   useWebviewListener("subagent/event", async (event) => {
+    if (event.status === "cancelled" || event.status === "error") {
+      // Tree cleanup in the GUI: a stopped/finished subagent must not
+      // leave an approval prompt hanging (core already denied it
+      // fail-closed; this resolves the local promise the same way).
+      const orphaned = pendingRef.current.filter(
+        (p) => p.request.subagentId === event.subagentId,
+      );
+      if (orphaned.length > 0) {
+        pendingRef.current = pendingRef.current.filter(
+          (p) => p.request.subagentId !== event.subagentId,
+        );
+        setPending(pendingRef.current);
+        orphaned.forEach((p) =>
+          p.resolve({
+            approved: false,
+            reason: "Subagent cancelled by parent Stop",
+          }),
+        );
+      }
+    }
     setCards((prev) => {
       const line = `${event.status}${event.toolName ? ` ${event.toolName}` : ""}${event.message ? `: ${event.message}` : ""}`;
       const existing = prev.find((c) => c.id === event.subagentId);
@@ -171,7 +228,8 @@ export function SubagentPanel() {
     return null;
   }
   const running = cards.filter(
-    (c) => c.status !== "done" && c.status !== "error",
+    (c) =>
+      c.status !== "done" && c.status !== "error" && c.status !== "cancelled",
   ).length;
 
   return (
@@ -184,7 +242,10 @@ export function SubagentPanel() {
         {running === 0 && pending.length === 0 && (
           <button
             className="underline"
-            onClick={() => setCards([])}
+            onClick={() => {
+              setCards([]);
+              ideMessenger.post("subagent/cards/clear", undefined);
+            }}
             title="Dismiss subagent cards"
           >
             dismiss

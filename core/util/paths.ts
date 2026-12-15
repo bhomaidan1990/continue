@@ -108,6 +108,10 @@ export function getAuditLogPath(): string {
   return path.join(getContinueGlobalPath(), "audit", "permission-audit.jsonl");
 }
 
+export function getSubagentCardsFilePath(): string {
+  return path.join(getContinueGlobalPath(), "subagent-cards.json");
+}
+
 export function getSessionFilePath(sessionId: string): string {
   return path.join(getSessionsFolderPath(), `${sessionId}.json`);
 }

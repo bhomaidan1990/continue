@@ -56,6 +56,7 @@ import {
   SiteIndexingConfig,
   SlashCommandDescWithSource,
   StreamDiffLinesPayload,
+  SubagentCardRecord,
   ToolCall,
 } from "../";
 import { AutocompleteCodeSnippet } from "../autocomplete/snippets/types";
@@ -407,7 +408,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
 
   "auth/getAuthUrl": [{ useOnboarding: boolean }, { url: string }];
   "tools/call": [
-    { toolCall: ToolCall },
+    { toolCall: ToolCall; sessionId?: string },
     {
       contextItems: ContextItem[];
       errorMessage?: string;
@@ -432,6 +433,18 @@ export type ToCoreFromIdeOrWebviewProtocol = {
       errorMessage?: string;
     },
   ];
+  // Subagents (3F): parent Stop cancels every active delegate tree in
+  // this core (or one tree by parent tool-call id); persisted cards are
+  // restored across restart, non-terminal ones reconciled to cancelled.
+  "subagent/cancel": [
+    { parentToolCallId?: string } | undefined,
+    { cancelled: number },
+  ];
+  "subagent/cards": [
+    { sessionId?: string } | undefined,
+    SubagentCardRecord[],
+  ];
+  "subagent/cards/clear": [undefined, void];
   "clipboardCache/add": [{ content: string }, void];
   isItemTooBig: [{ item: ContextItemWithId }, boolean];
   "process/markAsBackgrounded": [{ toolCallId: string }, void];

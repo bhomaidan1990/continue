@@ -32,6 +32,11 @@ import { SchedulerStore } from "./scheduler/store";
 import { listRecipes, saveRecipe } from "./recipes/loadRecipes";
 import { sessionToRecipe } from "./recipes/sessionToRecipe";
 import { callTool } from "./tools/callTool";
+import {
+  cancelSubagentTrees,
+  getActiveSubagentIds,
+} from "./tools/implementations/delegate";
+import { getSubagentCardStore } from "./tools/implementations/subagentCardStore";
 import { ChatDescriber, pickTitleModel } from "./util/chatDescriber";
 import { compactConversation } from "./util/conversationCompaction";
 import { GlobalContext } from "./util/GlobalContext";
@@ -1279,9 +1284,32 @@ export class Core {
       return { url: "" };
     });
 
-    on("tools/call", async ({ data: { toolCall } }) =>
-      this.handleToolCall(toolCall),
+    on("tools/call", async ({ data: { toolCall, sessionId } }) =>
+      this.handleToolCall(toolCall, sessionId),
     );
+
+    // Subagents (3F): GUI Stop cannot abort an in-flight tools/call,
+    // so it cancels delegate trees explicitly; cards persist on disk
+    // and restore (non-terminal -> cancelled, never resumed).
+    on("subagent/cancel", (msg) => {
+      return {
+        cancelled: cancelSubagentTrees({
+          parentToolCallId: msg.data?.parentToolCallId,
+        }),
+      };
+    });
+    on("subagent/cards", (msg) => {
+      const cards = getSubagentCardStore().restore({
+        liveIds: getActiveSubagentIds(),
+      });
+      const sessionId = msg.data?.sessionId;
+      return sessionId
+        ? cards.filter((c) => !c.sessionId || c.sessionId === sessionId)
+        : cards;
+    });
+    on("subagent/cards/clear", () => {
+      getSubagentCardStore().clear();
+    });
 
     on(
       "tools/evaluatePolicy",
@@ -1382,7 +1410,7 @@ export class Core {
     });
   }
 
-  private async handleToolCall(toolCall: ToolCall) {
+  private async handleToolCall(toolCall: ToolCall, sessionId?: string) {
     const { config } = await this.configHandler.loadConfig();
     if (!config) {
       throw new Error("Config not loaded");
@@ -1423,6 +1451,8 @@ export class Core {
       // which applies the parent's exact mode/tool policy (never more
       // permissive) and asks the user in Manual mode.
       subagentDepth: 0,
+      sessionId,
+      subagentCardSink: getSubagentCardStore(),
       onSubagentEvent: (event) => {
         this.messenger.send("subagent/event", event);
       },
