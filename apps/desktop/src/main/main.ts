@@ -1,4 +1,4 @@
-import { ChildProcess, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import {
@@ -37,6 +37,12 @@ import {
   type PlaintextSource,
 } from "./secretStore";
 import { stampEnvelope, validateEnvelope } from "../ipc/envelope";
+import {
+  EngineManager,
+  EngineManagerRegistry,
+  canonicalWorkspacePath,
+  type EngineMessage,
+} from "./engineManager";
 import { guiTheme, palette } from "./theme";
 
 interface Message {
@@ -65,11 +71,11 @@ interface Settings {
 
 interface Project {
   id: string;
+  /** Canonical (realpath) workspace path; dedupe key for engines. */
   path: string;
   view: WebContentsView;
-  engine?: ChildProcess;
-  /** Bumped on every engine (re)start; stale messages are dropped. */
-  engineGeneration: number;
+  /** Owns the engine process tree, generation, and pending IPC. */
+  manager: EngineManager;
 }
 
 const outDir = __dirname;
@@ -85,6 +91,8 @@ const providerKinds = new Set([
 ]);
 
 const projects: Project[] = [];
+/** One engine per canonical workspace path (PR-2.2). */
+const engineRegistry = new EngineManagerRegistry();
 let active: Project | undefined;
 let chatBounds: Electron.Rectangle = { x: 0, y: 0, width: 0, height: 0 };
 let chatVisible = true;
@@ -271,12 +279,49 @@ function folderFromArgs() {
   return arg ? resolve(arg) : undefined;
 }
 
-function sendEngine(project: Project, msg: Message) {
-  const stamped = stampEnvelope(msg, {
-    engineGeneration: project.engineGeneration,
-    workspaceId: project.id,
+/**
+ * Send to the engine via its lifecycle manager (queued until ready,
+ * envelope-stamped with the current generation). Returns false when
+ * the engine is stopped/crashed instead of writing into a dead stdin.
+ */
+function sendEngine(project: Project, msg: Message): boolean {
+  try {
+    project.manager.send(msg);
+    return true;
+  } catch (error) {
+    console.error(
+      `Not sending ${msg.messageType} to engine for ${project.path}: ` +
+        (error instanceof Error ? error.message : String(error)),
+    );
+    return false;
+  }
+}
+
+/**
+ * Forward a GUI-originated request and track it as pending IPC: if the
+ * engine generation ends (stop/crash/restart) before its terminal
+ * frame, the GUI gets a terminal error frame for that messageId so its
+ * request/stream thunks terminate instead of hanging (PR-2.2).
+ */
+function forwardToEngine(project: Project, msg: Message) {
+  if (!sendEngine(project, msg)) {
+    sendGui(project, {
+      ...msg,
+      data: {
+        done: true,
+        status: "error",
+        error: `Engine is ${project.manager.state}; request not sent`,
+      },
+    });
+    return;
+  }
+  const pending = project.manager.trackRequest(msg);
+  pending?.catch((error: Error) => {
+    sendGui(project, {
+      ...msg,
+      data: { done: true, status: "error", error: error.message },
+    });
   });
-  project.engine?.stdin?.write(JSON.stringify(stamped) + "\r\n");
 }
 
 /** Inject just-stored secrets into a running engine's env (main-only). */
@@ -295,78 +340,83 @@ function sendGui(project: Project, msg: Message) {
     project.view.webContents.send(
       "to-gui",
       stampEnvelope(msg, {
-        engineGeneration: project.engineGeneration,
+        engineGeneration: project.manager.engineGeneration,
         workspaceId: project.id,
       }),
     );
   }
 }
 
-function startEngine(window: BrowserWindow, project: Project) {
-  project.engineGeneration += 1;
-  const generation = project.engineGeneration;
-  const engine = spawn(
-    process.execPath,
-    [join(outDir, "engine.cjs"), project.path],
-    {
-      env: {
-        ...engineEnv(),
-        CONTINUE_ENGINE_GENERATION: String(generation),
-      },
-      stdio: ["pipe", "pipe", "inherit"],
-    },
-  );
-  project.engine = engine;
-  let buffer = "";
-  engine.stdout.on("data", async (chunk: Buffer) => {
-    buffer += chunk.toString();
-    const lines = buffer.split("\r\n");
-    buffer = lines.pop() ?? "";
-    for (const line of lines.filter(Boolean)) {
-      // Drop oversized/malformed/stale-generation engine output. The
-      // generation closure also drops late lines from a replaced engine.
-      if (project.engine !== engine) {
-        continue;
-      }
-      const checked = validateEnvelope(line, {
-        engineGeneration: generation,
+function handleEngineMessage(
+  window: BrowserWindow,
+  project: Project,
+  msg: EngineMessage,
+) {
+  const [type, message, ...buttons] =
+    msg.messageType === "showToast" ? (msg.data as string[]) : [];
+  if (buttons.length) {
+    // Never await the dialog in the engine-output path: one modal must
+    // not block apply states / stream chunks behind it. The reply goes
+    // through the manager, so a restart in between drops it by
+    // generation instead of answering a different engine instance.
+    const generation = project.manager.engineGeneration;
+    void dialog
+      .showMessageBox(window, {
+        type: type === "warning" ? "warning" : "info",
+        message,
+        buttons,
+        cancelId: buttons.length - 1,
+      })
+      .then(({ response }) => {
+        if (project.manager.engineGeneration === generation) {
+          sendEngine(project, { ...msg, data: buttons[response] });
+        }
       });
-      if (!checked.ok) {
-        console.error(
-          `Dropping engine message (${checked.reason}): ${checked.detail}`,
-        );
-        continue;
-      }
-      const msg: Message = checked.message;
-      const [type, message, ...buttons] =
-        msg.messageType === "showToast" ? (msg.data as string[]) : [];
-      if (buttons.length) {
-        const { response } = await dialog.showMessageBox(window, {
-          type: type === "warning" ? "warning" : "info",
-          message,
-          buttons,
-          cancelId: buttons.length - 1,
-        });
-        sendEngine(project, { ...msg, data: buttons[response] });
-        continue;
-      }
-      if (
-        msg.messageType === "updateApplyState" &&
-        project === active &&
-        !window.isDestroyed()
-      ) {
-        window.webContents.send("apply-state", msg.data);
-      }
-      sendGui(project, msg);
-    }
-  });
-  engine.on("exit", (code) => {
-    if (code && project.engine === engine && !window.isDestroyed()) {
-      dialog.showErrorBox(
-        "Continue",
-        `The engine for ${basename(project.path)} exited with code ${code}`,
+    return;
+  }
+  if (
+    msg.messageType === "updateApplyState" &&
+    project === active &&
+    !window.isDestroyed()
+  ) {
+    window.webContents.send("apply-state", msg.data);
+  }
+  sendGui(project, msg);
+}
+
+function createEngineManager(
+  window: BrowserWindow,
+  project: () => Project,
+  workspaceId: string,
+  workspacePath: string,
+): EngineManager {
+  return new EngineManager({
+    workspaceId,
+    workspacePath,
+    spawnSpec: () => ({
+      command: process.execPath,
+      args: [join(outDir, "engine.cjs"), workspacePath],
+      env: engineEnv(),
+    }),
+    onMessage: (msg) => handleEngineMessage(window, project(), msg),
+    onCrash: (info) => {
+      console.error(
+        `Engine for ${workspacePath} crashed (code ${info.code}, ` +
+          `signal ${info.signal}, generation ${info.generation})` +
+          (info.willAutoRestart ? "; auto-restarting" : ""),
       );
-    }
+      if (!info.willAutoRestart && !window.isDestroyed()) {
+        dialog.showErrorBox(
+          "Continue",
+          `The engine for ${basename(workspacePath)} exited` +
+            (info.code ? ` with code ${info.code}` : "") +
+            ". Change a provider setting or reopen the folder to restart it.",
+        );
+      }
+    },
+    // Bounded: a config-error crash loop surfaces as `crashed` after
+    // 3 attempts instead of spinning (counter resets on ready).
+    autoRestart: { maxAttempts: 3, backoffMs: 1_000 },
   });
 }
 
@@ -377,6 +427,8 @@ function projectState() {
       id: p.id,
       path: p.path,
       name: basename(p.path),
+      engineState: p.manager.state,
+      engineGeneration: p.manager.engineGeneration,
     })),
   };
 }
@@ -443,7 +495,11 @@ function createWindow() {
     publish();
   };
 
-  const openProject = (path: string) => {
+  const openProject = (rawPath: string) => {
+    // Canonical path is the dedupe key: symlink/trailing-slash/`..`
+    // variants of an open workspace activate it instead of spawning a
+    // duplicate engine (duplicate indexing, split pending edits).
+    const path = canonicalWorkspacePath(rawPath);
     const existing = projects.find((p) => p.path === path);
     settings.recent = [path, ...settings.recent.filter((r) => r !== path)];
     settings.recent = settings.recent.slice(0, 12);
@@ -462,9 +518,21 @@ function createWindow() {
     view.setBackgroundColor(palette.background);
     view.setVisible(false);
     window.contentView.addChildView(view);
-    const project: Project = { id: randomUUID(), path, view, engineGeneration: 0 };
+    let project: Project;
+    // Rapid close+reopen may re-acquire a still-stopping manager; reuse
+    // its workspaceId so envelope routing stays consistent, and its
+    // start() waits for the old tree to exit (no duplicate engine).
+    const { manager } = engineRegistry.acquire(path, (canonical) =>
+      createEngineManager(window, () => project, randomUUID(), canonical),
+    );
+    const id = manager.workspaceId;
+    project = { id, path, view, manager };
     projects.push(project);
-    startEngine(window, project);
+    void manager.start().catch((error: Error) => {
+      // Crash dialog is onCrash's job (final crash only); a start
+      // rejection here is ready-timeout/handshake, already logged.
+      console.error(`Engine start failed for ${path}: ${error.message}`);
+    });
     view.webContents.on(
       "dom-ready",
       () => void view.webContents.insertCSS(guiTheme),
@@ -473,15 +541,12 @@ function createWindow() {
     activate(project);
   };
 
-  const closeProject = (id: string) => {
+  const closeProject = async (id: string) => {
     const index = projects.findIndex((p) => p.id === id);
     if (index < 0) {
       return;
     }
     const [project] = projects.splice(index, 1);
-    const engine = project.engine;
-    project.engine = undefined;
-    engine?.kill();
     window.contentView.removeChildView(project.view);
     project.view.webContents.close();
     if (active === project) {
@@ -489,17 +554,33 @@ function createWindow() {
     } else {
       publish();
     }
+    // Awaited process-tree cleanup: MCP servers and other engine
+    // grandchildren are reaped, not orphaned (PR-2.2).
+    await engineRegistry.release(project.path);
   };
 
-  const restartEngines = () => {
+  /**
+   * Awaited, coalesced restart of every engine (settings changes).
+   * Rapid provider edits collapse into one stop+start per workspace;
+   * the view reloads only once its new engine generation is ready.
+   */
+  const restartEngines = async () => {
     writeManagedConfig();
-    for (const project of projects) {
-      const engine = project.engine;
-      project.engine = undefined;
-      engine?.kill();
-      startEngine(window, project);
-      project.view.webContents.reload();
-    }
+    await Promise.all(
+      projects.map(async (project) => {
+        try {
+          await project.manager.restart();
+          if (!project.view.webContents.isDestroyed()) {
+            project.view.webContents.reload();
+          }
+        } catch (error) {
+          console.error(
+            `Engine restart failed for ${project.path}: ` +
+              (error instanceof Error ? error.message : String(error)),
+          );
+        }
+      }),
+    );
   };
 
   const projectFor = (sender: Electron.WebContents) =>
@@ -579,7 +660,7 @@ function createWindow() {
         .update(hostname() + userInfo().username)
         .digest("hex"),
       workspacePaths: project ? [pathToFileURL(project.path).href] : [],
-      engineGeneration: project?.engineGeneration ?? 0,
+      engineGeneration: project?.manager.engineGeneration ?? 0,
       schemaVersion: 1,
     };
   });
@@ -589,7 +670,7 @@ function createWindow() {
       return;
     }
     const checked = validateEnvelope(raw, {
-      engineGeneration: project.engineGeneration,
+      engineGeneration: project.manager.engineGeneration,
       workspaceId: project.id,
     });
     if (!checked.ok) {
@@ -636,7 +717,7 @@ function createWindow() {
     msg = intercepted.message;
     const handler = hostHandlers(window, project)[msg.messageType];
     if (!handler) {
-      sendEngine(project, msg);
+      forwardToEngine(project, msg);
       return;
     }
     try {
@@ -720,7 +801,7 @@ function createWindow() {
   ipcMain.handle("settings:setOllama", (_event, url: string) => {
     settings.ollamaUrl = normalizeUrl(new URL(normalizeUrl(url)).href);
     saveSettings();
-    restartEngines();
+    return restartEngines();
   });
   ipcMain.handle(
     "settings:saveProvider",
@@ -774,7 +855,7 @@ function createWindow() {
         ? settings.providers.map((p) => (p === existing ? provider : p))
         : [...settings.providers, provider];
       saveSettings();
-      restartEngines();
+      void restartEngines();
       return {
         hasKey: secretStore.hasKey(secretName(provider)),
         persisted: secretStore.hasPersisted(secretName(provider)),
@@ -789,7 +870,7 @@ function createWindow() {
       secretStore.delete(secretName(removed));
     }
     saveSettings();
-    restartEngines();
+    return restartEngines();
   });
   // Explicit per-item migration of legacy plaintext (.env / preset
   // config apiKey). Listing never returns values; migrating one item
@@ -871,9 +952,9 @@ function createWindow() {
   });
 
   window.on("closed", () => {
-    for (const project of projects) {
-      project.engine?.kill();
-    }
+    // Tree cleanup for every engine; before-quit awaits the same
+    // registry stop, so this is belt-and-braces for window-only close.
+    void engineRegistry.stopAll();
   });
   return { window, openProject };
 }
@@ -904,6 +985,18 @@ async function main() {
   writeManagedConfig();
   const { window, openProject } = createWindow();
   app.on("window-all-closed", () => app.quit());
+  // Awaited engine-tree cleanup on quit (PR-2.2): defer quit until
+  // every engine (and its MCP/grandchild tree) has exited, with the
+  // registry's overall ceiling so quit can never hang forever.
+  let quitDeferred = false;
+  app.on("before-quit", (event) => {
+    if (quitDeferred || engineRegistry.size === 0) {
+      return;
+    }
+    quitDeferred = true;
+    event.preventDefault();
+    void engineRegistry.stopAll(10_000).finally(() => app.quit());
+  });
   await window.loadFile(join(outDir, "workbench", "index.html"));
   const folder = folderFromArgs();
   if (folder) {

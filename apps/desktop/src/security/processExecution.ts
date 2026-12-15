@@ -330,8 +330,18 @@ function clampBound(
   return Math.min(Math.floor(value), ceiling);
 }
 
-function killTree(child: ChildProcess, signal: NodeJS.Signals): void {
-  if (child.pid === undefined) {
+/**
+ * Kill a whole process tree (ADR-02): process group on POSIX (child
+ * must be spawned detached), `taskkill /T` on Windows. Shared by agent
+ * process execution and the engine lifecycle manager (PR-2.2), which
+ * spawns the engine detached for exactly this. Never signals our own
+ * process group.
+ */
+export function killProcessTree(
+  child: ChildProcess,
+  signal: NodeJS.Signals,
+): void {
+  if (child.pid === undefined || child.pid === process.pid) {
     return;
   }
   if (process.platform === "win32") {
@@ -505,8 +515,11 @@ async function runPrepared(
         return;
       }
       killReason = reason;
-      killTree(child, "SIGTERM");
-      graceTimer = setTimeout(() => killTree(child, "SIGKILL"), killGraceMs);
+      killProcessTree(child, "SIGTERM");
+      graceTimer = setTimeout(
+        () => killProcessTree(child, "SIGKILL"),
+        killGraceMs,
+      );
       graceTimer.unref?.();
     };
     const timeoutTimer = setTimeout(() => terminate("timeout"), timeoutMs);

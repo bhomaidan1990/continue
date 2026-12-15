@@ -24,12 +24,15 @@ class IPCMessengerBase<
   readonly engineGeneration = process.env.CONTINUE_ENGINE_GENERATION
     ? Number(process.env.CONTINUE_ENGINE_GENERATION)
     : undefined;
+  /** Workspace assigned by main via env; absent = headless/CLI mode. */
+  readonly workspaceId = process.env.CONTINUE_WORKSPACE_ID || undefined;
   readonly pending = new PendingRequests<any>();
 
   private _handleLine(line: string) {
     try {
       const checked = validateEnvelope(line, {
         engineGeneration: this.engineGeneration,
+        workspaceId: this.workspaceId,
       });
       if (!checked.ok) {
         console.error(
@@ -151,16 +154,20 @@ class IPCMessengerBase<
     const messageId = randomUUID();
     const promise = this.pending.register(messageId, this.engineGeneration);
     const handler = (msg: Message) => {
-      this.pending.settle(
-        messageId,
-        msg.data,
-        (msg as any).engineGeneration,
-      );
+      this.pending.settle(messageId, msg.data, (msg as any).engineGeneration);
       this.idListeners.delete(messageId);
     };
     this.idListeners.set(messageId, handler);
+    // Timeout / generation-end rejection must not leak the listener.
+    promise.catch(() => this.idListeners.delete(messageId));
     this.send(messageType, data, messageId);
     return promise;
+  }
+
+  /** Reject every in-flight request; called on stdin close / SIGTERM. */
+  shutdown(reason = "Engine shutting down") {
+    this.pending.rejectAll("engine-exit", reason);
+    this.idListeners.clear();
   }
 
   mock(data: any) {
@@ -176,7 +183,10 @@ class IPCMessengerBase<
     messageId = messageId ?? randomUUID();
     const msg: Message = stampEnvelope(
       { messageType: messageType as string, data, messageId },
-      { engineGeneration: this.engineGeneration },
+      {
+        engineGeneration: this.engineGeneration,
+        workspaceId: this.workspaceId,
+      },
     );
     this._sendMsg(msg);
     return messageId;
@@ -217,9 +227,18 @@ export class IpcMessenger<
     super();
     process.stdin.on("data", (data) => this._handleData(data));
     process.stdin.on("close", () => {
-      this.pending.rejectAll("engine-exit", "Engine stdin closed");
+      this.shutdown("Engine stdin closed");
       process.exit(0);
     });
+    // Main stops the engine tree with SIGTERM (PR-2.2): reject pending
+    // IPC and exit promptly so main's grace timer need not SIGKILL.
+    // Grandchildren (MCP stdio servers) get the same group SIGTERM.
+    for (const signal of ["SIGTERM", "SIGINT"] as const) {
+      process.on(signal, () => {
+        this.shutdown(`Engine received ${signal}`);
+        process.exit(0);
+      });
+    }
   }
 
   _sendMsg(msg: Message) {
