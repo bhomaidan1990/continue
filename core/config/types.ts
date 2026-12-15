@@ -947,7 +947,11 @@ declare global {
     title: string;
     provider: string;
     model: string;
+    // Config-file input only (a secret reference in new configs).
+    // Never populated in UI payloads: see hasKey (PR-1.3).
     apiKey?: string;
+    /** UI payloads carry only this, never the key value. */
+    hasKey?: boolean;
     apiBase?: string;
     contextLength?: number;
     maxStopWords?: number;

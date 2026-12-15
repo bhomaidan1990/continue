@@ -131,9 +131,14 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     },
   ];
   "config/deleteModel": [{ title: string }, void];
-  // Custom OpenAI-compatible provider (Settings GUI). The token travels
-  // GUI -> core once and is stored in ~/.continue/.env; it is never
-  // written to config.yaml (only a ${{ secrets.NAME }} reference is).
+  // Main-process SecretStore injection into the engine env. Sent only
+  // by desktop main; renderer-originated secrets/* messages are dropped
+  // in main and this type is deliberately absent from passThrough.
+  "secrets/setEnv": [{ name: string; value: string }, void];
+  // Custom OpenAI-compatible provider (Settings GUI). Desktop main
+  // strips the token into SecretStore (safeStorage, no plaintext
+  // fallback) and forwards only a ${{ secrets.NAME }} reference;
+  // testCustomProvider is transient and must never be logged.
   "config/testCustomProvider": [
     { apiBase: string; apiKey?: string },
     CustomProviderTestResult,

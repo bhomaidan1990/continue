@@ -34,7 +34,8 @@ interface ModelOptionProps {
 interface Option {
   value: string;
   title: string;
-  apiKey?: string;
+  /** hasKey only: UI payloads never carry the key value (PR-1.3). */
+  hasKey?: boolean;
   sourceFile?: string;
   isAutoDetected?: boolean;
 }
@@ -146,8 +147,8 @@ function ModelSelect() {
   // Sort so that options without an API key are at the end
   useEffect(() => {
     const alphaSort = options.sort((a, b) => a.title.localeCompare(b.title));
-    const enabledOptions = alphaSort.filter((option) => option.apiKey !== "");
-    const disabledOptions = alphaSort.filter((option) => option.apiKey === "");
+    const enabledOptions = alphaSort.filter((option) => option.hasKey);
+    const disabledOptions = alphaSort.filter((option) => !option.hasKey);
 
     const sorted = [...enabledOptions, ...disabledOptions];
 
@@ -160,7 +161,7 @@ function ModelSelect() {
         return {
           value: model.title,
           title: modelSelectTitle(model),
-          apiKey: model.apiKey,
+          hasKey: model.hasKey,
           sourceFile: model.sourceFile,
           isAutoDetected: model.isFromAutoDetect,
         };
@@ -293,7 +294,7 @@ function ModelSelect() {
                   option={option}
                   idx={idx}
                   key={idx}
-                  showMissingApiKeyMsg={option.apiKey === ""}
+                  showMissingApiKeyMsg={!option.hasKey}
                   isSelected={option.value === selectedModel?.title}
                 />
               ))

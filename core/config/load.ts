@@ -593,13 +593,31 @@ async function intermediateToFinalConfig({
   return { config: continueConfig, errors };
 }
 
+/** Drop secret-bearing headers from UI payloads (hasKey covers presence). */
+function scrubSecretHeaders(
+  requestOptions: ILLM["requestOptions"],
+): ILLM["requestOptions"] {
+  const headers = (requestOptions as any)?.headers;
+  if (!headers || typeof headers !== "object") {
+    return requestOptions;
+  }
+  const scrubbed = { ...headers };
+  for (const key of Object.keys(scrubbed)) {
+    if (/^(authorization|x-api-key|api-key)$/i.test(key)) {
+      delete scrubbed[key];
+    }
+  }
+  return { ...requestOptions, headers: scrubbed };
+}
+
 function llmToSerializedModelDescription(llm: ILLM): ModelDescription {
   return {
     provider: llm.providerName,
     underlyingProviderName: llm.underlyingProviderName,
     model: llm.model,
     title: llm.title ?? llm.model,
-    apiKey: llm.apiKey,
+    // PR-1.3: hasKey only in UI payloads, never the resolved key.
+    hasKey: !!llm.apiKey,
     apiBase: llm.apiBase,
     contextLength: llm.contextLength,
     template: llm.template,
@@ -607,7 +625,7 @@ function llmToSerializedModelDescription(llm: ILLM): ModelDescription {
     baseAgentSystemMessage: llm.baseAgentSystemMessage,
     basePlanSystemMessage: llm.basePlanSystemMessage,
     baseChatSystemMessage: llm.baseChatSystemMessage,
-    requestOptions: llm.requestOptions,
+    requestOptions: scrubSecretHeaders(llm.requestOptions),
     promptTemplates: serializePromptTemplates(llm.promptTemplates),
     capabilities: llm.capabilities,
     roles: llm.roles,
@@ -634,7 +652,7 @@ async function finalToBrowserConfig(
     contextProviders: final.contextProviders?.map((c) => c.description),
     disableIndexing: final.disableIndexing,
     disableSessionTitles: final.disableSessionTitles,
-    userToken: final.userToken,
+    // userToken intentionally omitted: UI payloads carry no secrets.
     ui: final.ui,
     experimental: final.experimental,
     rules: final.rules,

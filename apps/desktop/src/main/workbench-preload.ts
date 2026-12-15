@@ -32,6 +32,9 @@ contextBridge.exposeInMainWorld("desktop", {
   removeProvider: (id: string) =>
     ipcRenderer.invoke("settings:removeProvider", id),
   openConfig: () => ipcRenderer.invoke("settings:openConfig"),
+  listPlaintextSecrets: () => ipcRenderer.invoke("secrets:listPlaintext"),
+  migratePlaintextSecret: (id: string) =>
+    ipcRenderer.invoke("secrets:migratePlaintext", id),
   onProjects: on("projects"),
   onCommand: on("command"),
   onOpenFile: on("open-file"),

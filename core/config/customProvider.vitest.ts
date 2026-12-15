@@ -12,8 +12,6 @@ import {
   secretNameForProvider,
   secretRefForName,
   testCustomProviderConnection,
-  upsertDotEnvContent,
-  writeSecretToDotEnv,
 } from "./customProvider";
 
 describe("secret ref generation", () => {
@@ -159,41 +157,8 @@ describe("testCustomProviderConnection", () => {
   });
 });
 
-describe(".env secret storage", () => {
-  it("upserts preserving other lines and comments", () => {
-    const before = "# keep me\nOTHER=1\nCUSTOM_X_API_KEY=old\n";
-    const after = upsertDotEnvContent(before, "CUSTOM_X_API_KEY", "new-value");
-    expect(after).toContain("# keep me");
-    expect(after).toContain("OTHER=1");
-    expect(after).toContain("CUSTOM_X_API_KEY=new-value");
-    expect(after).not.toContain("old");
-    expect(upsertDotEnvContent(after, "NEW_KEY", "v")).toContain("NEW_KEY=v\n");
-  });
-
-  it("quotes values dotenv would otherwise mangle and rejects newlines", () => {
-    expect(upsertDotEnvContent("", "K", 'a b"c')).toContain('K="a b\\"c"');
-    expect(() => upsertDotEnvContent("", "K", "a\nb")).toThrow();
-  });
-
-  it("writes ~/.continue/.env with owner-only permissions", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "continue-custom-"));
-    try {
-      writeSecretToDotEnv("CUSTOM_X_API_KEY", "dummy-token", dir);
-      const envPath = path.join(dir, ".env");
-      expect(fs.readFileSync(envPath, "utf8")).toContain(
-        "CUSTOM_X_API_KEY=dummy-token",
-      );
-      if (process.platform !== "win32") {
-        expect(fs.statSync(envPath).mode & 0o777).toBe(0o600);
-      }
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-});
-
 describe("addCustomProviderModel (config.yaml write)", () => {
-  it("preserves comments, stores token only in .env, dedupes", async () => {
+  it("preserves comments, writes only the secretRef, dedupes", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "continue-custom-"));
     const prev = process.env.CONTINUE_GLOBAL_DIR;
     process.env.CONTINUE_GLOBAL_DIR = dir;
@@ -204,10 +169,17 @@ describe("addCustomProviderModel (config.yaml write)", () => {
       );
       vi.resetModules();
       const mod = await import("./customProvider");
+      // Desktop main stored the token in SecretStore and forwards only
+      // the reference (PR-A secret-ref behavior, kept in PR-1.3).
+      const secretName = mod.secretNameForProvider(
+        "Local Box",
+        "http://localhost:11434/v1",
+      );
       const result = mod.addCustomProviderModel({
         name: "Local Box",
         apiBase: "http://localhost:11434/v1/",
-        apiKey: "dummy-token",
+        secretName,
+        secretRef: mod.secretRefForName(secretName),
         model: "llama-test",
         contextLength: 32768,
       });
@@ -216,20 +188,47 @@ describe("addCustomProviderModel (config.yaml write)", () => {
       expect(yaml).toContain("# my config");
       expect(yaml).toContain("llama-test");
       expect(yaml).toContain(result.secretRef!);
-      expect(yaml).not.toContain("dummy-token");
-      const env = fs.readFileSync(path.join(dir, ".env"), "utf8");
-      expect(env).toContain(`${result.secretName}=dummy-token`);
+      expect(fs.existsSync(path.join(dir, ".env"))).toBe(false);
 
       const again = mod.addCustomProviderModel({
         name: "Local Box",
         apiBase: "http://localhost:11434/v1",
-        apiKey: "rotated-token",
+        secretName,
+        secretRef: mod.secretRefForName(secretName),
         model: "llama-test",
       });
       expect(again.added).toBe(false);
-      expect(fs.readFileSync(path.join(dir, ".env"), "utf8")).toContain(
-        "rotated-token",
+    } finally {
+      if (prev === undefined) delete process.env.CONTINUE_GLOBAL_DIR;
+      else process.env.CONTINUE_GLOBAL_DIR = prev;
+      vi.resetModules();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("denies a plaintext token: no .env fallback, no config write", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "continue-custom-"));
+    const prev = process.env.CONTINUE_GLOBAL_DIR;
+    process.env.CONTINUE_GLOBAL_DIR = dir;
+    try {
+      fs.writeFileSync(
+        path.join(dir, "config.yaml"),
+        "name: test\nmodels: []\n",
       );
+      vi.resetModules();
+      const mod = await import("./customProvider");
+      const result = mod.addCustomProviderModel({
+        name: "Local Box",
+        apiBase: "http://localhost:11434/v1",
+        apiKey: "dummy-token",
+        model: "llama-test",
+      });
+      expect(result.added).toBe(false);
+      expect(result.error).toContain("plaintext");
+      expect(fs.existsSync(path.join(dir, ".env"))).toBe(false);
+      const yaml = fs.readFileSync(path.join(dir, "config.yaml"), "utf8");
+      expect(yaml).not.toContain("dummy-token");
+      expect(yaml).not.toContain("llama-test");
     } finally {
       if (prev === undefined) delete process.env.CONTINUE_GLOBAL_DIR;
       else process.env.CONTINUE_GLOBAL_DIR = prev;

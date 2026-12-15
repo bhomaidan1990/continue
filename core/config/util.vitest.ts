@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PromptTemplate } from "..";
-import { serializePromptTemplates } from "./util";
+import { assertNoPlaintextApiKey, serializePromptTemplates } from "./util";
 
 describe("serializePromptTemplates", () => {
   it("should return undefined for undefined input", () => {
@@ -42,5 +42,19 @@ describe("serializePromptTemplates", () => {
       function: "",
       string: "This is a static template",
     });
+  });
+});
+
+describe("assertNoPlaintextApiKey (PR-1.3 deny path)", () => {
+  it("refuses a plaintext key", () => {
+    expect(() => assertNoPlaintextApiKey("sk-dummy")).toThrow(/plaintext/);
+  });
+
+  it("allows secret references and empty keys", () => {
+    expect(() =>
+      assertNoPlaintextApiKey("${{ secrets.OPENAI_API_KEY }}"),
+    ).not.toThrow();
+    expect(() => assertNoPlaintextApiKey("")).not.toThrow();
+    expect(() => assertNoPlaintextApiKey(undefined)).not.toThrow();
   });
 });

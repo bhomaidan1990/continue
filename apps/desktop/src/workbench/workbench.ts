@@ -39,6 +39,16 @@ interface ProviderInfo {
   hasKey: boolean;
 }
 
+interface PlaintextSecretInfo {
+  id: string;
+  source: string;
+  label: string;
+  secretName: string;
+  secretRef: string;
+  hasKey: boolean;
+  replacesExisting: boolean;
+}
+
 interface SettingsInfo {
   ollamaUrl: string;
   managesConfig: boolean;
@@ -66,9 +76,15 @@ interface Desktop {
   ollamaStatus(url?: string): Promise<{ url: string; models: string[] | null }>;
   settings(): Promise<SettingsInfo>;
   setOllama(url: string): Promise<void>;
-  saveProvider(provider: unknown): Promise<void>;
+  saveProvider(
+    provider: unknown,
+  ): Promise<{ hasKey: boolean; persisted: boolean; warning?: string }>;
   removeProvider(id: string): Promise<void>;
   openConfig(): Promise<void>;
+  listPlaintextSecrets(): Promise<PlaintextSecretInfo[]>;
+  migratePlaintextSecret(
+    id: string,
+  ): Promise<{ migrated: string; remaining: PlaintextSecretInfo[] }>;
   onProjects(handler: (state: ProjectState) => void): void;
   onCommand(handler: (command: string) => void): void;
   onOpenFile(handler: (path: string) => void): void;
@@ -621,7 +637,11 @@ async function renderProviders() {
       const key = element(
         "span",
         `pill ${provider.hasKey ? "" : "subtle"}`,
-        provider.hasKey ? "Key in keychain" : "No key",
+        provider.hasKey
+          ? info.canStoreKeys
+            ? "Key in keychain"
+            : "Key this session only"
+          : "No key",
       );
       const remove = element("button", "button secondary small", "Disconnect");
       remove.onclick = async () => {
@@ -654,12 +674,83 @@ async function renderProviders() {
       element(
         "span",
         "",
-        "No system keychain is available, so API keys cannot be stored.",
+        "No system keychain is available, so persistence is disabled: " +
+          "keys are kept for this session only, or supplied via " +
+          "environment variables. No plaintext fallback is written.",
       ),
     );
   }
+  await renderPlaintextSecrets();
   byId<HTMLDetailsElement>("provider-add").hidden = !info.managesConfig;
   return info;
+}
+
+/**
+ * Legacy plaintext secrets (.env / preset config apiKey), listed per
+ * item with hasKey only. Migration is explicit per item and never
+ * automatic; declining leaves the item listed with this warning.
+ */
+async function renderPlaintextSecrets() {
+  const box = byId("plaintext-secrets");
+  let items: PlaintextSecretInfo[] = [];
+  try {
+    items = await desktop.listPlaintextSecrets();
+  } catch {
+    items = [];
+  }
+  box.hidden = items.length === 0;
+  box.replaceChildren();
+  if (!items.length) {
+    return;
+  }
+  box.append(
+    element(
+      "span",
+      "",
+      "Plaintext API keys found. Migrate each one into the system " +
+        "keychain; config will keep only a secret reference and the " +
+        "plaintext will be removed. Nothing is migrated automatically.",
+    ),
+  );
+  for (const item of items) {
+    const row = element("div", "provider");
+    const text = element("div", "provider-text");
+    text.append(
+      element("span", "provider-name", item.label),
+      element(
+        "span",
+        "muted",
+        item.secretRef +
+          (item.replacesExisting ? " (replaces stored key)" : ""),
+      ),
+    );
+    const migrate = element(
+      "button",
+      "button secondary small",
+      "Migrate to keychain",
+    );
+    migrate.onclick = async () => {
+      migrate.textContent = "Migrating...";
+      try {
+        await desktop.migratePlaintextSecret(item.id);
+        await renderProviders();
+      } catch (e) {
+        migrate.textContent = "Migrate to keychain";
+        box.append(
+          element(
+            "span",
+            "error-text",
+            String(e).replace(
+              /^Error: (Error invoking remote method '[^']+': )?(Error: )?/,
+              "",
+            ),
+          ),
+        );
+      }
+    };
+    row.append(text, migrate);
+    box.append(row);
+  }
 }
 
 async function openSettings() {
@@ -703,8 +794,9 @@ function wireSettings() {
     event.preventDefault();
     const error = byId("provider-error");
     error.textContent = "";
+    let saveResult: { warning?: string } = {};
     try {
-      await desktop.saveProvider({
+      saveResult = await desktop.saveProvider({
         provider: kind.value === "openai-compatible" ? "openai" : kind.value,
         title: providerLabels[kind.value],
         models: models.value.split(","),
@@ -722,6 +814,9 @@ function wireSettings() {
     syncKind();
     byId<HTMLDetailsElement>("provider-add").open = false;
     await renderProviders();
+    if (saveResult.warning) {
+      error.textContent = saveResult.warning;
+    }
   };
 }
 

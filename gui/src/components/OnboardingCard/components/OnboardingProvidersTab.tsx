@@ -92,7 +92,9 @@ export function OnboardingProvidersTab({
                     >
                       Click here
                     </a>{" "}
-                    to create a {config?.title} API key
+                    to create a {config?.title} API key. Stored in your system
+                    keychain, never in config files; without a keychain it is
+                    kept for this session only.
                   </span>
                 </div>
               ))}

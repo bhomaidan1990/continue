@@ -23,10 +23,32 @@ function stringify(obj: any, indentation?: number): string {
   );
 }
 
+const SECRET_REF_RE = /^\$\{\{\s*secrets\.[A-Za-z0-9_./-]+\s*\}\}$/;
+
+/**
+ * PR-1.3 deny path: the engine never writes a plaintext apiKey to a
+ * config file. Desktop main stores the key in SecretStore and forwards
+ * only a `${{ secrets.NAME }}` reference; anything else is refused.
+ */
+export function assertNoPlaintextApiKey(apiKey: unknown): void {
+  if (
+    typeof apiKey === "string" &&
+    apiKey.trim() !== "" &&
+    !SECRET_REF_RE.test(apiKey.trim())
+  ) {
+    throw new Error(
+      "Refusing to write a plaintext API key to config. Store it in the " +
+        "system keychain via the desktop app, or use a " +
+        "${{ secrets.NAME }} reference to an environment variable.",
+    );
+  }
+}
+
 export function addModel(
   model: JSONModelDescription,
   role?: keyof ExperimentalModelRoles,
 ) {
+  assertNoPlaintextApiKey(model.apiKey);
   editConfigFile(
     (config) => {
       if (config.models?.some((m) => stringify(m) === stringify(model))) {

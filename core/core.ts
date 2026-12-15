@@ -12,7 +12,7 @@ import {
   addCustomProviderModel,
   testCustomProviderConnection,
 } from "./config/customProvider";
-import { addModel, deleteModel } from "./config/util";
+import { addModel, assertNoPlaintextApiKey, deleteModel } from "./config/util";
 import { DevDataSqliteDb } from "./data/devdataSqlite";
 import { DataLogger } from "./data/log";
 import { CodebaseIndexer } from "./indexing/CodebaseIndexer";
@@ -446,7 +446,7 @@ export class Core {
       if (existing) {
         void this.ide.showToast(
           "warning",
-          "Model already exists in config. Update the API key in the config file.",
+          "Model already exists in config. The key was stored in the keychain; if this model still uses a plaintext or different secret reference, migrate it in Settings.",
         );
         await this.configHandler.openConfigProfile();
         return;
@@ -455,6 +455,15 @@ export class Core {
       void this.configHandler.reloadConfig(
         "Model added (config/addModel message)",
       );
+    });
+
+    on("secrets/setEnv", (msg) => {
+      // Main-only injection (see protocol). Never log the value.
+      const { name, value } = msg.data;
+      if (!/^[A-Z][A-Z0-9_]{0,127}$/.test(name) || typeof value !== "string") {
+        throw new Error("Invalid secret injection");
+      }
+      process.env[name] = value;
     });
 
     on("config/testCustomProvider", async (msg) => {
@@ -1406,6 +1415,7 @@ export class Core {
     }>,
   ) {
     const model = msg.data.model;
+    assertNoPlaintextApiKey(model.apiKey);
     editConfigFile(
       (config) => {
         return {

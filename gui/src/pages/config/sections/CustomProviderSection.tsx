@@ -12,9 +12,10 @@ import { IdeMessengerContext } from "../../../context/IdeMessenger";
  * Clean-room reimplementation in Continue's component style; no goose
  * code or branding.
  *
- * The token field is masked, is cleared after a successful add, and is
- * only ever sent to core, which stores it in ~/.continue/.env and puts
- * a `${{ secrets.NAME }}` reference in config.yaml — never plaintext.
+ * The token field is masked and cleared after a successful add.
+ * Desktop main strips it into the SecretStore (system keychain, no
+ * plaintext fallback; session-only with a warning when no keychain is
+ * available) and config.yaml only gets a `${{ secrets.NAME }}` reference.
  */
 
 type Status =
@@ -123,7 +124,7 @@ export function CustomProviderSection() {
       message:
         `Added "${result.name}" to config.yaml.` +
         (result.secretRef
-          ? ` Token stored in ~/.continue/.env; config references ${result.secretRef}.`
+          ? ` Token stored in the system keychain (session-only if no keychain is available); config references ${result.secretRef}.`
           : " No token was stored."),
     });
   }
@@ -137,8 +138,9 @@ export function CustomProviderSection() {
           </h3>
           <p className="text-description-muted m-0 mt-1 text-xs">
             Point Continue at any OpenAI-compatible endpoint (local server,
-            gateway, hosted API). The token is stored in ~/.continue/.env —
+            gateway, hosted API). The token is stored in your system keychain —
             config.yaml only gets a secret reference, never the plaintext token.
+            Without a keychain it is kept for this session only.
           </p>
         </div>
 
@@ -183,8 +185,8 @@ export function CustomProviderSection() {
           </div>
           {apiKey && (
             <span className="text-description-muted mt-1 block text-xs">
-              Will be stored masked in ~/.continue/.env, referenced from
-              config.yaml as a secret.
+              Will be stored in the system keychain, referenced from config.yaml
+              as a secret.
             </span>
           )}
         </label>

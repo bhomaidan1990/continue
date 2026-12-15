@@ -18,7 +18,8 @@ class IPCMessengerBase<
     try {
       const msg: Message = JSON.parse(line);
       if (msg.messageType === undefined || msg.messageId === undefined) {
-        throw new Error("Invalid message sent: " + JSON.stringify(msg));
+        // Never log the payload: it may contain a secret (PR-1.3).
+        throw new Error("Invalid message sent (missing type/id)");
       }
 
       const listeners = this.typeListeners.get(msg.messageType as any);
@@ -69,7 +70,17 @@ class IPCMessengerBase<
             msg.messageId,
           );
 
-          console.warn(`Error running handler for "${msg.messageType}": `, e);
+          // Secret-bearing handlers: log the type only, never the error
+          // (provider errors can echo credentials).
+          if (
+            /^(secrets\/|config\/(addModel|addCustomProviderModel|testCustomProvider|addOpenAiKey)|onboarding\/complete|addAutocompleteModel|models\/fetch)$/.test(
+              String(msg.messageType),
+            )
+          ) {
+            console.warn(`Error running handler for "${msg.messageType}"`);
+          } else {
+            console.warn(`Error running handler for "${msg.messageType}": `, e);
+          }
           this._onErrorHandlers.forEach((handler) => {
             handler(msg, e);
           });
@@ -83,7 +94,10 @@ class IPCMessengerBase<
         truncatedLine =
           line.substring(0, 100) + "..." + line.substring(line.length - 100);
       }
-      console.error("Error parsing line: ", truncatedLine, e);
+      // The line may contain a secret; log only its length.
+      console.error(
+        `Error parsing engine message line (${truncatedLine.length} chars)`,
+      );
       return;
     }
   }

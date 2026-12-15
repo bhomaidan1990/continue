@@ -1317,7 +1317,9 @@ export interface ModelDescription {
   provider: string;
   underlyingProviderName: string;
   model: string;
+  // Config-file input only; UI payloads carry hasKey, never the value.
   apiKey?: string;
+  hasKey?: boolean;
 
   apiBase?: string;
   apiKeyLocation?: string;
