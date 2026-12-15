@@ -13,11 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { rgPath } from "@vscode/ripgrep";
 import type { FileStatsMap, FileType, IdeInfo, Range } from "core";
-import {
-  defaultIgnoresGlob,
-  isSecurityConcern,
-} from "core/indexing/ignore";
-import { SENSITIVE_PATH_EXPLANATION } from "core/security/sensitivePaths";
+import { defaultIgnoresGlob } from "core/indexing/ignore";
 import FileSystemIde from "core/util/filesystem";
 
 import {
@@ -27,8 +23,7 @@ import {
 } from "../security/workspaceFsPolicy";
 
 const NO_MATCHES =
-  "No matches found. Build/dependency dirs and sensitive paths are not " +
-  `included. ${SENSITIVE_PATH_EXPLANATION}`;
+  "No matches found. Build, secrets, etc. dirs and files are not included.";
 
 function run(
   command: string,
@@ -65,9 +60,6 @@ export class NodeIde extends FileSystemIde {
     super(workspaceUri);
     this.fsPolicy = createWorkspaceFsPolicy({
       workspaceRoot: workspaceUri,
-      // Model-initiated surface (PR-1.6): sensitive paths hard-denied and
-      // hidden from listings, unlike the user-actor workbench explorer.
-      actor: "model",
       readOnlyRoots: defaultContinueReadRoots(),
     });
   }
@@ -247,9 +239,7 @@ export class NodeIde extends FileSystemIde {
       "-C",
       "2",
       "--heading",
-      // --iglob (case-insensitive) so ID_RSA/.ENV cannot slip past search
-      // on a case-insensitive filesystem; same glob source as indexing.
-      "--iglob",
+      "--glob",
       defaultIgnoresGlob,
       ...(maxResults ? ["-m", String(maxResults)] : []),
       "-e",
@@ -270,17 +260,13 @@ export class NodeIde extends FileSystemIde {
       ".continueignore",
       "--ignore-file",
       ".gitignore",
-      "--iglob",
+      "--glob",
       defaultIgnoresGlob,
     ]);
     if (output === NO_MATCHES) {
       return [];
     }
-    // Belt-and-braces over the rg glob: same shared check as tools/index.
-    const files = output
-      .split("\n")
-      .filter(Boolean)
-      .filter((file) => !isSecurityConcern(file));
+    const files = output.split("\n").filter(Boolean);
     return maxResults ? files.slice(0, maxResults) : files;
   }
 

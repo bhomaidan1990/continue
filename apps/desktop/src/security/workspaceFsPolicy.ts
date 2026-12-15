@@ -19,15 +19,8 @@
  *   Symlinks/junctions pointing outside are therefore denied; symlinks
  *   whose target stays inside are allowed.
  * - Sensitive paths (`.env*`, key material, `.git/`, cloud/SSH credential
- *   dirs, …; single source: `core/security/sensitivePaths.ts`, PR-1.6)
- *   are denied even inside an allowed root for the default `model` actor,
- *   checked on both the requested path and the canonical path,
- *   case-insensitively. The `user` actor (workbench explorer/editor IPC,
- *   where the human explicitly clicked the file) may open/edit their own
- *   sensitive files inside the workspace; containment, read-only roots,
- *   caller deny-segments, and the never-accessible tier (app trust state,
- *   git-hook writes) still apply to both actors. The model never gets a
- *   `user`-actor policy: NodeIde and tools are always `model`.
+ *   dirs, …) are denied even inside an allowed root, checked on both the
+ *   requested path and the canonical path, case-insensitively.
  * - Unknown intent, empty/NUL-bearing input, non-`file:` URIs, and an
  *   unresolvable workspace root all deny.
  *
@@ -48,26 +41,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Relative import (not `core/...`) so the lightweight `node --test`
-// security corpus can import this policy without installed deps/bundling.
-import {
-  SENSITIVE_PATH_EXPLANATION,
-  isSensitiveEntryName,
-  neverAccessibleReason,
-  normalizePathSegment,
-  sensitivePathMatch,
-  splitPathSegments,
-} from "../../../../core/security/sensitivePaths.ts";
-
 export type FsIntent = "read" | "write" | "list" | "delete";
-
-/**
- * Who initiated the access. `model` (default, fail-closed): engine/tools/
- * context — sensitive paths hard-denied and hidden from listings.
- * `user`: the human in the workbench explorer/editor — sensitive paths
- * visible (marked) and openable, never-accessible tier still denied.
- */
-export type FsActor = "model" | "user";
 
 const FS_INTENTS: ReadonlySet<string> = new Set([
   "read",
@@ -84,22 +58,15 @@ export type AuthorizedPath = string & {
 export class WorkspaceFsPolicyError extends Error {
   readonly code = "WORKSPACE_FS_POLICY_DENIED";
   readonly reason: string;
-  /** Shared user/model-facing explanation, when the deny is sensitive-path. */
-  readonly explanation?: string;
-  constructor(reason: string, explanation?: string) {
-    super(
-      `Workspace filesystem policy denied access: ${reason}` +
-        (explanation ? `. ${explanation}` : ""),
-    );
+  constructor(reason: string) {
+    super(`Workspace filesystem policy denied access: ${reason}`);
     this.name = "WorkspaceFsPolicyError";
     this.reason = reason;
-    this.explanation = explanation;
   }
 }
 
 export interface WorkspaceFsPolicyAuditEvent {
   intent: string;
-  actor: FsActor;
   reason: string;
   /** sha256 of the requested target; never the path or file contents. */
   pathHash: string;
@@ -108,8 +75,6 @@ export interface WorkspaceFsPolicyAuditEvent {
 export interface WorkspaceFsPolicyOptions {
   /** Workspace root: plain path or `file:` URI. Read/write/list/delete. */
   workspaceRoot: string;
-  /** Initiator; defaults to `model` (fail-closed). See {@link FsActor}. */
-  actor?: FsActor;
   /**
    * Extra roots allowed for `read`/`list` only (plain paths or `file:`
    * URIs). Writes/deletes there are denied. Sensitive paths inside them
@@ -132,18 +97,8 @@ export interface WorkspaceFsPolicyOptions {
 
 export interface WorkspaceFsPolicy {
   authorize(target: string, intent: FsIntent): AuthorizedPath;
-  /**
-   * True for names listings must hide. Model actor: `.git`,
-   * `node_modules`, caller deny-segments, and sensitive names. User
-   * actor: sensitive names stay visible (marked, see below).
-   */
+  /** True for names listings must hide (`.git`, `node_modules`, sensitive). */
   isHiddenEntryName(name: string): boolean;
-  /**
-   * Shared sensitive-path explanation when `name` is sensitive, else
-   * null. The explorer marks such entries with it; model listings hide
-   * them instead.
-   */
-  sensitiveEntryExplanation(name: string): string | null;
 }
 
 /**
@@ -153,30 +108,100 @@ export interface WorkspaceFsPolicy {
  * denylist still blocks `.env`, `trustedMcpServers.json`, etc. inside it.
  */
 export function defaultContinueReadRoots(): string[] {
-  return [process.env.CONTINUE_GLOBAL_DIR ?? path.join(homedir(), ".continue")];
+  return [
+    process.env.CONTINUE_GLOBAL_DIR ?? path.join(homedir(), ".continue"),
+  ];
 }
 
 // ---------------------------------------------------------------------------
-// Sensitive-path denylist: single source in core/security/sensitivePaths.ts
-// (PR-1.6). This wrapper keeps the policy's short audit reason; the shared
-// explanation travels on the error for tools/explorer/search to show.
+// Sensitive-path denylist (lexical, platform-aware; also used by tests for
+// the documented Windows corpus on POSIX hosts).
 // ---------------------------------------------------------------------------
+
+const SENSITIVE_SEGMENTS: ReadonlySet<string> = new Set([
+  ".git",
+  ".aws",
+  ".ssh",
+  ".gnupg",
+  ".gpg",
+  ".kube",
+  ".azure",
+  ".gcp",
+  ".docker",
+  "secrets",
+  ".secrets",
+]);
+
+const SENSITIVE_BASENAMES: ReadonlySet<string> = new Set([
+  ".npmrc",
+  ".pypirc",
+  ".netrc",
+  ".envrc",
+  "credentials",
+  "trustedmcpservers.json",
+]);
+
+const SENSITIVE_BASENAME_PATTERNS: readonly RegExp[] = [
+  /^\.env($|\.)/, // .env, .env.local, … (examples exempted below)
+  /\.env$/, // prod.env
+  /^id_(rsa|ed25519|ecdsa|dsa)/,
+  /\.(pem|key|p12|pfx|jks|keystore|truststore|kdbx)$/,
+  /\.tfstate($|\.)/,
+  /\.(secret|secrets|token)$/,
+];
+
+const ENV_EXAMPLE = /^\.env\.(example|sample|template|dist)$/;
+
+function normalizeSegment(segment: string, platform: NodeJS.Platform): string {
+  let normalized = segment.toLowerCase();
+  if (platform === "win32") {
+    // Windows strips trailing dots/spaces and treats `name:stream` as an
+    // alternate data stream of `name`; compare against the effective name.
+    normalized = normalized.replace(/[. ]+$/, "");
+    const ads = normalized.indexOf(":");
+    if (ads > 0) {
+      normalized = normalized.slice(0, ads);
+    }
+  }
+  return normalized;
+}
+
+function splitSegments(
+  target: string,
+  platform: NodeJS.Platform,
+): string[] {
+  const separators = platform === "win32" ? /[\\/]+/ : /\/+/;
+  return target.split(separators).filter((part) => part !== "" && part !== ".");
+}
 
 /**
  * Lexical sensitive-path check over every segment of `target` (callers pass
  * the path relative to the matched root, so a workspace that merely lives
- * under e.g. `~/.ssh` is judged by what is inside it). Returns a short
- * reason string, or null when the path is not sensitive.
+ * under e.g. `~/.ssh` is judged by what is inside it). Returns a reason
+ * string, or null when the path is not sensitive.
  */
 export function sensitivePathReason(
   target: string,
   platform: NodeJS.Platform = process.platform,
 ): string | null {
-  const match = sensitivePathMatch(target, platform);
-  if (!match) {
-    return null;
+  const segments = splitSegments(target, platform).map((segment) =>
+    normalizeSegment(segment, platform),
+  );
+  for (const segment of segments) {
+    if (SENSITIVE_SEGMENTS.has(segment)) {
+      return "sensitive path segment";
+    }
   }
-  return match.kind === "segment" ? "sensitive path segment" : "sensitive file";
+  const basename = segments[segments.length - 1];
+  if (basename !== undefined && !ENV_EXAMPLE.test(basename)) {
+    if (SENSITIVE_BASENAMES.has(basename)) {
+      return "sensitive file";
+    }
+    if (SENSITIVE_BASENAME_PATTERNS.some((pattern) => pattern.test(basename))) {
+      return "sensitive file";
+    }
+  }
+  return null;
 }
 
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/;
@@ -201,7 +226,7 @@ export function malformedPathReason(
   if (/^[a-zA-Z]:(?![\\/])/.test(target)) {
     return "drive-relative path";
   }
-  for (const segment of splitPathSegments(target, platform)) {
+  for (const segment of splitSegments(target, platform)) {
     if (/^[a-zA-Z]:$/.test(segment)) {
       continue; // the drive segment itself
     }
@@ -301,7 +326,11 @@ function canonicalize(absolutePath: string): string {
 
 function relativeInside(root: string, target: string): string | null {
   const rel = path.relative(root, target);
-  if (rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) {
+  if (
+    rel === ".." ||
+    rel.startsWith(".." + path.sep) ||
+    path.isAbsolute(rel)
+  ) {
     return null;
   }
   return rel;
@@ -311,17 +340,16 @@ export function createWorkspaceFsPolicy(
   options: WorkspaceFsPolicyOptions,
 ): WorkspaceFsPolicy {
   const platform = options.platform ?? process.platform;
-  const actor: FsActor = options.actor ?? "model";
   const extraDenySegments = new Set(
     (options.denySegments ?? []).map((segment) =>
-      normalizePathSegment(segment, platform),
+      normalizeSegment(segment, platform),
     ),
   );
   const onDeny =
     options.onDeny ??
     ((event: WorkspaceFsPolicyAuditEvent) => {
       console.warn(
-        `[workspaceFsPolicy] denied actor=${event.actor} intent=${event.intent} ` +
+        `[workspaceFsPolicy] denied intent=${event.intent} ` +
           `reason=${JSON.stringify(event.reason)} pathHash=${event.pathHash}`,
       );
     });
@@ -337,19 +365,13 @@ export function createWorkspaceFsPolicy(
     return { lexical, canonical, readOnly };
   }
 
-  function deny(
-    intent: string,
-    target: string,
-    reason: string,
-    explanation?: string,
-  ): never {
+  function deny(intent: string, target: string, reason: string): never {
     onDeny({
       intent,
-      actor,
       reason,
       pathHash: createHash("sha256").update(String(target)).digest("hex"),
     });
-    throw new WorkspaceFsPolicyError(reason, explanation);
+    throw new WorkspaceFsPolicyError(reason);
   }
 
   function authorize(target: string, intent: FsIntent): AuthorizedPath {
@@ -381,7 +403,9 @@ export function createWorkspaceFsPolicy(
     }
     const roots: RegisteredRoot[] = [
       workspace,
-      ...(options.readOnlyRoots ?? []).map((root) => registerRoot(root, true)),
+      ...(options.readOnlyRoots ?? []).map((root) =>
+        registerRoot(root, true),
+      ),
     ].filter((root) => root.canonical !== null);
 
     const isRelative = !path.isAbsolute(plain!);
@@ -442,18 +466,12 @@ export function createWorkspaceFsPolicy(
       if (candidate === null || candidate === "") {
         continue;
       }
-      const never = neverAccessibleReason(candidate, intent, platform);
-      if (never) {
-        deny(intent, target, never, SENSITIVE_PATH_EXPLANATION);
+      const sensitive = sensitivePathReason(candidate, platform);
+      if (sensitive) {
+        deny(intent, target, sensitive);
       }
-      if (actor === "model") {
-        const sensitive = sensitivePathReason(candidate, platform);
-        if (sensitive) {
-          deny(intent, target, sensitive, SENSITIVE_PATH_EXPLANATION);
-        }
-      }
-      const segments = splitPathSegments(candidate, platform).map((segment) =>
-        normalizePathSegment(segment, platform),
+      const segments = splitSegments(candidate, platform).map((segment) =>
+        normalizeSegment(segment, platform),
       );
       if (
         segments.some((segment) => extraDenySegments.has(segment)) ||
@@ -468,20 +486,14 @@ export function createWorkspaceFsPolicy(
   }
 
   function isHiddenEntryName(name: string): boolean {
-    const normalized = normalizePathSegment(name, platform);
+    const normalized = normalizeSegment(name, platform);
     return (
       normalized === ".git" ||
       normalized === "node_modules" ||
       extraDenySegments.has(normalized) ||
-      (actor === "model" && isSensitiveEntryName(name, platform))
+      sensitivePathReason(name, platform) !== null
     );
   }
 
-  function sensitiveEntryExplanation(name: string): string | null {
-    return isSensitiveEntryName(name, platform)
-      ? SENSITIVE_PATH_EXPLANATION
-      : null;
-  }
-
-  return { authorize, isHiddenEntryName, sensitiveEntryExplanation };
+  return { authorize, isHiddenEntryName };
 }
