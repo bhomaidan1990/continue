@@ -525,22 +525,25 @@ function createWindow() {
     icon: join(outDir, "icon.png"),
     backgroundColor: palette.background,
     autoHideMenuBar: false,
-    ...(process.platform === "win32"
-      ? {
+    ...(process.platform === "darwin"
+      ? {}
+      : {
           titleBarStyle: "hidden" as const,
           titleBarOverlay: {
             color: palette.chrome,
-            symbolColor: palette.text,
-            height: 46,
+            symbolColor: palette.menuText,
+            height: 36,
           },
-        }
-      : {}),
+        }),
     webPreferences: {
       preload: join(outDir, "workbench-preload.cjs"),
       contextIsolation: true,
       sandbox: true,
     },
   });
+  if (process.platform !== "darwin") {
+    window.setMenuBarVisibility(false);
+  }
 
   const publish = () => {
     if (!window.isDestroyed()) {

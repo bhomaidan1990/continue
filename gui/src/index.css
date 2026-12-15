@@ -266,3 +266,8 @@ body {
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+.user-bubble-shape,
+.user-bubble-shape > div {
+  border-radius: 14px 14px 4px 14px;
+}

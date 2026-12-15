@@ -16,5 +16,6 @@ contextBridge.exposeInMainWorld("vscMachineId", hostInfo.machineId);
 contextBridge.exposeInMainWorld("workspacePaths", hostInfo.workspacePaths);
 contextBridge.exposeInMainWorld("colorThemeName", "dark-plus");
 contextBridge.exposeInMainWorld("isFullScreen", false);
+contextBridge.exposeInMainWorld("isDesktopShell", true);
 
 ipcRenderer.on("to-gui", (_event, message) => window.postMessage(message, "*"));

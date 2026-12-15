@@ -1,5 +1,5 @@
 import { AtSymbolIcon, PhotoIcon } from "@heroicons/react/24/outline";
-import { StopIcon } from "@heroicons/react/24/solid";
+import { ArrowUpIcon, StopIcon } from "@heroicons/react/24/solid";
 import { InputModifiers } from "core";
 import { modelSupportsImages } from "core/llm/autodetect";
 import { memo, useContext, useRef } from "react";
@@ -10,7 +10,11 @@ import { selectToolCallsByStatus } from "../../redux/selectors/selectToolCalls";
 import { selectSelectedChatModel } from "../../redux/slices/configSlice";
 import { cancelStream } from "../../redux/thunks/cancelStream";
 import { exitEdit } from "../../redux/thunks/edit";
-import { getMetaKeyLabel, isMetaEquivalentKeyPressed } from "../../util";
+import {
+  getMetaKeyLabel,
+  isDesktopShell,
+  isMetaEquivalentKeyPressed,
+} from "../../util";
 import { ToolTip } from "../gui/Tooltip";
 import ModelSelect from "../modelSelection/ModelSelect";
 import { ModeSelect } from "../ModeSelect";
@@ -55,6 +59,12 @@ function InputToolbar(props: InputToolbarProps) {
     (store) => selectToolCallsByStatus(store, "calling").length > 0,
   );
   const showStop = props.isMainInput && (isStreaming || hasCallingTools);
+  const desktopMainInput = isDesktopShell() && props.isMainInput && !isInEdit;
+  const workspaceName =
+    (window as { workspacePaths?: string[] }).workspacePaths?.[0]
+      ?.replace(/[\\/]+$/, "")
+      .split(/[\\/]/)
+      .pop() ?? "";
   const codeToEdit = useAppSelector((store) => store.editModeState.codeToEdit);
   const isEnterDisabled =
     props.disabled || (isInEdit && codeToEdit.length === 0);
@@ -88,11 +98,13 @@ function InputToolbar(props: InputToolbarProps) {
               </HoverItem>
             </ToolTip>
           )}
-          <ToolTip place="top" content="Select Model">
-            <HoverItem className="!p-0">
-              <ModelSelect />
-            </HoverItem>
-          </ToolTip>
+          {!props.toolbarOptions?.hideSelectModel && (
+            <ToolTip place="top" content="Select Model">
+              <HoverItem className="!p-0">
+                <ModelSelect />
+              </HoverItem>
+            </ToolTip>
+          )}
           <div className="-mb-1 hidden items-center text-description transition-colors duration-200 xs:flex">
             {props.toolbarOptions?.hideImageUpload ||
               (supportsImages && (
@@ -141,7 +153,15 @@ function InputToolbar(props: InputToolbarProps) {
             fontSize: tinyFont,
           }}
         >
-          {!isInEdit && <ContextStatus />}
+          {desktopMainInput && workspaceName && (
+            <span
+              data-testid="input-scope"
+              title="The agent can read the whole workspace folder"
+            >
+              {workspaceName}/ · whole folder
+            </span>
+          )}
+          {!isInEdit && <ContextStatus showLabel={desktopMainInput} />}
           {useCurrentFileAsContext &&
             !props.toolbarOptions?.hideUseCodebase &&
             !isInEdit && (
@@ -200,6 +220,26 @@ function InputToolbar(props: InputToolbarProps) {
                 className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-primary text-primary-foreground hover:brightness-110"
               >
                 <StopIcon className="h-3 w-3" />
+              </button>
+            </ToolTip>
+          ) : desktopMainInput ? (
+            <ToolTip place="top" content="Send (⏎)">
+              <button
+                type="button"
+                aria-label="Send"
+                data-testid="submit-input-button"
+                disabled={isEnterDisabled}
+                onClick={(e) =>
+                  props.onEnter?.({
+                    useCodebase: false,
+                    noContext: useActiveFile
+                      ? isMetaEquivalentKeyPressed(e as any) || e.altKey
+                      : !(isMetaEquivalentKeyPressed(e as any) || e.altKey),
+                  })
+                }
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-primary text-primary-foreground hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <ArrowUpIcon className="h-3.5 w-3.5" />
               </button>
             </ToolTip>
           ) : (

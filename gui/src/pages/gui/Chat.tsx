@@ -47,9 +47,14 @@ import {
   autosaveCurrentSession,
   hasComposerDraft,
   loadLastSession,
+  saveCurrentSession,
 } from "../../redux/thunks/session";
 import { streamResponseThunk } from "../../redux/thunks/streamResponse";
-import { isJetBrains, isMetaEquivalentKeyPressed } from "../../util";
+import {
+  isDesktopShell,
+  isJetBrains,
+  isMetaEquivalentKeyPressed,
+} from "../../util";
 import { ToolCallDiv } from "./ToolCallDiv";
 
 import { useStore } from "react-redux";
@@ -59,7 +64,11 @@ import { DeprecationBanner } from "../../components/DeprecationBanner";
 import { FatalErrorIndicator } from "../../components/config/FatalErrorNotice";
 import InlineErrorMessage from "../../components/mainInput/InlineErrorMessage";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/utils/resolveEditorContent";
-import { setDialogMessage, setShowDialog } from "../../redux/slices/uiSlice";
+import {
+  setDialogMessage,
+  setShowDialog,
+  toggleHistoryPanel,
+} from "../../redux/slices/uiSlice";
 import { RootState } from "../../redux/store";
 import { cancelStream } from "../../redux/thunks/cancelStream";
 import { getLocalStorage, setLocalStorage } from "../../util/localStorage";
@@ -95,6 +104,47 @@ const StepsDiv = styled.div`
 
 export const MAIN_EDITOR_INPUT_ID = "main-editor-input";
 
+function DesktopChatHeader() {
+  const dispatch = useAppDispatch();
+  const title = useAppSelector((state) => state.session.title);
+  const isStreaming = useAppSelector((state) => state.session.isStreaming);
+  const startNewChat = async () => {
+    await dispatch(
+      saveCurrentSession({ openNewSession: false, generateTitle: true }),
+    ).unwrap();
+    dispatch(newSession());
+  };
+  return (
+    <header
+      data-testid="chat-header"
+      className="flex shrink-0 flex-wrap items-center gap-2 border-0 border-b border-solid border-vsc-input-border px-4 py-2.5"
+    >
+      <h1 className="m-0 min-w-0 flex-1 truncate text-sm font-semibold">
+        {title}
+      </h1>
+      <button
+        type="button"
+        aria-label="New chat"
+        data-testid="chat-header-new"
+        disabled={isStreaming}
+        onClick={() => void startNewChat()}
+        className="h-7 cursor-pointer rounded-lg border border-solid border-vsc-input-border bg-transparent px-2.5 text-foreground hover:bg-vsc-input-background disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        + New
+      </button>
+      <button
+        type="button"
+        aria-label="History"
+        data-testid="chat-header-history"
+        onClick={() => dispatch(toggleHistoryPanel())}
+        className="h-7 cursor-pointer rounded-lg border border-solid border-vsc-input-border bg-transparent px-2.5 text-description hover:bg-vsc-input-background hover:text-foreground"
+      >
+        History
+      </button>
+    </header>
+  );
+}
+
 function fallbackRender({ error, resetErrorBoundary }: any) {
   // Call resetErrorBoundary() to reset the error boundary and retry the render.
 
@@ -124,6 +174,7 @@ export function Chat() {
     (store) => store.config.config.ui?.showSessionTabs,
   );
   const isStreaming = useAppSelector((state) => state.session.isStreaming);
+  const desktop = isDesktopShell();
   const [stepsOpen] = useState<(boolean | undefined)[]>([]);
   const mainTextInputRef = useRef<HTMLInputElement>(null);
   const stepsDivRef = useRef<HTMLDivElement>(null);
@@ -342,7 +393,7 @@ export function Chat() {
         latestSummaryIndex !== -1 && index < latestSummaryIndex;
 
       if (message.role === "user") {
-        return (
+        const input = (
           <ContinueInputBox
             onEnter={(editorState, modifiers) =>
               sendInput(editorState, modifiers, index)
@@ -353,7 +404,18 @@ export function Chat() {
             contextItems={contextItems}
             appliedRules={appliedRules}
             inputId={message.id}
+            bubble={desktop}
           />
+        );
+        return desktop ? (
+          <div
+            data-testid="user-bubble"
+            className="ml-auto w-fit min-w-[40%] max-w-[80%]"
+          >
+            {input}
+          </div>
+        ) : (
+          input
         );
       }
 
@@ -437,21 +499,24 @@ export function Chat() {
         </div>
       );
     },
-    [sendInput, isLastUserInput, history, stepsOpen, isStreaming],
+    [sendInput, isLastUserInput, history, stepsOpen, isStreaming, desktop],
   );
 
   const showScrollbar = showChatScrollbar ?? window.innerHeight > 5000;
 
   return (
     <>
-      {showSessionTabs !== false && !isInEdit && <TabBar ref={tabsRef} />}
+      {desktop && !isInEdit && <DesktopChatHeader />}
+      {!desktop && showSessionTabs !== false && !isInEdit && (
+        <TabBar ref={tabsRef} />
+      )}
       {!isInEdit && <PlanPanel />}
-      {!isInEdit && <ChangesPanel />}
+      {!desktop && !isInEdit && <ChangesPanel />}
       {widget}
 
       <StepsDiv
         ref={stepsDivRef}
-        className={`pt-[8px] ${showScrollbar ? "thin-scrollbar" : "no-scrollbar"} ${history.length > 0 ? "min-h-0 flex-1 overflow-y-scroll" : "shrink-0"}`}
+        className={`pt-[8px] ${showScrollbar ? "thin-scrollbar" : "no-scrollbar"} ${desktop || history.length > 0 ? "min-h-0 flex-1 overflow-y-scroll" : "shrink-0"}`}
       >
         <DeprecationBanner dismissable={true} />
         {highlights}

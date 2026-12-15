@@ -5,7 +5,7 @@ import { setDialogMessage, setShowDialog } from "../../redux/slices/uiSlice";
 import ContextXrayDialog from "../ContextXray/ContextXrayDialog";
 import { ToolTip } from "../gui/Tooltip";
 
-const ContextStatus = () => {
+const ContextStatus = ({ showLabel = false }: { showLabel?: boolean }) => {
   const dispatch = useAppDispatch();
   const contextPercentage = useAppSelector(
     (state) => state.session.contextPercentage,
@@ -61,7 +61,7 @@ const ContextStatus = () => {
   };
 
   return (
-    <div>
+    <div className="flex items-center gap-1.5">
       <ToolTip
         closeEvents={{
           mouseleave: true,
@@ -109,6 +109,7 @@ const ContextStatus = () => {
           />
         </div>
       </ToolTip>
+      {showLabel && <span>{percent}% context</span>}
     </div>
   );
 };

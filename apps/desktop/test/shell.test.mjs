@@ -275,10 +275,11 @@ after(() => {
 
 test("shell loads the GUI with the configured model", { skip }, async () => {
   const loaded = await waitFor(
-    () =>
-      cdp.evaluate(
-        `!!document.querySelector(".ProseMirror") && document.body.innerText.includes("chat")`,
-      ),
+    async () =>
+      (await cdp.evaluate(`!!document.querySelector(".ProseMirror")`)) &&
+      (await workbench.evaluate(
+        `document.getElementById("model-rows").innerText.includes("chat")`,
+      )),
     30000,
   );
   assert.ok(loaded, diagnostics(await cdp.evaluate("document.body.innerText")));
@@ -466,7 +467,7 @@ test("sidebar lists chat models and marks the active one", { skip }, async () =>
 test("Show Logs opens a plain-text logs window", { skip }, async () => {
   assert.equal(
     await workbench.evaluate(`document.getElementById("menubar").hidden`),
-    process.platform !== "win32",
+    process.platform === "darwin",
   );
   await workbench.evaluate(`window.desktop.showLogs()`);
   const opened = await waitFor(async () => {
@@ -477,7 +478,7 @@ test("Show Logs opens a plain-text logs window", { skip }, async () => {
 });
 
 test("settings page shows servers, task models, compact and YAML", { skip }, async () => {
-  await workbench.evaluate(`document.getElementById("open-settings").click()`);
+  await workbench.evaluate(`document.getElementById("models-add").click()`);
   const ready = await waitFor(
     () =>
       workbench.evaluate(

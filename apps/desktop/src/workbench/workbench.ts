@@ -822,21 +822,8 @@ function closeOverlays() {
 
 async function refreshOllama() {
   const status = await desktop.ollamaStatus();
-  const chip = byId("ollama");
   const online = status.models !== null;
-  chip.className = `status ${online ? "ok" : "off"}`;
   const host = new URL(status.url).host;
-  chip.replaceChildren(
-    element("span", "dot"),
-    element(
-      "span",
-      "",
-      online
-        ? `Ollama · ${status.models!.length} model${status.models!.length === 1 ? "" : "s"}`
-        : "Ollama offline",
-    ),
-    element("span", "host", host),
-  );
   const box = byId("welcome-models");
   if (!online) {
     box.replaceChildren(
@@ -862,7 +849,7 @@ async function refreshOllama() {
     element(
       "p",
       "muted",
-      `Connected to ${host}. Pick a model from the menu under the chat box.`,
+      `Connected to ${host}. Pick a model in the Models list on the left.`,
     ),
     list,
   );
@@ -906,7 +893,9 @@ async function renderRecent() {
 }
 
 function renderProjectTabs(state: ProjectState) {
-  byId("project-tabs").replaceChildren(
+  const tabStrip = byId("project-tabs");
+  tabStrip.hidden = state.projects.length < 2 && Boolean(state.activeId);
+  tabStrip.replaceChildren(
     ...state.projects.map((project) => {
       const tab = element(
         "div",
@@ -1359,7 +1348,6 @@ function wireShellPanel() {
     }
   };
   byId("shell-close").onclick = () => toggleTerminal(false);
-  byId("toggle-terminal").onclick = () => toggleTerminal();
 
   const run = async () => {
     if (runButton.disabled) {
@@ -1576,17 +1564,9 @@ async function init() {
   wirePalette();
   wireShellPanel();
   byId("home").onclick = () => void desktop.activate(null);
-  byId("add-project").onclick = () => void desktop.openFolder();
   byId("welcome-open").onclick = () => void desktop.openFolder();
   byId("welcome-settings").onclick = () => void openSettings();
-  byId("open-settings").onclick = () => void openSettings();
-  byId("ollama").onclick = () => void openSettings();
-  byId("palette-button").onclick = () => void openPalette();
-  byId("new-chat").onclick = () => runShortcut("new-chat");
-  byId("history").onclick = () => runShortcut("history");
   byId("refresh").onclick = () => void renderDir(".", tree, 0);
-  byId("toggle-explorer").onclick = toggleExplorer;
-  byId("toggle-editor").onclick = toggleEditor;
   for (const overlay of overlays) {
     overlay.onclick = (event) => event.target === overlay && closeOverlays();
   }
@@ -1621,10 +1601,11 @@ async function init() {
   });
   wireSettingsPage();
   byId("models-add").onclick = () => void openSettings();
-  if (desktop.platform === "win32") {
+  const menubar = byId("menubar");
+  if (desktop.platform === "darwin") {
+    menubar.hidden = true;
+  } else {
     document.body.classList.add("custom-titlebar");
-    const menubar = byId("menubar");
-    menubar.hidden = false;
     for (const button of menubar.querySelectorAll("button")) {
       button.onclick = () => {
         const rect = button.getBoundingClientRect();

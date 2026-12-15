@@ -5,8 +5,10 @@ const History = lazy(() =>
     default: module.History,
   })),
 );
+import { ChangesPanel } from "../../components/ChangesPanel/ChangesPanel";
 import { ToolRail } from "../../components/ToolRail";
 import { useAppSelector } from "../../redux/hooks";
+import { isDesktopShell } from "../../util";
 import { Chat } from "./Chat";
 
 export default function GUI() {
@@ -21,10 +23,14 @@ export default function GUI() {
           <History />
         </Suspense>
       </aside>
-      <main className="no-scrollbar flex min-h-0 flex-1 flex-col">
+      <main
+        data-testid="chat-main"
+        className="no-scrollbar flex min-h-0 flex-1 flex-col"
+      >
         <Chat />
       </main>
       <ToolRail />
+      {isDesktopShell() && <ChangesPanel variant="aside" />}
     </div>
   );
 }

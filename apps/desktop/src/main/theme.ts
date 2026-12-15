@@ -2,9 +2,11 @@ export const palette = {
   background: "#0f1115",
   chrome: "#0c0e12",
   surface: "#151920",
+  card: "#12151b",
   raised: "#1b2029",
   border: "#262c38",
   text: "#e6e9ef",
+  menuText: "#b6bccb",
   muted: "#8b93a7",
   accent: "#7c8cff",
   accentHover: "#95a2ff",
@@ -133,12 +135,19 @@ div.cursor-text:has(.ProseMirror) button:not([data-testid="submit-input-button"]
 [data-testid="mode-select-button"] svg, [data-testid="model-select-button"] svg { width: 13px !important; height: 13px !important; }
 
 [data-testid="submit-input-button"] {
-  background: linear-gradient(135deg, ${p.accent}, #a48cff) !important;
+  background: ${p.accent} !important;
   color: #0b0d12 !important;
+  font-weight: 600;
+}
+[data-testid="submit-input-button"]:not([aria-label="Send"]) {
   border-radius: 9px !important;
   padding: 4px 10px !important;
-  font-weight: 600;
-  box-shadow: 0 6px 16px -6px #7c8cffaa;
+}
+[data-testid="chat-main"] { background: ${p.card}; }
+[data-testid="chat-main"] .thread-message, [data-testid="chat-main"] .thread-message > div, [data-testid="chat-main"] .thread-message .bg-background { background: transparent !important; }
+[data-testid="user-bubble"] .ProseMirror { min-height: 0; }
+[data-testid="user-bubble"] div:has(> .ProseMirror), [data-testid="user-bubble"] .cursor-pointer:has(.ProseMirror) {
+  background: ${p.raised} !important;
 }
 [data-testid="submit-input-button"]:hover { filter: brightness(1.1); }
 
