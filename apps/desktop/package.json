@@ -13,6 +13,7 @@
     "build": "npm run build:engine && npm run build:shell",
     "start": "electron out/main.cjs",
     "test:shell": "node --test test/shell.test.mjs",
+    "test:model-selection": "node --test test/modelSelection.test.mjs",
     "dist": "npm run build && electron-builder --publish never",
     "test:security": "node --test test/workspaceFsPolicy.test.ts",
     "test:secrets": "node --test test/secretStore.test.mjs",
