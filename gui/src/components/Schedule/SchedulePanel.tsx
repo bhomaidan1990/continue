@@ -306,6 +306,9 @@ function RunRow({ run }: { run: ScheduleRun }) {
           {new Date(run.startedAt).toLocaleString()} · {run.trigger}
           {run.exitCode !== undefined ? ` · exit ${run.exitCode}` : ""}
           {run.modelTitle ? ` · ${run.modelTitle}` : ""}
+          {run.recipeName ? ` · recipe ${run.recipeName}` : ""}
+          {run.mode ? ` · ${run.mode}` : ""}
+          {run.recipeDenied ? " · denied" : ""}
         </span>
       </button>
       {expanded && (

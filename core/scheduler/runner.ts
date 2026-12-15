@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 
 import type { ConfigHandler } from "../config/ConfigHandler";
 
-import { resolvePrompt } from "./recipePrompt";
+import {
+  assertUnattendedRecipeAllowed,
+  RecipeDeniedError,
+  ResolvedRunRecipe,
+  resolveRunRecipe,
+} from "./recipeApply";
 import {
   DEFAULT_RUN_TIMEOUT_MS,
   RunTrigger,
@@ -18,9 +23,16 @@ export interface RunExecutor {
   readonly label: string;
   execute(input: {
     prompt: string;
+    /** Schedule/CLI model override; recipe model is in `recipe`. */
     modelTitle?: string;
     workspaceDir?: string;
     signal: AbortSignal;
+    /**
+     * Resolved recipe declarations. Executors MUST validate them with
+     * assertUnattendedRecipeAllowed (mock: ceilings only; config: full
+     * model/MCP/context checks) before calling any model.
+     */
+    recipe: ResolvedRunRecipe;
   }): Promise<{ output: string; modelTitle?: string }>;
 }
 
@@ -28,8 +40,11 @@ export interface RunExecutor {
 export function createMockExecutor(): RunExecutor {
   return {
     label: "mock",
-    async execute({ prompt }) {
-      return { output: `MOCK: ${prompt}`, modelTitle: "mock" };
+    async execute({ prompt, modelTitle, recipe }) {
+      const effective = assertUnattendedRecipeAllowed(recipe, {
+        modelOverride: modelTitle,
+      });
+      return { output: `MOCK: ${prompt}`, modelTitle: effective ?? "mock" };
     },
   };
 }
@@ -49,10 +64,15 @@ export function createMockExecutor(): RunExecutor {
  */
 export function createConfigExecutor(
   configHandler: ConfigHandler,
+  opts: {
+    /** Workspace MCP servers the trust filter refused to start. Injected
+     * so importing this module stays light for --mock/CLI listing. */
+    untrustedMcpServers?: () => { id: string; name: string }[];
+  } = {},
 ): RunExecutor {
   return {
     label: "config",
-    async execute({ prompt, modelTitle, signal }) {
+    async execute({ prompt, modelTitle, signal, recipe }) {
       const { config } = await configHandler.loadConfig();
       if (!config) {
         throw new Error(
@@ -60,14 +80,35 @@ export function createConfigExecutor(
         );
       }
       const candidates = config.modelsByRole.chat ?? [];
-      const model = modelTitle
-        ? candidates.find((m) => m.title === modelTitle)
-        : config.selectedModelByRole.chat;
+      // Fail-closed recipe application: named model must exist (no silent
+      // fallback), named MCP must be configured/connected/trusted, and
+      // agent/MCP/context tool use is denied unattended (see recipeApply).
+      const effectiveModelTitle = assertUnattendedRecipeAllowed(recipe, {
+        modelOverride: modelTitle,
+        config: {
+          chatModels: candidates.map((m) => ({
+            title: m.title,
+            model: m.model,
+          })),
+          selectedChatModelTitle:
+            config.selectedModelByRole.chat?.title ?? undefined,
+          mcpServers: (config.mcpServerStatuses ?? []).map((s) => ({
+            id: s.id,
+            name: s.name,
+            status: s.status,
+          })),
+          untrustedMcpServers: opts.untrustedMcpServers?.() ?? [],
+          contextProviders: (config.contextProviders ?? []).map((p) => ({
+            title: p.description.title,
+            displayTitle: p.description.displayTitle,
+          })),
+        },
+      });
+      const model = candidates.find((m) => m.title === effectiveModelTitle);
       if (!model) {
+        // Validation passed but selection vanished: still fail, never guess.
         throw new Error(
-          modelTitle
-            ? `No chat model titled "${modelTitle}" in config`
-            : "No chat model selected in config (or use --mock)",
+          `Chat model "${effectiveModelTitle}" is no longer in config`,
         );
       }
       let output = "";
@@ -126,13 +167,17 @@ export async function executeHeadlessRun(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const prompt = resolvePrompt(input);
+    const recipe = resolveRunRecipe(input);
+    run.recipeName = recipe.recipeName;
+    run.mode = recipe.mode;
+    run.mcpServers = recipe.mcpServers;
     const result = await Promise.race([
       executor.execute({
-        prompt,
+        prompt: recipe.prompt,
         modelTitle: input.modelTitle,
         workspaceDir: input.workspaceDir,
         signal: controller.signal,
+        recipe,
       }),
       new Promise<never>((_, reject) => {
         controller.signal.addEventListener("abort", () =>
@@ -145,6 +190,7 @@ export async function executeHeadlessRun(
     run.output = result.output;
     run.modelTitle = result.modelTitle;
   } catch (err) {
+    run.recipeDenied = err instanceof RecipeDeniedError;
     run.status = "failed";
     run.exitCode = 1;
     run.error = err instanceof Error ? err.message : String(err);

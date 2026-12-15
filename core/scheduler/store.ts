@@ -228,7 +228,23 @@ export class SchedulerStore {
         scheduleId: run.scheduleId ?? undefined,
         detail: run.scheduleName,
       });
+      if (run.recipeName || run.mode || run.mcpServers) {
+        this.audit({
+          event: "recipe-applied",
+          scheduleId: run.scheduleId ?? undefined,
+          detail:
+            `${run.recipeName ?? run.scheduleName} model=${run.modelTitle ?? "-"} ` +
+            `mode=${run.mode ?? "chat"} mcp=${run.mcpServers?.join(",") || "none"}`,
+        });
+      }
     } else if (run.status === "failed") {
+      if (run.recipeDenied) {
+        this.audit({
+          event: "recipe-denied",
+          scheduleId: run.scheduleId ?? undefined,
+          detail: `${run.recipeName ?? run.scheduleName}: ${run.error ?? "denied"}`,
+        });
+      }
       this.audit({
         event: "run-failed",
         scheduleId: run.scheduleId ?? undefined,

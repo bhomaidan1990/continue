@@ -38,6 +38,17 @@ Reimplemented in TypeScript; no goose code copied and no goose branding.
   tool approval is bypassed and MCP workspace trust / tool pinning are
   never circumvented. Config loads through the normal `ConfigHandler`
   path; an untrusted workspace `.mcp.json` is not started for a run.
+- **Recipe model/MCP/mode applied fail-closed** (3G, see
+  `docs/phase3-scheduler-recipe-apply.md`): schedule/CLI `--model` wins
+  over recipe `model:`, which wins over the selected model; a named model
+  that is not configured fails the run (no silent fallback).
+  `mode: chat` runs chat-only, `mode: plan` adds a read-only planning
+  instruction, `mcpServers: []` means explicitly no MCP. `mode: agent`,
+  a non-empty `mcpServers:` list, or named `contextProviders:` are
+  **denied** unattended — autonomous permission is never implicit and
+  there is no approver — with distinct errors for untrusted /
+  unconfigured / disconnected MCP servers. `recipe-applied` /
+  `recipe-denied` audit entries record the outcome.
 - **Audit log**: enable/disable, create/update/delete, run
   started/succeeded/failed, overlap skips, and missed runs are recorded.
 - **Store**: `~/.continue/scheduler.json` (override with
@@ -48,9 +59,8 @@ Reimplemented in TypeScript; no goose code copied and no goose branding.
 
 ## Known limits
 
-- Recipe files are read for their prompt only; recipe-declared model/MCP/
-  mode fields are not applied by the scheduler (a schedule has its own
-  optional `modelTitle`). This keeps the scheduler independent of the
-  recipes feature landing order.
+- Named subrecipes are not resolved by the scheduler (inline steps are);
+  an unresolvable subrecipe fails the run instead of being skipped.
 - No OS-level scheduling, no notifications, no tool-using unattended runs.
-  Those need a separate security decision.
+  Those need a separate security decision (explicit per-schedule opt-in
+  plus a permission policy), not a recipe field.
