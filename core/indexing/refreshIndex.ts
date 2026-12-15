@@ -20,6 +20,10 @@ export type DatabaseConnection = Database<sqlite3.Database>;
 
 export class SqliteDb {
   static db: DatabaseConnection | null = null;
+  // Single-flight open: concurrent first callers (multi-workspace engines
+  // share this DB) must share one open()/createTables() instead of racing
+  // and leaking/overwriting connections.
+  private static dbPromise: Promise<DatabaseConnection> | null = null;
 
   private static async createTables(db: DatabaseConnection) {
     await db.exec("PRAGMA journal_mode=WAL;");
@@ -51,8 +55,26 @@ export class SqliteDb {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             locked BOOLEAN NOT NULL,
             timestamp INTEGER NOT NULL,
-            dirs STRING NOT NULL
+            dirs STRING NOT NULL,
+            owner STRING
         )`,
+    );
+
+    // Migration for DBs created before owner tokens: additive column only,
+    // so older engines sharing the DB keep working (their rows have a NULL
+    // owner and can only be cleared via the stale-steal path).
+    const lockColumns = (await db.all(
+      `PRAGMA table_info(indexing_lock)`,
+    )) as { name: string }[];
+    if (!lockColumns.some((c) => c.name === "owner")) {
+      await db.exec(`ALTER TABLE indexing_lock ADD COLUMN owner STRING`);
+    }
+
+    // Legacy lock() INSERTed a row per run; duplicates mean concurrent
+    // holders raced. Keep only the most recent row.
+    await db.exec(
+      `DELETE FROM indexing_lock
+       WHERE id NOT IN (SELECT MAX(id) FROM indexing_lock)`,
     );
 
     // Delete duplicate rows from tag_catalog
@@ -89,23 +111,66 @@ export class SqliteDb {
 
   private static indexSqlitePath = getIndexSqlitePath();
 
-  static async get() {
-    if (SqliteDb.db && fs.existsSync(SqliteDb.indexSqlitePath)) {
-      return SqliteDb.db;
+  static async get(): Promise<DatabaseConnection> {
+    if (SqliteDb.dbPromise) {
+      // Reopen if the file was deleted under the open connection
+      // (clearIndexes); otherwise share the single in-flight/resolved open.
+      if (!SqliteDb.db || fs.existsSync(SqliteDb.indexSqlitePath)) {
+        return SqliteDb.dbPromise;
+      }
+      SqliteDb.dbPromise = null;
     }
 
-    SqliteDb.indexSqlitePath = getIndexSqlitePath();
-    const db = await open({
-      filename: SqliteDb.indexSqlitePath,
-      driver: sqlite3.Database,
-    });
+    SqliteDb.dbPromise = (async () => {
+      // The file may have been deleted by clearIndexes() while a previous
+      // connection was open; close it instead of leaking it / writing to
+      // an unlinked inode.
+      if (SqliteDb.db) {
+        const stale = SqliteDb.db;
+        SqliteDb.db = null;
+        if (fs.existsSync(SqliteDb.indexSqlitePath)) {
+          SqliteDb.db = stale;
+          return stale;
+        }
+        await stale.close().catch(() => undefined);
+      }
 
-    await db.exec("PRAGMA busy_timeout = 3000;");
+      SqliteDb.indexSqlitePath = getIndexSqlitePath();
+      const db = await open({
+        filename: SqliteDb.indexSqlitePath,
+        driver: sqlite3.Database,
+      });
 
-    await SqliteDb.createTables(db);
+      try {
+        await db.exec("PRAGMA busy_timeout = 3000;");
+        await SqliteDb.createTables(db);
+      } catch (e) {
+        await db.close().catch(() => undefined);
+        throw e;
+      }
 
-    SqliteDb.db = db;
-    return db;
+      SqliteDb.db = db;
+      return db;
+    })();
+
+    try {
+      return await SqliteDb.dbPromise;
+    } catch (e) {
+      // Clear the memoized promise so a later caller can retry the open.
+      SqliteDb.dbPromise = null;
+      throw e;
+    }
+  }
+
+  /** Close and forget the shared connection (used by clearIndexes). */
+  static async close(): Promise<void> {
+    const promise = SqliteDb.dbPromise;
+    SqliteDb.dbPromise = null;
+    const db = SqliteDb.db ?? (promise ? await promise.catch(() => null) : null);
+    SqliteDb.db = null;
+    if (db) {
+      await db.close().catch(() => undefined);
+    }
   }
 }
 
@@ -544,46 +609,109 @@ export function truncateSqliteLikePattern(input: string, safety: number = 100) {
   return truncateToLastNBytes(input, SQLITE_MAX_LIKE_PATTERN_LENGTH - safety);
 }
 
+export interface IndexLockRow {
+  locked: boolean;
+  dirs: string;
+  timestamp: number;
+  /** Owner token of the holding run; null for rows from older engines. */
+  owner: string | null;
+}
+
+/**
+ * Cross-engine indexing lock (one row in the shared index DB).
+ *
+ * Every run holds the lock under a unique owner token: heartbeat and
+ * unlock are conditional on ownership, so a run whose lock was stolen
+ * cannot delete or refresh the thief's lock. Stealing is only allowed
+ * after a generous stale margin (heartbeat is every 5s; a busy/GC-paused
+ * or suspended engine must not lose its lock at 10s) and is claimed with
+ * a conditional DELETE keyed on the exact row observed, so two waiters
+ * cannot both steal.
+ */
 export class IndexLock {
+  /** Heartbeat age after which a lock may be stolen. */
+  static readonly STALE_AFTER_MS = 60_000;
+
   private static getLockTableName() {
     return "indexing_lock";
   }
 
-  static async isLocked(): Promise<
-    { locked: boolean; dirs: string; timestamp: number } | undefined | undefined
-  > {
+  static async isLocked(): Promise<IndexLockRow | undefined> {
     const db = await SqliteDb.get();
     const row = (await db.get(
-      `SELECT locked, dirs, timestamp FROM ${IndexLock.getLockTableName()} WHERE locked = ?`,
+      `SELECT locked, dirs, timestamp, owner FROM ${IndexLock.getLockTableName()} WHERE locked = ? ORDER BY id DESC LIMIT 1`,
       true,
-    )) as { locked: boolean; dirs: string; timestamp: number } | undefined;
+    )) as IndexLockRow | undefined;
     return row;
   }
 
-  static async lock(dirs: string) {
+  /**
+   * Atomically claim the lock if free. Returns the owner token, or null
+   * if another run holds it. Single INSERT...SELECT statement, so two
+   * engines racing after both observed "unlocked" cannot both win.
+   */
+  static async tryLock(dirs: string): Promise<string | null> {
+    const owner = crypto.randomUUID();
     const db = await SqliteDb.get();
-    await db.run(
-      `INSERT INTO ${IndexLock.getLockTableName()} (locked, timestamp, dirs) VALUES (?, ?, ?)`,
+    const result = await db.run(
+      `INSERT INTO ${IndexLock.getLockTableName()} (locked, timestamp, dirs, owner)
+       SELECT ?, ?, ?, ?
+       WHERE NOT EXISTS (SELECT 1 FROM ${IndexLock.getLockTableName()} WHERE locked = ?)`,
       true,
       Date.now(),
       dirs,
+      owner,
+      true,
     );
+    return result.changes === 1 ? owner : null;
   }
 
-  static async updateTimestamp() {
+  /** Conditional heartbeat; false means ownership was lost (stolen). */
+  static async updateTimestamp(owner: string): Promise<boolean> {
     const db = await SqliteDb.get();
-    await db.run(
-      `UPDATE ${IndexLock.getLockTableName()} SET timestamp = ? where locked = ?`,
+    const result = await db.run(
+      `UPDATE ${IndexLock.getLockTableName()} SET timestamp = ? WHERE locked = ? AND owner = ?`,
       Date.now(),
       true,
+      owner,
     );
+    return result.changes === 1;
   }
 
-  static async unlock() {
+  /** Conditional unlock; a non-owner unlock is a no-op returning false. */
+  static async unlock(owner: string): Promise<boolean> {
     const db = await SqliteDb.get();
-    await db.run(
-      `DELETE FROM ${IndexLock.getLockTableName()} WHERE locked = ?`,
+    const result = await db.run(
+      `DELETE FROM ${IndexLock.getLockTableName()} WHERE locked = ? AND owner = ?`,
       true,
+      owner,
     );
+    return result.changes === 1;
+  }
+
+  /**
+   * Steal the observed lock row iff its heartbeat is older than
+   * `staleAfterMs`. The DELETE is keyed on the observed owner+timestamp,
+   * so if the holder heartbeated (or a new holder claimed) since the
+   * observation, nothing is deleted. Caller must still tryLock() after.
+   */
+  static async stealIfStale(
+    observed: IndexLockRow,
+    staleAfterMs: number = IndexLock.STALE_AFTER_MS,
+    now: number = Date.now(),
+  ): Promise<boolean> {
+    if (now - observed.timestamp <= staleAfterMs) {
+      return false;
+    }
+    const db = await SqliteDb.get();
+    const result = await db.run(
+      `DELETE FROM ${IndexLock.getLockTableName()}
+       WHERE locked = ? AND timestamp = ? AND owner IS ? AND timestamp < ?`,
+      true,
+      observed.timestamp,
+      observed.owner,
+      now - staleAfterMs,
+    );
+    return result.changes === 1;
   }
 }

@@ -8,6 +8,7 @@ import {
   IdeSettings,
   ILLMLogger,
 } from "../index.js";
+import { createCoalescedRunner } from "../util/coalesce.js";
 import { GlobalContext } from "../util/GlobalContext.js";
 import { getConfigYamlPath } from "../util/paths.js";
 
@@ -42,6 +43,20 @@ export class ConfigHandler {
 
   public isInitialized: Promise<void>;
   private initter: EventEmitter;
+
+  /**
+   * One cascade (init) promise per workspace: overlapping cascadeInit
+   * calls (constructor + updateIdeSettings + refreshAll) previously
+   * interleaved profiles/currentProfile writes. Concurrent calls now
+   * collapse into a single queued rerun with the latest reason, run
+   * after the in-flight cascade settles.
+   */
+  private readonly runCascade = createCoalescedRunner((reason: string) =>
+    this.cascadeInitOnce(reason),
+  );
+
+  /** Serializes reloadConfig so profile reloads never interleave. */
+  private reloadTail: Promise<unknown> = Promise.resolve();
 
   cascadeAbortController: AbortController;
   private abortCascade() {
@@ -80,7 +95,11 @@ export class ConfigHandler {
     return this.workspaceDirs.join("&");
   }
 
-  private async cascadeInit(reason: string) {
+  private cascadeInit(reason: string): Promise<void> {
+    return this.runCascade(reason);
+  }
+
+  private async cascadeInitOnce(reason: string) {
     const signal = this.cascadeAbortController.signal;
     this.workspaceDirs = null; // forces workspace dirs reload
 
@@ -235,6 +254,20 @@ export class ConfigHandler {
   // Because of e.g. MCP singleton and docs service using things from config
   // Could improve this
   async reloadConfig(reason: string, injectErrors?: ConfigValidationError[]) {
+    // Queue behind any in-flight reload; the queued run reads
+    // currentProfile at execution time, so the latest selection wins
+    // instead of two reloads interleaving listener notifications.
+    const run = this.reloadTail.then(() =>
+      this.reloadConfigOnce(reason, injectErrors),
+    );
+    this.reloadTail = run.catch(() => undefined);
+    return run;
+  }
+
+  private async reloadConfigOnce(
+    reason: string,
+    injectErrors?: ConfigValidationError[],
+  ) {
     const startTime = performance.now();
     this.totalConfigReloads += 1;
     // console.log(`Reloading config (#${this.totalConfigLoads}): ${reason}`); // Uncomment to see config loading logs

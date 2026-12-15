@@ -199,7 +199,20 @@ export class NodeIde extends FileSystemIde {
       ["rev-parse", "--abbrev-ref", "HEAD"],
       cwd,
     );
-    return code === 0 ? stdout.trim() : "NONE";
+    if (code !== 0) {
+      return "NONE";
+    }
+    const branch = stdout.trim();
+    if (branch !== "HEAD") {
+      return branch;
+    }
+    // Detached HEAD: the literal "HEAD" would collapse every detached
+    // state into one index tag. Tag by commit instead so retrieval only
+    // matches content indexed at this commit. (Old "HEAD" tags are
+    // orphaned and reindexed on the next refresh.)
+    const head = await run("git", ["rev-parse", "--short", "HEAD"], cwd);
+    const sha = head.code === 0 ? head.stdout.trim() : "";
+    return sha ? `detached:${sha}` : "HEAD";
   }
 
   async getGitRootPath(dir: string): Promise<string | undefined> {
