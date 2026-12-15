@@ -74,4 +74,17 @@ async function startEngine(workspaceDir: string) {
   const core = new Core(messenger, ide);
   new ReverseMessageIde(messenger.on.bind(messenger) as any, ide);
   registerApplyHandlers(messenger as any, core, ide);
+  // Ready handshake (PR-2.2 / ADR-04): main queues GUI messages until
+  // this arrives and refuses a schema/generation/workspace mismatch.
+  // Headless CLI runs never reach here and emit nothing.
+  if (messenger.engineGeneration !== undefined) {
+    messenger.send(
+      "engine/ready" as any,
+      {
+        schemaVersion: 1,
+        engineGeneration: messenger.engineGeneration,
+        workspaceId: messenger.workspaceId,
+      } as any,
+    );
+  }
 }

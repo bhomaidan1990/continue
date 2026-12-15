@@ -16,7 +16,8 @@
     "dist": "npm run build && electron-builder --publish never",
     "test:security": "node --test test/workspaceFsPolicy.test.ts",
     "test:secrets": "node --test test/secretStore.test.mjs",
-    "test:ipc": "node --test test/ipcEnvelope.test.ts"
+    "test:ipc": "node --test test/ipcEnvelope.test.ts",
+    "test:engine-lifecycle": "node --test test/engineManager.test.ts"
   },
   "dependencies": {
     "@lancedb/lancedb": "^0.42.1",
