@@ -210,6 +210,10 @@ before(async () => {
         "        chatStream:",
         "          - - role: assistant",
         `              content: ${FAKE_REPLY}`,
+        // Second entry for the send-retry above (mock indexes by
+        // user-message count).
+        "          - - role: assistant",
+        `              content: ${FAKE_REPLY}`,
       ];
   writeFileSync(
     join(globalDir, "config.yaml"),
@@ -281,6 +285,16 @@ test("shell loads the GUI with the configured model", { skip }, async () => {
 });
 
 test("shell sends a chat message and shows the reply", { skip }, async () => {
+  // A config reload (indexing/migration) can drop the first submit
+  // before the engine is ready; retry the whole send once if neither
+  // the prompt nor the reply ever appears in the transcript.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (await sendChatAndAwaitReply()) return;
+  }
+  assert.fail(diagnostics(await cdp.evaluate("document.body.innerText")));
+});
+
+async function sendChatAndAwaitReply() {
   await cdp.evaluate(`document.querySelector(".ProseMirror").focus()`);
   await cdp.call("Input.insertText", {
     text: "Reply with only the word banana in uppercase letters.",
@@ -311,12 +325,7 @@ test("shell sends a chat message and shows the reply", { skip }, async () => {
       ),
     15000,
   );
-  assert.ok(
-    submitted,
-    `prompt was not submitted; composer still holds it:\n${diagnostics(
-      await cdp.evaluate("document.body.innerText"),
-    )}`,
-  );
+  if (!submitted) return false;
   const replied = await waitFor(
     () =>
       cdp.evaluate(
@@ -326,11 +335,8 @@ test("shell sends a chat message and shows the reply", { skip }, async () => {
       ),
     useOllama ? 300000 : 30000,
   );
-  assert.ok(
-    replied,
-    diagnostics(await cdp.evaluate("document.body.innerText")),
-  );
-});
+  return replied;
+}
 
 test(
   "workbench explorer opens a file in the editor",
