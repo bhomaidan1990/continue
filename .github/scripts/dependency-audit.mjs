@@ -3,18 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const roots = [
-  ".",
-  "core",
-  "gui",
-  "packages/config-types",
-  "packages/config-yaml",
-  "packages/fetch",
-  "packages/llm-info",
-  "packages/openai-adapters",
-  "packages/terminal-security",
-  "apps/desktop",
-];
+const roots = [".", "apps/desktop"];
 const reportDir = "dependency-audit";
 mkdirSync(reportDir, { recursive: true });
 

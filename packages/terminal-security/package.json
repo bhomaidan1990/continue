@@ -14,12 +14,12 @@
   "author": "Continue Dev, Inc",
   "license": "Apache-2.0",
   "devDependencies": {
-    "@types/node": "^22.12.0",
+    "@types/node": "^26.6.12",
     "@types/shell-quote": "^1.7.5",
-    "typescript": "^5.9.3",
+    "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "shell-quote": "^1.8.1"
+    "shell-quote": "^1.12.0"
   }
 }

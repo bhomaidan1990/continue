@@ -2,7 +2,7 @@ import * as dotenv from "dotenv";
 import { vi } from "vitest";
 import { getLlmApi, testChat } from "./util.js";
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 /**
  * Vercel AI SDK Integration Tests

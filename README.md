@@ -28,12 +28,12 @@ flowchart LR
   Ctx --> DB[("SQLite FTS5<br/>LanceDB vectors")]
 ```
 
-| Part            | Path            | Role                                                                                       |
-| --------------- | --------------- | ------------------------------------------------------------------------------------------ |
-| GUI             | `gui/`          | Chat, settings, history, schedules                                                         |
-| Desktop shell   | `apps/desktop/` | Window, secret store, sandboxed file system, engine process                                |
-| Engine          | `core/`         | LLM calls, context, tools, indexing, automation                                            |
-| Shared packages | `packages/`     | Config schema (YAML), OpenAI-compatible adapters, model metadata, fetch, terminal security |
+| Part            | Path            | Role                                                                          |
+| --------------- | --------------- | ----------------------------------------------------------------------------- |
+| GUI             | `gui/`          | Chat, settings, history, schedules                                            |
+| Desktop shell   | `apps/desktop/` | Window, secret store, sandboxed file system, engine process                   |
+| Engine          | `core/`         | LLM calls, context, tools, indexing, automation, model metadata               |
+| Shared packages | `packages/`     | Config schema (YAML), OpenAI-compatible adapters and fetch, terminal security |
 
 ## How retrieval works
 
@@ -77,16 +77,18 @@ Desktop releases are tagged `desktop-v*` and built from `devel`, with a Linux de
 
 Requires Node.js **24.24.0** (see `.nvmrc`), npm and Git.
 
+`packages/*`, `core` and `gui` form one npm workspace with a single lockfile at the root. `apps/desktop` keeps its own lockfile because it packages Electron.
+
 ```bash
-node scripts/build-packages.js
 scripts/ci-local.sh
+npm run build:packages
 (cd gui && npm run build)
 cd apps/desktop
 npm run typecheck
 npm run build
 ```
 
-Install with `scripts/ci-local.sh`, not a parallel `npm ci`: the native modules in `core` and `apps/desktop` race on the shared node-gyp cache.
+Install with `scripts/ci-local.sh`, not a parallel `npm ci`: the native modules in the root workspace and `apps/desktop` race on the shared node-gyp cache.
 
 See [apps/desktop/README.md](apps/desktop/README.md) to run, package and test the app, including Ollama on another machine.
 

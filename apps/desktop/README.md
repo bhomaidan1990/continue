@@ -68,10 +68,10 @@ The `fs:*` handlers resolve symlinks on both the workspace and the target. They 
 Requires Node.js 24.24.0 (see `.nvmrc`). The order matters: the gui build needs core's dependencies, and the desktop build needs `gui/dist`. From the repository root:
 
 ```bash
-# Single ordered build: stamp version from git tag -> packages/* ->
-# serialized native installs (core, then apps/desktop, under a
-# machine-wide lock; parallel `npm ci` corrupts the shared
-# ~/.cache/node-gyp header cache) -> core/gui -> desktop.
+# Single ordered build: stamp version from git tag -> root workspace
+# install -> packages/* build -> apps/desktop install (native installs run
+# one at a time under a machine-wide lock; parallel `npm ci` corrupts the
+# shared ~/.cache/node-gyp header cache) -> core/gui -> desktop.
 # Add --skip-install to reuse node_modules, --dry-run to print the plan.
 node scripts/build-desktop.mjs
 cd apps/desktop

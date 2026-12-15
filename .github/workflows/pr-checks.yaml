@@ -67,10 +67,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/setup-packages
-      - uses: ./.github/actions/setup-component
-        with:
-          component: core
-          include-root: true
       - name: Core type-check
         working-directory: core
         run: npm run tsc:check

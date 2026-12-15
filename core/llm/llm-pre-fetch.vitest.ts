@@ -1,4 +1,4 @@
-import { fetchwithRequestOptions } from "@continuedev/fetch";
+import { fetchwithRequestOptions } from "@continuedev/openai-adapters/fetch";
 import * as openAiAdapters from "@continuedev/openai-adapters";
 import * as dotenv from "dotenv";
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -7,9 +7,9 @@ import Anthropic from "./llms/Anthropic";
 import Gemini from "./llms/Gemini";
 import OpenAI from "./llms/OpenAI";
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
-vi.mock("@continuedev/fetch");
+vi.mock("@continuedev/openai-adapters/fetch");
 vi.mock("@continuedev/openai-adapters");
 
 async function dudLLMCall(llm: ILLM, messages: ChatMessage[]) {

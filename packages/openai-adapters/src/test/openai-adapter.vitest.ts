@@ -2,8 +2,8 @@ import { describe, vi } from "vitest";
 import { createAdapterTests } from "./adapter-test-utils.js";
 
 // Mock the fetch package (not needed for OpenAI but required by the shared test utils)
-vi.mock("@continuedev/fetch", async () => {
-  const actual = await vi.importActual("@continuedev/fetch");
+vi.mock("../fetch/index.js", async () => {
+  const actual = await vi.importActual("../fetch/index.js");
   return {
     ...actual,
     fetchwithRequestOptions: vi.fn(),

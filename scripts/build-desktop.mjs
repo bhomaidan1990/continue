@@ -2,16 +2,17 @@
 // Single entry point for building the desktop app, in enforced order:
 //
 //   1. stamp desktop version from git tag / DESKTOP_VERSION (floor 2.x)
-//   2. packages/*            (scripts/build-packages.js: install + build)
-//   3. native installs       (core, then apps/desktop — serialized, see below)
-//   4. core build, then gui  (install + build; gui needs packages + core)
-//   5. desktop               (build; --dist also packages the installer)
+//   2. workspace install     (root npm workspace: packages/*, core, gui)
+//   3. packages/* build      (npm run build:packages)
+//   4. desktop install       (apps/desktop installs the built packages)
+//   5. core build, then gui  (gui needs packages + core)
+//   6. desktop               (build; --dist also packages the installer)
 //
-// Why serialized native installs: core/ and apps/desktop/ both install
-// native modules (@vscode/sqlite3, @lancedb/lancedb, onnxruntime-node,
-// @parcel/watcher). Parallel `npm ci` races on the shared
+// Why serialized native installs: the root workspace and apps/desktop/
+// both install native modules (@vscode/sqlite3, @lancedb/lancedb,
+// onnxruntime-node). Parallel `npm ci` races on the shared
 // ~/.cache/node-gyp header cache and corrupts the extraction — including
-// from two worktrees/gates on the same machine. Steps 3 therefore run
+// from two worktrees/gates on the same machine. Steps 2 and 4 therefore run
 // one at a time in this process AND under a machine-wide lock file, so
 // concurrent invocations of this script (or scripts/ci-local.sh users
 // who set the same lock path) cannot overlap native installs either.
@@ -20,8 +21,8 @@
 //   node scripts/build-desktop.mjs [--dist] [--skip-install] [--dry-run]
 //   npm run build:desktop -- --dist
 //
-// --skip-install reuses existing node_modules (steps 2/3 install parts
-// and the gui install are skipped; builds still run in order).
+// --skip-install reuses existing node_modules (steps 2 and 4 are
+// skipped; builds still run in order).
 // Installs use `npm ci` when CI=true or --ci is passed, else `npm install`.
 import { spawn } from "node:child_process";
 import { closeSync, openSync, rmSync, statSync, writeSync } from "node:fs";
@@ -50,61 +51,40 @@ export function buildPlan({ dist = false, skipInstall = false, ci = false } = {}
   ];
   if (!skipInstall) {
     steps.push({
-      id: "packages",
-      label: "packages/* install + build",
-      cmd: process.execPath,
-      args: [join(repoRoot, "scripts", "build-packages.js")],
+      id: "native-install-workspace",
+      label: "native install: root workspace (serialized)",
+      cmd: npm,
+      args: install,
       cwd: repoRoot,
+      native: true,
+      env: { PUPPETEER_SKIP_DOWNLOAD: "true" },
     });
-  } else {
-    steps.push({
-      id: "packages",
-      label: "packages/* build (install skipped)",
-      cmd: process.execPath,
-      args: [join(repoRoot, "scripts", "build-packages.js")],
-      cwd: repoRoot,
-      env: { CONTINUE_SKIP_PACKAGE_INSTALL: "1" },
-    });
-  }
-  if (!skipInstall) {
-    // Native trees: strictly sequential, held under the machine lock.
-    steps.push(
-      {
-        id: "native-install-core",
-        label: "native install: core (serialized)",
-        cmd: npm,
-        args: install,
-        cwd: join(repoRoot, "core"),
-        native: true,
-        env: { PUPPETEER_SKIP_DOWNLOAD: "true" },
-      },
-      {
-        id: "native-install-desktop",
-        label: "native install: apps/desktop (serialized)",
-        cmd: npm,
-        args: install,
-        cwd: join(repoRoot, "apps", "desktop"),
-        native: true,
-      },
-    );
   }
   steps.push({
-    id: "core-build",
-    label: "core build",
+    id: "packages",
+    label: "packages/* build",
     cmd: npm,
-    args: ["run", "build"],
-    cwd: join(repoRoot, "core"),
+    args: ["run", "build:packages"],
+    cwd: repoRoot,
   });
   if (!skipInstall) {
     steps.push({
-      id: "gui-install",
-      label: "gui install",
+      id: "native-install-desktop",
+      label: "native install: apps/desktop (serialized)",
       cmd: npm,
       args: install,
-      cwd: join(repoRoot, "gui"),
+      cwd: join(repoRoot, "apps", "desktop"),
+      native: true,
     });
   }
   steps.push(
+    {
+      id: "core-build",
+      label: "core build",
+      cmd: npm,
+      args: ["run", "build"],
+      cwd: join(repoRoot, "core"),
+    },
     {
       id: "gui-build",
       label: "gui build",

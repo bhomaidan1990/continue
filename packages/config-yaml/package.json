@@ -23,34 +23,16 @@
   "author": "Continue Dev, Inc.",
   "license": "Apache-2.0",
   "dependencies": {
-    "@continuedev/config-types": "file:../config-types",
-    "yaml": "^2.8.2",
+    "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
-    "@types/node": "^24.19.5",
-    "cross-env": "^7.0.3",
+    "@types/node": "^26.6.12",
+    "cross-env": "^10.1.0",
     "jest": "^30.5.2",
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
-    "typescript": "^5.9.3"
-  },
-  "overrides": {
-    "picomatch": "^4.0.4",
-    "@jest/reporters": {
-      "glob": "^15.0.3"
-    },
-    "jest-config": {
-      "glob": "^15.0.3"
-    },
-    "jest-runtime": {
-      "glob": "^15.0.3"
-    },
-    "test-exclude": {
-      "glob": "^15.0.3"
-    },
-    "glob": "^15.0.3",
-    "minimatch": "^11.0.13"
+    "typescript": "^6.0.3"
   }
 }

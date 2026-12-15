@@ -10,7 +10,7 @@ import OpenAI from "./llms/OpenAI";
 
 import { BaseLLM } from ".";
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 const COMPLETION_OPTIONS: Partial<CompletionOptions> = {
   // temperature: 0.5,

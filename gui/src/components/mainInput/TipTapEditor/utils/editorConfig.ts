@@ -1,9 +1,8 @@
 import { Editor, JSONContent } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
-import History from "@tiptap/extension-history";
 import Image from "@tiptap/extension-image";
 import Paragraph from "@tiptap/extension-paragraph";
-import Placeholder from "@tiptap/extension-placeholder";
+import { Placeholder, UndoRedo } from "@tiptap/extensions";
 import Text from "@tiptap/extension-text";
 import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
@@ -148,9 +147,10 @@ export function createEditorConfig(options: {
   };
 
   const editor: Editor | null = useEditor({
+    shouldRerenderOnTransaction: true,
     extensions: [
       Document,
-      History,
+      UndoRedo,
       Image.extend({
         addProseMirrorPlugins() {
           const pastePlugin = new Plugin({

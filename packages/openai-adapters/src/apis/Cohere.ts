@@ -1,4 +1,4 @@
-import { streamJSON } from "@continuedev/fetch";
+import { streamJSON } from "../fetch/index.js";
 import { OpenAI } from "openai/index";
 import {
   ChatCompletion,

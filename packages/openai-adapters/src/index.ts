@@ -26,7 +26,7 @@ import { BaseLlmApi } from "./apis/base.js";
 import { LLMConfig, OpenAIConfigSchema } from "./types.js";
 import { appendPathToUrlIfNotPresent } from "./util/appendPathToUrl.js";
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 function openAICompatible(
   apiBase: string,
@@ -222,7 +222,7 @@ export {
 
 // export
 export { AiSdkApi } from "./apis/AiSdk.js";
-export type { BaseLlmApi } from "./apis/base.js";
+export type { BaseLlmApi, FimCreateParamsStreaming } from "./apis/base.js";
 export type {
   AiSdkConfig,
   AskSageResponse,

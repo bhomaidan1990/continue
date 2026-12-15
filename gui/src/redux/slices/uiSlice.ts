@@ -2,6 +2,7 @@ import { ToolPolicy } from "@continuedev/terminal-security";
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { RuleWithSource, Tool } from "core";
 import { BUILT_IN_GROUP_NAME } from "core/tools/builtIn";
+import type { JSX } from "react";
 import {
   MAX_PERMISSION_AUDIT_ENTRIES,
   PermissionAuditEntry,
