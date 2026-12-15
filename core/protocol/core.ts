@@ -151,7 +151,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   "config/deleteModel": [{ title: string }, { removedSecretNames: string[] }];
   // Main-process SecretStore injection into the engine env. Sent only
   // by desktop main; renderer-originated secrets/* messages are dropped
-  // in main and this type is deliberately absent from passThrough.
+  // in main; it is not part of the webview-to-core protocol.
   "secrets/setEnv": [{ name: string; value: string }, void];
   // Custom OpenAI-compatible provider (Settings GUI). Desktop main
   // strips the token into SecretStore (safeStorage, no plaintext
@@ -442,12 +442,10 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   ];
   "subagent/cards": [{ sessionId?: string } | undefined, SubagentCardRecord[]];
   "subagent/cards/clear": [undefined, void];
-  "clipboardCache/add": [{ content: string }, void];
   isItemTooBig: [{ item: ContextItemWithId }, boolean];
   "process/markAsBackgrounded": [{ toolCallId: string }, void];
   "process/isBackgrounded": [{ toolCallId: string }, boolean];
   "process/killTerminalProcess": [{ toolCallId: string }, void];
-  "mdm/setLicenseKey": [{ licenseKey: string }, boolean];
   // Scheduler + headless runs (PR-G; design adapted from
   // aaif-goose/goose scheduler, Apache-2.0, reimplemented)
   "scheduler/list": [undefined, SchedulerState];
