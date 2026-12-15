@@ -524,6 +524,16 @@ function createWindow() {
     icon: join(outDir, "icon.png"),
     backgroundColor: palette.background,
     autoHideMenuBar: false,
+    ...(process.platform === "win32"
+      ? {
+          titleBarStyle: "hidden" as const,
+          titleBarOverlay: {
+            color: palette.background,
+            symbolColor: palette.text,
+            height: 46,
+          },
+        }
+      : {}),
     webPreferences: {
       preload: join(outDir, "workbench-preload.cjs"),
       contextIsolation: true,
@@ -716,71 +726,97 @@ function createWindow() {
       }
     };
 
-  Menu.setApplicationMenu(
-    Menu.buildFromTemplate([
-      {
-        label: "File",
-        submenu: [
-          {
-            label: "Open Folder...",
-            accelerator: "CmdOrCtrl+O",
-            click: sendCommand("open-folder"),
-          },
-          {
-            label: "Command Palette",
-            accelerator: "CmdOrCtrl+Shift+P",
-            click: sendCommand("palette"),
-          },
-          {
-            label: "Settings",
-            accelerator: "CmdOrCtrl+,",
-            click: sendCommand("settings"),
-          },
-          { type: "separator" },
-          { label: "Show Logs", click: showLogsWindow },
-          {
-            label: "Open Logs Folder",
-            click: () => shell.openPath(dirname(logFilePath())),
-          },
-          { type: "separator" },
-          { role: "quit" },
-        ],
-      },
-      { role: "editMenu" },
-      {
-        label: "View",
-        submenu: [
-          {
-            label: "New Chat",
-            accelerator: "CmdOrCtrl+L",
-            click: sendCommand("new-chat"),
-          },
-          {
-            label: "Chat History",
-            accelerator: "CmdOrCtrl+H",
-            click: sendCommand("history"),
-          },
-          {
-            label: "Toggle Explorer",
-            accelerator: "CmdOrCtrl+B",
-            click: sendCommand("toggle-explorer"),
-          },
-          {
-            label: "Toggle Editor",
-            accelerator: "CmdOrCtrl+E",
-            click: sendCommand("toggle-editor"),
-          },
-          {
-            label: "Toggle Terminal",
-            accelerator: "CmdOrCtrl+`",
-            click: sendCommand("toggle-terminal"),
-          },
-          { type: "separator" },
-          { role: "toggleDevTools" },
-        ],
-      },
-    ]),
-  );
+  const menu = Menu.buildFromTemplate([
+    {
+      label: "File",
+      submenu: [
+        {
+          label: "New Chat",
+          accelerator: "CmdOrCtrl+N",
+          click: sendCommand("new-chat"),
+        },
+        {
+          label: "Open Folder...",
+          accelerator: "CmdOrCtrl+O",
+          click: sendCommand("open-folder"),
+        },
+        {
+          label: "Settings and Config...",
+          accelerator: "CmdOrCtrl+,",
+          click: sendCommand("settings"),
+        },
+        { type: "separator" },
+        { label: "Show Logs", click: showLogsWindow },
+        {
+          label: "Open Logs Folder",
+          click: () => shell.openPath(dirname(logFilePath())),
+        },
+        { type: "separator" },
+        { label: "Exit", accelerator: "CmdOrCtrl+Q", role: "quit" },
+      ],
+    },
+    { role: "editMenu" },
+    {
+      label: "View",
+      submenu: [
+        {
+          label: "Command Palette",
+          accelerator: "CmdOrCtrl+Shift+P",
+          click: sendCommand("palette"),
+        },
+        {
+          label: "Chat History",
+          accelerator: "CmdOrCtrl+H",
+          click: sendCommand("history"),
+        },
+        {
+          label: "Toggle Explorer",
+          accelerator: "CmdOrCtrl+B",
+          click: sendCommand("toggle-explorer"),
+        },
+        {
+          label: "Toggle Editor",
+          accelerator: "CmdOrCtrl+E",
+          click: sendCommand("toggle-editor"),
+        },
+        {
+          label: "Toggle Terminal",
+          accelerator: "CmdOrCtrl+`",
+          click: sendCommand("toggle-terminal"),
+        },
+        { type: "separator" },
+        { role: "toggleDevTools" },
+      ],
+    },
+    {
+      label: "Help",
+      submenu: [
+        {
+          label: "About Continue Desktop",
+          click: () =>
+            void dialog.showMessageBox(window, {
+              type: "info",
+              title: "About Continue Desktop",
+              message: "Continue Desktop",
+              detail: `Version ${app.getVersion()}\nElectron ${process.versions.electron}`,
+              buttons: ["OK"],
+            }),
+        },
+        { type: "separator" },
+        { label: "Show Logs", click: showLogsWindow },
+        {
+          label: "Open Logs Folder",
+          click: () => shell.openPath(dirname(logFilePath())),
+        },
+      ],
+    },
+  ]);
+  Menu.setApplicationMenu(menu);
+  ipcMain.on("menu:popup", (_event, label: string, x: number, y: number) => {
+    menu.items
+      .find((item) => item.label.replace("&", "") === label)
+      ?.submenu?.popup({ window, x: Math.round(x), y: Math.round(y) });
+  });
 
   ipcMain.on("host-info", (event) => {
     const project = projectFor(event.sender);

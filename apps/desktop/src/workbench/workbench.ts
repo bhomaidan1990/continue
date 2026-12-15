@@ -110,6 +110,8 @@ interface Desktop {
   onOpenFile(handler: (path: string) => void): void;
   onApplyState(handler: (state: ApplyState) => void): void;
   onChatModels(handler: (state: ChatModels) => void): void;
+  platform: string;
+  popupMenu(label: string, x: number, y: number): void;
 }
 
 interface ShellOutcome {
@@ -1204,7 +1206,7 @@ async function commandsFor(): Promise<Command[]> {
       ? [
           {
             label: "New Chat",
-            hint: "Ctrl L",
+            hint: "Ctrl N",
             run: () => chatCommand("newSession"),
           },
           {
@@ -1364,6 +1366,17 @@ async function init() {
   desktop.onOpenFile((path) => void openFile(path));
   desktop.onChatModels((state) => void renderChatModels(state));
   byId("models-add").onclick = () => void openSettings();
+  if (desktop.platform === "win32") {
+    document.body.classList.add("custom-titlebar");
+    const menubar = byId("menubar");
+    menubar.hidden = false;
+    for (const button of menubar.querySelectorAll("button")) {
+      button.onclick = () => {
+        const rect = button.getBoundingClientRect();
+        desktop.popupMenu(button.textContent ?? "", rect.left, rect.bottom);
+      };
+    }
+  }
   desktop.onApplyState((state) => {
     if (state.workspaceId && state.workspaceId !== activeProjectId) {
       return; // another project's edit; it replays on activate

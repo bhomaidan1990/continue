@@ -462,3 +462,16 @@ test("sidebar lists chat models and marks the active one", { skip }, async () =>
   assert.ok(settingsOpen, "+ did not open model server settings");
   await workbench.evaluate(`document.querySelector(".close-overlay")?.click()`);
 });
+
+test("Show Logs opens a plain-text logs window", { skip }, async () => {
+  assert.equal(
+    await workbench.evaluate(`document.getElementById("menubar").hidden`),
+    process.platform !== "win32",
+  );
+  await workbench.evaluate(`window.desktop.showLogs()`);
+  const opened = await waitFor(async () => {
+    const pages = await (await fetch(`http://localhost:${port}/json`)).json();
+    return pages.some((p) => p.url.startsWith("data:text/plain"));
+  }, 10000);
+  assert.ok(opened, "logs window did not open");
+});

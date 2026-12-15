@@ -51,4 +51,7 @@ contextBridge.exposeInMainWorld("desktop", {
   onOpenFile: on("open-file"),
   onApplyState: on("apply-state"),
   onChatModels: on("chat-models"),
+  platform: process.platform,
+  popupMenu: (label: string, x: number, y: number) =>
+    ipcRenderer.send("menu:popup", label, x, y),
 });

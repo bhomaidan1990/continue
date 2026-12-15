@@ -15,6 +15,12 @@
         <button id="home" class="brand" title="Home">
           <img src="./icon.svg" alt="" />
         </button>
+        <nav id="menubar" aria-label="Menu" hidden>
+          <button type="button">File</button>
+          <button type="button">Edit</button>
+          <button type="button">View</button>
+          <button type="button">Help</button>
+        </nav>
         <nav id="project-tabs" role="tablist"></nav>
         <button id="add-project" class="icon-button" title="Open folder (Ctrl+O)">
           <svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" /></svg>
@@ -28,7 +34,7 @@
         <div class="spacer"></div>
         <button id="ollama" class="status" title="Model server settings"></button>
         <div class="workspace-actions">
-          <button id="new-chat" class="icon-button" title="New chat (Ctrl+L)">
+          <button id="new-chat" class="icon-button" title="New chat (Ctrl+N)">
             <svg viewBox="0 0 16 16"><path d="M13.25 8.5v3.75a1 1 0 0 1-1 1H3.75a1 1 0 0 1-1-1V3.75a1 1 0 0 1 1-1H7.5" /><path d="M11.5 1.75l2.75 2.75L8.5 10.25H5.75V7.5z" /></svg>
           </button>
           <button id="history" class="icon-button" title="Chat history (Ctrl+H)">
