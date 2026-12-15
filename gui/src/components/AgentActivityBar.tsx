@@ -43,7 +43,7 @@ export function describeActivity(
           : typeof active.parsedArgs?.filepath === "string"
             ? active.parsedArgs.filepath
             : "";
-    const what = arg ? `${title.toLowerCase()} ${arg}` : title.toLowerCase();
+    const what = arg || title.toLowerCase();
     return {
       label:
         active.status === "calling" ? `running ${what}` : `preparing ${what}`,
@@ -77,9 +77,14 @@ export function AgentActivityBar({
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
 
+  const hasActiveTool = history.some((item) =>
+    item.toolCallStates?.some((call) => activeStatuses.includes(call.status)),
+  );
+  const active = isStreaming || hasActiveTool;
+
   useEffect(() => {
-    setStartedAt(isStreaming ? Date.now() : null);
-  }, [isStreaming]);
+    setStartedAt((prev) => (active ? (prev ?? Date.now()) : null));
+  }, [active]);
 
   useEffect(() => {
     if (!startedAt) {
@@ -100,7 +105,7 @@ export function AgentActivityBar({
     );
   }
 
-  if (!isStreaming || !startedAt) {
+  if (!active || !startedAt) {
     return null;
   }
 
@@ -119,7 +124,7 @@ export function AgentActivityBar({
 
   return (
     <div
-      className={`agent-activity-bar${needsUser ? " needs-user" : ""}`}
+      className={`agent-activity-bar${needsUser ? "needs-user" : ""}`}
       data-testid="agent-activity-bar"
       role="progressbar"
       aria-valuemin={0}

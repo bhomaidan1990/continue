@@ -443,7 +443,7 @@ export function UnifiedTerminalCommand({
     return (
       <div data-testid="terminal-container" className="py-1">
         <div className="flex min-w-0 items-center gap-2 text-[13px]">
-          {isRunning ? (
+          {isRunning || toolCallState?.status === "generated" ? (
             <span className="flex h-4 w-4 shrink-0 items-center justify-center">
               <Spinner />
             </span>
