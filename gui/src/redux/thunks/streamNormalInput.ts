@@ -1,5 +1,6 @@
 import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
 import { LLMFullCompletionOptions, ModelDescription } from "core";
+import { sanitizePermissionMode } from "core/tools/permissions/permissionModes";
 import { getRuleId } from "core/llm/rules/getSystemMessageWithRules";
 import { ToCoreProtocol } from "core/protocol";
 import { BUILT_IN_GROUP_NAME } from "core/tools/builtIn";
@@ -328,11 +329,12 @@ export const streamNormalInput = createAsyncThunk<
       state3.session.mode ?? "agent",
       state3.ui.approvedToolDefinitions,
       {
-        mode: state3.ui.permissionMode ?? "smart",
+        mode: sanitizePermissionMode(state3.ui.permissionMode),
         rules: state3.ui.permissionRules ?? [],
         autonomousOptedIn:
           state3.ui.autonomousOptInSessionId !== null &&
           state3.ui.autonomousOptInSessionId === state3.session.id,
+        sessionId: state3.session.id,
       },
     );
     const autoApprovedPolicies = policies.filter(

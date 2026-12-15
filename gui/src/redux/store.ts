@@ -58,7 +58,9 @@ const saveSubsetFilters = [
     "reasoningSettings",
     "permissionMode",
     "permissionRules",
-    "permissionAuditLog",
+    // permissionAuditLog intentionally NOT persisted (slice 3D): the
+    // durable, hash-chained core audit log is the source of truth; the
+    // redux copy is a session-only cache.
     // autonomousOptInSessionId intentionally NOT persisted: Autonomous
     // requires a fresh explicit opt-in every session.
   ]),

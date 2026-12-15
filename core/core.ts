@@ -36,6 +36,7 @@ import { ChatDescriber, pickTitleModel } from "./util/chatDescriber";
 import { compactConversation } from "./util/conversationCompaction";
 import { GlobalContext } from "./util/GlobalContext";
 import { getMemoryStore } from "./memory/memoryStore";
+import { getDurableAuditLog } from "./audit/durableAuditLog";
 import historyManager from "./util/history";
 import { editConfigFile, migrateV1DevDataFiles } from "./util/paths";
 
@@ -433,6 +434,17 @@ export class Core {
 
     on("memory/clear", () => {
       getMemoryStore().clear();
+    });
+
+    // Durable permission audit (slice 3D): append-only, hash-chained,
+    // no clear message. Append failures surface as protocol errors so
+    // the GUI autonomy gate can downgrade auto-approvals to ask-first.
+    on("audit/append", (msg) => {
+      return getDurableAuditLog().append(msg.data);
+    });
+
+    on("audit/list", (msg) => {
+      return getDurableAuditLog().list(msg.data?.limit);
     });
 
     on("devdata/log", async (msg) => {

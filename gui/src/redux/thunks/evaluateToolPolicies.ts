@@ -2,12 +2,20 @@ import { ToolPolicy } from "@continuedev/terminal-security";
 import { Tool, ToolCallState } from "core";
 import { BuiltInToolNames } from "core/tools/builtIn";
 import {
+  applyAuditGate,
+  resolveAutonomySettings,
+} from "core/tools/permissions/autonomyPolicy";
+import {
+  classifyToolRisk,
   decidePermission,
   makeAuditEntry,
+  outcomeForPolicy,
   PermissionAuditEntry,
   PermissionInput,
   PermissionMode,
+  PermissionReason,
   PermissionRule,
+  redactArgSummary,
 } from "core/tools/permissions/permissionModes";
 import { IIdeMessenger } from "../../context/IdeMessenger";
 import { isEditTool } from "../../util/toolCallState";
@@ -33,6 +41,8 @@ export interface PermissionSettings {
   rules: PermissionRule[];
   /** True only when the user opted into Autonomous for this session. */
   autonomousOptedIn: boolean;
+  /** Session id; core persists only a fingerprint of it in the audit log. */
+  sessionId?: string;
 }
 
 /**
@@ -58,6 +68,69 @@ export async function evaluateToolPolicy(
   permissions?: PermissionSettings,
 ): Promise<EvaluatedPolicy> {
   const requestedName = toolCallState.toolCall.function.name;
+  // Fail closed when a caller forgets parent settings (slice 3D): Manual,
+  // no Autonomous opt-in, instead of silently inheriting tool defaults.
+  const autonomy = resolveAutonomySettings(permissions);
+  const effectivePermissions: PermissionSettings = {
+    mode: autonomy.mode,
+    rules: permissions?.rules ?? [],
+    autonomousOptedIn: autonomy.autonomousOptedIn,
+    sessionId: permissions?.sessionId,
+  };
+
+  const denyEntry = (
+    toolName: string,
+    reason: PermissionReason,
+    args?: Record<string, unknown>,
+    isMcp?: boolean,
+  ): PermissionAuditEntry => ({
+    timestamp: Date.now(),
+    toolName,
+    risk: classifyToolRisk(toolName, { isMcp }),
+    mode: effectivePermissions.mode,
+    reason,
+    outcome: "denied",
+    argSummary: redactArgSummary(toolName, args ?? {}),
+  });
+
+  /**
+   * Durable-audit gate (slice 3D): every outcome is appended to core's
+   * hash-chained audit log. An auto-approval is effective only after the
+   * append succeeds; on audit failure it degrades to ask-first. Denies
+   * and asks never depend on the audit store.
+   */
+  const finish = async (
+    policy: ToolPolicy,
+    auditEntry: PermissionAuditEntry,
+    displayValue?: string,
+  ): Promise<EvaluatedPolicy> => {
+    let auditOk = false;
+    let stored: PermissionAuditEntry = auditEntry;
+    try {
+      const result = await ideMessenger.request("audit/append", {
+        ...auditEntry,
+        outcome: auditEntry.outcome ?? outcomeForPolicy(policy),
+        sessionId: effectivePermissions.sessionId,
+      });
+      if (result.status === "success") {
+        auditOk = true;
+        stored = result.content;
+      } else {
+        console.error("Durable audit append failed", result.error);
+      }
+    } catch (e) {
+      console.error("Durable audit append failed", e);
+    }
+    const gate = applyAuditGate(policy, auditOk);
+    return {
+      policy: gate.policy,
+      displayValue,
+      toolCallState,
+      auditEntry: gate.downgraded
+        ? { ...auditEntry, reason: "audit-unavailable", outcome: "ask" }
+        : stored,
+    };
+  };
 
   // Terminal execution can have arbitrary side effects, so Plan mode never
   // grants shell access even when a caller supplies a misleading readonly tool.
@@ -65,18 +138,22 @@ export async function evaluateToolPolicy(
     mode === "plan" &&
     requestedName === BuiltInToolNames.RunTerminalCommand
   ) {
-    return {
-      policy: "disabled",
-      displayValue: "Terminal commands are disabled in Plan mode",
-      toolCallState,
-    };
+    return finish(
+      "disabled",
+      denyEntry(requestedName, "plan-mode-deny", toolCallState.parsedArgs),
+      "Terminal commands are disabled in Plan mode",
+    );
   }
 
   const activeTool = activeTools.find(
     (tool) => tool.function.name === requestedName,
   );
   if (!activeTool) {
-    return { policy: "disabled", displayValue: requestedName, toolCallState };
+    return finish(
+      "disabled",
+      denyEntry(requestedName, "unknown-tool-deny", toolCallState.parsedArgs),
+      requestedName,
+    );
   }
 
   let toolName = requestedName;
@@ -96,11 +173,11 @@ export async function evaluateToolPolicy(
     // MCP annotations are advisory and cannot establish a security boundary.
     // Disable MCP invocation in Plan mode even if a server advertises readOnlyHint.
     if (mode === "plan") {
-      return {
-        policy: "disabled",
-        displayValue: "MCP invocation is disabled in Plan mode",
-        toolCallState,
-      };
+      return finish(
+        "disabled",
+        denyEntry(requestedName, "plan-mode-deny", {}, true),
+        "MCP invocation is disabled in Plan mode",
+      );
     }
 
     const wrapperArgs = toolCallState.parsedArgs ?? {};
@@ -117,11 +194,11 @@ export async function evaluateToolPolicy(
     );
 
     if (!targetTool) {
-      return {
-        policy: "disabled",
-        displayValue: "Unknown or unavailable MCP tool",
-        toolCallState,
-      };
+      return finish(
+        "disabled",
+        denyEntry(requestedName, "unknown-tool-deny", {}, true),
+        "Unknown or unavailable MCP tool",
+      );
     }
     const targetArgs = wrapperArgs.arguments;
     if (
@@ -129,25 +206,25 @@ export async function evaluateToolPolicy(
       typeof targetArgs !== "object" ||
       Array.isArray(targetArgs)
     ) {
-      return {
-        policy: "disabled",
-        displayValue: `${targetTool.group}/${mcpToolName} (invalid arguments)`,
-        toolCallState,
-      };
+      return finish(
+        "disabled",
+        denyEntry(targetTool.function.name, "unknown-tool-deny", {}, true),
+        `${targetTool.group}/${mcpToolName} (invalid arguments)`,
+      );
     }
     if (toolGroupSettings[targetTool.group] === "exclude") {
-      return {
-        policy: "disabled",
-        displayValue: `${targetTool.group}/${mcpToolName}`,
-        toolCallState,
-      };
+      return finish(
+        "disabled",
+        denyEntry(targetTool.function.name, "base-disabled", {}, true),
+        `${targetTool.group}/${mcpToolName}`,
+      );
     }
     if (mode === "plan" && !targetTool.readonly) {
-      return {
-        policy: "disabled",
-        displayValue: `${targetTool.group}/${mcpToolName} (not read-only)`,
-        toolCallState,
-      };
+      return finish(
+        "disabled",
+        denyEntry(targetTool.function.name, "plan-mode-deny", {}, true),
+        `${targetTool.group}/${mcpToolName} (not read-only)`,
+      );
     }
 
     const targetPolicy = pinnedToolPolicy(
@@ -168,63 +245,62 @@ export async function evaluateToolPolicy(
   // A disabled base policy (per-tool setting, trust/pinning downgrade to
   // disabled, Plan mode) is final; never ask core to re-evaluate it.
   if (basePolicy === "disabled") {
-    return {
-      policy: "disabled",
-      displayValue: displayValue ?? toolName,
-      toolCallState,
-    };
+    return finish(
+      "disabled",
+      denyEntry(
+        toolName,
+        "base-disabled",
+        parsedArgs ?? {},
+        requestedName === BuiltInToolNames.CallMcpTool ||
+          resolvedTool.uri?.startsWith("mcp://"),
+      ),
+      displayValue ?? toolName,
+    );
   }
 
   // Permission modes (Manual/Smart/Autonomous) + remembered rules. The
   // decision becomes the effective base policy; core dynamic evaluation
   // (terminal security, file access) can still only restrict it further,
   // so a remembered allow / Autonomous can never override a dynamic deny.
-  let permissionInput: PermissionInput | undefined;
-  let permissionDecision: ReturnType<typeof decidePermission> | undefined;
-  if (permissions) {
-    permissionInput = {
-      mode: permissions.mode,
-      autonomousOptedIn: permissions.autonomousOptedIn,
-      toolName,
-      args: parsedArgs ?? {},
-      basePolicy,
-      defaultToolPolicy: resolvedTool.defaultToolPolicy,
-      rules: permissions.rules,
-      isMcp:
-        requestedName === BuiltInToolNames.CallMcpTool ||
-        resolvedTool.uri?.startsWith("mcp://"),
-      readonly: resolvedTool.readonly,
-    };
-    permissionDecision = decidePermission(permissionInput);
-    if (permissionDecision.policy === "disabled") {
-      return {
-        policy: "disabled",
-        displayValue: displayValue ?? toolName,
-        toolCallState,
-      };
-    }
-    basePolicy = permissionDecision.policy;
+  const permissionInput: PermissionInput = {
+    mode: effectivePermissions.mode,
+    autonomousOptedIn: effectivePermissions.autonomousOptedIn,
+    toolName,
+    args: parsedArgs ?? {},
+    basePolicy,
+    defaultToolPolicy: resolvedTool.defaultToolPolicy,
+    rules: effectivePermissions.rules,
+    isMcp:
+      requestedName === BuiltInToolNames.CallMcpTool ||
+      resolvedTool.uri?.startsWith("mcp://"),
+    readonly: resolvedTool.readonly,
+  };
+  const permissionDecision = decidePermission(permissionInput);
+  if (permissionDecision.policy === "disabled") {
+    return finish(
+      "disabled",
+      makeAuditEntry(permissionInput, permissionDecision),
+      displayValue ?? toolName,
+    );
   }
+  basePolicy = permissionDecision.policy;
 
   // Edit tools produce a reviewable diff instead of applying silently, so
   // they bypass the ask step except in Manual mode (or a remembered deny,
   // handled above).
   if (
     isEditTool(toolCallState.toolCall.function.name) &&
-    permissions?.mode !== "manual"
+    effectivePermissions.mode !== "manual"
   ) {
-    return {
-      policy: "allowedWithoutPermission",
-      toolCallState,
-      auditEntry: permissionInput
-        ? makeAuditEntry(permissionInput, {
-            policy: "allowedWithoutPermission",
-            risk: "write",
-            reason: "edit-diff-review",
-            autoApproved: true,
-          })
-        : undefined,
-    };
+    return finish(
+      "allowedWithoutPermission",
+      makeAuditEntry(permissionInput, {
+        policy: "allowedWithoutPermission",
+        risk: "write",
+        reason: "edit-diff-review",
+        autoApproved: true,
+      }),
+    );
   }
 
   const result = await ideMessenger.request("tools/evaluatePolicy", {
@@ -237,7 +313,15 @@ export async function evaluateToolPolicy(
   // Evaluate the policy dynamically
   if (result.status === "error") {
     console.error(`Error evaluating tool policy for ${toolName}`, result.error);
-    return { policy: "disabled", toolCallState };
+    return finish(
+      "disabled",
+      makeAuditEntry(permissionInput, {
+        policy: "disabled",
+        risk: permissionDecision.risk,
+        reason: "dynamic-policy-deny",
+        autoApproved: false,
+      }),
+    );
   }
 
   const dynamicPolicy = result.content.policy;
@@ -250,16 +334,33 @@ export async function evaluateToolPolicy(
     basePolicy === "allowedWithPermission" &&
     dynamicPolicy === "allowedWithoutPermission"
   ) {
-    return { policy: "allowedWithPermission", displayValue, toolCallState }; // Cannot make more lenient
+    // Cannot make more lenient than the permission decision.
+    return finish(
+      "allowedWithPermission",
+      makeAuditEntry(permissionInput, permissionDecision),
+      displayValue,
+    );
   }
 
-  const auditEntry =
-    dynamicPolicy === "allowedWithoutPermission" &&
-    permissionInput &&
-    permissionDecision?.autoApproved
-      ? makeAuditEntry(permissionInput, permissionDecision)
-      : undefined;
-  return { policy: dynamicPolicy, displayValue, toolCallState, auditEntry };
+  // Record the final outcome: dynamic evaluation may restrict an
+  // auto-approval to ask/deny, and that restriction is what is audited.
+  const finalDecision =
+    dynamicPolicy === permissionDecision.policy
+      ? permissionDecision
+      : {
+          policy: dynamicPolicy,
+          risk: permissionDecision.risk,
+          reason:
+            dynamicPolicy === "disabled"
+              ? ("dynamic-policy-deny" as const)
+              : ("dynamic-policy-ask" as const),
+          autoApproved: dynamicPolicy === "allowedWithoutPermission",
+        };
+  return finish(
+    dynamicPolicy,
+    makeAuditEntry(permissionInput, finalDecision),
+    displayValue,
+  );
 }
 
 /*

@@ -60,6 +60,11 @@ import {
 } from "../";
 import { AutocompleteCodeSnippet } from "../autocomplete/snippets/types";
 import { MemoryFact } from "../memory/memoryStore";
+import type {
+  AuditAppendInput,
+  AuditListResult,
+  DurableAuditEntry,
+} from "../audit/durableAuditLog";
 import {
   SessionExportFormat,
   SessionSearchResult,
@@ -112,6 +117,10 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   "memory/update": [{ id: string; text: string }, MemoryFact];
   "memory/delete": [{ id: string }, boolean];
   "memory/clear": [undefined, void];
+  // Durable permission audit (slice 3D). Append is allowlist-validated and
+  // re-redacted in core; there is deliberately no audit/clear message.
+  "audit/append": [AuditAppendInput, DurableAuditEntry];
+  "audit/list": [{ limit?: number } | undefined, AuditListResult];
   "devdata/log": [DevDataLogEvent, void];
   "config/addOpenAiKey": [string, void];
   "config/addModel": [

@@ -22,6 +22,8 @@ export const WEBVIEW_TO_CORE_PASS_THROUGH: (keyof ToCoreFromWebviewProtocol)[] =
     "memory/update",
     "memory/delete",
     "memory/clear",
+    "audit/append",
+    "audit/list",
     "devdata/log",
     "config/addModel",
     "config/newPromptFile",
