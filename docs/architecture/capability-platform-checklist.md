@@ -292,3 +292,62 @@ Do not start until P0 contracts are stable and there is a concrete product need.
 - Cross-cutting release gates may be checked only by an agent/reviewer who has directly verified the evidence. The P0.8 integration owner coordinates final reconciliation.
 - One agent owns each child PR. Shared interfaces and overlapping files must be coordinated in child PR discussions before implementation to prevent conflicting edits.
 - The primary orchestrator keeps the child PR map synchronized with actual PR state and updates this checklist in the same change that records progress.
+
+
+## Multi-agent execution board and exclusive ownership (mandatory)
+
+This board is the operational control for parallel work. The detailed acceptance checkboxes above remain the authoritative task-level checklist; this board summarizes each workstream's current lane. Update both in the same coordination change.
+
+### TODO — NOT STARTED
+
+| Workstream | Sole owner PR | Status | May start when |
+|---|---:|---|---|
+| P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | NOT STARTED | Immediately; audit only |
+| P0.2 Metadata/discovery contract | [#59](https://github.com/bhomaidan1990/continue/pull/59) | NOT STARTED | After reviewing #58 findings |
+| P0.3 Agent Skills | [#60](https://github.com/bhomaidan1990/continue/pull/60) | NOT STARTED | After #59 publishes its contract direction |
+| P0.4 AGENTS.md/rules | [#61](https://github.com/bhomaidan1990/continue/pull/61) | NOT STARTED | After #59 publishes its contract direction |
+| P0.5 MCP adapter/audit | [#62](https://github.com/bhomaidan1990/continue/pull/62) | NOT STARTED | Coordinate with #59 where metadata is touched |
+| P0.6 MCP features/security | [#63](https://github.com/bhomaidan1990/continue/pull/63) | NOT STARTED | Test inventory may start early; implementation after #62 contract |
+| P0.7 Tools/context integration | [#64](https://github.com/bhomaidan1990/continue/pull/64) | NOT STARTED | Reconnaissance may start early; implementation after #59/#62 interfaces |
+| P0.8 Integration/release gates | [#65](https://github.com/bhomaidan1990/continue/pull/65) | NOT STARTED | Test strategy may start early; final integration after #60–#64 |
+
+### IN PROGRESS
+
+| Workstream | Sole owner PR | Active scope / files | Blockers / coordination |
+|---|---:|---|---|
+| _Empty_ | — | No workstream has been claimed or started. | Move a row here only after its owner posts the required claim and implementation plan in its child PR. |
+
+### DONE
+
+| Workstream | Sole owner PR | Merged implementation / commit | Evidence |
+|---|---:|---|---|
+| _Empty_ | — | No implementation work is complete. | A draft PR, unmerged code, documentation-only handoff, or agent assertion is not DONE. |
+
+### Exclusive ownership and claim protocol — do not bypass
+
+1. **One workstream, one owner, one implementation PR.** PR #58 owns audit artifacts only; #59 owns the shared capability metadata/discovery contract; #60 owns Skills behavior; #61 owns instruction/rule discovery; #62 owns the MCP adapter boundary and compatibility audit; #63 owns MCP protocol feature work and its security tests; #64 owns cross-capability tool/context integration; #65 owns end-to-end integration, release gates, and final documentation. No second agent may independently implement the same checklist item in another PR.
+2. **Claim before coding.** The assigned agent posts a comment in its child PR using: `CLAIM — P0.x — agent/session identifier — intended files — planned interfaces — tests`. The comment must state the planned files and any shared interfaces. The primary orchestrator records the owner and moves the workstream from TODO to IN PROGRESS. Until then, code changes for that workstream are not authorized.
+3. **No implicit ownership by opening a branch.** A PR or branch existing does not mean work is claimed. Only one active agent/session may own a child PR at a time. If ownership changes, the outgoing agent posts a handoff with current commit, changed files, decisions, tests, and remaining work; the orchestrator updates the board before another agent continues.
+4. **Shared contract files have a single writer.** #59 is the only owner of the common capability metadata/discovery contract. #62 is the only owner of the MCP adapter contract. Other workstreams may consume these contracts but must not create competing types, registries, adapters, or duplicate abstractions. If a change to a shared contract is required, stop and request a coordinated change from its owner; do not edit the same contract in parallel.
+5. **Capability boundaries are strict.** #60 must not implement generic registry/discovery or rule resolution; #61 must not implement Skills loading; #63 must not redesign the MCP adapter or tool authorization; #64 must integrate existing capabilities, not reimplement Skills/rules/MCP/registry internals; #65 must not add feature behavior already owned by #60–#64. #58 remains audit-only.
+6. **File overlap is a stop condition.** Before implementation, list intended files in the claim comment. If another active PR owns or edits a file/interface, do not edit it until both owners agree in the PR discussions and the primary orchestrator records the decision. When in doubt, pause and ask; do not resolve ownership by racing commits.
+7. **Dependency gates are real.** A dependent agent may perform read-only reconnaissance or prepare isolated tests, but must not implement against an unsettled upstream contract. Record the agreed interface/commit in the child PR before proceeding.
+8. **Checklist lane changes require evidence.** Move TODO → IN PROGRESS only after a valid claim and scoped plan. Move IN PROGRESS → DONE only after all mapped acceptance criteria are satisfied, required CI is green, security/compatibility checks are reviewed, and implementation is merged (unless the project owner explicitly records a different accepted delivery state). BLOCKED/DEFERRED stays visible with rationale; never silently mark DONE.
+9. **No duplicate trackers.** This board and the task checkboxes above are the sole progress ledger. Child PR descriptions/comments may contain execution notes and evidence, but must link back here and must not maintain a competing status checklist.
+10. **Conflict resolution.** If two agents discover overlapping work, both stop edits on the overlap, post exact file/interface details in their child PRs, and ask the primary orchestrator to assign the single writer. No cherry-picking duplicate implementations or parallel rewrites.
+
+### Required claim comment template
+
+```text
+CLAIM — P0.x — <agent/session identifier>
+Planned files:
+Shared interfaces/contracts touched:
+Out-of-scope files/capabilities:
+Implementation plan:
+Tests to run:
+Dependency PRs/commits reviewed:
+```
+
+### Board update rule
+
+The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state at this update: all eight workstreams remain TODO / NOT STARTED; no implementation has been claimed or completed.
