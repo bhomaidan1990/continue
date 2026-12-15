@@ -95,9 +95,9 @@
 
 **Evidence / notes**
 - PR: #60 (draft, not merged)
-- Commit: partial 4fd8dafb4; completion in progress
+- Commit: 4fd8dafb4 + 44b5a1585 (head)
 - Files: core/config/markdown/loadMarkdownSkills.ts (+vitest), core/index.d.ts, core/tools/{definitions,implementations}/readSkill.ts
-- Tests / CI: prior focused vitest 32/32; re-verification pending
+- Tests / CI: loadMarkdownSkills vitest 33/33 PASS; config/markdown+recipes 58/58 PASS; core tsc PASS; Prettier PASS; CI run 49653151065 Formatting/Core/Audit/Version PASS, Package linux/windows in progress at record time
 - Notes: sole stream claimed by Muse 45e9b74f, claim 7750544244; P0.2 released, P0.1 external
 
 ### P0.4 — AGENTS.md discovery and rule resolution
