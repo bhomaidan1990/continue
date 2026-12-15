@@ -43,7 +43,7 @@ import {
   setDocumentStylesFromLocalStorage,
   setDocumentStylesFromTheme,
 } from "../styles/theme";
-import { isJetBrains } from "../util";
+import { isDesktopShell, isJetBrains } from "../util";
 import { setLocalStorage } from "../util/localStorage";
 import { migrateLocalStorage } from "../util/migrateLocalStorage";
 import { useWebviewListener } from "./useWebviewListener";
@@ -316,7 +316,9 @@ function ParallelListeners() {
   }, []);
 
   useEffect(() => {
-    ideMessenger.post("desktop/modelState", desktopModelState);
+    if (isDesktopShell()) {
+      ideMessenger.post("desktop/modelState", desktopModelState);
+    }
   }, [desktopModelState]);
 
   useWebviewListener(

@@ -1630,3 +1630,8 @@ html {
   caret-color: var(--accent);
   scrollbar-color: var(--border-strong) transparent;
 }
+
+.server-subline {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}

@@ -296,8 +296,19 @@ export async function configYamlToContinueConfig(options: {
         config: continueConfig,
       });
       for (const llm of llms) {
-        if (llm.title && llm.apiBase && loadedTitles.has(llm.title)) {
-          llm.title = `${llm.title} (${new URL(llm.apiBase).host})`;
+        if (llm.title && loadedTitles.has(llm.title)) {
+          let host = "";
+          try {
+            host = llm.apiBase ? new URL(llm.apiBase).host : "";
+          } catch {
+            host = llm.apiBase ?? "";
+          }
+          const base = host ? `${llm.title} (${host})` : llm.title;
+          let title = base;
+          for (let n = 2; loadedTitles.has(title); n++) {
+            title = `${base} ${n}`;
+          }
+          llm.title = title;
         }
         if (llm.title) {
           loadedTitles.add(llm.title);

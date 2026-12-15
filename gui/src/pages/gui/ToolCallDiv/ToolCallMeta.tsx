@@ -14,7 +14,7 @@ export function describeToolCallMeta(state: ToolCallState, now: number) {
     const lines = shown[0].content.split("\n").length;
     parts.push(`${lines} line${lines === 1 ? "" : "s"}`);
   }
-  if (state.startedAt) {
+  if (state.startedAt && (state.endedAt || state.status === "calling")) {
     const ms = (state.endedAt ?? now) - state.startedAt;
     parts.push(`${(ms / 1000).toFixed(1)}s`);
   }

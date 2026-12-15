@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld("desktop", {
     ipcRenderer.invoke("settings:saveProvider", provider),
   removeProvider: (id: string) =>
     ipcRenderer.invoke("settings:removeProvider", id),
+  testProvider: (id: string) => ipcRenderer.invoke("settings:testProvider", id),
   openConfig: () => ipcRenderer.invoke("settings:openConfig"),
   showLogs: () => ipcRenderer.invoke("logs:show"),
   listPlaintextSecrets: () => ipcRenderer.invoke("secrets:listPlaintext"),

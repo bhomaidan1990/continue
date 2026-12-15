@@ -17,7 +17,7 @@ export default function GUI() {
     <div className="flex min-h-0 w-screen flex-row overflow-x-hidden">
       <aside
         data-testid="history-panel"
-        className={`no-scrollbar min-h-0 w-96 max-w-[50%] overflow-y-auto border-0 border-r border-solid border-vsc-input-border ${isHistoryOpen ? "flex" : "hidden 4xl:flex"}`}
+        className={`no-scrollbar min-h-0 w-96 max-w-[50%] overflow-y-auto border-0 border-r border-solid border-vsc-input-border ${isHistoryOpen ? "flex" : isDesktopShell() ? "hidden" : "hidden 4xl:flex"}`}
       >
         <Suspense fallback={null}>
           <History />

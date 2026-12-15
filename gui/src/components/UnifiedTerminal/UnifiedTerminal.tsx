@@ -9,7 +9,9 @@ import { ToolCallMeta } from "../../pages/gui/ToolCallDiv/ToolCallMeta";
 import { useAppDispatch } from "../../redux/hooks";
 import { cancelToolCall } from "../../redux/slices/sessionSlice";
 import { moveTerminalProcessToBackground } from "../../redux/thunks/moveTerminalProcessToBackground";
-import { getFontSize } from "../../util";
+import { getFontSize, isDesktopShell } from "../../util";
+import Spinner from "../gui/Spinner";
+import { CheckIcon } from "@heroicons/react/24/outline";
 import { CopyButton } from "../StyledMarkdownPreview/StepContainerPreToolbar/CopyButton";
 import { RunInTerminalButton } from "../StyledMarkdownPreview/StepContainerPreToolbar/RunInTerminalButton";
 import { ButtonContent, SpoilerButton } from "../ui/SpoilerButton";
@@ -403,8 +405,15 @@ export function UnifiedTerminalCommand({
   const ideMessenger = useContext(IdeMessengerContext);
   const handleStop = async () => {
     if (toolCallId) {
-      await ideMessenger.request("process/killTerminalProcess", { toolCallId });
-      dispatch(cancelToolCall({ toolCallId }));
+      try {
+        await ideMessenger.request("process/killTerminalProcess", {
+          toolCallId,
+        });
+      } catch (error) {
+        console.error(`Failed to kill terminal process ${toolCallId}:`, error);
+      } finally {
+        dispatch(cancelToolCall({ toolCallId }));
+      }
     }
   };
 
@@ -426,6 +435,74 @@ export function UnifiedTerminalCommand({
     }
     return content;
   }, [command, output, hasOutput]);
+
+  if (isDesktopShell()) {
+    const logText = outputExpanded
+      ? processedTerminalContent.fullContent
+      : processedTerminalContent.limitedContent;
+    return (
+      <div data-testid="terminal-container" className="py-1">
+        <div className="flex min-w-0 items-center gap-2 text-[13px]">
+          {isRunning ? (
+            <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+              <Spinner />
+            </span>
+          ) : statusType === "failed" ? (
+            <span className="shrink-0 text-error">✕</span>
+          ) : (
+            <CheckIcon
+              className="h-4 w-4 shrink-0 text-success"
+              aria-hidden="true"
+            />
+          )}
+          <span className="min-w-0 flex-1 truncate">
+            {isRunning ? "Running " : ""}
+            <span className="font-mono">{command}</span>
+          </span>
+          {toolCallState && <ToolCallMeta toolCallState={toolCallState} />}
+          {isRunning && toolCallId && (
+            <button
+              type="button"
+              onClick={() => void handleStop()}
+              className="shrink-0 cursor-pointer rounded-lg border border-solid border-[#f26d6d55] bg-transparent px-2.5 py-0.5 text-xs text-error hover:brightness-125"
+              data-testid="terminal-stop"
+            >
+              Stop
+            </button>
+          )}
+        </div>
+        {hasOutput && (
+          <pre className="mt-2 max-h-[320px] overflow-auto whitespace-pre-wrap rounded-lg border border-solid border-vsc-input-border bg-[#0a0c10] p-3 font-mono text-xs leading-5">
+            {logText.split("\n").map((line, index) => (
+              <div
+                key={index}
+                className={
+                  /\b(warn|warning|deprecated)\b/i.test(line)
+                    ? "text-warning"
+                    : /^(added|success|done|✓)/i.test(line.trim())
+                      ? "text-success"
+                      : line.startsWith(">")
+                        ? "text-description"
+                        : undefined
+                }
+              >
+                <AnsiRenderer linkify>{line || " "}</AnsiRenderer>
+              </div>
+            ))}
+          </pre>
+        )}
+        {processedTerminalContent.isLimited && (
+          <button
+            type="button"
+            onClick={() => setOutputExpanded(!outputExpanded)}
+            className="mt-1.5 cursor-pointer border-none bg-transparent p-0 text-xs text-link underline"
+          >
+            {outputExpanded ? "Show less" : "Show full log"}
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <StyledTerminalContainer

@@ -1,10 +1,14 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
+  closeSync,
   createWriteStream,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
+  renameSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -82,6 +86,9 @@ interface Settings {
   ollamaUrl: string;
   recent: string[];
   providers: Provider[];
+  /** Set when config.yaml was hand-edited in Settings > Edit as YAML:
+   *  managed regeneration must never overwrite those edits. */
+  configHandEdited?: boolean;
 }
 
 interface Project {
@@ -199,6 +206,9 @@ function isUntouchedDefaultConfig(text: string) {
 }
 
 function managesConfig() {
+  if (settings?.configHandEdited) {
+    return false;
+  }
   const path = configPath();
   if (!existsSync(path)) {
     return true;
@@ -221,7 +231,13 @@ function writeManagedConfig() {
   mkdirSync(dirname(configPath()), { recursive: true });
   writeFileSync(
     configPath(),
-    managedConfigYaml(settings.providers, secretStore, managedConfigName),
+    managedConfigYaml(
+      settings.providers,
+      secretStore,
+      managedConfigName,
+      settings.ollamaUrl,
+    ),
+    { mode: 0o600 },
   );
 }
 
@@ -268,7 +284,14 @@ async function ollamaModels(url: string): Promise<string[] | null> {
     const response = await fetch(`${normalizeUrl(url)}/api/tags`, {
       signal: AbortSignal.timeout(2000),
     });
-    return (await response.json()).models.map((m: { name: string }) => m.name);
+    if (!response.ok) {
+      return null;
+    }
+    const body = await response.json();
+    if (!Array.isArray(body?.models)) {
+      return null;
+    }
+    return body.models.map((m: { name: string }) => m.name);
   } catch {
     return null;
   }
@@ -529,8 +552,13 @@ function hostHandlers(
     showFile: ({ filepath }: { filepath: string }) =>
       window.webContents.send("open-file", filepath.replace(/^file:\/\//, "")),
     focusEditor: () => undefined,
-    "desktop/modelState": (data: unknown) =>
-      window.webContents.send("model-state", data),
+    "desktop/modelState": (data: unknown) => {
+      // Only the active project's models may drive the sidebar/Settings;
+      // a background project's state would mislabel the active one.
+      if (project === active) {
+        window.webContents.send("model-state", data);
+      }
+    },
     showTutorial: () => undefined,
     insertAtCursor: () => undefined,
     "vscode/openMoveRightMarkdown": () => undefined,
@@ -832,7 +860,18 @@ function createWindow() {
     },
   ]);
   Menu.setApplicationMenu(menu);
-  ipcMain.on("menu:popup", (_event, label: string, x: number, y: number) => {
+  ipcMain.on("menu:popup", (event, label: unknown, x: unknown, y: unknown) => {
+    if (
+      event.sender !== window.webContents ||
+      typeof label !== "string" ||
+      !["File", "Edit", "View", "Help"].includes(label) ||
+      typeof x !== "number" ||
+      typeof y !== "number" ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y)
+    ) {
+      return;
+    }
     menu.items
       .find((item) => item.label.replace("&", "") === label)
       ?.submenu?.popup({ window, x: Math.round(x), y: Math.round(y) });
@@ -1054,14 +1093,97 @@ function createWindow() {
     path: configPath(),
     text: existsSync(configPath()) ? readFileSync(configPath(), "utf8") : "",
   }));
-  ipcMain.handle("config:write", (_event, text: string) => {
+  ipcMain.handle("config:write", async (event, text: unknown) => {
+    if (event.sender !== window.webContents) {
+      return { ok: false, error: "Not allowed from this window" };
+    }
+    if (typeof text !== "string" || text.length > 1_000_000) {
+      return { ok: false, error: "Config is too large" };
+    }
+    let parsed: unknown;
     try {
-      parseYaml(text);
+      parsed = parseYaml(text);
     } catch (error) {
       return { ok: false, error: (error as Error).message };
     }
-    writeFileSync(configPath(), text);
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed) ||
+      typeof (parsed as { name?: unknown }).name !== "string"
+    ) {
+      return {
+        ok: false,
+        error: "Config must be a YAML mapping with a name",
+      };
+    }
+    try {
+      mkdirSync(dirname(configPath()), { recursive: true });
+      const tmp = `${configPath()}.tmp-${process.pid}`;
+      writeFileSync(tmp, text, { mode: 0o600 });
+      renameSync(tmp, configPath());
+    } catch (error) {
+      return { ok: false, error: (error as Error).message };
+    }
+    // Hand edits win: managed regeneration must not clobber them on the
+    // next provider save or app start.
+    settings.configHandEdited = true;
+    saveSettings();
+    await restartEngines();
     return { ok: true };
+  });
+  ipcMain.handle("settings:testProvider", async (event, id: unknown) => {
+    if (event.sender !== window.webContents || typeof id !== "string") {
+      return { ok: false, detail: "Not allowed from this window" };
+    }
+    const provider = settings.providers.find((p) => p.id === id);
+    if (!provider) {
+      return { ok: false, detail: "Server not found" };
+    }
+    if (provider.provider === "ollama") {
+      const models = await ollamaModels(provider.apiBase ?? settings.ollamaUrl);
+      return models
+        ? { ok: true, detail: `Connected · ${models.length} models` }
+        : { ok: false, detail: "Offline" };
+    }
+    const base = (
+      provider.apiBase ??
+      {
+        openai: "https://api.openai.com/v1",
+        anthropic: "https://api.anthropic.com/v1",
+        gemini: "https://generativelanguage.googleapis.com/v1beta/openai",
+        openrouter: "https://openrouter.ai/api/v1",
+        mistral: "https://api.mistral.ai/v1",
+        deepseek: "https://api.deepseek.com/v1",
+        groq: "https://api.groq.com/openai/v1",
+      }[provider.provider] ??
+      ""
+    ).replace(/\/+$/, "");
+    if (!base) {
+      return { ok: false, detail: "No endpoint configured" };
+    }
+    const key = secretStore.get(secretName(provider));
+    try {
+      const response = await fetch(`${base}/models`, {
+        signal: AbortSignal.timeout(5000),
+        headers: key
+          ? provider.provider === "anthropic"
+            ? { "x-api-key": key, "anthropic-version": "2023-06-01" }
+            : { authorization: `Bearer ${key}` }
+          : {},
+      });
+      return response.ok
+        ? { ok: true, detail: "Connected" }
+        : {
+            ok: false,
+            detail:
+              response.status === 401 || response.status === 403
+                ? "Key rejected"
+                : `HTTP ${response.status}`,
+          };
+    } catch {
+      return { ok: false, detail: "Unreachable" };
+    }
   });
 
   // Shell panel + recipe launch (3E). Requests are validated and
@@ -1153,13 +1275,33 @@ function logFilePath() {
   return join(app.getPath("userData"), "logs", "continue-desktop.log");
 }
 
+const LOG_MAX_BYTES = 5 * 1024 * 1024;
+
 function teeOutputToLogFile() {
-  mkdirSync(dirname(logFilePath()), { recursive: true });
-  const log = createWriteStream(logFilePath(), { flags: "w" });
+  try {
+    mkdirSync(dirname(logFilePath()), { recursive: true });
+    // Append across launches (crash logs survive), rotating one
+    // generation once the file passes the cap.
+    const size = statSync(logFilePath(), { throwIfNoEntry: false })?.size ?? 0;
+    if (size > LOG_MAX_BYTES) {
+      renameSync(logFilePath(), `${logFilePath()}.1`);
+    }
+  } catch {
+    return; // logging must never block startup
+  }
+  const log = createWriteStream(logFilePath(), {
+    flags: "a",
+    mode: 0o600,
+  });
+  log.on("error", () => undefined);
   for (const stream of [process.stdout, process.stderr]) {
     const write = stream.write.bind(stream);
     stream.write = ((chunk: any, ...rest: any[]) => {
-      log.write(chunk);
+      try {
+        log.write(chunk);
+      } catch {
+        // ignore log failures
+      }
       try {
         return write(chunk, ...rest);
       } catch {
@@ -1171,8 +1313,31 @@ function teeOutputToLogFile() {
 
 let logsWindow: BrowserWindow | undefined;
 
+function readLogTail(maxBytes = 500_000): string {
+  try {
+    const size = statSync(logFilePath()).size;
+    const start = Math.max(0, size - maxBytes);
+    const fd = openSync(logFilePath(), "r");
+    try {
+      const buffer = Buffer.alloc(size - start);
+      readSync(fd, buffer, 0, buffer.length, start);
+      const text = buffer.toString("utf8");
+      // Drop a partial first line when we started mid-file.
+      return start > 0 ? text.slice(text.indexOf("\n") + 1) : text;
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return "";
+  }
+}
+
 function showLogsWindow() {
   if (logsWindow) {
+    if (logsWindow.isMinimized()) {
+      logsWindow.restore();
+    }
+    logsWindow.show();
     logsWindow.focus();
     return;
   }
@@ -1181,21 +1346,50 @@ function showLogsWindow() {
     height: 640,
     title: "Continue Desktop Logs",
     autoHideMenuBar: true,
+    backgroundColor: palette.background,
     webPreferences: { sandbox: true, contextIsolation: true },
   });
-  const load = () => {
-    const text = existsSync(logFilePath())
-      ? readFileSync(logFilePath(), "utf8").slice(-500_000)
-      : "";
-    return logsWindow?.loadURL(
-      `data:text/plain;charset=utf-8,${encodeURIComponent(text)}`,
-    );
-  };
-  const scrollToEnd = () =>
-    void logsWindow?.webContents
-      .executeJavaScript("window.scrollTo(0, document.body.scrollHeight)")
+  let lastText = "";
+  const load = async () => {
+    const text = readLogTail();
+    if (text === lastText || !logsWindow) {
+      return;
+    }
+    const first = lastText === "";
+    lastText = text;
+    const escaped = text
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+    const html =
+      `<!doctype html><meta charset="utf-8"><title>Continue Desktop Logs</title>` +
+      `<body style="margin:0;background:${palette.background};color:${palette.text};` +
+      `font:12px/1.5 ui-monospace,monospace"><pre style="margin:0;padding:12px;` +
+      `white-space:pre-wrap;word-break:break-word">${escaped}</pre></body>`;
+    // Preserve the reader's scroll position unless they are at the end.
+    const atEnd = first
+      ? true
+      : await logsWindow.webContents
+          .executeJavaScript(
+            "window.scrollY + window.innerHeight >= document.body.scrollHeight - 40",
+          )
+          .catch(() => true);
+    const scrollY = first
+      ? 0
+      : await logsWindow.webContents
+          .executeJavaScript("window.scrollY")
+          .catch(() => 0);
+    await logsWindow
+      .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
       .catch(() => undefined);
-  logsWindow.webContents.on("did-finish-load", scrollToEnd);
+    void logsWindow.webContents
+      .executeJavaScript(
+        atEnd
+          ? "window.scrollTo(0, document.body.scrollHeight)"
+          : `window.scrollTo(0, ${Number(scrollY) || 0})`,
+      )
+      .catch(() => undefined);
+  };
   const refresh = setInterval(() => void load(), 3000);
   logsWindow.on("closed", () => {
     clearInterval(refresh);

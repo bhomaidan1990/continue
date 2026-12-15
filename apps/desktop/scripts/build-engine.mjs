@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +23,11 @@ const bundleCoreSource = {
 };
 
 mkdirSync(outDir, { recursive: true });
+// Drop stale worker copies from pre-bundle builds; they would ship
+// with bare imports that fail in the packaged app.
+for (const stale of ["llamaTokenizer.mjs"]) {
+  rmSync(join(outDir, stale), { force: true });
+}
 
 await esbuild.build({
   entryPoints: [join(appDir, "src", "engine", "index.ts")],
@@ -100,3 +105,15 @@ cpSync(
   join(appDir, "models", "all-MiniLM-L6-v2"),
   { recursive: true },
 );
+
+// The packaged app has no node_modules for these: a bare import in a
+// bundled worker is exactly the startup failure this bundling fixes.
+for (const worker of [
+  "llamaTokenizerWorkerPool.mjs",
+  "tiktokenWorkerPool.mjs",
+]) {
+  const text = readFileSync(join(outDir, worker), "utf8");
+  if (/from\s*["']workerpool["']|require\(["']workerpool["']\)/.test(text)) {
+    throw new Error(`${worker} still imports bare "workerpool"`);
+  }
+}

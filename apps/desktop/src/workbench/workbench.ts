@@ -92,6 +92,7 @@ interface Desktop {
     provider: unknown,
   ): Promise<{ hasKey: boolean; persisted: boolean; warning?: string }>;
   removeProvider(id: string): Promise<{ removed: boolean; hasKey: boolean }>;
+  testProvider(id: string): Promise<{ ok: boolean; detail: string }>;
   showLogs(): Promise<void>;
   openConfig(): Promise<void>;
   listPlaintextSecrets(): Promise<PlaintextSecretInfo[]>;
@@ -546,17 +547,44 @@ function renderSettingsState() {
     ".task-models select",
   )) {
     const role = modelState.roles[select.dataset.role!];
+    const canOff = ["autocomplete", "embed"].includes(select.dataset.role!);
+    const qualify = (m: {
+      title: string;
+      provider: string;
+      apiBase?: string;
+    }) => {
+      const { kind } = modelLocation(m.provider, m.apiBase, "");
+      const where =
+        m.provider === "transformers.js"
+          ? "built in"
+          : kind === "local"
+            ? "local"
+            : kind === "ssh"
+              ? "ssh"
+              : (providerLabels[m.provider] ?? m.provider).toLowerCase();
+      return `${m.title.replace(/ \([^)]*\)$/, "")} · ${where}`;
+    };
     select.replaceChildren(
+      ...(canOff
+        ? [
+            Object.assign(element("option", "", "Off"), {
+              value: "",
+              selected: !role?.selected,
+            }),
+          ]
+        : []),
       ...(role?.models.length
         ? role.models.map((m) =>
-            Object.assign(element("option", "", m.title), {
+            Object.assign(element("option", "", qualify(m)), {
               value: m.title,
               selected: m.title === role.selected,
             }),
           )
-        : [Object.assign(element("option", "", "Off"), { value: "" })]),
+        : canOff
+          ? []
+          : [Object.assign(element("option", "", "Off"), { value: "" })]),
     );
-    select.disabled = !role?.models.length;
+    select.disabled = !role?.models.length && !canOff;
   }
   const { enabled, thresholdPercent } = modelState.autoCompact;
   byId("auto-compact").setAttribute("aria-checked", String(enabled));
@@ -579,7 +607,7 @@ async function renderOllamaRow() {
     ),
     element(
       "span",
-      "muted",
+      "muted server-subline",
       online
         ? `${status.url} · ${status.models!.length} model${status.models!.length === 1 ? "" : "s"}`
         : status.url,
@@ -655,6 +683,15 @@ function setYamlStatus(ok: boolean, error = "") {
   status.title = error;
 }
 
+function showSettingsSection(section: string) {
+  for (const block of document.querySelectorAll<HTMLElement>(
+    "#settings-form .setting-block",
+  )) {
+    block.hidden = block.dataset.section !== section;
+  }
+  byId("settings-main").scrollTop = 0;
+}
+
 function wireSettingsPage() {
   byId<HTMLSelectElement>("config-profile").onchange = (event) => {
     const value = (event.target as HTMLSelectElement).value;
@@ -724,11 +761,7 @@ function wireSettingsPage() {
         other.removeAttribute("aria-current");
       }
       button.setAttribute("aria-current", "true");
-      document
-        .querySelector(
-          `#settings-form [data-section="${button.dataset.section}"]`,
-        )
-        ?.scrollIntoView({ block: "start" });
+      showSettingsSection(button.dataset.section!);
     };
   }
   byId<HTMLInputElement>("settings-search").oninput = (event) =>
@@ -738,10 +771,18 @@ function wireSettingsPage() {
   byId<HTMLTextAreaElement>("yaml-text").oninput = () =>
     byId("yaml-status").classList.add("subtle");
   byId("yaml-save").onclick = async () => {
-    const result = await desktop.writeConfig(
-      byId<HTMLTextAreaElement>("yaml-text").value,
-    );
-    setYamlStatus(result.ok, result.error);
+    try {
+      const result = await desktop.writeConfig(
+        byId<HTMLTextAreaElement>("yaml-text").value,
+      );
+      setYamlStatus(result.ok, result.error);
+      if (!result.ok && result.error) {
+        byId("yaml-status").textContent = result.error;
+      }
+    } catch (error) {
+      setYamlStatus(false, String(error));
+      byId("yaml-status").textContent = String(error);
+    }
   };
   byId("settings-show-logs").onclick = () => void desktop.showLogs();
   byId("settings-open-config").onclick = () => void desktop.openConfig();
@@ -760,16 +801,29 @@ function modelLocation(
   apiBase: string | undefined,
   ollamaUrl: string,
 ): { kind: keyof typeof modelIcons; where: string } {
-  if (provider !== "ollama") {
+  let url: URL;
+  try {
+    url = new URL(apiBase || ollamaUrl);
+  } catch {
     return {
       kind: "cloud",
       where: `Cloud · ${providerLabels[provider] ?? provider}`,
     };
   }
-  const url = new URL(apiBase || ollamaUrl);
+  const local = ["localhost", "127.0.0.1", "::1", "[::1]"].includes(
+    url.hostname,
+  );
+  if (provider !== "ollama") {
+    return local
+      ? { kind: "local", where: `Local · port ${url.port || "80"}` }
+      : {
+          kind: "cloud",
+          where: `Cloud · ${providerLabels[provider] ?? provider}`,
+        };
+  }
   const port = url.port || "11434";
-  if (!["localhost", "127.0.0.1", "::1", "[::1]"].includes(url.hostname)) {
-    return { kind: "ssh", where: `Remote · ${url.host}` };
+  if (!local) {
+    return { kind: "ssh", where: `SSH ${url.hostname} → :${port}` };
   }
   return port === "11434"
     ? { kind: "local", where: `Local · port ${port}` }
@@ -1057,17 +1111,10 @@ async function renderProviders() {
         ),
         element("span", "muted", provider.models.join(", ")),
       );
-      const key = element(
-        "span",
-        `pill ${provider.hasKey ? "" : "subtle"}`,
-        provider.hasKey
-          ? info.canStoreKeys
-            ? "Key in keychain"
-            : "Key this session only"
-          : "No key",
-      );
+      const key = element("span", "", "");
       const edit = element("button", "button secondary small", "Edit");
       edit.onclick = () => startEditProvider(provider);
+      const test = element("button", "button secondary small", "Test");
       const remove = element("button", "button secondary small", "Disconnect");
       remove.onclick = async () => {
         // Removing deletes the stored key from the keychain (main).
@@ -1077,12 +1124,51 @@ async function renderProviders() {
         }
         await renderProviders();
       };
-      const host = provider.apiBase
-        ? new URL(provider.apiBase).host
-        : (providerLabels[provider.provider] ?? provider.provider);
-      text.lastElementChild!.textContent = `${host} · ${provider.models.join(", ") || "all models"}`;
+      let host = providerLabels[provider.provider] ?? provider.provider;
+      try {
+        if (provider.apiBase) {
+          host = new URL(provider.apiBase).host;
+        }
+      } catch {
+        host = provider.apiBase ?? host;
+      }
+      const subline = text.lastElementChild as HTMLElement;
+      subline.className = "muted server-subline";
+      subline.textContent =
+        provider.provider === "ollama"
+          ? `${provider.apiBase ?? host} · ${provider.models.join(", ") || "autodetect models"}`
+          : `${host} · ${
+              provider.hasKey
+                ? info.canStoreKeys
+                  ? "key in system keychain"
+                  : "key this session only"
+                : "no key"
+            }`;
       const status = element("span", "server-status");
-      status.append(element("span", "dot"), key);
+      const dot = element("span", "dot");
+      // Cloud rows are not probed until Test is pressed: no fake green.
+      dot.style.background = "var(--faint)";
+      key.textContent =
+        provider.provider === "ollama"
+          ? "Checking…"
+          : provider.hasKey
+            ? "Not tested"
+            : "No key";
+      status.append(dot, key);
+      test.onclick = async () => {
+        test.disabled = true;
+        key.textContent = "Testing…";
+        try {
+          const result = await desktop.testProvider(provider.id);
+          dot.style.background = result.ok ? "var(--success)" : "var(--error)";
+          key.textContent = result.detail;
+        } catch (error) {
+          dot.style.background = "var(--error)";
+          key.textContent = String(error);
+        } finally {
+          test.disabled = false;
+        }
+      };
       const { kind } = modelLocation(
         provider.provider,
         provider.apiBase,
@@ -1091,7 +1177,8 @@ async function renderProviders() {
       if (provider.provider === "ollama") {
         void desktop.ollamaStatus(provider.apiBase).then((result) => {
           status.classList.toggle("off", result.models === null);
-          key.className = "";
+          dot.style.background =
+            result.models === null ? "var(--error)" : "var(--success)";
           key.textContent =
             result.models === null
               ? "Offline"
@@ -1106,6 +1193,7 @@ async function renderProviders() {
         ),
         text,
         status,
+        test,
         edit,
         remove,
       );
@@ -1142,6 +1230,14 @@ async function renderProviders() {
   }
   await renderPlaintextSecrets();
   byId<HTMLDetailsElement>("provider-add").hidden = !info.managesConfig;
+  byId("ollama-row").hidden = info.providers.some(
+    (provider) => provider.provider === "ollama",
+  );
+  const addServer = byId<HTMLButtonElement>("server-add");
+  addServer.disabled = !info.managesConfig;
+  addServer.title = info.managesConfig
+    ? ""
+    : "Config is maintained by hand; edit config.yaml instead";
   return info;
 }
 
@@ -1215,6 +1311,24 @@ async function renderPlaintextSecrets() {
 
 async function openSettings(addServer = false) {
   setOverlay(byId("settings"));
+  showSettingsSection("models");
+  for (const other of document.querySelectorAll("#settings-nav button")) {
+    other.removeAttribute("aria-current");
+  }
+  document
+    .querySelector('#settings-nav button[data-section="models"]')
+    ?.setAttribute("aria-current", "true");
+  // Chat-dependent controls are dead without an open folder; say so
+  // instead of silently dropping the change.
+  const chatReady = Boolean(modelState);
+  for (const select of document.querySelectorAll<HTMLSelectElement>(
+    ".task-models select, #config-profile",
+  )) {
+    select.disabled = !chatReady;
+    select.title = chatReady ? "" : "Open a folder to choose models";
+  }
+  byId<HTMLButtonElement>("auto-compact").disabled = !chatReady;
+  byId<HTMLInputElement>("compact-threshold").disabled = !chatReady;
   if (addServer) {
     const details = byId<HTMLDetailsElement>("provider-add");
     details.open = true;

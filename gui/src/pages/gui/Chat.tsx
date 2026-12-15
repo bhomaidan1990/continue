@@ -111,10 +111,21 @@ function DesktopChatHeader() {
   const dispatch = useAppDispatch();
   const title = useAppSelector((state) => state.session.title);
   const isStreaming = useAppSelector((state) => state.session.isStreaming);
+  const toolBusy = useAppSelector((state) =>
+    state.session.history.some((item) =>
+      (item.toolCallStates ?? []).some(
+        (call) => call.status === "calling" || call.status === "generated",
+      ),
+    ),
+  );
   const startNewChat = async () => {
-    await dispatch(
-      saveCurrentSession({ openNewSession: false, generateTitle: true }),
-    ).unwrap();
+    try {
+      await dispatch(
+        saveCurrentSession({ openNewSession: false, generateTitle: true }),
+      ).unwrap();
+    } catch (error) {
+      console.error("Failed to save session before new chat", error);
+    }
     dispatch(newSession());
   };
   return (
@@ -129,7 +140,7 @@ function DesktopChatHeader() {
         type="button"
         aria-label="New chat"
         data-testid="chat-header-new"
-        disabled={isStreaming}
+        disabled={isStreaming || toolBusy}
         onClick={() => void startNewChat()}
         className="h-8 cursor-pointer rounded-lg border border-solid border-vsc-input-border bg-transparent px-3 text-[13px] text-foreground hover:bg-vsc-input-background disabled:cursor-not-allowed disabled:opacity-50"
       >
@@ -411,10 +422,7 @@ export function Chat() {
           />
         );
         return desktop ? (
-          <div
-            data-testid="user-bubble"
-            className="ml-auto w-fit min-w-[40%] max-w-[80%]"
-          >
+          <div data-testid="user-bubble" className="ml-auto w-fit max-w-[80%]">
             {input}
           </div>
         ) : (
