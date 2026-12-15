@@ -28,7 +28,7 @@
 
 | Area | Status | Evidence |
 |---|---|---|
-| P0 overall | IN PROGRESS | P0.1 audit deliverable is implemented in [#58](https://github.com/bhomaidan1990/continue/pull/58), current head `ee3101d0375d4f2314e43695adf9de44597b7715`. Previous head `cafd4e3d7246ef63787d4b24882272058a8871f5` passed Core checks, Formatting, and Dependency security audit in run [49650688807](https://github.com/bhomaidan1990/continue/actions/runs/49650688807). The current head adds an explicit data-flow/trust-boundary map and a refreshed handoff; its CI is pending. P0.1 remains IN PROGRESS pending current-head CI, primary-orchestrator review, and merge; no P0 workstream is DONE. P0.3 has partial code but is paused/released with no active owner. |
+| P0 overall | IN PROGRESS | P0.1 audit-only workstream merged via [#58](https://github.com/bhomaidan1990/continue/pull/58), merge commit `fff788e1c8804388a74f501305a40befb24dc91e`. Formatting and Dependency security audit passed on the merged head; Core checks were still running at merge per explicit project-owner instruction and are not represented as passed. No runtime tests were run because the PR is documentation-only. P0.2–P0.8 remain unstarted/released or paused as recorded below. |
 | P1 plugins | NOT STARTED / deferred until P0 contracts stabilize | None |
 | P2 A2A / marketplace | NOT STARTED / deferred | None |
 
@@ -36,25 +36,25 @@
 
 ### P0.1 — Architecture audit and specification
 
-- [~] **IN PROGRESS** — Audit existing Skills, Recipes, Rules, MCP, tools, context/RAG, GUI, CI, and security behavior.
-  - Current evidence: audit document in [PR #58](https://github.com/bhomaidan1990/continue/pull/58), current head `ee3101d0375d4f2314e43695adf9de44597b7715`, records source paths, behavior, formats/configuration, test inventory, trust boundaries, an explicit data-flow map, compatibility gaps, migration sequence, and unresolved decisions. Previous head `cafd4e3d7246ef63787d4b24882272058a8871f5` passed Core checks, Formatting, and Dependency security audit in run [49650688807](https://github.com/bhomaidan1990/continue/actions/runs/49650688807); CI for the new head is pending. PR #58 remains draft and unmerged.
+- [x] **COMPLETE** — Audit existing Skills, Recipes, Rules, MCP, tools, context/RAG, GUI, CI, and security behavior.
+  - Evidence: [PR #58](https://github.com/bhomaidan1990/continue/pull/58), merged as `fff788e1c8804388a74f501305a40befb24dc91e`. Audit records source paths, behavior, formats/configuration, test inventory, trust boundaries, explicit data-flow map, compatibility gaps, migration sequence, and unresolved decisions.
   - Acceptance: current source paths, behavior, formats, configuration, tests, and trust boundaries are documented.
-- [~] **IN PROGRESS** — Produce a compatibility/gap analysis and implementation migration notes.
-  - Evidence: audit document sections 3, 7, and 8 map gaps to existing subsystems, preserve backward compatibility, state non-goals, and assign migration ownership. Final review remains pending.
+- [x] **COMPLETE** — Produce a compatibility/gap analysis and implementation migration notes.
+  - Evidence: audit sections 3, 7, and 8 map gaps to existing subsystems, preserve backward compatibility, state non-goals, and assign migration ownership.
   - Acceptance: every proposed change maps to an existing subsystem or a demonstrated gap; backward compatibility and non-goals are explicit.
-- [~] **IN PROGRESS** — Validate external standards and SDK versions against current authoritative documentation.
-  - Evidence: audit section 4 records Agent Skills, AGENTS.md, and MCP/TypeScript SDK references and the 2026-12-15 audit date. Current SDK documentation confirms v1.x is maintenance for the 2025-11-25 spec and v2 is the stable line for 2026-07-28; final review remains pending.
+- [x] **COMPLETE** — Validate external standards and SDK versions against current authoritative documentation.
+  - Evidence: audit section 4 records Agent Skills, AGENTS.md, and MCP/TypeScript SDK references, dated 2026-12-15.
   - Acceptance: standards/version assumptions are checked and dated; uncertain or evolving features are called out.
-- [~] **IN PROGRESS** — Confirm audit-only PR contains no runtime implementation or unrelated changes.
-  - Evidence: PR #58 compare against `devel` shows only `docs/architecture/agent-workstreams/p0-01-audit.md` and `docs/architecture/capability-platform-audit.md`; no runtime, dependency, generated, or lockfile changes. Formatting passes on the exact current head in CI run [49650688807](https://github.com/bhomaidan1990/continue/actions/runs/49650688807). Primary-orchestrator review and merge remain required.
+- [x] **COMPLETE** — Confirm audit-only PR contains no runtime implementation or unrelated changes.
+  - Evidence: merged PR #58 changed exactly two documentation files (308 additions, 0 deletions); no runtime code, dependencies, generated artifacts, or lockfiles. Formatting and Dependency security audit passed on head `80dc951b2a17920400cbea272ac482b2ebb00af2` in [run 49658731991](https://github.com/bhomaidan1990/continue/actions/runs/49658731991). Core checks were still in progress at merge, as explicitly accepted by the project owner; their result is not claimed here.
   - Acceptance: PR diff is documentation-only and review confirms scope.
 
 **Evidence / notes**
-- PR: [#58](https://github.com/bhomaidan1990/continue/pull/58)
-- Commit: audit document `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; formatting correction `0e1ba2a23fa2c1c232add828fe0fa78c050250e1`; current PR head `ee3101d0375d4f2314e43695adf9de44597b7715`
-- Files: `docs/architecture/agent-workstreams/p0-01-audit.md`; `docs/architecture/capability-platform-audit.md` (237 lines). PR #58 compare against `devel`: 3 commits ahead, 0 behind, 2 documentation files added; no runtime, dependency, generated, or lockfile changes.
-- Tests / CI: no runtime tests run (documentation-only). CI run [49650688807](https://github.com/bhomaidan1990/continue/actions/runs/49650688807) on exact current head: Core checks PASS; Formatting PASS; Dependency security audit PASS. No runtime tests were run because this PR changes documentation only.
-- Notes: audit deliverables and applicable CI checks are complete. P0.1 remains IN PROGRESS because the draft PR is unmerged and awaits primary-orchestrator review; do not mark DONE until the required review/merge gate is satisfied.
+- PR: [#58](https://github.com/bhomaidan1990/continue/pull/58) — merged.
+- Merge commit: `fff788e1c8804388a74f501305a40befb24dc91e`; reviewed head: `80dc951b2a17920400cbea272ac482b2ebb00af2`.
+- Files: `docs/architecture/agent-workstreams/p0-01-audit.md`; `docs/architecture/capability-platform-audit.md`.
+- Tests / CI: no runtime tests run (documentation-only). Formatting PASS and Dependency security audit PASS in [run 49658731991](https://github.com/bhomaidan1990/continue/actions/runs/49658731991). Core checks were IN PROGRESS at merge and are not asserted as passing.
+- Notes: P0.1 is marked COMPLETE because the project owner explicitly authorized merging and completion without waiting for the still-running Core checks. Any later Core-check failure must be triaged and corrected; this status does not imply those checks passed.
 
 ### P0.2 — Lightweight capability metadata and discovery contracts
 
@@ -280,7 +280,7 @@ Do not start until P0 contracts are stable and there is a concrete product need.
 
 | Checklist section | Child PR | Status at creation | Agent coordination |
 |---|---|---|---|
-| P0.1 Audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS | Sole active stream; ChatGPT master-orchestrator session (claim posted from repo-owner account); audit-only |
+| P0.1 Audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | DONE | Merged as `fff788e1c8804388a74f501305a40befb24dc91e`; formatting/security audit passed; Core checks were still running at merge by explicit owner decision |
 | P0.2 Capability metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | NOT STARTED | Released 7750539838 pending review; head 40b35d5d9 preserved |
 | P0.3 Agent Skills | [#60](https://github.com/bhomaidan1990/continue/pull/60) | PAUSED (partial work preserved; no active owner) | Muse session released ownership in comment 7750802448; partial commits preserved; cannot resume until P0.1 closes and orchestrator reassigns |
 | P0.4 AGENTS.md/rules | [#61](https://github.com/bhomaidan1990/continue/pull/61) | NOT STARTED | Released 7750027055; execution-risk blocked, no code |
@@ -320,7 +320,7 @@ This board is the operational control for parallel work. The detailed acceptance
 
 | Workstream | Sole owner PR | Active scope / files | Blockers / coordination |
 |---|---:|---|---|
-| P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS — active owner: ChatGPT master-orchestrator session | Audit deliverables complete; previous-head CI run 49650688807 green; current-head CI run 49657035389 pending; review/merge pending. |
+
 
 ### PAUSED — partial work preserved, no active owner
 
@@ -332,7 +332,7 @@ This board is the operational control for parallel work. The detailed acceptance
 
 | Workstream | Sole owner PR | Merged implementation / commit | Evidence |
 |---|---:|---|---|
-| _Empty_ | — | No implementation work is complete. | A draft PR, unmerged code, documentation-only handoff, or agent assertion is not DONE. |
+| P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | `fff788e1c8804388a74f501305a40befb24dc91e` | Documentation-only audit merged; Formatting and Dependency security audit passed; Core checks were pending at merge by owner instruction. |
 
 ### Exclusive ownership and claim protocol — do not bypass
 
@@ -361,4 +361,6 @@ Dependency PRs/commits reviewed:
 
 ### Board update rule
 
-The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: P0.1 is the sole ACTIVE stream, owned by the ChatGPT master-orchestrator session; its documentation deliverables are complete; current-head CI run 49657035389 is pending, and it remains IN PROGRESS pending CI, review, and merge. P0.3 has partial implementation but is PAUSED with ownership released and no active agent. P0.2 and P0.4-P0.8 are released/TODO, with prior partial evidence preserved. No merges authorized.
+The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: P0.1 is DONE and merged in #58 as `fff788e1c8804388a74f501305a40befb24dc91e`. Formatting and Dependency security audit passed; Core checks were still running at merge under the project owner's explicit instruction and must not be described as passed. P0.3 has partial implementation but is PAUSED with ownership released and no active agent. P0.2 and P0.4-P0.8 are released/TODO, with prior partial evidence preserved. No other workstream is active.
+
+| 2026-12-15 | P0.1 audit reviewed and merged; checklist reconciled to DONE. Formatting/security passed; Core checks were pending at merge by explicit project-owner instruction. | #58 merge `fff788e1c8804388a74f501305a40befb24dc91e` | ChatGPT master orchestrator |
