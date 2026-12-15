@@ -12,13 +12,18 @@ import {
   MIN_AUTO_COMPACT_THRESHOLD_PERCENT,
   resolveAutoCompactSettings,
 } from "core/util/compactionPolicy";
-import { useContext } from "react";
+import { useContext, useEffect, useState } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { updateConfig } from "../../redux/slices/configSlice";
+import { setShowDialog } from "../../redux/slices/uiSlice";
 import { saveCurrentSession } from "../../redux/thunks/session";
 import { useCompactConversation } from "../../util/compactConversation";
-import { categoryRows, formatTokens } from "./format";
+import {
+  categoryRows,
+  formatTokens,
+  parseAutoCompactThresholdInput,
+} from "./format";
 
 export default function ContextXrayDialog() {
   const dispatch = useAppDispatch();
@@ -27,9 +32,33 @@ export default function ContextXrayDialog() {
   const breakdown = useAppSelector((state) => state.session.contextBreakdown);
   const isPruned = useAppSelector((state) => state.session.isPruned);
   const historyLength = useAppSelector((state) => state.session.history.length);
+  const isCompacting = useAppSelector((state) =>
+    Object.values(state.session.compactionLoading).some(Boolean),
+  );
   const compactConversation = useCompactConversation();
 
   const settings = resolveAutoCompactSettings(config.experimental);
+
+  // Local text state: committing on every keystroke rewrote "5" (typing 50)
+  // to the clamped 50, then "500" to 95. Commit on blur/Enter instead.
+  const [thresholdText, setThresholdText] = useState(
+    String(settings.thresholdPercent),
+  );
+  useEffect(() => {
+    setThresholdText(String(settings.thresholdPercent));
+  }, [settings.thresholdPercent]);
+
+  function commitThreshold() {
+    const value = parseAutoCompactThresholdInput(thresholdText);
+    if (value === undefined) {
+      setThresholdText(String(settings.thresholdPercent));
+      return;
+    }
+    setThresholdText(String(value));
+    if (value !== settings.thresholdPercent) {
+      handleUpdate({ autoCompactThresholdPercent: value });
+    }
+  }
 
   function handleUpdate(sharedConfig: SharedConfigSchema) {
     dispatch(
@@ -114,6 +143,7 @@ export default function ContextXrayDialog() {
         <label className="flex items-center gap-2 text-xs">
           <input
             type="checkbox"
+            data-testid="context-xray-auto-compact"
             checked={settings.enabled}
             onChange={(e) =>
               handleUpdate({ autoCompactEnabled: e.target.checked })
@@ -131,12 +161,14 @@ export default function ContextXrayDialog() {
             className="bg-vsc-input-background w-16 rounded px-1 py-0.5 text-right"
             min={MIN_AUTO_COMPACT_THRESHOLD_PERCENT}
             max={MAX_AUTO_COMPACT_THRESHOLD_PERCENT}
-            value={settings.thresholdPercent}
+            data-testid="context-xray-threshold"
+            value={thresholdText}
             disabled={!settings.enabled}
-            onChange={(e) => {
-              const value = Number(e.target.value);
-              if (Number.isFinite(value)) {
-                handleUpdate({ autoCompactThresholdPercent: value });
+            onChange={(e) => setThresholdText(e.target.value)}
+            onBlur={commitThreshold}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                commitThreshold();
               }
             }}
           />
@@ -150,15 +182,24 @@ export default function ContextXrayDialog() {
 
       {historyLength > 0 && (
         <div className="mt-3 flex gap-4 text-xs">
-          <span
-            className="hover:text-link cursor-pointer underline"
-            onClick={() => void compactConversation(historyLength - 1)}
+          <button
+            type="button"
+            data-testid="context-xray-compact-now"
+            className="hover:text-link cursor-pointer bg-transparent p-0 underline disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={isCompacting}
+            onClick={() => {
+              dispatch(setShowDialog(false));
+              void compactConversation(historyLength - 1);
+            }}
           >
             Compact now (/compact)
-          </span>
-          <span
-            className="hover:text-link cursor-pointer underline"
+          </button>
+          <button
+            type="button"
+            data-testid="context-xray-new-session"
+            className="hover:text-link cursor-pointer bg-transparent p-0 underline"
             onClick={() => {
+              dispatch(setShowDialog(false));
               void dispatch(
                 saveCurrentSession({
                   openNewSession: true,
@@ -168,7 +209,7 @@ export default function ContextXrayDialog() {
             }}
           >
             Start a new session
-          </span>
+          </button>
         </div>
       )}
     </div>

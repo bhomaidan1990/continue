@@ -820,7 +820,8 @@ export class Core {
         Logger.error(
           `Error compacting conversation: ${error instanceof Error ? error.message : "unknown error"}`,
         );
-        return undefined;
+        // Rethrow: returning undefined made /compact fail silently in the GUI.
+        throw error;
       }
     });
 

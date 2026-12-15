@@ -5,6 +5,7 @@ import {
   setCompactionLoading,
   deleteCompaction,
 } from "../redux/slices/sessionSlice";
+import { assertCompactRequestSucceeded } from "../redux/thunks/compactBeforeSend";
 import {
   autosaveCurrentSession,
   loadSession,
@@ -31,11 +32,12 @@ export const useCompactConversation = () => {
       // Core compacts the persisted session; make sure it is current.
       await dispatch(autosaveCurrentSession());
 
-      await ideMessenger.request("conversation/compact", {
+      const result = await ideMessenger.request("conversation/compact", {
         index,
         sessionId: currentSessionId,
         trigger,
       });
+      assertCompactRequestSucceeded(result);
 
       // Reload the current session to refresh the conversation state
       await dispatch(

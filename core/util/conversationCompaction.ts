@@ -109,6 +109,11 @@ export async function compactConversation({
 
   // Update the target message with the conversation summary
   const summary = stripImages(response.content);
+  if (!summary.trim()) {
+    // Persisting an empty summary shows an empty card while
+    // constructMessages treats it as no summary at all.
+    throw new Error("Compaction model returned an empty summary");
+  }
   const updatedHistory = [...session.history];
   updatedHistory[index] = {
     ...updatedHistory[index],
