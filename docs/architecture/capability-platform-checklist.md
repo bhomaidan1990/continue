@@ -28,7 +28,7 @@
 
 | Area | Status | Evidence |
 |---|---|---|
-| P0 overall | IN PROGRESS | P0.1 audit deliverable committed in [#58](https://github.com/bhomaidan1990/continue/pull/58) at `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; P0.1 CI run [49647574605](https://github.com/bhomaidan1990/continue/actions/runs/49647574605) has Core checks and dependency audit green; Formatting was still running at this update. No implementation workstream is complete. |
+| P0 overall | IN PROGRESS | P0.1 audit deliverable committed in [#58](https://github.com/bhomaidan1990/continue/pull/58) at `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; P0.1 CI run [49647574605](https://github.com/bhomaidan1990/continue/actions/runs/49647574605) has Core checks and dependency audit green; Formatting failed on the audit Markdown file; a formatting follow-up commit `734489d5eb697d2031267173d483c2972892a60a` adds the missing final newline. No CI run for that follow-up commit is currently visible. No implementation workstream is complete. |
 | P1 plugins | NOT STARTED / deferred until P0 contracts stabilize | None |
 | P2 A2A / marketplace | NOT STARTED / deferred | None |
 
@@ -37,7 +37,7 @@
 ### P0.1 — Architecture audit and specification
 
 - [~] **IN PROGRESS** — Audit existing Skills, Recipes, Rules, MCP, tools, context/RAG, GUI, CI, and security behavior.
-  - Current evidence: audit document committed in [PR #58](https://github.com/bhomaidan1990/continue/pull/58) at `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; it records source paths, behavior, formats/configuration, test inventory, trust boundaries, compatibility gaps, migration sequence, and unresolved decisions. CI run [49647574605](https://github.com/bhomaidan1990/continue/actions/runs/49647574605): Core checks and dependency security audit passed; Formatting was still IN PROGRESS at this update. The PR remains draft and unmerged.
+  - Current evidence: audit document committed in [PR #58](https://github.com/bhomaidan1990/continue/pull/58) at `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; it records source paths, behavior, formats/configuration, test inventory, trust boundaries, compatibility gaps, migration sequence, and unresolved decisions. CI run [49647574605](https://github.com/bhomaidan1990/continue/actions/runs/49647574605): Core checks and dependency security audit passed; Formatting FAILED in run [49647574605](https://github.com/bhomaidan1990/continue/actions/runs/49647574605) because Prettier reported `docs/architecture/capability-platform-audit.md`. Follow-up commit `734489d5eb697d2031267173d483c2972892a60a` adds the missing final newline; no new CI run is visible yet. The PR remains draft and unmerged.
   - Acceptance: current source paths, behavior, formats, configuration, tests, and trust boundaries are documented.
 - [ ] **NOT STARTED** — Produce a compatibility/gap analysis and implementation migration notes.
   - Acceptance: every proposed change maps to an existing subsystem or a demonstrated gap; backward compatibility and non-goals are explicit.
@@ -48,10 +48,10 @@
 
 **Evidence / notes**
 - PR: [#58](https://github.com/bhomaidan1990/continue/pull/58)
-- Commit: `fc8a0c24d7f1d763b8462018ef4a96cc930814b8` (audit document); current PR head `42cedfd756fe241c6d56361142cfb5d97d6db5d4`
+- Commit: audit document `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; formatting follow-up `734489d5eb697d2031267173d483c2972892a60a`; current PR head `734489d5eb697d2031267173d483c2972892a60a`
 - Files: `docs/architecture/agent-workstreams/p0-01-audit.md`; `docs/architecture/capability-platform-audit.md` (237 lines). PR #58 compare against `devel`: 3 commits ahead, 0 behind, 2 documentation files added; no runtime, dependency, generated, or lockfile changes.
-- Tests / CI: no runtime tests run (documentation-only). CI run [49647574605](https://github.com/bhomaidan1990/continue/actions/runs/49647574605): Core checks PASS; Dependency security audit PASS; Formatting IN PROGRESS at update time. Previous run `49647441501` was cancelled and is not evidence of success.
-- Notes: P0.1 remains IN PROGRESS pending Formatting CI completion and orchestration review. Do not mark DONE until required CI is green and the audit is reviewed; no implementation workstream is complete.
+- Tests / CI: no runtime tests run (documentation-only). CI run [49647574605](https://github.com/bhomaidan1990/continue/actions/runs/49647574605): Core checks PASS; Dependency security audit PASS; Formatting FAILED (Prettier flagged `docs/architecture/capability-platform-audit.md`). Follow-up commit adds a final newline; validation of that commit remains pending because no new workflow run is visible. Previous run `49647441501` was cancelled and is not evidence of success.
+- Notes: P0.1 remains IN PROGRESS. The original Formatting failure has a narrow follow-up commit but is not yet verified by CI. Do not mark DONE until Formatting passes and the audit is reviewed; no implementation workstream is complete.
 
 ### P0.2 — Lightweight capability metadata and discovery contracts
 
@@ -307,7 +307,7 @@ This board is the operational control for parallel work. The detailed acceptance
 
 | Workstream | Sole owner PR | Active scope / files | Blockers / coordination |
 |---|---:|---|---|
-| P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS | Audit deliverable committed at `fc8a0c24`; documentation-only. Core checks and dependency audit passed; Formatting CI pending at this update. |
+| P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS | Audit deliverable committed at `fc8a0c24`; formatting follow-up `734489d5` added the missing final newline. Core checks and dependency audit passed; Formatting failed on the earlier head and the follow-up has no visible CI run yet. |
 | P0.2 | [#59](https://github.com/bhomaidan1990/continue/pull/59) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749525883; recon/dependency-gated implementation | See claim; upstream contract gates apply |
 | P0.3 | [#60](https://github.com/bhomaidan1990/continue/pull/60) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749638914; recon/dependency-gated implementation | See claim; upstream contract gates apply |
 | P0.4 | [#61](https://github.com/bhomaidan1990/continue/pull/61) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749642928; recon/dependency-gated implementation | See claim; upstream contract gates apply |
