@@ -54,6 +54,7 @@ export const providerKinds = new Set([
   "mistral",
   "deepseek",
   "groq",
+  "ollama",
 ]);
 
 export function providerSecretName(provider: { id: string }): string {
@@ -105,8 +106,12 @@ export function saveProviderSettings(
   const models = input.models
     .map((m) => (typeof m === "string" ? m.trim() : ""))
     .filter(Boolean);
-  if (!models.length) {
+  const isOllama = input.provider === "ollama";
+  if (!models.length && !isOllama) {
     throw new Error("Add at least one model");
+  }
+  if (isOllama && !input.apiBase?.trim()) {
+    throw new Error("Enter the Ollama server address");
   }
   if (input.clearKey && input.apiKey?.trim()) {
     throw new Error("clearKey cannot be combined with a new API key");
@@ -210,6 +215,15 @@ export function managedConfigYaml(
     "    model: AUTODETECT",
   ];
   for (const provider of providers) {
+    if (provider.provider === "ollama" && !provider.models.length) {
+      lines.push(
+        `  - name: ${JSON.stringify(`${provider.title} (${new URL(provider.apiBase!).host})`)}`,
+        "    provider: ollama",
+        "    model: AUTODETECT",
+        `    apiBase: ${JSON.stringify(provider.apiBase)}`,
+      );
+      continue;
+    }
     for (const model of provider.models) {
       lines.push(
         `  - name: ${JSON.stringify(`${model} (${provider.title})`)}`,

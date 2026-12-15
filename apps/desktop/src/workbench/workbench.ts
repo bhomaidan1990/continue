@@ -486,6 +486,7 @@ const providerLabels: Record<string, string> = {
   deepseek: "DeepSeek",
   groq: "Groq",
   "openai-compatible": "OpenAI-compatible",
+  ollama: "Ollama",
 };
 
 const modelPlaceholders: Record<string, string> = {
@@ -497,6 +498,7 @@ const modelPlaceholders: Record<string, string> = {
   deepseek: "deepseek-chat",
   groq: "llama-4-scout",
   "openai-compatible": "my-model",
+  ollama: "Leave empty to use every model on the server",
 };
 
 const tree = byId("tree");
@@ -690,6 +692,11 @@ function wireSettingsPage() {
     });
   byId("server-add").onclick = () => {
     const add = byId<HTMLDetailsElement>("provider-add");
+    if (!editingProvider) {
+      const kind = byId<HTMLSelectElement>("provider-kind");
+      kind.value = "ollama";
+      kind.dispatchEvent(new Event("change"));
+    }
     add.open = true;
     add.scrollIntoView({ block: "nearest" });
   };
@@ -1065,11 +1072,30 @@ async function renderProviders() {
       const host = provider.apiBase
         ? new URL(provider.apiBase).host
         : (providerLabels[provider.provider] ?? provider.provider);
-      text.lastElementChild!.textContent = `${host} · ${provider.models.join(", ")}`;
+      text.lastElementChild!.textContent = `${host} · ${provider.models.join(", ") || "all models"}`;
       const status = element("span", "server-status");
       status.append(element("span", "dot"), key);
+      const { kind } = modelLocation(
+        provider.provider,
+        provider.apiBase,
+        info.ollamaUrl,
+      );
+      if (provider.provider === "ollama") {
+        void desktop.ollamaStatus(provider.apiBase).then((result) => {
+          status.classList.toggle("off", result.models === null);
+          key.className = "";
+          key.textContent =
+            result.models === null
+              ? "Offline"
+              : `${kind === "local" ? "Connected" : "Tunnel up"} · ${result.models.length} model${result.models.length === 1 ? "" : "s"}`;
+        });
+      }
       row.append(
-        element("span", "server-badge cloud", "Cloud"),
+        element(
+          "span",
+          `server-badge ${kind}`,
+          { local: "Local", ssh: "SSH", cloud: "Cloud" }[kind],
+        ),
         text,
         status,
         edit,
@@ -1217,9 +1243,16 @@ function wireSettings() {
   const models = byId<HTMLInputElement>("provider-models");
   const syncKind = () => {
     models.placeholder = modelPlaceholders[kind.value];
-    base.required = kind.value === "openai-compatible";
+    const ollama = kind.value === "ollama";
+    base.required = ollama || kind.value === "openai-compatible";
+    base.placeholder = ollama
+      ? "http://localhost:11435"
+      : "https://api.example.com/v1";
     byId("provider-base-label").querySelector(".muted")!.textContent =
-      kind.value === "openai-compatible" ? "required" : "optional";
+      base.required ? "required" : "optional";
+    byId("provider-models-label").querySelector(".muted")!.textContent = ollama
+      ? "optional, comma separated"
+      : "comma separated";
   };
   kind.onchange = syncKind;
   syncKind();
@@ -1568,7 +1601,11 @@ async function init() {
   byId("welcome-settings").onclick = () => void openSettings();
   byId("refresh").onclick = () => void renderDir(".", tree, 0);
   for (const overlay of overlays) {
-    overlay.onclick = (event) => event.target === overlay && closeOverlays();
+    overlay.onclick = (event) => {
+      if (event.target === overlay) {
+        closeOverlays();
+      }
+    };
   }
   document
     .querySelectorAll<HTMLElement>(".close-overlay")

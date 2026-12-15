@@ -1045,6 +1045,10 @@ details[open] > summary {
   animation: rise 0.15s ease-out;
 }
 
+.provider-form [hidden] {
+  display: none;
+}
+
 .provider-form label {
   display: block;
   font-size: 12px;

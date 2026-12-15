@@ -180,11 +180,33 @@ function listPlaintextSecrets() {
   );
 }
 
+function isUntouchedDefaultConfig(text: string) {
+  try {
+    const config = parseYaml(text);
+    return (
+      config?.name === "Main Config" &&
+      Object.entries(config).every(
+        ([key, value]) =>
+          ["name", "version", "schema"].includes(key) ||
+          (["models", "context"].includes(key) &&
+            Array.isArray(value) &&
+            !value.length),
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
 function managesConfig() {
   const path = configPath();
+  if (!existsSync(path)) {
+    return true;
+  }
+  const text = readFileSync(path, "utf8");
   return (
-    !existsSync(path) ||
-    readFileSync(path, "utf8").startsWith(`name: ${managedConfigName}\n`)
+    text.startsWith(`name: ${managedConfigName}\n`) ||
+    isUntouchedDefaultConfig(text)
   );
 }
 

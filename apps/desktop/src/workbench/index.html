@@ -164,6 +164,7 @@
               <label>Provider
                 <select id="provider-kind">
                   <option value="openai">OpenAI</option>
+                  <option value="ollama">Ollama server (local or SSH tunnel)</option>
                   <option value="anthropic">Anthropic</option>
                   <option value="gemini">Google Gemini</option>
                   <option value="openrouter">OpenRouter</option>
@@ -173,7 +174,7 @@
                   <option value="openai-compatible">OpenAI-compatible endpoint</option>
                 </select>
               </label>
-              <label>Models <span class="muted">comma separated</span>
+              <label id="provider-models-label">Models <span class="muted">comma separated</span>
                 <input id="provider-models" type="text" spellcheck="false" placeholder="gpt-5-mini" />
               </label>
               <label>API key
