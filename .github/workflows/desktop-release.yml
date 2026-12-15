@@ -7,7 +7,6 @@ on:
       - "apps/desktop/**"
       - "core/**"
       - "gui/**"
-      - "packages/**"
       - "scripts/**"
       - ".github/workflows/desktop-release.yml"
   push:
@@ -16,7 +15,6 @@ on:
       - "apps/desktop/**"
       - "core/**"
       - "gui/**"
-      - "packages/**"
       - "scripts/**"
       - ".github/workflows/desktop-release.yml"
 
@@ -94,7 +92,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
-      # Single ordered build: stamp version -> packages -> serialized
+      # Single ordered build: stamp version -> serialized
       # native installs (core, apps/desktop) -> core/gui -> desktop dist.
       - name: Build and package desktop app
         env:

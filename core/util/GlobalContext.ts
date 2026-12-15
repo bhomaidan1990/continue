@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-import { ModelRole } from "@continuedev/config-yaml";
+import { ModelRole } from "../config/yaml-schema";
 import {
   OAuthClientInformationFull,
   OAuthTokens,

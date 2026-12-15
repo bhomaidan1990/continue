@@ -1,4 +1,4 @@
-import { DevDataLogEvent } from "@continuedev/config-yaml";
+import { DevDataLogEvent } from "../config/yaml-schema";
 import fs from "fs";
 import path from "path";
 import {
@@ -16,7 +16,7 @@ import { getDevDataFilePath } from "../util/paths";
 import { DataLogger } from "./log";
 
 // Only mock fetch, not fs
-vi.mock("@continuedev/openai-adapters/fetch");
+vi.mock("../llm/openai-adapters/fetch");
 
 const TEST_EVENT: DevDataLogEvent = {
   name: "tokensGenerated",

@@ -1,0 +1,16 @@
+name: "Setup Workspace"
+description: "Install the root npm workspace"
+
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version-file: ".nvmrc"
+        cache: npm
+
+    - name: Install workspace dependencies
+      shell: bash
+      run: npm ci
+      env:
+        PUPPETEER_SKIP_DOWNLOAD: "true"

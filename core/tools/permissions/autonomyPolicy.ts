@@ -14,7 +14,7 @@
 //   (enforced in decidePermission) and never bypasses MCP pinning, a
 //   disabled base policy, or a remembered deny.
 
-import type { ToolPolicy } from "@continuedev/terminal-security";
+import type { ToolPolicy } from "../terminalSecurity";
 import type { PermissionAuditOutcome, PermissionMode } from "./permissionModes";
 import { outcomeForPolicy, sanitizePermissionMode } from "./permissionModes";
 

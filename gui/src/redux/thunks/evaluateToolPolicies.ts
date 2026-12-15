@@ -1,4 +1,4 @@
-import { ToolPolicy } from "@continuedev/terminal-security";
+import { ToolPolicy } from "core/tools/terminalSecurity";
 import { Tool, ToolCallState } from "core";
 import { BuiltInToolNames } from "core/tools/builtIn";
 import {

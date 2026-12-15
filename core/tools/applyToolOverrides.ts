@@ -1,4 +1,4 @@
-import { ConfigValidationError } from "@continuedev/config-yaml";
+import { ConfigValidationError } from "../config/yaml-schema";
 import { Tool, ToolOverride } from "..";
 
 export interface ApplyToolOverridesResult {

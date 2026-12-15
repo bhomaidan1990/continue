@@ -1,4 +1,4 @@
-import { fetchwithRequestOptions } from "@continuedev/openai-adapters/fetch";
+import { fetchwithRequestOptions } from "./openai-adapters/fetch";
 import { ChatMessage, IDE, PromptLog } from "..";
 import { ConfigHandler } from "../config/ConfigHandler";
 import { FromCoreProtocol, ToCoreProtocol } from "../protocol";

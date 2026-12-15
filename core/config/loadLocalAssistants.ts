@@ -1,4 +1,4 @@
-import { BLOCK_TYPES } from "@continuedev/config-yaml";
+import { BLOCK_TYPES } from "./yaml-schema";
 import ignore from "ignore";
 import * as URI from "uri-js";
 import { IDE } from "..";

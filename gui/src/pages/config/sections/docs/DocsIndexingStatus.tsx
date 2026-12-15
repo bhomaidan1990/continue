@@ -1,4 +1,4 @@
-import { ConfigYaml } from "@continuedev/config-yaml";
+import { ConfigYaml } from "core/config/yaml-schema/browser";
 import {
   ArrowPathIcon,
   PencilIcon,

@@ -9,7 +9,6 @@ ENV CI=true \
 WORKDIR /src
 COPY . .
 RUN npm ci \
- && npm run build:packages \
  && npm ci --prefix apps/desktop \
  && npm run build:engine --prefix apps/desktop \
  && rm -rf apps/desktop/node_modules \

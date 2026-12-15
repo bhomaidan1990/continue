@@ -66,10 +66,15 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
-      - uses: ./.github/actions/setup-packages
+      - uses: ./.github/actions/setup-workspace
       - name: Core type-check
         working-directory: core
         run: npm run tsc:check
       - name: Core retrieval unit tests
         working-directory: core
         run: npm run vitest -- context/retrieval
+      - name: Config schema, LLM adapter and terminal security tests
+        working-directory: core
+        run: |
+          npm test -- config/yaml-schema
+          npm run vitest -- llm/openai-adapters tools/terminalSecurity

@@ -3,8 +3,8 @@ import {
   ConfigResult,
   DevDataLogEvent,
   ModelRole,
-} from "@continuedev/config-yaml";
-import { ToolPolicy } from "@continuedev/terminal-security";
+} from "../config/yaml-schema";
+import { ToolPolicy } from "../tools/terminalSecurity";
 
 import {
   AutocompleteInput,

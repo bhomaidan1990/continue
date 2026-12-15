@@ -41,16 +41,7 @@ for (const root of roots) {
           return false;
         }
 
-        const localTarget =
-          pkg.link === true && typeof pkg.resolved === "string"
-            ? lockfile.packages?.[pkg.resolved]
-            : undefined;
-        const isValidLocalShim =
-          (localTarget?.name === "node-domexception" &&
-            localTarget.version === "1.0.0") ||
-          pkg.resolved?.endsWith("packages/node-domexception-shim");
-
-        return !isValidLocalShim;
+        return !pkg.resolved?.endsWith("core/vendor/node-domexception");
       })
       .map(([path]) => path);
   } catch (error) {

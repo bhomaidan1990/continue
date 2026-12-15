@@ -1,4 +1,4 @@
-import { streamResponse, streamSse } from "@continuedev/openai-adapters/fetch";
+import { streamResponse, streamSse } from "../openai-adapters/fetch";
 import {
   AssistantChatMessage,
   ChatMessage,

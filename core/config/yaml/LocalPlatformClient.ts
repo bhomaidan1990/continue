@@ -1,9 +1,4 @@
-import {
-  FQSN,
-  PlatformClient,
-  SecretResult,
-  SecretType,
-} from "@continuedev/config-yaml";
+import { FQSN, PlatformClient, SecretResult, SecretType } from "../yaml-schema";
 import * as dotenv from "dotenv";
 import { IDE } from "../..";
 import { getContinueDotEnv } from "../../util/paths";

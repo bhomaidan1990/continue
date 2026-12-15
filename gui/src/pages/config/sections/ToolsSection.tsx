@@ -1,4 +1,4 @@
-import { ConfigYaml, parseConfigYaml } from "@continuedev/config-yaml";
+import { ConfigYaml, parseConfigYaml } from "core/config/yaml-schema/browser";
 import {
   ArrowPathIcon,
   ChevronDownIcon,

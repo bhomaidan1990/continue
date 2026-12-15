@@ -14,7 +14,7 @@
 //   session; without it, it degrades to Smart behaviour.
 // - Audit entries carry only a redacted summary, never raw arguments/tokens.
 
-import type { ToolPolicy } from "@continuedev/terminal-security";
+import type { ToolPolicy } from "../terminalSecurity";
 import { BuiltInToolNames } from "../builtIn";
 
 export type PermissionMode = "manual" | "smart" | "autonomous";

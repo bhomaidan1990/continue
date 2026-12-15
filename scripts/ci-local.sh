@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Local/CI-gate dependency installs without the node-gyp cache race.
 #
-# The root npm workspace (packages/*, core, gui) and apps/desktop/ both
+# The root npm workspace (core, gui) and apps/desktop/ both
 # install native modules (@vscode/sqlite3, @lancedb/lancedb,
 # onnxruntime-node). Running `npm ci` for them in parallel -- including from
 # two different worktrees/gates on the same machine -- races on the shared

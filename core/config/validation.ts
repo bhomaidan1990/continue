@@ -1,4 +1,4 @@
-import { ConfigValidationError } from "@continuedev/config-yaml";
+import { ConfigValidationError } from "./yaml-schema";
 
 import { ModelDescription, SerializedContinueConfig } from "../";
 

@@ -1,4 +1,4 @@
-import { AssistantUnrolled } from "@continuedev/config-yaml";
+import { AssistantUnrolled } from "../yaml-schema";
 
 // TODO
 export const defaultConfigYaml: AssistantUnrolled = {

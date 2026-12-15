@@ -1,4 +1,4 @@
-import { streamSse } from "@continuedev/openai-adapters/fetch";
+import { streamSse } from "../openai-adapters/fetch";
 import { Chunk, CompletionOptions, LLMOptions } from "../../index.js";
 import { osModelsEditPrompt } from "../templates/edit.js";
 

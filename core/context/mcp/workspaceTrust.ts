@@ -1,4 +1,4 @@
-import { ConfigValidationError } from "@continuedev/config-yaml";
+import { ConfigValidationError } from "../../config/yaml-schema";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";

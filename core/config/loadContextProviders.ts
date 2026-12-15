@@ -1,7 +1,7 @@
 import {
   AssistantUnrolledNonNullable,
   ConfigValidationError,
-} from "@continuedev/config-yaml";
+} from "./yaml-schema";
 import { IContextProvider, IdeType } from "..";
 import { contextProviderClassFromName } from "../context/providers";
 import CodebaseContextProvider from "../context/providers/CodebaseContextProvider";
