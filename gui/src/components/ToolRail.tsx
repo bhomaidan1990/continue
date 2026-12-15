@@ -184,8 +184,8 @@ export function ToolRail() {
       data-testid="tool-rail"
       className="flex w-14 shrink-0 flex-col items-center gap-1 overflow-y-auto border-0 border-l border-solid border-vsc-input-border py-2"
     >
-      <span className="mb-1 text-[9px] font-semibold tracking-wider text-description">
-        TOOLS
+      <span className="mb-1 text-[10px] font-semibold text-description">
+        Tools
       </span>
       {supportsReasoning && (
         <RailButton

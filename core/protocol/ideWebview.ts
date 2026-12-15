@@ -20,10 +20,18 @@ export type ToIdeFromWebviewProtocol = ToIdeFromWebviewOrCoreProtocol & {
   showTutorial: [undefined, void];
   showFile: [ShowFilePayload, void];
   toggleDevTools: [undefined, void];
-  "desktop/chatModels": [
+  "desktop/modelState": [
     {
-      models: { title: string; provider: string; apiBase?: string }[];
-      selected: string | null;
+      roles: Record<
+        string,
+        {
+          models: { title: string; provider: string; apiBase?: string }[];
+          selected: string | null;
+        }
+      >;
+      autoCompact: { enabled: boolean; thresholdPercent: number };
+      profiles: { id: string; title: string }[];
+      selectedProfileId: string | null;
     },
     void,
   ];
@@ -64,7 +72,10 @@ export type ToWebviewFromIdeProtocol = ToWebviewFromIdeOrCoreProtocol & {
   newSessionWithPrompt: [{ prompt: string }, void];
   userInput: [{ input: string }, void];
   focusContinueInput: [undefined, void];
-  "desktop/selectChatModel": [{ title: string }, void];
+  "desktop/selectModel": [{ role: string; title: string }, void];
+  "desktop/selectProfile": [{ id: string }, void];
+  "desktop/updateSharedConfig": [Record<string, unknown>, void];
+  "desktop/newConfig": [undefined, void];
   focusContinueInputWithoutClear: [undefined, void];
   focusContinueInputWithNewSession: [undefined, void];
   highlightedCode: [HighlightedCodePayload, void];

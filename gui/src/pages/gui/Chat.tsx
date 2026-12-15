@@ -83,6 +83,9 @@ const StepsDiv = styled.div`
 
   & > * {
     position: relative;
+    max-width: 760px;
+    margin-left: auto;
+    margin-right: auto;
   }
 
   .thread-message {
@@ -473,7 +476,7 @@ export function Chat() {
             </div>
           ))}
       </StepsDiv>
-      <div className={"relative shrink-0"}>
+      <div className="relative mx-auto w-full max-w-[808px] shrink-0">
         <SubagentPanel />
         <AgentActivityBar waitingForModel={!!pendingSend} />
         <ContinueInputBox

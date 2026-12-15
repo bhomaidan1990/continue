@@ -1,5 +1,6 @@
 export const palette = {
   background: "#0f1115",
+  chrome: "#0c0e12",
   surface: "#151920",
   raised: "#1b2029",
   border: "#262c38",

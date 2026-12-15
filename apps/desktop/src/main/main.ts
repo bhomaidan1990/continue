@@ -11,6 +11,7 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parse as parseYaml } from "yaml";
 
 import {
   BrowserWindow,
@@ -506,8 +507,8 @@ function hostHandlers(
     showFile: ({ filepath }: { filepath: string }) =>
       window.webContents.send("open-file", filepath.replace(/^file:\/\//, "")),
     focusEditor: () => undefined,
-    "desktop/chatModels": (data: unknown) =>
-      window.webContents.send("chat-models", data),
+    "desktop/modelState": (data: unknown) =>
+      window.webContents.send("model-state", data),
     showTutorial: () => undefined,
     insertAtCursor: () => undefined,
     "vscode/openMoveRightMarkdown": () => undefined,
@@ -528,7 +529,7 @@ function createWindow() {
       ? {
           titleBarStyle: "hidden" as const,
           titleBarOverlay: {
-            color: palette.background,
+            color: palette.chrome,
             symbolColor: palette.text,
             height: 46,
           },
@@ -1030,6 +1031,19 @@ function createWindow() {
   });
   ipcMain.handle("logs:show", () => showLogsWindow());
   ipcMain.handle("settings:openConfig", () => shell.openPath(configPath()));
+  ipcMain.handle("config:read", () => ({
+    path: configPath(),
+    text: existsSync(configPath()) ? readFileSync(configPath(), "utf8") : "",
+  }));
+  ipcMain.handle("config:write", (_event, text: string) => {
+    try {
+      parseYaml(text);
+    } catch (error) {
+      return { ok: false, error: (error as Error).message };
+    }
+    writeFileSync(configPath(), text);
+    return { ok: true };
+  });
 
   // Shell panel + recipe launch (3E). Requests are validated and
   // confined in ShellRunManager; results/errors return as values so the

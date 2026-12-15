@@ -1,11 +1,21 @@
 import { createSelector } from "@reduxjs/toolkit";
+import {
+  SharedConfigSchema,
+  modifyAnyConfigWithSharedConfig,
+} from "core/config/sharedConfig";
+import { ModelRole } from "core/config/yaml-schema/browser";
+import { resolveAutoCompactSettings } from "core/util/compactionPolicy";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { IdeMessengerContext } from "../context/IdeMessenger";
 
 import { FromCoreProtocol } from "core/protocol";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
 import { RootState } from "../redux/store";
-import { setConfigLoading, setConfigResult } from "../redux/slices/configSlice";
+import {
+  setConfigLoading,
+  setConfigResult,
+  updateConfig,
+} from "../redux/slices/configSlice";
 import { setLastNonEditSessionEmpty } from "../redux/slices/editState";
 import { updateIndexingStatus } from "../redux/slices/indexingSlice";
 import {
@@ -38,18 +48,43 @@ import { setLocalStorage } from "../util/localStorage";
 import { migrateLocalStorage } from "../util/migrateLocalStorage";
 import { useWebviewListener } from "./useWebviewListener";
 
-const selectChatModelsPayload = createSelector(
+const desktopRoles = [
+  "chat",
+  "edit",
+  "apply",
+  "autocomplete",
+  "embed",
+] as const;
+
+const selectDesktopModelState = createSelector(
   [
-    (store: RootState) => store.config.config.modelsByRole.chat,
-    (store: RootState) => store.config.config.selectedModelByRole.chat?.title,
+    (store: RootState) => store.config.config.modelsByRole,
+    (store: RootState) => store.config.config.selectedModelByRole,
+    (store: RootState) => store.config.config.experimental,
+    (store: RootState) => store.profiles.profiles,
+    (store: RootState) => store.profiles.selectedProfileId,
   ],
-  (models, selected) => ({
-    models: models.map(({ title, provider, apiBase }) => ({
-      title,
-      provider,
-      apiBase,
-    })),
-    selected: selected ?? null,
+  (
+    modelsByRole,
+    selectedModelByRole,
+    experimental,
+    profiles,
+    selectedProfileId,
+  ) => ({
+    roles: Object.fromEntries(
+      desktopRoles.map((role) => [
+        role,
+        {
+          models: (modelsByRole[role] ?? []).map(
+            ({ title, provider, apiBase }) => ({ title, provider, apiBase }),
+          ),
+          selected: selectedModelByRole[role]?.title ?? null,
+        },
+      ]),
+    ),
+    autoCompact: resolveAutoCompactSettings(experimental),
+    profiles: (profiles ?? []).map(({ id, title }) => ({ id, title })),
+    selectedProfileId,
   }),
 );
 
@@ -66,7 +101,8 @@ function ParallelListeners() {
   );
   const hasDoneInitialConfigLoad = useRef(false);
   const selectedProfile = useAppSelector(selectSelectedProfile);
-  const chatModelsPayload = useAppSelector(selectChatModelsPayload);
+  const desktopModelState = useAppSelector(selectDesktopModelState);
+  const config = useAppSelector((store) => store.config.config);
 
   // Load symbols for chat on any session change
   const sessionId = useAppSelector((state) => state.session.id);
@@ -280,21 +316,57 @@ function ParallelListeners() {
   }, []);
 
   useEffect(() => {
-    ideMessenger.post("desktop/chatModels", chatModelsPayload);
-  }, [chatModelsPayload]);
+    ideMessenger.post("desktop/modelState", desktopModelState);
+  }, [desktopModelState]);
 
   useWebviewListener(
-    "desktop/selectChatModel",
-    async ({ title }) => {
+    "desktop/selectModel",
+    async ({ role, title }) => {
       await dispatch(
         updateSelectedModelByRole({
           selectedProfile,
-          role: "chat",
+          role: role as ModelRole,
           modelTitle: title,
         }),
       );
     },
     [selectedProfile],
+  );
+
+  useWebviewListener(
+    "desktop/selectProfile",
+    async ({ id }) => {
+      dispatch(setSelectedProfile(id));
+      ideMessenger.post("didChangeSelectedProfile", { id });
+    },
+    [],
+  );
+
+  useWebviewListener(
+    "desktop/updateSharedConfig",
+    async (sharedConfig) => {
+      dispatch(
+        updateConfig(
+          modifyAnyConfigWithSharedConfig(
+            config,
+            sharedConfig as SharedConfigSchema,
+          ),
+        ),
+      );
+      ideMessenger.post(
+        "config/updateSharedConfig",
+        sharedConfig as SharedConfigSchema,
+      );
+    },
+    [config],
+  );
+
+  useWebviewListener(
+    "desktop/newConfig",
+    async () => {
+      ideMessenger.post("config/newAssistantFile", undefined);
+    },
+    [],
   );
 
   return <></>;

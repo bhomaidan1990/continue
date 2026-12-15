@@ -50,7 +50,9 @@ contextBridge.exposeInMainWorld("desktop", {
   onCommand: on("command"),
   onOpenFile: on("open-file"),
   onApplyState: on("apply-state"),
-  onChatModels: on("chat-models"),
+  onModelState: on("model-state"),
+  readConfig: () => ipcRenderer.invoke("config:read"),
+  writeConfig: (text: string) => ipcRenderer.invoke("config:write", text),
   platform: process.platform,
   popupMenu: (label: string, x: number, y: number) =>
     ipcRenderer.send("menu:popup", label, x, y),

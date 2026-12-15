@@ -109,7 +109,9 @@ interface Desktop {
   onCommand(handler: (command: string) => void): void;
   onOpenFile(handler: (path: string) => void): void;
   onApplyState(handler: (state: ApplyState) => void): void;
-  onChatModels(handler: (state: ChatModels) => void): void;
+  onModelState(handler: (state: ModelState) => void): void;
+  readConfig(): Promise<{ path: string; text: string }>;
+  writeConfig(text: string): Promise<{ ok: boolean; error?: string }>;
   platform: string;
   popupMenu(label: string, x: number, y: number): void;
 }
@@ -428,7 +430,8 @@ async function closeReview(state: ApplyState) {
   }
 }
 
-const chevronIcon = '<svg viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" /></svg>';
+const chevronIcon =
+  '<svg aria-hidden="true" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" /></svg>';
 
 async function renderDir(dir: string, container: HTMLElement, depth: number) {
   const entries = await desktop.list(dir);
@@ -504,12 +507,237 @@ interface ChatModels {
   selected: string | null;
 }
 
+interface ModelState {
+  roles: Record<string, ChatModels>;
+  autoCompact: { enabled: boolean; thresholdPercent: number };
+  profiles: { id: string; title: string }[];
+  selectedProfileId: string | null;
+}
+
+let modelState: ModelState | undefined;
+
+function renderSettingsState() {
+  if (!modelState) {
+    return;
+  }
+  const profile = byId<HTMLSelectElement>("config-profile");
+  profile.replaceChildren(
+    ...modelState.profiles.map((p) =>
+      Object.assign(element("option", "", p.title), {
+        value: p.id,
+        selected: p.id === modelState!.selectedProfileId,
+      }),
+    ),
+    Object.assign(element("option", "", "+ New config..."), {
+      value: "__new__",
+    }),
+  );
+  for (const select of document.querySelectorAll<HTMLSelectElement>(
+    ".task-models select",
+  )) {
+    const role = modelState.roles[select.dataset.role!];
+    select.replaceChildren(
+      ...(role?.models.length
+        ? role.models.map((m) =>
+            Object.assign(element("option", "", m.title), {
+              value: m.title,
+              selected: m.title === role.selected,
+            }),
+          )
+        : [Object.assign(element("option", "", "Off"), { value: "" })]),
+    );
+    select.disabled = !role?.models.length;
+  }
+  const { enabled, thresholdPercent } = modelState.autoCompact;
+  byId("auto-compact").setAttribute("aria-checked", String(enabled));
+  byId<HTMLInputElement>("compact-threshold").value = String(thresholdPercent);
+  byId<HTMLInputElement>("compact-threshold").disabled = !enabled;
+  byId("compact-threshold-value").textContent = `${thresholdPercent}%`;
+}
+
+async function renderOllamaRow() {
+  const status = await desktop.ollamaStatus();
+  const { kind } = modelLocation("ollama", undefined, status.url);
+  const online = status.models !== null;
+  const row = byId("ollama-row");
+  const text = element("span", "provider-text");
+  text.append(
+    element(
+      "span",
+      "provider-name",
+      kind === "local" ? "Ollama" : `Ollama on ${new URL(status.url).host}`,
+    ),
+    element(
+      "span",
+      "muted",
+      online
+        ? `${status.url} · ${status.models!.length} model${status.models!.length === 1 ? "" : "s"}`
+        : status.url,
+    ),
+  );
+  const state = element("span", `server-status ${online ? "" : "off"}`);
+  state.append(
+    element("span", "dot"),
+    element(
+      "span",
+      "",
+      online ? (kind === "local" ? "Connected" : "Tunnel up") : "Offline",
+    ),
+  );
+  const test = element("button", "button secondary small", "Test");
+  test.onclick = () => void renderOllamaRow();
+  const edit = element("button", "button secondary small", "Edit");
+  edit.onclick = () => {
+    const box = byId("ollama-edit");
+    box.hidden = !box.hidden;
+  };
+  row.replaceChildren(
+    element(
+      "span",
+      `server-badge ${kind === "local" ? "local" : "ssh"}`,
+      kind === "local" ? "Local" : "SSH",
+    ),
+    text,
+    state,
+    test,
+    edit,
+  );
+}
+
+function applySettingsSearch(query: string) {
+  const q = query.trim().toLowerCase();
+  for (const el of document.querySelectorAll<HTMLElement>(
+    "#settings-form .setting-block, #settings-form .setting-row, #settings-form .task-models label",
+  )) {
+    el.classList.toggle(
+      "search-hidden",
+      !!q && !el.textContent!.toLowerCase().includes(q),
+    );
+  }
+  for (const block of document.querySelectorAll<HTMLElement>(
+    "#settings-form .setting-block",
+  )) {
+    if (q && block.textContent!.toLowerCase().includes(q)) {
+      block.classList.remove("search-hidden");
+    }
+  }
+}
+
+async function showYaml(on: boolean) {
+  byId("settings-yaml").hidden = !on;
+  byId("settings-form").hidden = on;
+  byId("settings-saved").hidden = on;
+  const toggle = byId("settings-yaml-toggle");
+  toggle.setAttribute("aria-pressed", String(on));
+  toggle.textContent = on ? "Edit as form" : "Edit as YAML";
+  if (on) {
+    const { path, text } = await desktop.readConfig();
+    byId("yaml-path").textContent = path;
+    byId<HTMLTextAreaElement>("yaml-text").value = text;
+    setYamlStatus(true);
+  }
+}
+
+function setYamlStatus(ok: boolean, error = "") {
+  const status = byId("yaml-status");
+  status.className = `pill ${ok ? "" : "bad"}`;
+  status.textContent = ok ? "Valid" : "Invalid";
+  status.title = error;
+}
+
+function wireSettingsPage() {
+  byId<HTMLSelectElement>("config-profile").onchange = (event) => {
+    const value = (event.target as HTMLSelectElement).value;
+    if (value === "__new__") {
+      desktop.sendToChat("desktop/newConfig", undefined);
+      renderSettingsState();
+      return;
+    }
+    desktop.sendToChat("desktop/selectProfile", { id: value });
+  };
+  for (const select of document.querySelectorAll<HTMLSelectElement>(
+    ".task-models select",
+  )) {
+    select.onchange = () => {
+      const roles =
+        select.dataset.role === "edit"
+          ? ["edit", "apply"]
+          : [select.dataset.role!];
+      for (const role of roles) {
+        desktop.sendToChat("desktop/selectModel", {
+          role,
+          title: select.value,
+        });
+      }
+    };
+  }
+  byId("auto-compact").onclick = () => {
+    const enabled =
+      byId("auto-compact").getAttribute("aria-checked") !== "true";
+    byId("auto-compact").setAttribute("aria-checked", String(enabled));
+    byId<HTMLInputElement>("compact-threshold").disabled = !enabled;
+    desktop.sendToChat("desktop/updateSharedConfig", {
+      autoCompactEnabled: enabled,
+    });
+  };
+  const threshold = byId<HTMLInputElement>("compact-threshold");
+  threshold.oninput = () => {
+    byId("compact-threshold-value").textContent = `${threshold.value}%`;
+  };
+  threshold.onchange = () =>
+    desktop.sendToChat("desktop/updateSharedConfig", {
+      autoCompactThresholdPercent: Number(threshold.value),
+    });
+  byId("server-add").onclick = () => {
+    const add = byId<HTMLDetailsElement>("provider-add");
+    add.open = true;
+    add.scrollIntoView({ block: "nearest" });
+  };
+  for (const button of document.querySelectorAll<HTMLButtonElement>(
+    "#settings-nav button",
+  )) {
+    button.onclick = () => {
+      if (button.dataset.configTab) {
+        closeOverlays();
+        desktop.sendToChat("navigateTo", {
+          path: `/config?tab=${button.dataset.configTab}`,
+        });
+        return;
+      }
+      void showYaml(false);
+      for (const other of document.querySelectorAll("#settings-nav button")) {
+        other.removeAttribute("aria-current");
+      }
+      button.setAttribute("aria-current", "true");
+      document
+        .querySelector(
+          `#settings-form [data-section="${button.dataset.section}"]`,
+        )
+        ?.scrollIntoView({ block: "start" });
+    };
+  }
+  byId<HTMLInputElement>("settings-search").oninput = (event) =>
+    applySettingsSearch((event.target as HTMLInputElement).value);
+  byId("settings-yaml-toggle").onclick = () =>
+    void showYaml(byId("settings-yaml").hidden === true);
+  byId<HTMLTextAreaElement>("yaml-text").oninput = () =>
+    byId("yaml-status").classList.add("subtle");
+  byId("yaml-save").onclick = async () => {
+    const result = await desktop.writeConfig(
+      byId<HTMLTextAreaElement>("yaml-text").value,
+    );
+    setYamlStatus(result.ok, result.error);
+  };
+  byId("settings-show-logs").onclick = () => void desktop.showLogs();
+  byId("settings-open-config").onclick = () => void desktop.openConfig();
+}
+
 const modelIcons = {
   local:
-    '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
-  ssh: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 9l2 2-2 2M11 13h4M8 20h8M12 16v4"/></svg>',
+    '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+  ssh: '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 9l2 2-2 2M11 13h4M8 20h8M12 16v4"/></svg>',
   cloud:
-    '<svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18z"/></svg>',
+    '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18z"/></svg>',
 };
 
 function modelLocation(
@@ -561,7 +789,10 @@ async function renderChatModels(state: ChatModels) {
       row.append(text);
       row.title = `${model.title} (${where})`;
       row.onclick = () =>
-        desktop.sendToChat("desktop/selectChatModel", { title: model.title });
+        desktop.sendToChat("desktop/selectModel", {
+          role: "chat",
+          title: model.title,
+        });
       return row;
     }),
   );
@@ -663,7 +894,7 @@ async function renderRecent() {
       const forget = element("button", "icon-button small forget");
       forget.title = "Remove from list";
       forget.innerHTML =
-        '<svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" /></svg>';
+        '<svg aria-hidden="true" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" /></svg>';
       forget.onclick = async () => {
         await desktop.forgetRecent(entry.path);
         await renderRecent();
@@ -688,7 +919,7 @@ function renderProjectTabs(state: ProjectState) {
       const close = element("button", "close");
       close.title = "Close folder";
       close.innerHTML =
-        '<svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>';
+        '<svg aria-hidden="true" viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>';
       close.onclick = (event) => {
         event.stopPropagation();
         const dirty = (
@@ -842,7 +1073,19 @@ async function renderProviders() {
         }
         await renderProviders();
       };
-      row.append(element("span", "dot ok"), text, key, edit, remove);
+      const host = provider.apiBase
+        ? new URL(provider.apiBase).host
+        : (providerLabels[provider.provider] ?? provider.provider);
+      text.lastElementChild!.textContent = `${host} · ${provider.models.join(", ")}`;
+      const status = element("span", "server-status");
+      status.append(element("span", "dot"), key);
+      row.append(
+        element("span", "server-badge cloud", "Cloud"),
+        text,
+        status,
+        edit,
+        remove,
+      );
       return row;
     }),
   );
@@ -949,9 +1192,15 @@ async function renderPlaintextSecrets() {
 
 async function openSettings() {
   setOverlay(byId("settings"));
+  void showYaml(false);
+  renderSettingsState();
   const info = await renderProviders();
   byId<HTMLInputElement>("ollama-url").value = info.ollamaUrl;
   byId("ollama-result").replaceChildren();
+  byId("settings-config-path").textContent = info.configPath;
+  byId("settings-saved-text").textContent =
+    `Saved automatically to ${info.configPath}`;
+  await renderOllamaRow();
 }
 
 function showOllamaResult(result: { url: string; models: string[] | null }) {
@@ -972,6 +1221,7 @@ function wireSettings() {
     showOllamaResult(result);
     await desktop.setOllama(urlInput.value);
     await refreshOllama();
+    await renderOllamaRow();
   };
   const kind = byId<HTMLSelectElement>("provider-kind");
   const base = byId<HTMLInputElement>("provider-base");
@@ -1364,7 +1614,12 @@ async function init() {
   byId("reject").onclick = () => settleReview(false);
 
   desktop.onOpenFile((path) => void openFile(path));
-  desktop.onChatModels((state) => void renderChatModels(state));
+  desktop.onModelState((state) => {
+    modelState = state;
+    void renderChatModels(state.roles.chat);
+    renderSettingsState();
+  });
+  wireSettingsPage();
   byId("models-add").onclick = () => void openSettings();
   if (desktop.platform === "win32") {
     document.body.classList.add("custom-titlebar");
