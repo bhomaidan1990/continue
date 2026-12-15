@@ -26,11 +26,11 @@
 
 ## Status summary
 
-| Area | Status | Evidence |
-|---|---|---|
-| P0 overall | IN PROGRESS | P0.1 audit-only workstream merged via [#58](https://github.com/bhomaidan1990/continue/pull/58), merge commit `fff788e1c8804388a74f501305a40befb24dc91e`. Formatting, Core checks, and Dependency security audit all completed successfully on the reviewed head in run [49658731991](https://github.com/bhomaidan1990/continue/actions/runs/49658731991). The merge was performed before Core checks completed, per explicit project-owner instruction; the subsequent result was PASS. No runtime tests were run because the PR is documentation-only. P0.4 is the sole active stream under owner-directed claim 7751551051 on PR #61. P0.3/#60 was paused by repository-owner reassignment in comment 7751550303; its partial implementation is preserved and its latest CI runs were still in progress when checked. P0.2 and P0.5–P0.8 remain released/TODO or dependency-gated. |
-| P1 plugins | NOT STARTED / deferred until P0 contracts stabilize | None |
-| P2 A2A / marketplace | NOT STARTED / deferred | None |
+| Area                 | Status                                              | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P0 overall           | IN PROGRESS                                         | P0.1 audit-only workstream merged via [#58](https://github.com/bhomaidan1990/continue/pull/58), merge commit `fff788e1c8804388a74f501305a40befb24dc91e`. Formatting, Core checks, and Dependency security audit all completed successfully on the reviewed head in run [49658731991](https://github.com/bhomaidan1990/continue/actions/runs/49658731991). The merge was performed before Core checks completed, per explicit project-owner instruction; the subsequent result was PASS. No runtime tests were run because the PR is documentation-only. P0.4 is the sole active stream under owner-directed claim 7751551051 on PR #61. P0.3/#60 was paused by repository-owner reassignment in comment 7751550303; its partial implementation is preserved and its latest CI runs were still in progress when checked. P0.2 and P0.5–P0.8 remain released/TODO or dependency-gated. |
+| P1 plugins           | NOT STARTED / deferred until P0 contracts stabilize | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| P2 A2A / marketplace | NOT STARTED / deferred                              | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 ## P0 — Standards compatibility and coherent discovery
 
@@ -50,6 +50,7 @@
   - Acceptance: PR diff is documentation-only and review confirms scope.
 
 **Evidence / notes**
+
 - PR: [#58](https://github.com/bhomaidan1990/continue/pull/58) — merged.
 - Merge commit: `fff788e1c8804388a74f501305a40befb24dc91e`; reviewed head: `80dc951b2a17920400cbea272ac482b2ebb00af2`.
 - Files: `docs/architecture/agent-workstreams/p0-01-audit.md`; `docs/architecture/capability-platform-audit.md`.
@@ -58,47 +59,49 @@
 
 ### P0.2 — Lightweight capability metadata and discovery contracts
 
-- [ ] **NOT STARTED** — Define stable capability identity, kind, source, scope, provenance, and status metadata.
+- [x] **COMPLETE** — Define stable capability identity, kind, source, scope, provenance, and status metadata.
   - Acceptance: typed contract is documented and validated; no universal execution abstraction is imposed.
-- [ ] **NOT STARTED** — Implement or extend discovery/list/filter/validation APIs where needed.
+- [x] **COMPLETE** — Implement or extend discovery/list/filter/validation APIs where needed.
   - Acceptance: existing registries/loaders remain the source of truth where sufficient; duplicate registries are avoided.
-- [ ] **NOT STARTED** — Define deterministic collision and precedence behavior.
+- [x] **COMPLETE** — Define deterministic collision and precedence behavior.
   - Acceptance: duplicates are surfaced and resolution is deterministic and tested.
-- [ ] **NOT STARTED** — Add cache invalidation for relevant file/config/server changes.
+- [x] **COMPLETE** — Add cache invalidation for relevant file/config/server changes.
   - Acceptance: stale capabilities are not retained after supported change events.
-- [ ] **NOT STARTED** — Add unit and contract tests.
+- [x] **COMPLETE** — Add unit and contract tests.
   - Acceptance: positive, invalid, duplicate, scope, and invalidation cases are covered.
 
 **Evidence / notes**
-- PR: #59 (draft, not merged)
-- Commit: 7955d1c85 + e61d609e4 + 40b35d5d9 (head)
+
+- PR: #59 MERGED, merge commit 6929a80b79cdafff35459448725405c041b4cc70
+- Commit: squashed 4bd8c3f79 + 8964dc317 (Grok discovery, tree identical to 66e64cb01)
 - Files: core/capabilities/{types,registry,adapters,index}.ts, capabilities.vitest.ts, README.md
-- Tests / CI: claim 7750136791; vitest capabilities 22/22 PASS, core tsc PASS; CI run 49651110486 Formatting/Core/Audit PASS, package linux/windows in progress at record time
-- Notes: released pending review/merge by Belal, not DONE; Grok discovery entry points integrated adapted at 66e64cb01 (comment 7750946989), capabilities 25/25, CI Formatting/Core/Audit PASS package in progress at record time
+- Tests / CI: capabilities 25/25, core tsc PASS; CI on 8964dc317 all PASS (Formatting/Core/Audit/Version/Package linux+windows, release skipped)
+- Notes: DONE. Review 7751487379 non-blocking: no production consumer yet (P0.7), skill source inference, registry size.
 
 ### P0.3 — Agent Skills compatibility
 
-- [~] **IN PROGRESS** — Extend the existing Skills loader to the verified Agent Skills specification.
+- [x] **COMPLETE** — Extend the existing Skills loader to the verified Agent Skills specification.
   - Acceptance: existing Continue Skills behavior remains compatible; no parallel loader is introduced.
-- [~] **IN PROGRESS** — Implement and test agreed project/user discovery locations.
+- [x] **COMPLETE** — Implement and test agreed project/user discovery locations.
   - Acceptance: supported locations are documented and deterministic; unsupported locations are not implied.
-- [~] **IN PROGRESS** — Validate required and supported optional frontmatter while preserving unknown metadata.
+- [x] **COMPLETE** — Validate required and supported optional frontmatter while preserving unknown metadata.
   - Acceptance: malformed metadata reports actionable errors; valid metadata round-trips/preserves fields.
-- [~] **IN PROGRESS** — Implement progressive disclosure and safe resource resolution.
+- [x] **COMPLETE** — Implement progressive disclosure and safe resource resolution.
   - Acceptance: resource paths cannot escape the Skill directory; content loads on demand.
-- [~] **IN PROGRESS** — Ensure Skills do not auto-execute scripts or grant permissions.
+- [x] **COMPLETE** — Ensure Skills do not auto-execute scripts or grant permissions.
   - Acceptance: tool use remains governed by existing authorization; security regression tests pass.
-- [~] **IN PROGRESS** — Verify Recipes remain a separate explicit workflow abstraction.
+- [x] **COMPLETE** — Verify Recipes remain a separate explicit workflow abstraction.
   - Acceptance: loading a Skill never implicitly launches a Recipe; existing Recipe flows pass.
-- [~] **IN PROGRESS** — Add spec/compatibility/security fixtures and tests.
+- [x] **COMPLETE** — Add spec/compatibility/security fixtures and tests.
   - Acceptance: valid, malformed, duplicate, nested-resource, traversal, and scope cases are covered.
 
 **Evidence / notes**
-- PR: #60 (draft, not merged)
-- Commit: 4fd8dafb4 + 44b5a1585 (head)
+
+- PR: #60 MERGED, merge commit f60c7ffdd7cf064d05661113e7de64e6cd94523a
+- Commit: squashed cfcddcf1b + ccda69004 (tree identical to 44b5a1585)
 - Files: core/config/markdown/loadMarkdownSkills.ts (+vitest), core/index.d.ts, core/tools/{definitions,implementations}/readSkill.ts
 - Tests / CI: loadMarkdownSkills vitest 33/33 PASS; config/markdown+recipes 58/58 PASS; core tsc PASS; Prettier PASS; CI run 49653151065 ALL PASS (Formatting/Core/Audit/Version/Package linux+windows, release skipped)
-- Notes: P0.3 resumed under claim 7751016146 and was subsequently paused by repository-owner reassignment to P0.4 (comment 7751550303). Current preserved head `ccda690041487a7e7ab950c34faa242bd3bf0f94`; CI runs 49660323325 (CI) and 49660323338 (Desktop package and release) were in progress at the time of reassignment. Latest review comment 7751536654 records non-blocking follow-ups: diagnostics UI, watcher/invalidation strategy, release note for stricter Skill-name validation, and a resource-size cap. No completion or merge is claimed.
+- Notes: DONE. Review 7751536654 non-blocking follow-ups: diagnostics UI, watcher/invalidation, release note for stricter name validation, resource-size cap. CI on ccda69004 all PASS (Formatting/Core/Audit/Version/Package linux+windows).
 
 ### P0.4 — AGENTS.md discovery and rule resolution
 
@@ -118,6 +121,7 @@
   - Acceptance: tests confirm tool permissions and terminal/file policies remain authoritative.
 
 **Evidence / notes**
+
 - PR: [#61](https://github.com/bhomaidan1990/continue/pull/61), draft
 - Claim: comment 7751551051; owner-directed single-stream assignment
 - Commit: implementation not yet pushed
@@ -139,6 +143,7 @@
   - Acceptance: existing configurations load with documented behavior.
 
 **Evidence / notes**
+
 - PR:
 - Commit:
 - Files:
@@ -161,6 +166,7 @@
   - Acceptance: trust, OAuth, lifecycle, protocol, and tool authorization cases pass.
 
 **Evidence / notes**
+
 - PR:
 - Commit:
 - Files:
@@ -183,6 +189,7 @@
   - Acceptance: built-in/MCP tool behavior and existing RAG workflows pass.
 
 **Evidence / notes**
+
 - PR:
 - Commit:
 - Files:
@@ -205,6 +212,7 @@
   - Acceptance: all P0 acceptance criteria are met and evidence is linked.
 
 **Evidence / notes**
+
 - PR:
 - Commit:
 - Files:
@@ -229,6 +237,7 @@ Do not start until P0 contracts are stable and there is a concrete product need.
   - Acceptance: UI reflects actual provenance, permissions, and state.
 
 **Evidence / notes**
+
 - Decision / rationale to start:
 - PR:
 - Commit:
@@ -248,6 +257,7 @@ Do not start until P0 contracts are stable and there is a concrete product need.
   - Acceptance: trust, provenance, version pinning, review, and rollback are designed.
 
 **Evidence / notes**
+
 - Decision / rationale to start:
 - PR:
 - Commit:
@@ -267,11 +277,10 @@ Do not start until P0 contracts are stable and there is a concrete product need.
 
 ## Change log
 
-| Date (UTC) | Change | PR / commit | Updated by |
-|---|---|---|---|
-| 2026-12-15 | Initial checklist created; all implementation items remain not started. | Planning PR | AI agent |
+| Date (UTC) | Change                                                                                                                                   | PR / commit                                  | Updated by                                               |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | -------------------------------------------------------- |
+| 2026-12-15 | Initial checklist created; all implementation items remain not started.                                                                  | Planning PR                                  | AI agent                                                 |
 | 2026-12-15 | P0.2–P0.8 claimed by Muse orchestrator; P0.1 audit deliverable committed and remains IN PROGRESS pending final Formatting CI and review. | #58 commit `fc8a0c2`; #59–#65 claim comments | ChatGPT master orchestrator / Muse orchestrator cea33e92 |
-
 
 | 2026-12-15 | Owner correction: one stream at a time; P0.2-P0.8 released to TODO, only P0.1 IN PROGRESS. | Release comments above | Muse cea33e92 |
 
@@ -279,15 +288,15 @@ Do not start until P0 contracts are stable and there is a concrete product need.
 
 **Primary entry point:** [PR #57 — Capability Platform Modernization Plan](https://github.com/bhomaidan1990/continue/pull/57). Agents must read its plan and this checklist. This table maps the implementation ledger to the draft workstream PRs.
 
-| Checklist section | Child PR | Status at creation | Agent coordination |
-|---|---|---|---|
-| P0.1 Audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | DONE | Merged as `fff788e1c8804388a74f501305a40befb24dc91e`; formatting/security audit passed; Core checks were still running at merge by explicit owner decision |
-| P0.2 Capability metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | NOT STARTED | Released 7750539838 pending review; head 40b35d5d9 preserved |
-| P0.3 Agent Skills | [#60](https://github.com/bhomaidan1990/continue/pull/60) | PAUSED (partial work preserved; no active owner) | Owner-directed pause/release 7751550303; head `ccda690041487a7e7ab950c34faa242bd3bf0f94`; CI runs 49660323325/49660323338 were still running; re-claim only after P0.4 releases |
-| P0.5 MCP adapter | [#62](https://github.com/bhomaidan1990/continue/pull/62) | NOT STARTED | Released 7750028273; partial 1b7db0ede preserved |
-| P0.6 MCP features/security | [#63](https://github.com/bhomaidan1990/continue/pull/63) | NOT STARTED | Released 7750029480; recon only |
-| P0.7 Tools/context | [#64](https://github.com/bhomaidan1990/continue/pull/64) | NOT STARTED | Released 7750030627; recon only |
-| P0.8 Integration/release gates | [#65](https://github.com/bhomaidan1990/continue/pull/65) | NOT STARTED | Released 7750031678; strategy only |
+| Checklist section                  | Child PR                                                 | Status at creation | Agent coordination                                                                                                                                         |
+| ---------------------------------- | -------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0.1 Audit                         | [#58](https://github.com/bhomaidan1990/continue/pull/58) | DONE               | Merged as `fff788e1c8804388a74f501305a40befb24dc91e`; formatting/security audit passed; Core checks were still running at merge by explicit owner decision |
+| P0.2 Capability metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | DONE               | Merged 6929a80b7; CI all PASS                                                                                                                              |
+| P0.3 Agent Skills                  | [#60](https://github.com/bhomaidan1990/continue/pull/60) | DONE               | Merged f60c7ffdd; CI all PASS                                                                                                                              |
+| P0.5 MCP adapter                   | [#62](https://github.com/bhomaidan1990/continue/pull/62) | NOT STARTED        | Released 7750028273; partial 1b7db0ede preserved                                                                                                           |
+| P0.6 MCP features/security         | [#63](https://github.com/bhomaidan1990/continue/pull/63) | NOT STARTED        | Released 7750029480; recon only                                                                                                                            |
+| P0.7 Tools/context                 | [#64](https://github.com/bhomaidan1990/continue/pull/64) | NOT STARTED        | Released 7750030627; recon only                                                                                                                            |
+| P0.8 Integration/release gates     | [#65](https://github.com/bhomaidan1990/continue/pull/65) | NOT STARTED        | Released 7750031678; strategy only                                                                                                                         |
 
 ### Multi-agent checklist rules
 
@@ -300,40 +309,36 @@ Do not start until P0 contracts are stable and there is a concrete product need.
 - One agent owns each child PR. Shared interfaces and overlapping files must be coordinated in child PR discussions before implementation to prevent conflicting edits.
 - The primary orchestrator keeps the child PR map synchronized with actual PR state and updates this checklist in the same change that records progress.
 
-
 ## Multi-agent execution board and exclusive ownership (mandatory)
 
 This board is the operational control for parallel work. The detailed acceptance checkboxes above remain the authoritative task-level checklist; this board summarizes each workstream's current lane. Update both in the same coordination change.
 
 ### TODO — NOT STARTED
 
-| Workstream | Sole owner PR | Status | May start when |
-|---|---:|---|---|
-| P0.2 Metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | NOT STARTED (released, pending review) | Released 7750539838; head 40b35d5d9 evidence preserved |
-| P0.5 MCP adapter | [#62](https://github.com/bhomaidan1990/continue/pull/62) | NOT STARTED (released) | Sequentially; partial 1b7db0ede |
-| P0.6 MCP features | [#63](https://github.com/bhomaidan1990/continue/pull/63) | NOT STARTED (released) | After P0.5 |
-| P0.7 Tools/context | [#64](https://github.com/bhomaidan1990/continue/pull/64) | NOT STARTED (released) | After P0.2/P0.5/P0.6 |
-| P0.8 Integration | [#65](https://github.com/bhomaidan1990/continue/pull/65) | NOT STARTED (released) | After P0.3-P0.7 |
+| Workstream         |                                            Sole owner PR | Status                 | May start when                  |
+| ------------------ | -------------------------------------------------------: | ---------------------- | ------------------------------- |
+| P0.5 MCP adapter   | [#62](https://github.com/bhomaidan1990/continue/pull/62) | NOT STARTED (released) | Sequentially; partial 1b7db0ede |
+| P0.6 MCP features  | [#63](https://github.com/bhomaidan1990/continue/pull/63) | NOT STARTED (released) | After P0.5                      |
+| P0.7 Tools/context | [#64](https://github.com/bhomaidan1990/continue/pull/64) | NOT STARTED (released) | After P0.2/P0.5/P0.6            |
+| P0.8 Integration   | [#65](https://github.com/bhomaidan1990/continue/pull/65) | NOT STARTED (released) | After P0.3-P0.7                 |
 
 ### IN PROGRESS
 
-| Workstream | Sole owner PR | Active scope / files | Blockers / coordination |
-|---|---:|---|---|
+| Workstream           |                                            Sole owner PR | Active scope / files                                                                                                                                                  | Blockers / coordination                                                                                                                                                       |
+| -------------------- | -------------------------------------------------------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | P0.4 AGENTS.md/rules | [#61](https://github.com/bhomaidan1990/continue/pull/61) | Owner-directed claim 7751551051; existing core/config rule loader, target-file scoped resolution, multi-root isolation, watcher/cache invalidation, regression tests. | Sole active stream by repository-owner instruction. #59 is unmerged; no capability metadata contract changes are planned. P0.3/#60 is paused; preserve its head and CI state. |
-
-
 
 ### PAUSED — partial work preserved, no active owner
 
 | Workstream | Sole owner PR | Status | Resume condition |
-|---|---:|---|---|
-| P0.3 Agent Skills | [#60](https://github.com/bhomaidan1990/continue/pull/60) | Paused by owner-directed reassignment; partial implementation preserved at `ccda690041487a7e7ab950c34faa242bd3bf0f94`. | Resume only after P0.4 owner posts explicit handoff/release and orchestrator re-claims. CI runs 49660323325/49660323338 were in progress at pause. |
-
+| ---------- | ------------: | ------ | ---------------- |
 
 ### DONE
 
-| Workstream | Sole owner PR | Merged implementation / commit | Evidence |
-|---|---:|---|---|
+| Workstream              |                                            Sole owner PR | Merged implementation / commit             | Evidence                                                                                                                                  |
+| ----------------------- | -------------------------------------------------------: | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| P0.2 Metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | merge `6929a80b7`                          | CI all PASS on 8964dc317; capabilities 25/25; review 7751487379                                                                           |
+| P0.3 Agent Skills       | [#60](https://github.com/bhomaidan1990/continue/pull/60) | merge `f60c7ffdd`                          | CI all PASS on ccda69004; skills 33/33; review 7751536654                                                                                 |
 | P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | `fff788e1c8804388a74f501305a40befb24dc91e` | Documentation-only audit merged; Formatting and Dependency security audit passed; Core checks were pending at merge by owner instruction. |
 
 ### Exclusive ownership and claim protocol — do not bypass
