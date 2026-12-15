@@ -14,13 +14,14 @@ export interface PendingFileChanges {
  */
 export function groupPendingFileChanges(
   applyStates: ApplyState[],
+  includeClosed = false,
 ): PendingFileChanges[] {
   const grouped = new Map<string, ApplyState[]>();
 
   for (const applyState of applyStates) {
     if (
       !applyState.filepath ||
-      applyState.status === "closed" ||
+      (!includeClosed && applyState.status === "closed") ||
       applyState.status === undefined
     ) {
       continue;
@@ -57,9 +58,13 @@ export function getReviewableApplyStates(
 export function groupConversationFileChanges(
   applyStates: ApplyState[],
   toolCallStates: ToolCallState[],
+  includeClosed = false,
 ): PendingFileChanges[] {
   const grouped = new Map(
-    groupPendingFileChanges(applyStates).map((file) => [file.filepath, file]),
+    groupPendingFileChanges(applyStates, includeClosed).map((file) => [
+      file.filepath,
+      file,
+    ]),
   );
 
   for (const toolCallState of toolCallStates) {

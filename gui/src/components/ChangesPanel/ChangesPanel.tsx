@@ -40,8 +40,9 @@ function Stats({ file }: { file: PendingFileChanges }) {
   }
   return (
     <span className="whitespace-nowrap font-mono text-xs">
-      <span className="text-success">+{added}</span>{" "}
-      <span className="text-error">-{removed}</span>
+      {added > 0 && <span className="text-success">+{added}</span>}
+      {added > 0 && removed > 0 && " "}
+      {removed > 0 && <span className="text-error">-{removed}</span>}
     </span>
   );
 }
@@ -60,7 +61,7 @@ export function EditedFilesCard() {
     [history],
   );
   const files = useMemo(
-    () => groupConversationFileChanges(applyStates, historyToolCalls),
+    () => groupConversationFileChanges(applyStates, historyToolCalls, true),
     [applyStates, historyToolCalls],
   );
   if (files.length === 0) {
@@ -99,6 +100,25 @@ export function EditedFilesCard() {
               {getUriPathBasename(file.filepath)}
             </span>
             <Stats file={file} />
+            {reviewable.length === 0 &&
+              file.applyStates.length > 0 &&
+              file.applyStates.every((state) => state.status === "closed") && (
+                <span className="text-xs text-description">
+                  {file.applyStates.some(
+                    (state) => state.txOutcome === "applied",
+                  ) &&
+                  file.applyStates.some(
+                    (state) => state.txOutcome && state.txOutcome !== "applied",
+                  )
+                    ? "accepted · rejected"
+                    : file.applyStates.some(
+                          (state) =>
+                            state.txOutcome && state.txOutcome !== "applied",
+                        )
+                      ? "rejected"
+                      : "accepted"}
+                </span>
+              )}
             {reviewable.length > 0 && (
               <AcceptRejectDiffButtons
                 applyStates={reviewable}
@@ -220,8 +240,13 @@ export function ChangesPanel({
           </span>
           {(totals.added > 0 || totals.removed > 0) && (
             <span className="font-mono text-xs">
-              <span className="text-success">+{totals.added}</span>{" "}
-              <span className="text-error">-{totals.removed}</span>
+              {totals.added > 0 && (
+                <span className="text-success">+{totals.added}</span>
+              )}
+              {totals.added > 0 && totals.removed > 0 && " "}
+              {totals.removed > 0 && (
+                <span className="text-error">-{totals.removed}</span>
+              )}
             </span>
           )}
           <span className="flex-1" />
@@ -246,7 +271,7 @@ export function ChangesPanel({
             <div
               role="tablist"
               aria-label="Changed files"
-              className="flex flex-wrap gap-x-4 gap-y-1 border-0 border-b border-solid border-vsc-input-border px-3.5 pt-2"
+              className="flex flex-wrap gap-x-4 gap-y-1 overflow-x-auto border-0 border-b border-solid border-vsc-input-border px-4 pt-2"
             >
               {files.map((file) => (
                 <button
@@ -257,7 +282,7 @@ export function ChangesPanel({
                   title={file.filepath}
                   onClick={() => setActiveFile(file.filepath)}
                   onDoubleClick={() => void openFile(file.filepath)}
-                  className={`flex items-center gap-1.5 border-0 border-b-2 border-solid bg-transparent px-0 pb-2 font-mono text-xs ${
+                  className={`flex items-center gap-1.5 whitespace-nowrap border-0 border-b-2 border-solid bg-transparent px-0.5 pb-2 font-mono text-xs ${
                     file.filepath === active?.filepath
                       ? "border-[#7c8cff] text-foreground"
                       : "border-transparent text-description hover:text-foreground"
@@ -270,7 +295,11 @@ export function ChangesPanel({
             </div>
             {active && (
               <div className="truncate px-3.5 py-2 font-mono text-xs text-description">
-                {active.filepath.replace(/^file:\/\//, "")}
+                {active.filepath
+                  .replace(/^file:\/\//, "")
+                  .split("/")
+                  .slice(-2)
+                  .join("/")}
               </div>
             )}
             <div className="min-h-0 flex-1 overflow-auto pb-4 font-mono text-xs leading-5">
@@ -278,7 +307,7 @@ export function ChangesPanel({
                 trimDiffContext(activeLines).map((line, index) => (
                   <div
                     key={index}
-                    className={`flex whitespace-pre ${
+                    className={`flex whitespace-pre-wrap ${
                       line.kind === "added"
                         ? "bg-[#12251d]"
                         : line.kind === "removed"
@@ -304,7 +333,9 @@ export function ChangesPanel({
                           ? "-"
                           : " "}
                     </span>
-                    <span className="min-w-0">{line.text || " "}</span>
+                    <span className="min-w-0 break-all">
+                      {line.text || " "}
+                    </span>
                   </div>
                 ))
               ) : (

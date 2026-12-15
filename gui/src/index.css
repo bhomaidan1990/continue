@@ -151,13 +151,17 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 0 4px 8px;
+  margin: 0 16px 8px;
+  min-width: 0;
+  max-width: calc(100% - 32px);
+  box-sizing: border-box;
   padding: 4px 2px;
   font-size: 12.5px;
   color: var(--vscode-descriptionForeground, #8b93a7);
 }
 .agent-activity-track {
-  flex: 0 0 150px;
+  flex: 0 1 150px;
+  min-width: 40px;
   height: 3px;
   border-radius: 999px;
   background: var(--vscode-panel-border, #262c38);

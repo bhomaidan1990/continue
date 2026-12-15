@@ -198,11 +198,15 @@ export function LumpToolbar() {
   }
 
   if (pendingToolCalls.length > 0) {
-    return <PendingToolCallToolbar />;
+    // Desktop design: Deny / Allow once render inline in the tool row
+    // (ToolCallDiv); keyboard shortcuts above still apply.
+    return isDesktopShell() ? null : <PendingToolCallToolbar />;
   }
 
   if (pendingApplyStates.length > 0) {
-    return (
+    // Desktop design: edit review lives in the Edited card + Changes
+    // panel, not a composer toolbar.
+    return isDesktopShell() ? null : (
       <PendingApplyStatesToolbar pendingApplyStates={pendingApplyStates} />
     );
   }

@@ -67,7 +67,7 @@ export default function AcceptRejectAllButtons({
     const labeled = variant === "labeled";
     return (
       <div
-        className="flex flex-row items-center gap-2"
+        className={`flex flex-row items-center gap-2 ${labeled ? "" : "flex-row-reverse"}`}
         data-testid={
           testIdPrefix
             ? `${testIdPrefix}-accept-reject-all-buttons`
@@ -80,7 +80,7 @@ export default function AcceptRejectAllButtons({
           title={labeled ? "Reject all" : "Reject"}
           className={
             labeled
-              ? "cursor-pointer rounded-lg border border-solid border-[#f26d6d55] bg-transparent px-3 py-1 text-[13px] text-error hover:brightness-125"
+              ? "cursor-pointer whitespace-nowrap rounded-lg border border-solid border-[#f26d6d55] bg-transparent px-2.5 py-1 text-[13px] text-error hover:brightness-125"
               : "flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-solid border-[#f26d6d55] bg-[#2a1418] text-error hover:brightness-125"
           }
           onClick={() => handleAcceptOrReject("rejectDiff")}
@@ -98,7 +98,7 @@ export default function AcceptRejectAllButtons({
           title={labeled ? "Accept all" : "Accept"}
           className={
             labeled
-              ? "cursor-pointer rounded-lg border-none bg-[#1f9d63] px-3 py-1 text-[13px] font-medium text-white hover:brightness-110"
+              ? "cursor-pointer whitespace-nowrap rounded-lg border-none bg-[#1f9d63] px-2.5 py-1 text-[13px] font-medium text-white hover:brightness-110"
               : "flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-solid border-[#3ecf8e55] bg-[#12251d] text-success hover:brightness-125"
           }
           onClick={() => handleAcceptOrReject("acceptDiff")}

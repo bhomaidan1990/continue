@@ -437,9 +437,17 @@ export function UnifiedTerminalCommand({
   }, [command, output, hasOutput]);
 
   if (isDesktopShell()) {
+    // Design page 2: the inset keeps the first lines (e.g. npm warn)
+    // and the last lines (e.g. "added N packages"), with the middle
+    // behind "Show full log" — a plain tail would hide the warning.
+    const allLines = processedTerminalContent.fullContent.split("\n");
     const logText = outputExpanded
       ? processedTerminalContent.fullContent
-      : processedTerminalContent.limitedContent;
+      : processedTerminalContent.isLimited
+        ? [...allLines.slice(0, 2), "…", ...allLines.slice(-displayLines)].join(
+            "\n",
+          )
+        : processedTerminalContent.limitedContent;
     return (
       <div data-testid="terminal-container" className="py-1">
         <div className="flex min-w-0 items-center gap-2 text-[13px]">

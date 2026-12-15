@@ -81,6 +81,25 @@ describe("Changes panel grouping", () => {
     ]);
   });
 
+  it("can include settled edits for the Edited card history", () => {
+    const states: ApplyState[] = [
+      {
+        streamId: "a",
+        filepath: "/w/a.ts",
+        status: "closed",
+        numDiffs: 1,
+        txOutcome: "applied",
+      },
+      { streamId: "b", filepath: "/w/b.ts", status: "done", numDiffs: 1 },
+    ];
+    expect(
+      groupConversationFileChanges(states, []).map((f) => f.filepath),
+    ).toEqual(["/w/b.ts"]);
+    expect(
+      groupConversationFileChanges(states, [], true).map((f) => f.filepath),
+    ).toEqual(["/w/a.ts", "/w/b.ts"]);
+  });
+
   it("exposes only completed diffs to accept/reject controls", () => {
     const states: ApplyState[] = [
       { streamId: "done", filepath: "a.ts", status: "done" },

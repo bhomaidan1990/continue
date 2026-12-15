@@ -314,6 +314,9 @@ async function openFile(path: string) {
   }
   setEditorVisible(true);
   activate(tab);
+  if (review) {
+    renderReview();
+  }
 }
 
 async function saveActive() {
@@ -357,6 +360,15 @@ function renderReview() {
     return;
   }
   const state = review;
+  // Design: edit review lives in the chat Edited card + Changes panel.
+  // Do not auto-open the editor pane over them; only show the Monaco
+  // diff when the user already has the editor open (or opens a file,
+  // see openFile). The queue still tracks every pending transaction.
+  if (app.classList.contains("no-editor")) {
+    reviewBar.hidden = true;
+    renderTabs();
+    return;
+  }
   const path = toRelative(state.filepath ?? "");
   editor?.dispose();
   editor = undefined;

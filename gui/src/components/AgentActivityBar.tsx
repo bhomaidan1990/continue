@@ -124,7 +124,9 @@ export function AgentActivityBar({
 
   return (
     <div
-      className={`agent-activity-bar${needsUser ? "needs-user" : ""}`}
+      className={
+        needsUser ? "agent-activity-bar needs-user" : "agent-activity-bar"
+      }
       data-testid="agent-activity-bar"
       role="progressbar"
       aria-valuemin={0}

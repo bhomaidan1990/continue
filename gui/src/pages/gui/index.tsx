@@ -25,7 +25,7 @@ export default function GUI() {
       </aside>
       <main
         data-testid="chat-main"
-        className="no-scrollbar flex min-h-0 flex-1 flex-col"
+        className="no-scrollbar flex min-h-0 min-w-0 flex-1 flex-col"
       >
         <Chat />
       </main>

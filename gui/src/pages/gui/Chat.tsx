@@ -531,27 +531,47 @@ export function Chat() {
       >
         <DeprecationBanner dismissable={true} />
         {highlights}
-        {history
-          .filter((item) => item.message.role !== "system")
-          .map((item, index: number) => (
-            <div
-              key={item.message.id}
-              style={{
-                minHeight: index === history.length - 1 ? "200px" : 0,
-              }}
-            >
-              <ErrorBoundary
-                FallbackComponent={fallbackRender}
-                onReset={() => {
-                  dispatch(newSession());
-                }}
-              >
-                {renderChatHistoryItem(item, index)}
-              </ErrorBoundary>
-              {index === history.length - 1 && <InlineErrorMessage />}
-            </div>
-          ))}
-        {desktop && history.length > 0 && <EditedFilesCard />}
+        {(() => {
+          const visible = history.filter(
+            (item) => item.message.role !== "system",
+          );
+          const last = visible[visible.length - 1];
+          // Design page 1: Edited card sits between tool rows and the
+          // final assistant reply, not below it.
+          const editedBeforeLast =
+            desktop &&
+            last?.message.role === "assistant" &&
+            !last.toolCallStates?.length;
+          return (
+            <>
+              {visible.map((item, index: number) => (
+                <div key={item.message.id}>
+                  {editedBeforeLast && index === visible.length - 1 && (
+                    <EditedFilesCard />
+                  )}
+                  <div
+                    style={{
+                      minHeight: index === history.length - 1 ? "200px" : 0,
+                    }}
+                  >
+                    <ErrorBoundary
+                      FallbackComponent={fallbackRender}
+                      onReset={() => {
+                        dispatch(newSession());
+                      }}
+                    >
+                      {renderChatHistoryItem(item, index)}
+                    </ErrorBoundary>
+                    {index === history.length - 1 && <InlineErrorMessage />}
+                  </div>
+                </div>
+              ))}
+              {desktop && history.length > 0 && !editedBeforeLast && (
+                <EditedFilesCard />
+              )}
+            </>
+          );
+        })()}
       </StepsDiv>
       <div className="relative mx-auto w-full max-w-[808px] shrink-0">
         <SubagentPanel />

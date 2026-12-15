@@ -871,6 +871,12 @@ export const sessionSlice = createSlice({
         applyState.fileContent = payload.fileContent ?? applyState.fileContent;
         applyState.originalFileContent =
           payload.originalFileContent ?? applyState.originalFileContent;
+        applyState.toolCallId = payload.toolCallId ?? applyState.toolCallId;
+        applyState.txId = payload.txId ?? applyState.txId;
+        applyState.txStatus = payload.txStatus ?? applyState.txStatus;
+        applyState.txOutcome = payload.txOutcome ?? applyState.txOutcome;
+        applyState.kind = payload.kind ?? applyState.kind;
+        applyState.restored = payload.restored ?? applyState.restored;
       }
 
       if (payload.status === "done") {
