@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   access,
   chmod,
@@ -11,7 +11,6 @@ import {
   unlink,
 } from "node:fs/promises";
 import { dirname } from "node:path";
-import { hostname, userInfo } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { rgPath } from "@vscode/ripgrep";
@@ -22,6 +21,8 @@ import {
 } from "core/indexing/ignore";
 import { SENSITIVE_PATH_EXPLANATION } from "core/security/sensitivePaths";
 import FileSystemIde from "core/util/filesystem";
+
+import { getOrCreateInstallationId } from "../security/installationId";
 
 import {
   executeArgv,
@@ -188,12 +189,14 @@ export class NodeIde extends FileSystemIde {
     });
   }
 
-  getUniqueId(): Promise<string> {
-    return Promise.resolve(
-      createHash("sha256")
-        .update(`${hostname()}:${userInfo().username}`)
-        .digest("hex"),
-    );
+  async getUniqueId(): Promise<string> {
+    const userDataDir = process.env.CONTINUE_USER_DATA_DIR;
+    if (!userDataDir) {
+      throw new Error(
+        "CONTINUE_USER_DATA_DIR is required for installation identity",
+      );
+    }
+    return getOrCreateInstallationId(userDataDir);
   }
 
   async readRangeInFile(fileUri: string, range: Range): Promise<string> {

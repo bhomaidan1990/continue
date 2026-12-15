@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import {
   existsSync,
@@ -8,7 +8,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, hostname, userInfo } from "node:os";
+import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -25,6 +25,7 @@ import {
 } from "electron";
 
 import { createWorkspaceFsPolicy } from "../security/workspaceFsPolicy";
+import { getOrCreateInstallationId } from "../security/installationId";
 import {
   SecretStore,
   applyPlaintextMigration,
@@ -399,7 +400,11 @@ function createEngineManager(
     spawnSpec: () => ({
       command: process.execPath,
       args: [join(outDir, "engine.cjs"), workspacePath],
-      env: { ...engineEnv(), CONTINUE_EDIT_TX_DB: editTxDbPath() },
+      env: {
+        ...engineEnv(),
+        CONTINUE_USER_DATA_DIR: app.getPath("userData"),
+        CONTINUE_EDIT_TX_DB: editTxDbPath(),
+      },
     }),
     onMessage: (msg) => handleEngineMessage(window, project(), msg),
     onCrash: (info) => {
@@ -738,9 +743,7 @@ function createWindow() {
     event.returnValue = {
       version: app.getVersion(),
       windowId: project?.id ?? randomUUID(),
-      machineId: createHash("sha256")
-        .update(hostname() + userInfo().username)
-        .digest("hex"),
+      machineId: getOrCreateInstallationId(app.getPath("userData")),
       workspacePaths: project ? [pathToFileURL(project.path).href] : [],
       engineGeneration: project?.manager.engineGeneration ?? 0,
       schemaVersion: 1,
