@@ -77,7 +77,7 @@ class EngineClient {
       process.execPath,
       [join(appDir, "out", "engine.cjs"), workspace],
       {
-        env: { ...process.env, CONTINUE_GLOBAL_DIR: globalDir },
+        env: { ...process.env, CONTINUE_GLOBAL_DIR: globalDir, CONTINUE_USER_DATA_DIR: join(globalDir, "user-data") },
       },
     );
     this.child.stderr.on("data", (data) => {

@@ -33,7 +33,7 @@
  * a sandbox; do not describe it as closing TOCTOU.
  */
 import { randomUUID } from "node:crypto";
-import { constants } from "node:fs";
+import { constants, type Dirent } from "node:fs";
 import {
   chmod,
   lstat,
@@ -42,7 +42,6 @@ import {
   readdir,
   rename,
   unlink,
-  type Dirent,
   type FileHandle,
 } from "node:fs/promises";
 import { dirname } from "node:path";

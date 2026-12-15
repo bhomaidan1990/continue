@@ -11,6 +11,7 @@
     "isolatedModules": true,
     "experimentalDecorators": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": ["node"],
     "paths": {
       "core": ["../../core"],
