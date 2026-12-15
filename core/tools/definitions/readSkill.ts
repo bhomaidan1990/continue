@@ -31,6 +31,11 @@ ${skills.map((skill) => `\nname: ${skill.name}\ndescription: ${skill.description
             description:
               "The name of the skill to read. This should match the name from the available skills.",
           },
+          resourcePath: {
+            type: "string",
+            description:
+              "Optional skill-relative supporting file path (as listed when reading the skill without it). Read as text only; scripts are never executed.",
+          },
         },
       },
     },

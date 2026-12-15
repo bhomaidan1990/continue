@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { FileType, IDE } from "../..";
+import { readSkillImpl } from "../../tools/implementations/readSkill";
 import {
   getSkillDiscoveryDirs,
   loadMarkdownSkills,
   readSkillResource,
   resolveSkillResourceUri,
+  skillResourceRelativePaths,
 } from "./loadMarkdownSkills";
 
 const WS = "file:///ws";
@@ -343,5 +345,50 @@ describe("resolveSkillResourceUri", () => {
     ".",
   ])("rejects traversal/absolute path: %s", (bad) => {
     expect(() => resolveSkillResourceUri(dir, bad)).toThrow();
+  });
+});
+
+describe("readSkill tool progressive disclosure", () => {
+  const files = {
+    [`${WS}/.continue/skills/tool-skill/SKILL.md`]: validSkill(
+      "tool-skill",
+      "allowed-tools: Bash(git:*)",
+    ),
+    [`${WS}/.continue/skills/tool-skill/references/guide.md`]: "guide-body",
+    [`${WS}/.continue/skills/tool-skill/scripts/run.sh`]: "echo not-run",
+  };
+
+  it("lists relative resources, reads on demand, never executes scripts", async () => {
+    const ide = makeIde(files);
+    const { skills } = await loadMarkdownSkills(ide, OPTIONS);
+    expect(skillResourceRelativePaths(skills[0])).toEqual([
+      "references/guide.md",
+      "scripts/run.sh",
+    ]);
+
+    const extras = { ide } as never;
+    const [main] = await readSkillImpl({ skillName: "tool-skill" }, extras);
+    expect(main.content).toContain("references/guide.md");
+    expect(main.content).not.toContain(`${WS}/.continue/skills`);
+    expect(main.content).toContain("not a permission grant");
+
+    const [guide] = await readSkillImpl(
+      { skillName: "tool-skill", resourcePath: "references/guide.md" },
+      extras,
+    );
+    expect(guide.content).toBe("guide-body");
+
+    const [script] = await readSkillImpl(
+      { skillName: "tool-skill", resourcePath: "scripts/run.sh" },
+      extras,
+    );
+    expect(script.content).toBe("echo not-run"); // text only, not executed
+
+    await expect(
+      readSkillImpl(
+        { skillName: "tool-skill", resourcePath: "../secret" },
+        extras,
+      ),
+    ).rejects.toThrow();
   });
 });

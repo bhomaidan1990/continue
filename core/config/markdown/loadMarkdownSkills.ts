@@ -391,6 +391,18 @@ export async function readSkillResource(
   return ide.readFile(uri);
 }
 
+/** Skill-relative paths of a skill's listed resources (for display). */
+export function skillResourceRelativePaths(skill: Skill): string[] {
+  if (!skill.directory) {
+    return [];
+  }
+  const prefix = `${skill.directory.replace(/\/+$/, "")}/`;
+  return skill.files
+    .filter((uri) => uri.startsWith(prefix))
+    .map((uri) => uri.slice(prefix.length))
+    .sort();
+}
+
 export async function loadMarkdownSkills(
   ide: IDE,
   options: LoadMarkdownSkillsOptions = {},
