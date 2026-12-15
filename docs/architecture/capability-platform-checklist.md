@@ -1,0 +1,267 @@
+# Capability Platform Implementation Checklist
+
+> **Source of truth for implementation progress.**
+>
+> Companion plan: [Capability Platform Modernization Plan](./capability-platform-plan.md)
+>
+> Initial state: all implementation work is **not started**. This checklist is deliberately separate so AI agents can read, update, and review progress without rewriting the architecture plan.
+
+## Instructions for AI agents
+
+1. Read the full plan before selecting work.
+2. Re-audit the current target branch; checklist status is not a substitute for inspecting code.
+3. Update this file in the same PR that implements the corresponding item.
+4. Use only these statuses:
+   - `[ ] NOT STARTED` — no implementation has begun.
+   - `[~] IN PROGRESS` — work exists but acceptance criteria are not all met.
+   - `[x] COMPLETE` — every listed acceptance criterion is met and evidence is recorded.
+   - `[!] BLOCKED` — blocked by a documented dependency or decision; explain the blocker.
+   - `[-] DEFERRED` — explicitly deferred/rejected with rationale and decision reference.
+5. Never mark an item complete because a plan, issue, branch, or draft PR exists. Completion requires merged implementation (unless the project explicitly accepts a different delivery state) and verifiable evidence.
+6. For every `IN PROGRESS`, `COMPLETE`, `BLOCKED`, or `DEFERRED` item, record the PR/issue, commit or merge reference, relevant files, tests/CI run, and a short note.
+7. Do not delete unchecked items or rewrite history. If scope changes, preserve the original item and add a dated decision/note.
+8. Keep this file concise and factual. Do not claim tests passed unless the result was actually observed.
+9. If a change spans multiple items, update each item independently; partial completion stays `IN PROGRESS`.
+10. Planning-document creation does not count as completion of any implementation item below.
+
+## Status summary
+
+| Area | Status | Evidence |
+|---|---|---|
+| P0 overall | NOT STARTED | No implementation PRs recorded |
+| P1 plugins | NOT STARTED / deferred until P0 contracts stabilize | None |
+| P2 A2A / marketplace | NOT STARTED / deferred | None |
+
+## P0 — Standards compatibility and coherent discovery
+
+### P0.1 — Architecture audit and specification
+
+- [ ] **NOT STARTED** — Audit existing Skills, Recipes, Rules, MCP, tools, context/RAG, GUI, CI, and security behavior.
+  - Acceptance: current source paths, behavior, formats, configuration, tests, and trust boundaries are documented.
+- [ ] **NOT STARTED** — Produce a compatibility/gap analysis and implementation migration notes.
+  - Acceptance: every proposed change maps to an existing subsystem or a demonstrated gap; backward compatibility and non-goals are explicit.
+- [ ] **NOT STARTED** — Validate external standards and SDK versions against current authoritative documentation.
+  - Acceptance: standards/version assumptions are checked and dated; uncertain or evolving features are called out.
+- [ ] **NOT STARTED** — Confirm audit-only PR contains no runtime implementation or unrelated changes.
+  - Acceptance: PR diff is documentation-only and review confirms scope.
+
+**Evidence / notes**
+- PR:
+- Commit:
+- Files:
+- Tests / CI:
+- Notes:
+
+### P0.2 — Lightweight capability metadata and discovery contracts
+
+- [ ] **NOT STARTED** — Define stable capability identity, kind, source, scope, provenance, and status metadata.
+  - Acceptance: typed contract is documented and validated; no universal execution abstraction is imposed.
+- [ ] **NOT STARTED** — Implement or extend discovery/list/filter/validation APIs where needed.
+  - Acceptance: existing registries/loaders remain the source of truth where sufficient; duplicate registries are avoided.
+- [ ] **NOT STARTED** — Define deterministic collision and precedence behavior.
+  - Acceptance: duplicates are surfaced and resolution is deterministic and tested.
+- [ ] **NOT STARTED** — Add cache invalidation for relevant file/config/server changes.
+  - Acceptance: stale capabilities are not retained after supported change events.
+- [ ] **NOT STARTED** — Add unit and contract tests.
+  - Acceptance: positive, invalid, duplicate, scope, and invalidation cases are covered.
+
+**Evidence / notes**
+- PR:
+- Commit:
+- Files:
+- Tests / CI:
+- Notes:
+
+### P0.3 — Agent Skills compatibility
+
+- [ ] **NOT STARTED** — Extend the existing Skills loader to the verified Agent Skills specification.
+  - Acceptance: existing Continue Skills behavior remains compatible; no parallel loader is introduced.
+- [ ] **NOT STARTED** — Implement and test agreed project/user discovery locations.
+  - Acceptance: supported locations are documented and deterministic; unsupported locations are not implied.
+- [ ] **NOT STARTED** — Validate required and supported optional frontmatter while preserving unknown metadata.
+  - Acceptance: malformed metadata reports actionable errors; valid metadata round-trips/preserves fields.
+- [ ] **NOT STARTED** — Implement progressive disclosure and safe resource resolution.
+  - Acceptance: resource paths cannot escape the Skill directory; content loads on demand.
+- [ ] **NOT STARTED** — Ensure Skills do not auto-execute scripts or grant permissions.
+  - Acceptance: tool use remains governed by existing authorization; security regression tests pass.
+- [ ] **NOT STARTED** — Verify Recipes remain a separate explicit workflow abstraction.
+  - Acceptance: loading a Skill never implicitly launches a Recipe; existing Recipe flows pass.
+- [ ] **NOT STARTED** — Add spec/compatibility/security fixtures and tests.
+  - Acceptance: valid, malformed, duplicate, nested-resource, traversal, and scope cases are covered.
+
+**Evidence / notes**
+- PR:
+- Commit:
+- Files:
+- Tests / CI:
+- Notes:
+
+### P0.4 — AGENTS.md discovery and rule resolution
+
+- [ ] **NOT STARTED** — Implement root and nested agent-instruction discovery.
+  - Acceptance: applicable instructions are discovered for the active target file.
+- [ ] **NOT STARTED** — Support multi-root workspace behavior.
+  - Acceptance: roots are isolated and each target file receives instructions from its own workspace ancestry.
+- [ ] **NOT STARTED** — Implement deterministic ancestor-to-descendant scoping and precedence.
+  - Acceptance: root and ancestor rules apply; sibling/unrelated directory rules do not leak.
+- [ ] **NOT STARTED** — Preserve existing Continue rule formats and compatibility behavior.
+  - Acceptance: existing configuration and rule tests pass.
+- [ ] **NOT STARTED** — Add watcher/cache invalidation and deletion/rename handling.
+  - Acceptance: changes to instruction files update effective rules without stale context.
+- [ ] **NOT STARTED** — Add tests for root, nested, sibling isolation, precedence, and multi-root cases.
+  - Acceptance: all cases are covered and pass.
+- [ ] **NOT STARTED** — Document that instructions cannot override runtime security.
+  - Acceptance: tests confirm tool permissions and terminal/file policies remain authoritative.
+
+**Evidence / notes**
+- PR:
+- Commit:
+- Files:
+- Tests / CI:
+- Notes:
+
+### P0.5 — MCP compatibility audit and incremental adapter modernization
+
+- [ ] **NOT STARTED** — Audit current MCP client, configuration, transports, SDK usage, and protocol negotiation.
+  - Acceptance: supported and unsupported primitives/transports are recorded with source/test references.
+- [ ] **NOT STARTED** — Introduce or clarify a narrow adapter around the existing MCP implementation.
+  - Acceptance: current implementation remains behind the adapter; behavior is unchanged by the adapter-only step.
+- [ ] **NOT STARTED** — Preserve fingerprinting, workspace trust, disabled-server state, OAuth, secret resolution, and lifecycle behavior.
+  - Acceptance: existing trust/auth regression tests pass; no security control is removed or weakened.
+- [ ] **NOT STARTED** — Evaluate SDK v2 migration separately from feature work.
+  - Acceptance: written compatibility/risk decision exists; no speculative migration or unrelated dependency upgrade.
+- [ ] **NOT STARTED** — Verify backward compatibility for supported MCP configuration formats.
+  - Acceptance: existing configurations load with documented behavior.
+
+**Evidence / notes**
+- PR:
+- Commit:
+- Files:
+- Tests / CI:
+- Notes:
+
+### P0.6 — MCP feature completeness and security regression coverage
+
+- [ ] **NOT STARTED** — Add protocol negotiation and accurate capability advertisement.
+  - Acceptance: client advertises only features it actually supports.
+- [ ] **NOT STARTED** — Implement only the applicable, verified MCP primitives and transports in scoped changes.
+  - Acceptance: each implemented feature has protocol-level tests; unsupported features are not falsely advertised.
+- [ ] **NOT STARTED** — Preserve trust invalidation when server definitions/fingerprints change.
+  - Acceptance: changed server configuration requires the intended renewed trust/approval.
+- [ ] **NOT STARTED** — Ensure secrets/tokens are excluded from logs and diagnostics.
+  - Acceptance: tests or inspection demonstrate redaction/no secret leakage.
+- [ ] **NOT STARTED** — Ensure MCP tool calls continue through Continue's existing permission/security path.
+  - Acceptance: no MCP-specific bypass exists; denied calls remain denied.
+- [ ] **NOT STARTED** — Add integration and security regression tests.
+  - Acceptance: trust, OAuth, lifecycle, protocol, and tool authorization cases pass.
+
+**Evidence / notes**
+- PR:
+- Commit:
+- Files:
+- Tests / CI:
+- Notes:
+
+### P0.7 — Unified tool discovery and context integration
+
+- [ ] **NOT STARTED** — Extend existing tool metadata/discovery rather than creating a second tool framework.
+  - Acceptance: built-in and MCP tools have consistent discoverable metadata and stable identity.
+- [ ] **NOT STARTED** — Separate discovery from invocation.
+  - Acceptance: discovering a tool does not execute it or bypass permissions.
+- [ ] **NOT STARTED** — Preserve existing tool names and authorization/execution path.
+  - Acceptance: existing `callTool`, permissions, terminal security, and specialized enforcement remain authoritative.
+- [ ] **NOT STARTED** — Integrate Skills, scoped rules, Recipe suggestions, and tool/resource metadata into existing context/RAG.
+  - Acceptance: existing retrieval/context providers remain in use; no parallel RAG subsystem.
+- [ ] **NOT STARTED** — Implement progressive disclosure, token budgets, provenance, and cache invalidation.
+  - Acceptance: context remains bounded, sources are traceable, and changes invalidate stale context.
+- [ ] **NOT STARTED** — Add integration tests for discovery, context assembly, and tool invocation.
+  - Acceptance: built-in/MCP tool behavior and existing RAG workflows pass.
+
+**Evidence / notes**
+- PR:
+- Commit:
+- Files:
+- Tests / CI:
+- Notes:
+
+### P0.8 — End-to-end compatibility, documentation, and regression testing
+
+- [ ] **NOT STARTED** — Add end-to-end coverage across Skills, rules, Recipes, MCP, tools, and context assembly.
+  - Acceptance: representative user/agent workflows pass.
+- [ ] **NOT STARTED** — Verify GUI and distributable behavior where affected.
+  - Acceptance: relevant packaged artifacts and user-facing flows work, not only unit tests.
+- [ ] **NOT STARTED** — Document supported formats, locations, precedence, security boundaries, and migration behavior.
+  - Acceptance: docs match implemented behavior and include examples.
+- [ ] **NOT STARTED** — Run required local checks and CI with no failing required jobs.
+  - Acceptance: exact successful run links are recorded; no unverified green claims.
+- [ ] **NOT STARTED** — Confirm no unrelated dependency, lockfile, or broad refactoring churn.
+  - Acceptance: diff is scoped and all dependency/lockfile changes are justified.
+- [ ] **NOT STARTED** — Complete final compatibility and security review.
+  - Acceptance: all P0 acceptance criteria are met and evidence is linked.
+
+**Evidence / notes**
+- PR:
+- Commit:
+- Files:
+- Tests / CI:
+- Notes:
+
+## P1 — Optional declarative plugin ecosystem
+
+Do not start until P0 contracts are stable and there is a concrete product need.
+
+- [ ] **NOT STARTED** — Define and document a versioned Continue plugin manifest.
+  - Acceptance: schema is validated and contributions are declarative.
+- [ ] **NOT STARTED** — Implement local-directory and pinned-Git discovery/install.
+  - Acceptance: source revisions are pinned and provenance is visible.
+- [ ] **NOT STARTED** — Support only scoped contributions to existing Skills/rules/MCP/tool/context systems initially.
+  - Acceptance: plugins do not create a parallel execution/authorization framework.
+- [ ] **NOT STARTED** — Implement explicit enablement, permission decisions, disable/uninstall, and rollback.
+  - Acceptance: no plugin or MCP server is silently trusted.
+- [ ] **NOT STARTED** — Validate dependencies, collisions, and lifecycle failures.
+  - Acceptance: invalid/conflicting packages fail safely with actionable diagnostics.
+- [ ] **NOT STARTED** — Add UI only after the manifest and lifecycle are stable.
+  - Acceptance: UI reflects actual provenance, permissions, and state.
+
+**Evidence / notes**
+- Decision / rationale to start:
+- PR:
+- Commit:
+- Files:
+- Tests / CI:
+- Notes:
+
+## P2 — External agent interoperability and marketplace
+
+- [ ] **NOT STARTED** — Audit existing internal sub-agent delegation for A2A adapter fit.
+  - Acceptance: reuse opportunities and permission boundaries are documented.
+- [ ] **NOT STARTED** — Define a scoped A2A interoperability proposal.
+  - Acceptance: Agent Cards, auth, task lifecycle, streaming/cancellation, result retrieval, and budgets are addressed.
+- [ ] **NOT STARTED** — Implement external A2A adapter only after explicit approval.
+  - Acceptance: remote agents do not inherit parent permissions or unrestricted context.
+- [ ] **NOT STARTED** — Evaluate remote plugin registry/marketplace only after local/Git plugins are proven.
+  - Acceptance: trust, provenance, version pinning, review, and rollback are designed.
+
+**Evidence / notes**
+- Decision / rationale to start:
+- PR:
+- Commit:
+- Files:
+- Tests / CI:
+- Notes:
+
+## Cross-cutting release gates
+
+- [ ] **NOT STARTED** — No speculative dependency upgrades or forced audit fixes are bundled with feature work.
+- [ ] **NOT STARTED** — Lockfile changes are minimal, necessary, and explained.
+- [ ] **NOT STARTED** — Existing CI serialization/native dependency constraints are respected.
+- [ ] **NOT STARTED** — Relevant local CI and package checks run before pushing.
+- [ ] **NOT STARTED** — Required CI checks pass before marking a PR ready or mergeable.
+- [ ] **NOT STARTED** — Runtime security and existing permission enforcement are preserved.
+- [ ] **NOT STARTED** — Checklist completion claims link to verifiable evidence.
+
+## Change log
+
+| Date (UTC) | Change | PR / commit | Updated by |
+|---|---|---|---|
+| 2026-12-15 | Initial checklist created; all implementation items remain not started. | Planning PR | AI agent |
