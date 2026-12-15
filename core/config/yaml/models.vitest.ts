@@ -39,6 +39,23 @@ vi.mock("../../llm/llms", () => ({
         return ["claude-3-5-sonnet-20241022", "claude-3-haiku-20240307"];
       }
     },
+    class MockOllama {
+      static providerName = "ollama";
+      static defaultOptions = {};
+      detectedCapabilities: Record<string, string[]> = {};
+
+      constructor(options: any) {
+        Object.assign(this, options);
+      }
+
+      async listModels() {
+        this.detectedCapabilities = {
+          "magistral:latest": ["completion", "tools", "thinking"],
+          "llava:latest": ["completion", "vision"],
+        };
+        return ["magistral:latest", "llava:latest", "plain:latest"];
+      }
+    },
   ],
 }));
 
@@ -352,6 +369,27 @@ describe("llmsFromModelConfig requestOptions merging", () => {
       Authorization: "Bearer model-token", // from model
       Accept: "application/json", // from model (overrides config)
       "X-Model-Specific": "true", // from model
+    });
+  });
+
+  it("takes tool and image support of autodetected Ollama models from Ollama", async () => {
+    const result = await llmsFromModelConfig({
+      model: { name: "Ollama", provider: "ollama", model: "AUTODETECT" },
+      uniqueId: "test-id",
+      llmLogger: mockLLMLogger,
+      config: mockConfig,
+    });
+
+    const support = Object.fromEntries(
+      result.map((llm) => [
+        llm.model,
+        [!!llm.capabilities?.tools, !!llm.capabilities?.uploadImage],
+      ]),
+    );
+    expect(support).toEqual({
+      "magistral:latest": [true, false],
+      "llava:latest": [false, true],
+      "plain:latest": [false, false],
     });
   });
 });

@@ -36,7 +36,9 @@ export function SimpleToolCallUI({
   const [open, setOpen] = useState(false);
   const error = getToolCallError(toolCallState);
 
-  const isToggleable = shownContextItems.length > 1;
+  const isToggleable =
+    shownContextItems.length > 1 ||
+    shownContextItems.some((item) => item.imageUrl);
   const isSingleItem = shownContextItems.length === 1;
   const shouldShowContent = isToggleable ? open : false;
   const isClickable = isToggleable || isSingleItem;

@@ -171,6 +171,8 @@ async function autodetectModels({
             ...model,
             model: modelName,
             name: modelName,
+            capabilities:
+              model.capabilities ?? detectedCapabilities(llm, modelName),
           },
           uniqueId,
           llmLogger,
@@ -184,6 +186,18 @@ async function autodetectModels({
     console.warn("Error listing models: ", e);
     return [];
   }
+}
+
+function detectedCapabilities(llm: BaseLLM, modelName: string) {
+  const reported = (llm as { detectedCapabilities?: Record<string, string[]> })
+    .detectedCapabilities?.[modelName];
+  if (!reported) {
+    return undefined;
+  }
+  return [
+    ...(reported.includes("tools") ? ["tool_use"] : []),
+    ...(reported.includes("vision") ? ["image_input"] : []),
+  ];
 }
 
 export async function llmsFromModelConfig({
