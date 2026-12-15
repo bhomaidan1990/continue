@@ -1162,10 +1162,29 @@ export interface SubagentEvent {
     | "awaiting_approval"
     | "tool_call"
     | "done"
-    | "error";
+    | "error"
+    | "cancelled";
   toolName?: string;
   toolCallId?: string;
   message?: string;
+}
+
+/**
+ * Persisted subagent card (Phase 3 slice 3F): display state restored
+ * across restart from ~/.continue/subagent-cards.json. A card restored
+ * in a non-terminal state is reconciled to "cancelled" and is inert -
+ * it never resumes execution or an approval.
+ */
+export interface SubagentCardRecord {
+  id: string;
+  parentToolCallId?: string;
+  sessionId?: string;
+  title: string;
+  model?: string;
+  status: SubagentEvent["status"];
+  lines: string[];
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface SubagentApprovalRequest {
@@ -1185,6 +1204,27 @@ export interface ToolExtras {
   toolCallId?: string;
   /** 0 for the parent agent; subagents run at depth 1 and cannot delegate. */
   subagentDepth?: number;
+  /**
+   * Parent cancellation (user Stop). The delegate tool links its tree
+   * AbortController to this signal so stopping the parent aborts every
+   * child stream, pending approval and inner tool call. Absent = the
+   * tree is still cancellable via the core subagent registry
+   * ("subagent/cancel" protocol message).
+   */
+  abortSignal?: AbortSignal;
+  /** Chat session id, stamped onto persisted subagent cards. */
+  sessionId?: string;
+  /**
+   * Sink for persisted subagent cards. Core injects the file store;
+   * absent in tests/headless callers that do not want persistence.
+   * Implementations must not throw into the delegate loop.
+   */
+  subagentCardSink?: {
+    record: (
+      event: SubagentEvent,
+      opts?: { sessionId?: string },
+    ) => unknown;
+  };
   onSubagentEvent?: (event: SubagentEvent) => void;
   /**
    * Ask the GUI to approve a subagent tool call under the parent's exact

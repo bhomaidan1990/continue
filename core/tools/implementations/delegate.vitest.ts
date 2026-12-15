@@ -1,6 +1,11 @@
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  activeSubagentTreeCount,
+  cancelSubagentTrees,
   clampMaxParallel,
   delegateImpl,
   mergeToolCallDeltas,
@@ -8,6 +13,7 @@ import {
   runWithParallelCap,
   selectSubagentTools,
 } from "./delegate";
+import { SubagentCardStore } from "./subagentCardStore";
 
 function fakeTool(name: string, readonly: boolean, policy: string) {
   return {
@@ -282,5 +288,160 @@ describe("delegate subagents", () => {
     expect(JSON.parse(calls[0].function.arguments)).toEqual({
       filepath: "a",
     });
+  });
+});
+
+describe("delegate cancellation (parent Stop)", () => {
+  /** Model whose stream hangs forever and ignores the abort signal. */
+  function hangingExtras(overrides: any = {}) {
+    const { extras } = makeExtras(overrides);
+    const seen: string[] = [];
+    extras.llm = {
+      title: "hanging",
+      model: "hanging",
+      uniqueId: "hanging",
+      async *streamChat(messages: any[]) {
+        seen.push(messages[messages.length - 1].content);
+        await new Promise(() => {}); // never yields, ignores signal
+        yield { role: "assistant", content: "unreachable" };
+      },
+    };
+    extras.config.modelsByRole.chat = [extras.llm];
+    return { extras, seen };
+  }
+
+  it("parent abortSignal cancels a hanging child stream and cleans the tree", async () => {
+    const events: any[] = [];
+    const controller = new AbortController();
+    const { extras } = hangingExtras({
+      abortSignal: controller.signal,
+      onSubagentEvent: (e: any) => events.push(e),
+    });
+    const pending = delegateImpl({ prompt: "hang please" }, extras);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(activeSubagentTreeCount()).toBe(1);
+    controller.abort();
+    const [item] = await pending;
+    expect(item.content).toContain("cancelled");
+    expect(item.content).toContain("cancelled by parent Stop");
+    expect(events.filter((e) => e.status === "cancelled")).toHaveLength(1);
+    expect(events.some((e) => e.status === "done")).toBe(false);
+    expect(activeSubagentTreeCount()).toBe(0);
+  });
+
+  it("cancelSubagentTrees during a pending approval denies fail-closed; late approval never executes", async () => {
+    const events: any[] = [];
+    let resolveApproval: (v: any) => void = () => {};
+    const { extras, ide } = makeExtras({
+      onSubagentEvent: (e: any) => events.push(e),
+      requestSubagentApproval: () =>
+        new Promise((resolve) => {
+          resolveApproval = resolve;
+        }),
+    });
+    const pending = delegateImpl(
+      { prompt: "tool:create_new_file please" },
+      extras,
+    );
+    await new Promise((r) => setTimeout(r, 60));
+    expect(events.some((e) => e.status === "awaiting_approval")).toBe(true);
+    expect(cancelSubagentTrees()).toBe(1);
+    // User clicks Approve after Stop: must be discarded.
+    resolveApproval({ approved: true });
+    const [item] = await pending;
+    expect(ide.writeFile).not.toHaveBeenCalled();
+    expect(item.content).toContain("cancelled");
+    expect(activeSubagentTreeCount()).toBe(0);
+    // Cancelling again is a no-op, not an error.
+    expect(cancelSubagentTrees()).toBe(0);
+  });
+
+  it("queued children never start after Stop (parallel cap 1)", async () => {
+    const { extras, seen } = hangingExtras();
+    extras.config.experimental.subagentMaxParallel = 1;
+    const pending = delegateImpl(
+      {
+        tasks: [
+          { title: "first", prompt: "first task" },
+          { title: "second", prompt: "second task" },
+        ],
+      },
+      extras,
+    );
+    await new Promise((r) => setTimeout(r, 30));
+    cancelSubagentTrees({ parentToolCallId: "parent-1" });
+    const [item] = await pending;
+    expect(seen).toEqual(["first task"]); // second model never called
+    expect(item.content).toContain("## first (hanging, cancelled");
+    expect(item.content).toContain("## second (unknown, cancelled");
+    expect(activeSubagentTreeCount()).toBe(0);
+  });
+
+  it("cancel during inner tool execution discards the result", async () => {
+    let releaseTool: () => void = () => {};
+    const { extras } = makeExtras({
+      requestSubagentApproval: async () => ({ approved: true }),
+      subagentToolExecutor: () =>
+        new Promise((resolve) => {
+          releaseTool = () =>
+            resolve({
+              contextItems: [{ name: "x", description: "", content: "late" }],
+            });
+        }),
+    });
+    const pending = delegateImpl({ prompt: "tool:read_file please" }, extras);
+    await new Promise((r) => setTimeout(r, 60));
+    cancelSubagentTrees();
+    releaseTool();
+    const [item] = await pending;
+    expect(item.content).toContain("cancelled");
+    expect(item.content).not.toContain("report based on: late");
+  });
+
+  it("awaiting_approval event carries a redacted summary, approval request keeps full args", async () => {
+    const events: any[] = [];
+    const approvals: any[] = [];
+    const { extras } = makeExtras({
+      onSubagentEvent: (e: any) => events.push(e),
+      requestSubagentApproval: async (req: any) => {
+        approvals.push(req);
+        return { approved: false, reason: "user rejected" };
+      },
+    });
+    await delegateImpl({ prompt: "tool:create_new_file please" }, extras);
+    const awaiting = events.find((e) => e.status === "awaiting_approval");
+    expect(awaiting.message).not.toContain("hello"); // file contents
+    expect(awaiting.message).toContain("args:");
+    expect(approvals[0].args.contents).toBe("hello");
+  });
+
+  it("persists cards through the sink; cancelled card survives a restart", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "delegate-cards-"));
+    try {
+      const filepath = path.join(dir, "cards.json");
+      const controller = new AbortController();
+      const { extras } = hangingExtras({
+        abortSignal: controller.signal,
+        sessionId: "session-9",
+        subagentCardSink: new SubagentCardStore(filepath),
+      });
+      const pending = delegateImpl(
+        { tasks: [{ title: "Persisted", prompt: "hang" }] },
+        extras,
+      );
+      await new Promise((r) => setTimeout(r, 30));
+      // Write-ahead: queued/running card is already on disk mid-run.
+      const midRun = new SubagentCardStore(filepath).list();
+      expect(midRun).toHaveLength(1);
+      expect(midRun[0].status).toBe("running");
+      controller.abort();
+      await pending;
+      const restored = new SubagentCardStore(filepath).restore();
+      expect(restored[0].title).toBe("Persisted");
+      expect(restored[0].status).toBe("cancelled");
+      expect(restored[0].sessionId).toBe("session-9");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

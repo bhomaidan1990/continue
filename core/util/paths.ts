@@ -103,6 +103,10 @@ export function getMemoryFilePath(): string {
   return path.join(getContinueGlobalPath(), "memory.json");
 }
 
+export function getSubagentCardsFilePath(): string {
+  return path.join(getContinueGlobalPath(), "subagent-cards.json");
+}
+
 export function getSessionFilePath(sessionId: string): string {
   return path.join(getSessionsFolderPath(), `${sessionId}.json`);
 }
