@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "path";
 
 import Parser, { Language } from "web-tree-sitter";
@@ -202,13 +203,13 @@ export async function getQueryForFile(
 async function loadLanguageForFileExt(
   fileExtension: string,
 ): Promise<Language> {
-  const wasmPath = path.join(
-    process.env.NODE_ENV === "test" ? process.cwd() : __dirname,
-    ...(process.env.NODE_ENV === "test"
-      ? ["node_modules", "tree-sitter-wasms", "out"]
-      : ["tree-sitter-wasms"]),
-    `tree-sitter-${supportedLanguages[fileExtension]}.wasm`,
-  );
+  const wasmFile = `tree-sitter-${supportedLanguages[fileExtension]}.wasm`;
+  const wasmPath =
+    process.env.NODE_ENV === "test"
+      ? createRequire(path.join(process.cwd(), "package.json")).resolve(
+          `tree-sitter-wasms/out/${wasmFile}`,
+        )
+      : path.join(__dirname, "tree-sitter-wasms", wasmFile);
   return await Parser.Language.load(wasmPath);
 }
 

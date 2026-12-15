@@ -74,13 +74,13 @@ export default function ContextXrayDialog() {
     <div className="w-[420px] max-w-[90vw] px-4 py-3 text-left">
       <div className="mb-1 text-sm font-semibold">Context X-Ray</div>
       {!breakdown ? (
-        <div className="text-description text-xs">
+        <div className="text-xs text-description">
           No request compiled yet. Send a message and the token breakdown of the
           last request will appear here.
         </div>
       ) : (
         <>
-          <div className="text-description mb-2 text-xs">
+          <div className="mb-2 text-xs text-description">
             {formatTokens(breakdown.totalTokens)} of{" "}
             {formatTokens(breakdown.availableTokens)} usable tokens ({percent}%)
             {breakdown.contextLength
@@ -89,7 +89,7 @@ export default function ContextXrayDialog() {
           </div>
           {/* Capacity meter: one segment per category */}
           <div
-            className="border-command-border flex h-3 w-full overflow-hidden rounded border border-solid"
+            className="flex h-3 w-full overflow-hidden rounded border border-solid border-command-border"
             role="img"
             aria-label={`Context ${percent}% full`}
           >
@@ -123,14 +123,14 @@ export default function ContextXrayDialog() {
             ))}
           </div>
           {(isPruned || breakdown.prunedTokens > 0) && (
-            <div className="text-error mt-2 text-xs">
+            <div className="mt-2 text-xs text-error">
               Oldest messages are being pruned (
               {breakdown.prunedTokens.toLocaleString()} tokens dropped from the
               last request). Compact to keep a summary instead.
             </div>
           )}
           {breakdown.summarizedToolOutputs > 0 && (
-            <div className="text-description mt-2 text-xs">
+            <div className="mt-2 text-xs text-description">
               {breakdown.summarizedToolOutputs} older tool output
               {breakdown.summarizedToolOutputs === 1 ? "" : "s"} summarized in
               the request; originals remain in history.
@@ -139,7 +139,7 @@ export default function ContextXrayDialog() {
         </>
       )}
 
-      <div className="border-border mt-4 border-0 border-t border-solid pt-3">
+      <div className="mt-4 border-0 border-t border-solid border-border pt-3">
         <label className="flex items-center gap-2 text-xs">
           <input
             type="checkbox"
@@ -158,7 +158,7 @@ export default function ContextXrayDialog() {
           </span>
           <input
             type="number"
-            className="bg-vsc-input-background w-16 rounded px-1 py-0.5 text-right"
+            className="w-16 rounded bg-vsc-input-background px-1 py-0.5 text-right"
             min={MIN_AUTO_COMPACT_THRESHOLD_PERCENT}
             max={MAX_AUTO_COMPACT_THRESHOLD_PERCENT}
             data-testid="context-xray-threshold"
@@ -173,7 +173,7 @@ export default function ContextXrayDialog() {
             }}
           />
         </label>
-        <div className="text-description mt-1 text-xs">
+        <div className="mt-1 text-xs text-description">
           When the previous request filled at least this share, older history is
           replaced by a summary message before your next message. Original
           messages stay visible (dimmed); deleting the summary reverts.
@@ -185,7 +185,7 @@ export default function ContextXrayDialog() {
           <button
             type="button"
             data-testid="context-xray-compact-now"
-            className="hover:text-link cursor-pointer bg-transparent p-0 underline disabled:cursor-not-allowed disabled:opacity-50"
+            className="cursor-pointer bg-transparent p-0 underline hover:text-link disabled:cursor-not-allowed disabled:opacity-50"
             disabled={isCompacting}
             onClick={() => {
               dispatch(setShowDialog(false));
@@ -197,7 +197,7 @@ export default function ContextXrayDialog() {
           <button
             type="button"
             data-testid="context-xray-new-session"
-            className="hover:text-link cursor-pointer bg-transparent p-0 underline"
+            className="cursor-pointer bg-transparent p-0 underline hover:text-link"
             onClick={() => {
               dispatch(setShowDialog(false));
               void dispatch(

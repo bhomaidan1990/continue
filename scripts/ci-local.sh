@@ -1,21 +1,20 @@
 #!/usr/bin/env bash
 # Local/CI-gate dependency installs without the node-gyp cache race.
 #
-# core/ and apps/desktop/ both install native modules (@vscode/sqlite3,
-# @lancedb/lancedb, onnxruntime-node, @parcel/watcher). Running `npm ci` for
-# them in parallel -- including from two different worktrees/gates on the
-# same machine -- races on the shared ~/.cache/node-gyp header cache and
-# corrupts the extraction. Native trees therefore install one at a time
-# under a machine-wide flock; non-native trees (gui/, packages/*) may still
-# install in parallel with each other.
+# The root npm workspace (packages/*, core, gui) and apps/desktop/ both
+# install native modules (@vscode/sqlite3, @lancedb/lancedb,
+# onnxruntime-node). Running `npm ci` for them in parallel -- including from
+# two different worktrees/gates on the same machine -- races on the shared
+# ~/.cache/node-gyp header cache and corrupts the extraction. Native trees
+# therefore install one at a time under a machine-wide flock.
 #
 # Usage:
-#   scripts/ci-local.sh                 # core + gui + apps/desktop
-#   scripts/ci-local.sh core gui        # only these trees
-#   scripts/ci-local.sh --dry-run core apps/desktop
+#   scripts/ci-local.sh                 # root workspace + apps/desktop
+#   scripts/ci-local.sh .               # only the root workspace
+#   scripts/ci-local.sh --dry-run apps/desktop
 #
 # Extra npm flags can be passed after --, e.g.:
-#   scripts/ci-local.sh core -- --no-fund
+#   scripts/ci-local.sh . -- --no-fund
 #
 # The lock file defaults to ${TMPDIR:-/tmp}/continue-npm-ci-native.lock and
 # can be overridden with CONTINUE_NPM_CI_LOCK. All gates/worktrees on one
@@ -27,7 +26,7 @@ lock_file="${CONTINUE_NPM_CI_LOCK:-${TMPDIR:-/tmp}/continue-npm-ci-native.lock}"
 
 # Trees whose install builds/downloads native modules into the shared
 # node-gyp cache. Keep in sync with allowScripts in their package.json.
-native_trees=("core" "apps/desktop")
+native_trees=("." "apps/desktop")
 
 dry_run=0
 trees=()
@@ -44,7 +43,7 @@ while [ $# -gt 0 ]; do
       break
       ;;
     -h | --help)
-      sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+      sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *)
@@ -54,7 +53,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 if [ "${#trees[@]}" -eq 0 ]; then
-  trees=("core" "gui" "apps/desktop")
+  trees=("." "apps/desktop")
 fi
 
 is_native() {

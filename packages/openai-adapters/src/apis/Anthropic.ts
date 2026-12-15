@@ -8,9 +8,9 @@ import {
   RawMessageStartEvent,
   RawMessageStreamEvent,
   Tool,
-  ToolUseBlock,
+  ToolUseBlockParam,
 } from "@anthropic-ai/sdk/resources";
-import { streamSse } from "@continuedev/fetch";
+import { streamSse } from "../fetch/index.js";
 import { OpenAI } from "openai/index";
 import {
   ChatCompletion,
@@ -161,7 +161,7 @@ export class AnthropicApi implements BaseLlmApi {
 
   private convertToolCallsToBlocks(
     toolCall: OpenAI.Chat.Completions.ChatCompletionMessageFunctionToolCall,
-  ): ToolUseBlock | undefined {
+  ): ToolUseBlockParam | undefined {
     const toolCallId = toolCall.id;
     const toolName = toolCall.function?.name;
     if (toolCallId && toolName) {

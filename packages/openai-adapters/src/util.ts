@@ -1,5 +1,5 @@
-import { RequestOptions } from "@continuedev/config-types";
-import { fetchwithRequestOptions, patchedFetch } from "@continuedev/fetch";
+import { RequestOptions } from "@continuedev/config-yaml";
+import { fetchwithRequestOptions, patchedFetch } from "./fetch/index.js";
 import {
   ChatCompletionChunk,
   CompletionUsage,

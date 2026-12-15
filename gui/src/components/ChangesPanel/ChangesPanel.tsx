@@ -51,14 +51,14 @@ export function ChangesPanel() {
 
   return (
     <section
-      className="border-border bg-vsc-input-background mx-1.5 mb-1 rounded-md border"
+      className="mx-1.5 mb-1 rounded-md border border-border bg-vsc-input-background"
       aria-label="Workspace changes"
       data-testid="changes-panel"
     >
       <div className="flex min-h-9 items-center gap-2 px-2 py-1">
         <button
           type="button"
-          className="text-foreground flex min-w-0 flex-1 items-center gap-1.5 border-none bg-transparent p-0 text-left text-xs font-semibold"
+          className="flex min-w-0 flex-1 items-center gap-1.5 border-none bg-transparent p-0 text-left text-xs font-semibold text-foreground"
           onClick={() => setExpanded((value) => !value)}
           aria-expanded={expanded}
         >
@@ -68,7 +68,7 @@ export function ChangesPanel() {
             <ChevronRightIcon className="h-3.5 w-3.5 flex-shrink-0" />
           )}
           <span>Changes</span>
-          <span className="text-description font-normal">
+          <span className="font-normal text-description">
             {files.length} {files.length === 1 ? "file" : "files"} ·{" "}
             {totalDiffs} {totalDiffs === 1 ? "change" : "changes"}
           </span>
@@ -82,7 +82,7 @@ export function ChangesPanel() {
       </div>
 
       {expanded && (
-        <div className="border-border flex flex-col border-t">
+        <div className="flex flex-col border-t border-border">
           {files.map((file) => {
             const reviewable = getReviewableApplyStates(file.applyStates);
             const isApplying = file.applyStates.some(
@@ -92,11 +92,11 @@ export function ChangesPanel() {
             return (
               <div
                 key={file.filepath}
-                className="border-border flex min-w-0 items-center gap-2 border-b px-2 py-1.5 last:border-b-0"
+                className="flex min-w-0 items-center gap-2 border-b border-border px-2 py-1.5 last:border-b-0"
               >
                 <button
                   type="button"
-                  className="text-foreground flex min-w-0 flex-1 items-center gap-1.5 border-none bg-transparent p-0 text-left text-xs hover:brightness-125"
+                  className="flex min-w-0 flex-1 items-center gap-1.5 border-none bg-transparent p-0 text-left text-xs text-foreground hover:brightness-125"
                   onClick={() => void openFile(file.filepath)}
                   title={file.filepath}
                 >
@@ -108,17 +108,17 @@ export function ChangesPanel() {
                   <span className="truncate">
                     {getUriPathBasename(file.filepath)}
                   </span>
-                  <span className="text-description ml-auto flex-shrink-0">
+                  <span className="ml-auto flex-shrink-0 text-description">
                     {file.diffCount}
                   </span>
                 </button>
                 {file.created && (
-                  <span className="text-success text-2xs flex-shrink-0">
+                  <span className="flex-shrink-0 text-2xs text-success">
                     New
                   </span>
                 )}
                 {isApplying && (
-                  <span className="text-description text-2xs flex-shrink-0">
+                  <span className="flex-shrink-0 text-2xs text-description">
                     Applying
                   </span>
                 )}
@@ -131,7 +131,7 @@ export function ChangesPanel() {
               </div>
             );
           })}
-          <div className="text-description text-2xs flex items-center gap-1 px-2 py-1">
+          <div className="flex items-center gap-1 px-2 py-1 text-2xs text-description">
             <FolderOpenIcon className="h-3 w-3" />
             Review changes in the editor before accepting them.
           </div>

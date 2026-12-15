@@ -622,8 +622,7 @@ export function executeRawShell(
   options: RawShellCommandOptions,
 ): Promise<ProcessRunResult> {
   const permission = options.permission as
-    | { kind?: string; grantedBy?: string }
-    | undefined;
+    { kind?: string; grantedBy?: string } | undefined;
   if (
     !options.command ||
     permission?.kind !== "raw-shell" ||

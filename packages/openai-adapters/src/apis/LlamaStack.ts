@@ -1,4 +1,4 @@
-import { streamSse } from "@continuedev/fetch";
+import { streamSse } from "../fetch/index.js";
 import { ChatCompletionChunk } from "openai/resources/index";
 import { LlamastackConfig } from "../types.js";
 import { chatChunk, customFetch } from "../util.js";

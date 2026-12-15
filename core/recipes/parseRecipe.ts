@@ -328,8 +328,7 @@ export function parseRecipe(content: string, fallbackName?: string): Recipe {
   if (doc.errors.length > 0) {
     const error = doc.errors[0];
     const pos = (error as any).linePos?.[0] as
-      | { line: number; col: number }
-      | undefined;
+      { line: number; col: number } | undefined;
     throw new RecipeParseError(
       `Invalid YAML: ${error.message.split("\n")[0]}`,
       pos?.line,

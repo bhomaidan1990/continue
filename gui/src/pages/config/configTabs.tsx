@@ -50,7 +50,7 @@ export const topTabSections: TabSection[] = [
         id: "back",
         label: "Back",
         component: <div />,
-        icon: <ArrowLeftIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />,
+        icon: <ArrowLeftIcon className="h-3 w-3 flex-shrink-0 xs:h-4 xs:w-4" />,
       },
     ],
   },
@@ -66,7 +66,7 @@ export const topTabSections: TabSection[] = [
             <ModelsSection />
           </ConfigSection>
         ),
-        icon: <CubeIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />,
+        icon: <CubeIcon className="h-3 w-3 flex-shrink-0 xs:h-4 xs:w-4" />,
       },
       {
         id: "rules",
@@ -76,7 +76,7 @@ export const topTabSections: TabSection[] = [
             <RulesSection />
           </ConfigSection>
         ),
-        icon: <PencilIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />,
+        icon: <PencilIcon className="h-3 w-3 flex-shrink-0 xs:h-4 xs:w-4" />,
       },
       {
         id: "recipes",
@@ -87,7 +87,7 @@ export const topTabSections: TabSection[] = [
           </ConfigSection>
         ),
         icon: (
-          <PlayCircleIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
+          <PlayCircleIcon className="h-3 w-3 flex-shrink-0 xs:h-4 xs:w-4" />
         ),
       },
       {
@@ -99,7 +99,7 @@ export const topTabSections: TabSection[] = [
           </ConfigSection>
         ),
         icon: (
-          <WrenchScrewdriverIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
+          <WrenchScrewdriverIcon className="h-3 w-3 flex-shrink-0 xs:h-4 xs:w-4" />
         ),
       },
       {
@@ -111,7 +111,7 @@ export const topTabSections: TabSection[] = [
           </ConfigSection>
         ),
         icon: (
-          <ServerStackIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
+          <ServerStackIcon className="h-3 w-3 flex-shrink-0 xs:h-4 xs:w-4" />
         ),
       },
       {
@@ -122,7 +122,7 @@ export const topTabSections: TabSection[] = [
             <MemorySection />
           </ConfigSection>
         ),
-        icon: <BookmarkIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />,
+        icon: <BookmarkIcon className="h-3 w-3 flex-shrink-0 xs:h-4 xs:w-4" />,
       },
       {
         id: "permissions",
@@ -133,7 +133,7 @@ export const topTabSections: TabSection[] = [
           </ConfigSection>
         ),
         icon: (
-          <ShieldCheckIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
+          <ShieldCheckIcon className="h-3 w-3 flex-shrink-0 xs:h-4 xs:w-4" />
         ),
       },
     ],
@@ -150,7 +150,7 @@ export const topTabSections: TabSection[] = [
             <ConfigsSection />
           </ConfigSection>
         ),
-        icon: <DocumentIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />,
+        icon: <DocumentIcon className="h-3 w-3 flex-shrink-0 xs:h-4 xs:w-4" />,
       },
       {
         id: "schedules",
@@ -160,7 +160,7 @@ export const topTabSections: TabSection[] = [
             <SchedulePanel />
           </ConfigSection>
         ),
-        icon: <ClockIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />,
+        icon: <ClockIcon className="h-3 w-3 flex-shrink-0 xs:h-4 xs:w-4" />,
       },
     ],
   },
@@ -177,7 +177,7 @@ export const topTabSections: TabSection[] = [
           </ConfigSection>
         ),
         icon: (
-          <CircleStackIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
+          <CircleStackIcon className="h-3 w-3 flex-shrink-0 xs:h-4 xs:w-4" />
         ),
       },
     ],
@@ -196,7 +196,7 @@ export const bottomTabSections: TabSection[] = [
             <UserSettingsSection />
           </ConfigSection>
         ),
-        icon: <Cog6ToothIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />,
+        icon: <Cog6ToothIcon className="h-3 w-3 flex-shrink-0 xs:h-4 xs:w-4" />,
       },
       {
         id: "help",
@@ -207,7 +207,7 @@ export const bottomTabSections: TabSection[] = [
           </ConfigSection>
         ),
         icon: (
-          <QuestionMarkCircleIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
+          <QuestionMarkCircleIcon className="h-3 w-3 flex-shrink-0 xs:h-4 xs:w-4" />
         ),
       },
     ],

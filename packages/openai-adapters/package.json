@@ -6,61 +6,49 @@
   "types": "dist/index.d.ts",
   "type": "module",
   "scripts": {
-    "test": "vitest",
+    "test": "vitest run",
     "build": "tsc"
   },
   "author": "Nate Sesti and Ty Dunn",
   "license": "Apache-2.0",
   "dependencies": {
-    "@ai-sdk/anthropic": "^3.0.44",
-    "@ai-sdk/google": "^3.0.30",
-    "@ai-sdk/deepseek": "^2.0.20",
-    "@ai-sdk/openai": "^3.0.29",
-    "@ai-sdk/xai": "^3.0.57",
-    "@anthropic-ai/sdk": "^0.67.0",
-    "@aws-sdk/client-bedrock-runtime": "^3.931.0",
-    "@aws-sdk/credential-providers": "^3.974.0",
-    "@continuedev/config-types": "file:../config-types",
+    "@ai-sdk/anthropic": "^4.0.120",
+    "@ai-sdk/deepseek": "^3.0.98",
+    "@ai-sdk/google": "^4.0.139",
+    "@ai-sdk/openai": "^4.0.134",
+    "@ai-sdk/xai": "^5.0.62",
+    "@anthropic-ai/sdk": "^0.137.0",
+    "@aws-sdk/client-bedrock-runtime": "^3.1190.0",
+    "@aws-sdk/credential-providers": "^3.1190.0",
     "@continuedev/config-yaml": "file:../config-yaml",
-    "@continuedev/fetch": "file:../fetch",
-    "@google/genai": "^1.30.0",
-    "ai": "^6.0.86",
-    "dotenv": "^16.5.0",
-    "google-auth-library": "^10.4.1",
+    "@google/genai": "^3.9.0",
+    "ai": "^7.1.5",
+    "dotenv": "^18.0.10",
+    "follow-redirects": "^1.16.3",
+    "google-auth-library": "^11.4.1",
+    "http-proxy-agent": "^9.1.0",
+    "https-proxy-agent": "^9.1.0",
     "json-schema": "^0.4.0",
     "node-fetch": "^3.3.2",
-    "openai": "^7.74.0",
-    "uuid": "^11.1.0",
+    "openai": "^7.74.1",
+    "uuid": "^14.0.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/follow-redirects": "^1.14.4",
-    "@types/jest": "^30.0.0",
     "@types/json-schema": "^7.0.15",
-    "@types/node": "^24.3.0",
-    "cross-env": "^7.0.3",
-    "ts-jest": "^29.4.15",
-    "ts-node": "^10.9.2",
-    "vitest": "^5.1.2",
-    "jest": "^30.5.2",
-    "typescript": "^5.9.3"
+    "@types/node": "^26.6.12",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   },
-  "overrides": {
-    "picomatch": "^4.0.4",
-    "node-domexception": "file:../node-domexception-shim",
-    "glob": "^15.0.3",
-    "minimatch": "^11.0.13",
-    "@jest/reporters": {
-      "glob": "^15.0.3"
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     },
-    "jest-config": {
-      "glob": "^15.0.3"
-    },
-    "jest-runtime": {
-      "glob": "^15.0.3"
-    },
-    "test-exclude": {
-      "glob": "^15.0.3"
+    "./fetch": {
+      "types": "./dist/fetch/index.d.ts",
+      "default": "./dist/fetch/index.js"
     }
   }
 }

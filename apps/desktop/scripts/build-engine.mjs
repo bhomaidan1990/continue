@@ -1,4 +1,5 @@
 import { cpSync, mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -70,7 +71,14 @@ cpSync(
   join(outDir, "xhr-sync-worker.js"),
 );
 cpSync(
-  join(coreDir, "node_modules", "tree-sitter-wasms", "out"),
+  join(
+    dirname(
+      createRequire(join(coreDir, "package.json")).resolve(
+        "tree-sitter-wasms/package.json",
+      ),
+    ),
+    "out",
+  ),
   join(outDir, "tree-sitter-wasms"),
   { recursive: true, dereference: true },
 );

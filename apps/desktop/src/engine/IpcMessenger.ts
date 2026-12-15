@@ -11,8 +11,7 @@ import {
 class IPCMessengerBase<
   ToProtocol extends IProtocol,
   FromProtocol extends IProtocol,
-> implements IMessenger<ToProtocol, FromProtocol>
-{
+> implements IMessenger<ToProtocol, FromProtocol> {
   _sendMsg(message: Message) {
     throw new Error("Not implemented");
   }
@@ -124,7 +123,7 @@ class IPCMessengerBase<
 
   private _unfinishedLine: string | undefined = undefined;
 
-  protected _handleData(data: Buffer) {
+  protected _handleData(data: Buffer | string) {
     const d = data.toString();
     const lines = d.split(/\r\n/).filter((line) => line.trim() !== "");
     if (lines.length === 0) {
@@ -217,9 +216,9 @@ class IPCMessengerBase<
 }
 
 export class IpcMessenger<
-    ToProtocol extends IProtocol,
-    FromProtocol extends IProtocol,
-  >
+  ToProtocol extends IProtocol,
+  FromProtocol extends IProtocol,
+>
   extends IPCMessengerBase<ToProtocol, FromProtocol>
   implements IMessenger<ToProtocol, FromProtocol>
 {

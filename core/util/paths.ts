@@ -13,7 +13,7 @@ import { defaultConfig } from "../config/default";
 import Types from "../config/types";
 import { assertSafeSessionId, resolveWithinRoot } from "./globalPathGuard";
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 export function setConfigFilePermissions(filePath: string): void {
   try {

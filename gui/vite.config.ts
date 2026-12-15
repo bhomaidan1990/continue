@@ -71,7 +71,6 @@ export default defineConfig({
               name: "editor",
               test: editorModulePattern,
               minSize: 20_000,
-              maxSize: 300_000,
               priority: 30,
             },
             {

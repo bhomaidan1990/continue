@@ -8,7 +8,7 @@ import { OpenAIApi } from "../apis/OpenAI.js";
 import { constructLlmApi } from "../index.js";
 import { getLlmApi, testChat, testEmbed, testFim, testRerank } from "./util.js";
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 export interface TestConfigOptions {
   skipTools: boolean;

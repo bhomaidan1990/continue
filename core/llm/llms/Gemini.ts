@@ -1,4 +1,4 @@
-import { streamResponse } from "@continuedev/fetch";
+import { streamResponse } from "@continuedev/openai-adapters/fetch";
 import { v4 as uuidv4 } from "uuid";
 import {
   AssistantChatMessage,
@@ -145,8 +145,7 @@ class Gemini extends BaseLLM {
         const contentArray: Array<MessagePart> =
           userMessage.content as Array<MessagePart>;
         const textPart = contentArray.find((part) => part.type === "text") as
-          | TextMessagePart
-          | undefined;
+          TextMessagePart | undefined;
 
         if (textPart) {
           textPart.text = prefix + textPart.text;

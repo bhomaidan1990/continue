@@ -454,7 +454,7 @@ async function renderDir(dir: string, container: HTMLElement, depth: number) {
         children.hidden = true;
         wrapper.append(children);
         node.onclick = async () => {
-          const opening = children.hidden;
+          const opening = Boolean(children.hidden);
           node.classList.toggle("open", opening);
           icon.innerHTML = folderIcon(entry.name, opening);
           children.hidden = !opening;
@@ -997,7 +997,7 @@ const SHELL_HINTS: Record<string, { placeholder: string; hint: string }> = {
 
 function toggleTerminal(force?: boolean) {
   const panel = byId<HTMLElement>("shell-panel");
-  const open = force ?? panel.hidden;
+  const open = force ?? Boolean(panel.hidden);
   panel.hidden = !open;
   app.classList.toggle("panel-open", open);
   syncChatBounds();

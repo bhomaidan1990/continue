@@ -1,4 +1,4 @@
-import { RequestOptions } from "@continuedev/config-types";
+import { RequestOptions } from "@continuedev/config-yaml";
 import { CertsCache, getCertificateContent } from "./certs.js";
 
 /**

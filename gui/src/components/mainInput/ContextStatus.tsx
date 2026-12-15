@@ -80,7 +80,7 @@ const ContextStatus = () => {
               </span>
             )}
             <span
-              className="hover:text-link inline-block cursor-pointer underline"
+              className="inline-block cursor-pointer underline hover:text-link"
               onClick={openXray}
             >
               Open Context X-Ray
@@ -89,7 +89,7 @@ const ContextStatus = () => {
         }
       >
         <div
-          className="border-command-border relative h-[14px] w-[7px] cursor-pointer rounded-[1px] border-[0.5px] border-solid md:h-[10px] md:w-[5px]"
+          className="relative h-[14px] w-[7px] cursor-pointer rounded-[1px] border-[0.5px] border-solid border-command-border md:h-[10px] md:w-[5px]"
           onClick={openXray}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {

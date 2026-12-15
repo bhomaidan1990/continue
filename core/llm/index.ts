@@ -1,6 +1,6 @@
 import { ModelRole } from "@continuedev/config-yaml";
-import { fetchwithRequestOptions } from "@continuedev/fetch";
-import { findLlmInfo } from "@continuedev/llm-info";
+import { fetchwithRequestOptions } from "@continuedev/openai-adapters/fetch";
+import { findLlmInfo } from "./llm-info";
 import {
   BaseLlmApi,
   ChatCompletionCreateParams,
@@ -215,7 +215,7 @@ export abstract class BaseLLM implements ILLM {
     };
 
     this.model = options.model;
-    // Use @continuedev/llm-info package to autodetect certain parameters
+    // Use llm-info to autodetect certain parameters
     const llmInfo = findLlmInfo(this.model, this.underlyingProviderName);
 
     const templateType =

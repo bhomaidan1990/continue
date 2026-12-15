@@ -1,7 +1,7 @@
 import * as dotenv from "dotenv";
 import { getLlmApi } from "./util.js";
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 /**
  * Test with actual CLI tool format to reproduce zod error

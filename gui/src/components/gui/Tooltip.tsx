@@ -23,7 +23,7 @@ export function ToolTip({
   ...props
 }: Omit<ITooltip, "id" | "children" | "content"> & {
   content: ITooltip["children"];
-  children: ReactElement;
+  children: ReactElement<Record<string, unknown>>;
 }) {
   const tooltipId = useId();
 

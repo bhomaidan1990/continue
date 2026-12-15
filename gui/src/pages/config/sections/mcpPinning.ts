@@ -13,10 +13,7 @@ import {
  * Tools tab; this only surfaces it next to the server that provides it.
  */
 export type McpToolPinningState =
-  | "auto-approved-pinned"
-  | "auto-approved-stale"
-  | "ask-first"
-  | "disabled";
+  "auto-approved-pinned" | "auto-approved-stale" | "ask-first" | "disabled";
 
 export function mcpToolPinningState(
   serverId: string,

@@ -47,13 +47,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          directories=(
-            "." "gui" "core"
-            "packages/config-types" "packages/config-yaml"
-            "packages/fetch" "packages/llm-info"
-            "packages/openai-adapters" "packages/terminal-security"
-            "apps/desktop"
-          )
+          directories=("." "apps/desktop")
           failed=0
           for directory in "${directories[@]}"; do
             echo "::group::npm ci ${directory}"
@@ -71,19 +65,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          npm run build:packages
           package_order=(
-            "packages/config-types"
             "packages/config-yaml"
-            "packages/fetch"
-            "packages/llm-info"
-            "packages/openai-adapters"
             "packages/terminal-security"
+            "packages/openai-adapters"
           )
           for directory in "${package_order[@]}"; do
-            echo "::group::Build and test ${directory}"
+            echo "::group::Test ${directory}"
             (
               cd "${directory}"
-              npm run build --if-present
               if [[ "$directory" == "packages/config-yaml" ]]; then
                 npm run generate-schema
               fi

@@ -1,5 +1,13 @@
 {
   "name": "continue",
+  "private": true,
+  "workspaces": [
+    "packages/config-yaml",
+    "packages/terminal-security",
+    "packages/openai-adapters",
+    "core",
+    "gui"
+  ],
   "scripts": {
     "tsc:watch": "concurrently -n gui,core -c cyan,yellow \"npm run tsc:watch:gui\" \"npm run tsc:watch:core\"",
     "tsc:watch:gui": "tsc --project gui/tsconfig.json --watch --noEmit --pretty",
@@ -8,20 +16,52 @@
     "format:check": "prettier --check \"**/*.{js,jsx,ts,tsx,json,css,md}\" --ignore-path .gitignore --ignore-path .prettierignore",
     "prepare": "husky",
     "build:desktop": "node scripts/build-desktop.mjs",
-    "test:build-scripts": "node --test scripts/build-desktop.test.mjs"
+    "test:build-scripts": "node --test scripts/build-desktop.test.mjs",
+    "build:packages": "npm run build -w packages/config-yaml -w packages/terminal-security && npm run build -w packages/openai-adapters"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx,json,css,md}": "prettier --write"
   },
-  "devDependencies": {
-    "concurrently": "^9.1.2",
-    "husky": "^9.1.7",
-    "lint-staged": "^15.5.2",
-    "prettier": "3.5.3",
-    "prettier-plugin-tailwindcss": "0.6.12",
-    "typescript": "^5.9.3"
-  },
   "dependencies": {
-    "@ai-sdk/deepseek": "^2.0.20"
+    "node-domexception": "file:packages/node-domexception-shim"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.0",
+    "prettier": "3.10.3",
+    "prettier-plugin-tailwindcss": "0.8.1",
+    "typescript": "^6.0.3"
+  },
+  "overrides": {
+    "node-domexception": "$node-domexception",
+    "picomatch": "^4.0.4",
+    "glob": "^15.0.3",
+    "minimatch": "^11.0.13",
+    "tar": "^8.1.8",
+    "protobufjs": "^7.6.6",
+    "css-what": "^8.1.0",
+    "dompurify": "^3.5.1",
+    "katex": "^0.18.2",
+    "cheerio": {
+      "encoding-sniffer": "^1.0.2"
+    },
+    "adf-to-md": {
+      "eslint-config-nodebb": {
+        "eslint": "^10.17.0"
+      }
+    }
+  },
+  "allowScripts": {
+    "@parcel/watcher@2.6.0": true,
+    "@vscode/sqlite3@5.1.15-vscode": true,
+    "esbuild@0.28.2": true,
+    "onnxruntime-node@1.14.0": true,
+    "onnxruntime-node@1.30.0": true,
+    "protobufjs@7.6.6": true,
+    "puppeteer@26.1.0": true,
+    "puppeteer-chromium-resolver@25.0.0": true,
+    "win-ca@3.5.1": true,
+    "@swc/core@1.16.30": true
   }
 }
