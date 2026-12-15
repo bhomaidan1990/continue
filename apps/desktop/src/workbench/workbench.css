@@ -13,9 +13,9 @@
   --warning: #f5b74f;
   --error: #f26d6d;
   --radius: 10px;
-  --explorer-width: 256px;
-  --editor-width: 46%;
-  --topbar-height: 36px;
+  --explorer-width: 270px;
+  --editor-width: min(520px, 36%);
+  --topbar-height: 40px;
   --shadow: 0 24px 60px -20px #000d, 0 0 0 1px #ffffff0a inset;
   --chrome: #0c0e12;
   --card: #12151b;
@@ -47,7 +47,7 @@ body {
   height: 100%;
   background: var(--bg);
   color: var(--text);
-  font: 13px var(--font-sans);
+  font: 13.5px var(--font-sans);
   -webkit-font-smoothing: antialiased;
   overflow: clip;
   user-select: none;
@@ -182,17 +182,17 @@ code {
   grid-area: top;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  border-bottom: 1px solid var(--border);
+  gap: 4px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border-soft);
   background: var(--chrome);
 }
 
 .brand {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: 9px;
@@ -200,14 +200,15 @@ code {
   cursor: pointer;
 }
 
-.brand img {
+.brand img,
+.brand svg {
   width: 20px;
   height: 20px;
+  border-radius: 5px;
 }
 
 .brand.active {
-  border-color: var(--border);
-  background: var(--surface);
+  background: transparent;
 }
 
 #project-tabs {
@@ -529,19 +530,31 @@ code {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 10px 8px 14px;
+  padding: 14px 10px 8px 14px;
   background: var(--bg);
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 700;
 }
 
 #workspace-name {
   flex-shrink: 0;
-  max-width: 65%;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.section-title .branch,
+.section-title .icon-button {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+#explorer:hover .section-title .branch,
+#explorer:focus-within .section-title .branch,
+#explorer:hover .section-title .icon-button,
+#explorer:focus-within .section-title .icon-button {
+  opacity: 1;
+}
 .branch {
   min-width: 0;
   overflow: hidden;
@@ -568,8 +581,9 @@ code {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
+  height: 27px;
   margin: 0 6px;
+  font-size: 13.5px;
   padding-right: 8px;
   border-radius: 6px;
   color: var(--text-soft);
@@ -583,9 +597,8 @@ code {
 }
 
 .node.active {
-  background: var(--accent-soft);
+  background: #20263a;
   color: var(--text);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .node .twisty {
@@ -1146,24 +1159,27 @@ details[open] > summary {
   overflow: hidden;
 }
 #tree {
-  flex: 1;
-  min-height: 0;
+  flex: 0 1 45%;
+  min-height: 120px;
   overflow: auto;
+  padding-bottom: 8px;
 }
 #models {
-  flex-shrink: 0;
-  max-height: 40%;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
-  padding: 10px 8px 12px;
+  padding: 12px 8px 12px;
   border-top: 1px solid var(--border-soft);
 }
 .models-title {
   display: flex;
   align-items: center;
-  padding: 0 4px 6px;
+  padding: 0 4px 8px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 .models-title .icon-button {
   margin-left: auto;
@@ -1173,14 +1189,14 @@ details[open] > summary {
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 40px;
-  padding: 4px 8px;
+  min-height: 46px;
+  padding: 5px 10px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   text-align: left;
   cursor: pointer;
 }
@@ -1188,13 +1204,13 @@ details[open] > summary {
   background: var(--raised);
 }
 .model-row[aria-pressed="true"] {
-  border-color: var(--accent-deep);
-  background: var(--selected);
+  border-color: color-mix(in srgb, var(--accent) 75%, transparent);
+  background: var(--selected-strong);
 }
 .model-row svg {
   flex-shrink: 0;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   fill: none;
   stroke-width: 1.8;
 }
@@ -1220,7 +1236,7 @@ details[open] > summary {
 .model-where {
   color: var(--muted);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
 }
 .models-empty {
   padding: 4px;
@@ -1238,8 +1254,9 @@ details[open] > summary {
   display: none;
 }
 #menubar button {
-  height: 28px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 11px;
+  font-size: 14px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -1248,7 +1265,8 @@ details[open] > summary {
   cursor: pointer;
   -webkit-app-region: no-drag;
 }
-#menubar button:hover {
+#menubar button:hover,
+#menubar button[aria-expanded="true"] {
   background: var(--raised);
   color: var(--text);
 }
@@ -1294,12 +1312,12 @@ details[open] > summary {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  padding: 12px 20px;
-  border-bottom: 1px solid var(--border);
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--border-soft);
 }
 .settings-top h1 {
   margin: 0 8px 0 4px;
-  font-size: 18px;
+  font-size: 20px;
 }
 .settings-label {
   margin-right: -4px;
@@ -1308,11 +1326,11 @@ details[open] > summary {
 }
 .settings-top select {
   width: auto;
-  min-width: 160px;
+  min-width: 190px;
 }
 .settings-top input[type="search"] {
-  width: 220px;
-  height: 32px;
+  width: 250px;
+  height: 34px;
   padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -1323,12 +1341,12 @@ details[open] > summary {
 .settings-back {
   border: 0;
   background: transparent;
-  color: var(--link);
+  color: var(--muted);
   font: inherit;
   cursor: pointer;
 }
 .settings-back:hover {
-  color: var(--link-hover);
+  color: var(--text);
 }
 .settings-body {
   display: flex;
@@ -1337,14 +1355,15 @@ details[open] > summary {
 }
 #settings-nav {
   display: flex;
-  flex: 0 0 220px;
+  flex: 0 0 255px;
   flex-direction: column;
   gap: 2px;
   padding: 16px 12px;
-  border-right: 1px solid var(--border);
+  border-right: 1px solid var(--border-soft);
 }
 #settings-nav button {
-  padding: 8px 12px;
+  padding: 9px 12px;
+  font-size: 14px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -1365,18 +1384,21 @@ details[open] > summary {
   flex: 1;
   min-width: 0;
   overflow: auto;
-  padding: 20px 28px 28px;
+  padding: 24px 28px 28px;
 }
 #settings-form,
 #settings-yaml {
-  max-width: 820px;
+  max-width: 940px;
 }
 #settings-main .setting-block {
   margin: 0 0 18px;
+  padding: 22px 24px;
+  border-radius: 14px;
+  background: var(--card);
 }
 #settings-main .setting-block h2 {
-  margin: 0 0 12px;
-  font-size: 15px;
+  margin: 0 0 14px;
+  font-size: 17px;
 }
 #settings-main .block-head h2 {
   margin: 0;
@@ -1387,8 +1409,11 @@ details[open] > summary {
 .server-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 0;
   margin-bottom: 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  overflow: hidden;
 }
 .server-list .provider-list {
   margin-bottom: 0;
@@ -1397,18 +1422,27 @@ details[open] > summary {
 .server-list .provider {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 10px;
-  border: 1px solid var(--border-soft);
-  border-radius: 10px;
-  background: var(--surface);
+  gap: 12px;
+  padding: 14px 16px;
+  border: 0;
+  border-top: 1px solid var(--border-soft);
+  border-radius: 0;
+  background: transparent;
+}
+.server-list > .server-row:first-child,
+.server-list .provider:first-child {
+  border-top: 0;
 }
 .server-badge {
   flex: 0 0 auto;
-  padding: 2px 8px;
+  min-width: 58px;
+  padding: 3px 8px;
   border-radius: 6px;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
 }
 .server-badge.local {
   background: var(--badge-local-bg);
@@ -1441,8 +1475,13 @@ details[open] > summary {
 }
 .task-models {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 12px;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 14px;
+}
+@media (max-width: 760px) {
+  .task-models {
+    grid-template-columns: 1fr;
+  }
 }
 .task-models label {
   display: flex;
@@ -1533,7 +1572,7 @@ details[open] > summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: 820px;
+  max-width: 940px;
   color: var(--muted);
   font-size: 12px;
 }

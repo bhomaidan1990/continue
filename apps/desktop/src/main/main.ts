@@ -548,13 +548,13 @@ function createWindow() {
     backgroundColor: palette.background,
     autoHideMenuBar: false,
     ...(process.platform === "darwin"
-      ? {}
+      ? { titleBarStyle: "hiddenInset" as const }
       : {
           titleBarStyle: "hidden" as const,
           titleBarOverlay: {
             color: palette.chrome,
             symbolColor: palette.menuText,
-            height: 36,
+            height: 40,
           },
         }),
     webPreferences: {
@@ -757,25 +757,19 @@ function createWindow() {
       label: "File",
       submenu: [
         {
-          label: "New Chat",
+          label: "New chat",
           accelerator: "CmdOrCtrl+N",
           click: sendCommand("new-chat"),
         },
         {
-          label: "Open Folder...",
+          label: "Open folder...",
           accelerator: "CmdOrCtrl+O",
           click: sendCommand("open-folder"),
         },
         {
-          label: "Settings and Config...",
+          label: "Settings and config...",
           accelerator: "CmdOrCtrl+,",
           click: sendCommand("settings"),
-        },
-        { type: "separator" },
-        { label: "Show Logs", click: showLogsWindow },
-        {
-          label: "Open Logs Folder",
-          click: () => shell.openPath(dirname(logFilePath())),
         },
         { type: "separator" },
         { label: "Exit", accelerator: "CmdOrCtrl+Q", role: "quit" },

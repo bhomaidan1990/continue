@@ -1,7 +1,7 @@
 import * as monaco from "monaco-editor";
 
 import "./workbench.css";
-import { fileIcon, folderIcon } from "./icons";
+import { folderIcon } from "./icons";
 import { parseArgvInput, parseRecipeParams } from "./shellPanelInput";
 
 interface Entry {
@@ -441,20 +441,20 @@ async function renderDir(dir: string, container: HTMLElement, depth: number) {
       const wrapper = document.createElement("div");
       const node = document.createElement("div");
       node.className = "node";
-      node.style.paddingLeft = `${8 + depth * 14}px`;
+      node.style.paddingLeft = `${14 + depth * 14}px`;
       node.dataset.path = path;
+      node.setAttribute("role", "treeitem");
+      node.tabIndex = 0;
+      if (entry.isDir) {
+        node.setAttribute("aria-expanded", "false");
+      }
       const twisty = document.createElement("span");
       twisty.className = "twisty";
       twisty.innerHTML = entry.isDir ? chevronIcon : "";
-      const icon = document.createElement("span");
-      icon.className = "icon";
-      icon.innerHTML = entry.isDir
-        ? folderIcon(entry.name, false)
-        : fileIcon(entry.name);
       const label = document.createElement("span");
       label.className = "label";
       label.textContent = entry.name;
-      node.append(twisty, icon, label);
+      node.append(twisty, label);
       wrapper.append(node);
       if (entry.isDir) {
         const children = document.createElement("div");
@@ -463,7 +463,7 @@ async function renderDir(dir: string, container: HTMLElement, depth: number) {
         node.onclick = async () => {
           const opening = Boolean(children.hidden);
           node.classList.toggle("open", opening);
-          icon.innerHTML = folderIcon(entry.name, opening);
+          node.setAttribute("aria-expanded", String(opening));
           children.hidden = !opening;
           if (opening) {
             await renderDir(path, children, depth + 1);
@@ -472,9 +472,17 @@ async function renderDir(dir: string, container: HTMLElement, depth: number) {
       } else {
         node.onclick = () => void openFile(path);
       }
+      node.onkeydown = (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          node.click();
+        }
+      };
       return wrapper;
     }),
   );
+  // Re-apply the open-file highlight: refresh/project switch rebuild nodes.
+  renderTabs();
 }
 
 const providerLabels: Record<string, string> = {
@@ -901,7 +909,7 @@ async function renderRecent() {
 
 function renderProjectTabs(state: ProjectState) {
   const tabStrip = byId("project-tabs");
-  tabStrip.hidden = state.projects.length < 2 && Boolean(state.activeId);
+  tabStrip.hidden = state.projects.length < 2;
   tabStrip.replaceChildren(
     ...state.projects.map((project) => {
       const tab = element(
@@ -1205,8 +1213,13 @@ async function renderPlaintextSecrets() {
   }
 }
 
-async function openSettings() {
+async function openSettings(addServer = false) {
   setOverlay(byId("settings"));
+  if (addServer) {
+    const details = byId<HTMLDetailsElement>("provider-add");
+    details.open = true;
+    details.scrollIntoView({ block: "nearest" });
+  }
   void showYaml(false);
   renderSettingsState();
   const info = await renderProviders();
@@ -1214,7 +1227,7 @@ async function openSettings() {
   byId("ollama-result").replaceChildren();
   byId("settings-config-path").textContent = info.configPath;
   byId("settings-saved-text").textContent =
-    `Saved automatically to ${info.configPath}`;
+    `Saved automatically to ${info.configPath.replace(/^\/(?:home|Users)\/[^/]+/, "~")}`;
   await renderOllamaRow();
 }
 
@@ -1637,16 +1650,25 @@ async function init() {
     renderSettingsState();
   });
   wireSettingsPage();
-  byId("models-add").onclick = () => void openSettings();
+  byId("models-add").onclick = () => void openSettings(true);
   const menubar = byId("menubar");
   if (desktop.platform === "darwin") {
     menubar.hidden = true;
   } else {
     document.body.classList.add("custom-titlebar");
     for (const button of menubar.querySelectorAll("button")) {
+      button.setAttribute("aria-haspopup", "menu");
+      button.setAttribute("aria-expanded", "false");
       button.onclick = () => {
+        for (const other of menubar.querySelectorAll("button")) {
+          other.setAttribute("aria-expanded", String(other === button));
+        }
         const rect = button.getBoundingClientRect();
         desktop.popupMenu(button.textContent ?? "", rect.left, rect.bottom);
+        window.setTimeout(
+          () => button.setAttribute("aria-expanded", "false"),
+          300,
+        );
       };
     }
   }

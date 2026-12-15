@@ -12,8 +12,8 @@
   <body>
     <div id="app" class="no-editor home">
       <header id="topbar">
-        <button id="home" class="brand" title="Home">
-          <img src="./icon.svg" alt="" />
+        <button id="home" class="brand" title="Home" aria-label="Home">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#7c8cff"/><path d="M16.5 8.2A5.4 5.4 0 1 0 16.5 15.8" fill="none" stroke="#0f1115" stroke-width="2.6" stroke-linecap="round"/></svg>
         </button>
         <nav id="menubar" aria-label="Menu">
           <button type="button">File</button>
@@ -141,7 +141,7 @@
                 <div class="block-head">
                   <h2>Model servers</h2>
                   <div class="spacer"></div>
-                  <button type="button" id="server-add" class="button secondary small">+ Add server</button>
+                  <button type="button" id="server-add" class="button primary">+ Add server</button>
                 </div>
                 <div id="server-list" class="server-list">
                   <div id="ollama-row" class="server-row"></div>
