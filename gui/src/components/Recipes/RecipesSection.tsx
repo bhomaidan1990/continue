@@ -226,7 +226,7 @@ export function RecipesSection() {
     <div className="flex flex-col gap-4">
       <div>
         <h2 className="my-0 text-xl font-semibold">Recipes</h2>
-        <p className="text-description mt-1 text-sm">
+        <p className="mt-1 text-sm text-description">
           YAML workflows from ~/.continue/recipes and workspace
           .continue/recipes. Recipes never run on their own — launch one here or
           with /recipe &lt;name&gt; key=value. A recipe can only use MCP servers
@@ -399,7 +399,7 @@ export function RecipesSection() {
       )}
 
       {loading ? (
-        <p className="text-description text-sm">Loading recipes…</p>
+        <p className="text-sm text-description">Loading recipes…</p>
       ) : result.recipes.length === 0 ? (
         <EmptyState message="No recipes yet. Create one above, or add YAML files to ~/.continue/recipes or workspace .continue/recipes." />
       ) : (
@@ -410,7 +410,7 @@ export function RecipesSection() {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{recipe.name}</span>
-                    <span className="text-description rounded border border-solid px-1 text-xs">
+                    <span className="rounded border border-solid px-1 text-xs text-description">
                       {recipe.source}
                     </span>
                     {recipe.shadowed && (
@@ -419,28 +419,28 @@ export function RecipesSection() {
                       </span>
                     )}
                     {recipe.mode && (
-                      <span className="text-description text-xs">
+                      <span className="text-xs text-description">
                         mode: {recipe.mode}
                       </span>
                     )}
                     {recipe.model && (
-                      <span className="text-description text-xs">
+                      <span className="text-xs text-description">
                         model: {recipe.model}
                       </span>
                     )}
                   </div>
                   {recipe.description && (
-                    <p className="text-description mb-0 mt-1 text-sm">
+                    <p className="mb-0 mt-1 text-sm text-description">
                       {recipe.description}
                     </p>
                   )}
-                  <p className="text-description mb-0 mt-1 break-all font-mono text-xs">
+                  <p className="mb-0 mt-1 break-all font-mono text-xs text-description">
                     {recipe.path}
                   </p>
                   {(recipe.mcpServers?.length ||
                     recipe.contextProviders?.length ||
                     recipe.subrecipes?.length) && (
-                    <p className="text-description mb-0 mt-1 text-xs">
+                    <p className="mb-0 mt-1 text-xs text-description">
                       {recipe.mcpServers?.length
                         ? `MCP: ${recipe.mcpServers.join(", ")}  `
                         : ""}

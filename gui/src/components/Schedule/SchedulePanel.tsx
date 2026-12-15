@@ -87,7 +87,7 @@ export function SchedulePanel() {
     <div className="flex flex-col gap-4">
       <div>
         <h2 className="text-base font-semibold">Schedules</h2>
-        <p className="text-description text-xs">
+        <p className="text-xs text-description">
           Run a prompt or recipe file on a cron schedule. Schedules only fire
           while the desktop app/engine is running — closing it pauses them. Runs
           are chat-only: no tools are executed unattended and MCP
@@ -95,7 +95,7 @@ export function SchedulePanel() {
         </p>
       </div>
 
-      {error && <div className="text-error text-sm">{error}</div>}
+      {error && <div className="text-sm text-error">{error}</div>}
 
       <label className="flex items-center gap-2 text-sm">
         <input
@@ -147,14 +147,14 @@ export function SchedulePanel() {
           />
         ))}
         {state && state.schedules.length === 0 && (
-          <div className="text-description text-sm">No schedules yet.</div>
+          <div className="text-sm text-description">No schedules yet.</div>
         )}
       </div>
 
-      <div className="border-border flex flex-col gap-2 rounded border border-solid p-3">
+      <div className="flex flex-col gap-2 rounded border border-solid border-border p-3">
         <div className="text-sm font-semibold">New schedule</div>
         <input
-          className="bg-vsc-input-background text-vsc-input-foreground border-vsc-input-border rounded border border-solid px-2 py-1 text-sm"
+          className="text-vsc-input-foreground rounded border border-solid border-vsc-input-border bg-vsc-input-background px-2 py-1 text-sm"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Name"
@@ -181,7 +181,7 @@ export function SchedulePanel() {
         </div>
         {source === "prompt" ? (
           <textarea
-            className="bg-vsc-input-background text-vsc-input-foreground border-vsc-input-border rounded border border-solid px-2 py-1 text-sm"
+            className="text-vsc-input-foreground rounded border border-solid border-vsc-input-border bg-vsc-input-background px-2 py-1 text-sm"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             placeholder="Prompt to run unattended (chat-only, no tools)"
@@ -190,17 +190,17 @@ export function SchedulePanel() {
           />
         ) : (
           <input
-            className="bg-vsc-input-background text-vsc-input-foreground border-vsc-input-border rounded border border-solid px-2 py-1 text-sm"
+            className="text-vsc-input-foreground rounded border border-solid border-vsc-input-border bg-vsc-input-background px-2 py-1 text-sm"
             value={recipePath}
             onChange={(e) => setRecipePath(e.target.value)}
             placeholder="/path/to/recipe.yaml"
             aria-label="Recipe file path"
           />
         )}
-        <label className="text-description flex items-center gap-2 text-xs">
+        <label className="flex items-center gap-2 text-xs text-description">
           If the app was closed at fire time:
           <select
-            className="bg-vsc-input-background text-vsc-input-foreground border-vsc-input-border rounded border border-solid px-1 py-0.5"
+            className="text-vsc-input-foreground rounded border border-solid border-vsc-input-border bg-vsc-input-background px-1 py-0.5"
             value={missed}
             onChange={(e) => setMissed(e.target.value as "skip" | "run-once")}
           >
@@ -228,7 +228,7 @@ export function SchedulePanel() {
               <RunRow key={run.id} run={run} />
             ))}
           {state && state.runs.length === 0 && (
-            <div className="text-description text-sm">No runs yet.</div>
+            <div className="text-sm text-description">No runs yet.</div>
           )}
         </div>
       </div>
@@ -250,7 +250,7 @@ function ScheduleRow({
   onDelete: () => void;
 }) {
   return (
-    <div className="border-border flex items-center gap-3 rounded border border-solid p-2 text-sm">
+    <div className="flex items-center gap-3 rounded border border-solid border-border p-2 text-sm">
       <input
         type="checkbox"
         checked={schedule.enabled}
@@ -260,7 +260,7 @@ function ScheduleRow({
       />
       <div className="min-w-0 flex-1">
         <div className="truncate font-medium">{schedule.name}</div>
-        <div className="text-description text-xs">
+        <div className="text-xs text-description">
           {describeCron(schedule.cron)} ·{" "}
           {schedule.recipePath
             ? `recipe: ${schedule.recipePath}`
@@ -275,14 +275,14 @@ function ScheduleRow({
         </div>
       </div>
       <button
-        className="text-description hover:text-foreground text-xs"
+        className="text-xs text-description hover:text-foreground"
         disabled={busy}
         onClick={onRunNow}
       >
         Run now
       </button>
       <button
-        className="text-description hover:text-error text-xs"
+        className="text-xs text-description hover:text-error"
         disabled={busy}
         onClick={onDelete}
       >
@@ -295,7 +295,7 @@ function ScheduleRow({
 function RunRow({ run }: { run: ScheduleRun }) {
   const [expanded, setExpanded] = useState(false);
   return (
-    <div className="border-border rounded border border-solid p-2 text-xs">
+    <div className="rounded border border-solid border-border p-2 text-xs">
       <button
         className="flex w-full items-center gap-2 text-left"
         onClick={() => setExpanded(!expanded)}

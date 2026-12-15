@@ -59,11 +59,7 @@ export type EditTxStatus =
 export type EditTxKind = "create" | "modify";
 
 export type EditTxOutcome =
-  | "applied"
-  | "rejected"
-  | "expired"
-  | "failed"
-  | "conflict";
+  "applied" | "rejected" | "expired" | "failed" | "conflict";
 
 /** Legal transitions; enforced on every conditional UPDATE. */
 export const EDIT_TX_TRANSITIONS: Record<EditTxStatus, EditTxStatus[]> = {

@@ -356,7 +356,7 @@ const StyledMarkdownPreview = memo(function StyledMarkdownPreview(
             return (
               <Suspense
                 fallback={
-                  <div className="text-vsc-foreground text-xs">
+                  <div className="text-xs text-vsc-foreground">
                     Loading Mermaid renderer...
                   </div>
                 }

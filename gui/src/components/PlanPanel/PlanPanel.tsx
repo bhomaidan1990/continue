@@ -166,22 +166,22 @@ export function PlanPanel() {
 
   return (
     <section
-      className="border-border bg-vsc-input-background mx-1.5 mb-2 rounded-md border"
+      className="mx-1.5 mb-2 rounded-md border border-border bg-vsc-input-background"
       aria-label="Implementation plan"
       data-testid="plan-panel"
     >
       <div className="flex items-center justify-between gap-2 px-3 py-2">
         <div className="min-w-0 flex-1">
-          <div className="text-foreground truncate text-sm font-semibold">
+          <div className="truncate text-sm font-semibold text-foreground">
             Implementation plan
           </div>
-          <div className="text-description text-2xs">
+          <div className="text-2xs text-description">
             {completedTasks}/{plan.tasks.length} tasks completed · {plan.status}
           </div>
         </div>
         <button
           type="button"
-          className="text-description hover:text-foreground border-none bg-transparent px-1 text-xs"
+          className="border-none bg-transparent px-1 text-xs text-description hover:text-foreground"
           onClick={() => dispatch(clearPlan())}
           disabled={isStreaming}
         >
@@ -189,8 +189,8 @@ export function PlanPanel() {
         </button>
       </div>
 
-      <div className="border-border flex flex-col gap-2 border-t border-solid px-3 py-2">
-        <label className="text-description text-2xs flex flex-col gap-1">
+      <div className="flex flex-col gap-2 border-t border-solid border-border px-3 py-2">
+        <label className="flex flex-col gap-1 text-2xs text-description">
           Plan title
           <input
             className={fieldClass}
@@ -207,7 +207,7 @@ export function PlanPanel() {
             disabled={isStreaming}
           />
         </label>
-        <label className="text-description text-2xs flex flex-col gap-1">
+        <label className="flex flex-col gap-1 text-2xs text-description">
           Objective
           <textarea
             className={fieldClass}
@@ -225,7 +225,7 @@ export function PlanPanel() {
             disabled={isStreaming}
           />
         </label>
-        <label className="text-description text-2xs flex flex-col gap-1">
+        <label className="flex flex-col gap-1 text-2xs text-description">
           Approach and decisions
           <textarea
             className={fieldClass}
@@ -245,10 +245,10 @@ export function PlanPanel() {
         </label>
 
         <div className="flex items-center justify-between">
-          <span className="text-foreground text-xs font-semibold">Tasks</span>
+          <span className="text-xs font-semibold text-foreground">Tasks</span>
           <button
             type="button"
-            className="text-description hover:text-foreground border-none bg-transparent text-xs"
+            className="border-none bg-transparent text-xs text-description hover:text-foreground"
             onClick={addTask}
             disabled={isStreaming}
           >
@@ -259,10 +259,10 @@ export function PlanPanel() {
         {plan.tasks.map((task, index) => (
           <div
             key={task.id}
-            className="border-border flex flex-col gap-1.5 rounded border p-2"
+            className="flex flex-col gap-1.5 rounded border border-border p-2"
           >
             <div className="flex items-center gap-2">
-              <span className="text-description text-2xs">{index + 1}.</span>
+              <span className="text-2xs text-description">{index + 1}.</span>
               <input
                 className={fieldClass}
                 aria-label={`Task ${index + 1} title`}
@@ -280,7 +280,7 @@ export function PlanPanel() {
               <div className="flex flex-shrink-0 items-center gap-1">
                 <button
                   type="button"
-                  className="text-description hover:text-foreground border-none bg-transparent px-1 text-xs disabled:opacity-30"
+                  className="border-none bg-transparent px-1 text-xs text-description hover:text-foreground disabled:opacity-30"
                   aria-label={`Move task ${index + 1} up`}
                   onClick={() => moveTask(task.id, -1)}
                   disabled={isStreaming || index === 0}
@@ -289,7 +289,7 @@ export function PlanPanel() {
                 </button>
                 <button
                   type="button"
-                  className="text-description hover:text-foreground border-none bg-transparent px-1 text-xs disabled:opacity-30"
+                  className="border-none bg-transparent px-1 text-xs text-description hover:text-foreground disabled:opacity-30"
                   aria-label={`Move task ${index + 1} down`}
                   onClick={() => moveTask(task.id, 1)}
                   disabled={isStreaming || index === plan.tasks.length - 1}
@@ -298,7 +298,7 @@ export function PlanPanel() {
                 </button>
                 <button
                   type="button"
-                  className="text-description hover:text-error border-none bg-transparent px-1 text-xs"
+                  className="border-none bg-transparent px-1 text-xs text-description hover:text-error"
                   aria-label={`Remove task ${index + 1}`}
                   onClick={() => removeTask(task.id)}
                   disabled={isStreaming}
@@ -365,7 +365,7 @@ export function PlanPanel() {
           </div>
         ))}
 
-        <label className="text-description text-2xs flex flex-col gap-1">
+        <label className="flex flex-col gap-1 text-2xs text-description">
           Risks and constraints (one per line)
           <textarea
             className={fieldClass}
@@ -383,7 +383,7 @@ export function PlanPanel() {
             disabled={isStreaming}
           />
         </label>
-        <label className="text-description text-2xs flex flex-col gap-1">
+        <label className="flex flex-col gap-1 text-2xs text-description">
           Test strategy (one per line)
           <textarea
             className={fieldClass}

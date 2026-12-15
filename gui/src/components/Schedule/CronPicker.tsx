@@ -23,9 +23,9 @@ export function CronPicker({
   const presetValue = CRON_PRESETS.some((p) => p.cron === value) ? value : "";
   return (
     <div className="flex flex-col gap-1">
-      <label className="text-description text-xs">Schedule</label>
+      <label className="text-xs text-description">Schedule</label>
       <select
-        className="bg-vsc-input-background text-vsc-input-foreground border-vsc-input-border rounded border border-solid px-2 py-1 text-sm"
+        className="text-vsc-input-foreground rounded border border-solid border-vsc-input-border bg-vsc-input-background px-2 py-1 text-sm"
         value={presetValue}
         onChange={(e) => {
           if (e.target.value) {
@@ -40,13 +40,13 @@ export function CronPicker({
         ))}
       </select>
       <input
-        className="bg-vsc-input-background text-vsc-input-foreground border-vsc-input-border rounded border border-solid px-2 py-1 font-mono text-sm"
+        className="text-vsc-input-foreground rounded border border-solid border-vsc-input-border bg-vsc-input-background px-2 py-1 font-mono text-sm"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder="* * * * *  (minute hour day month weekday)"
         aria-label="Cron expression"
       />
-      <div className="text-description text-xs">
+      <div className="text-xs text-description">
         {valid
           ? `${describeCron(value)}${next ? ` — next run ${next.toLocaleString()}` : " — never fires"}`
           : "Invalid cron expression (5 fields: minute hour day-of-month month day-of-week)"}

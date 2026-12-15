@@ -5,10 +5,7 @@
  * rename keeps them and a URL change does not transfer them.
  */
 export type McpOAuthAction =
-  | "authenticate"
-  | "authenticating"
-  | "remove-authentication"
-  | undefined;
+  "authenticate" | "authenticating" | "remove-authentication" | undefined;
 
 export function mcpOAuthAction(server: {
   isProtectedResource: boolean;

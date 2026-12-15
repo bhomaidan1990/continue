@@ -31,10 +31,7 @@ export interface PermissionRule {
 }
 
 export type PermissionAuditOutcome =
-  | "auto-approved"
-  | "approved"
-  | "ask"
-  | "denied";
+  "auto-approved" | "approved" | "ask" | "denied";
 
 export interface PermissionAuditEntry {
   timestamp: number;

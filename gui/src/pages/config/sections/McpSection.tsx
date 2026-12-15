@@ -249,7 +249,7 @@ function ServerFormFields({
               placeholder={"${{ secrets.API_KEY }}"}
               onChange={(e) => set({ apiKey: e.target.value })}
             />
-            <p className="text-description mt-1 text-xs">
+            <p className="mt-1 text-xs text-description">
               Sent as a Bearer token. Stored as the YAML apiKey field, or as an
               Authorization header in JSON definitions. Changing it (or headers)
               on a workspace server asks for trust again.
@@ -257,7 +257,7 @@ function ServerFormFields({
           </div>
         </>
       )}
-      <p className="text-description text-xs">
+      <p className="text-xs text-description">
         Use {"${{ secrets.NAME }}"} for secrets: the value is read from
         ~/.continue/.env or the process environment when the server starts and
         is never stored in the server definition.
@@ -281,7 +281,7 @@ async function unwrap<T>(
 
 function Badge({ children }: { children: React.ReactNode }) {
   return (
-    <span className="bg-input text-description text-2xs rounded px-1.5 py-0.5">
+    <span className="rounded bg-input px-1.5 py-0.5 text-2xs text-description">
       {children}
     </span>
   );
@@ -564,9 +564,9 @@ export function McpSection() {
               Paste JSON
             </Button>
             <div className="flex-1" />
-            <label className="text-description text-xs">Save to</label>
+            <label className="text-xs text-description">Save to</label>
             <select
-              className="border-command-border bg-vsc-input-background text-foreground rounded-md border border-solid px-2 py-1 text-sm"
+              className="rounded-md border border-solid border-command-border bg-vsc-input-background px-2 py-1 text-sm text-foreground"
               value={addScope}
               onChange={(e) => setAddScope(e.target.value as Scope)}
             >
@@ -611,7 +611,7 @@ export function McpSection() {
             </div>
           )}
           {addScope === "workspace" && (
-            <p className="text-description mt-3 text-xs">
+            <p className="mt-3 text-xs text-description">
               Workspace servers are trust-gated: after adding, review the
               definition below and choose Trust before it will start.
             </p>
@@ -672,7 +672,7 @@ export function McpSection() {
                         {server.tools.length === 1 ? "" : "s"}
                       </Badge>
                     </div>
-                    <p className="text-description my-0 truncate text-xs">
+                    <p className="my-0 truncate text-xs text-description">
                       {server.command
                         ? [server.command, ...(server.args ?? [])].join(" ")
                         : server.url}
@@ -834,7 +834,7 @@ export function McpSection() {
                     </div>
 
                     {!server.editable && (
-                      <p className="text-description text-xs">
+                      <p className="text-xs text-description">
                         Defined in {server.sourceFile ?? "config"} — edit that
                         file to change it; it cannot be rewritten from here.
                       </p>
@@ -858,7 +858,7 @@ export function McpSection() {
                       </Alert>
                     )}
                     {server.trust !== "not-required" && (
-                      <p className="text-description text-xs">
+                      <p className="text-xs text-description">
                         Workspace trust is pinned to the security-relevant
                         definition (command, args, cwd, URL, env names,
                         transport, headers, apiKey)
@@ -876,7 +876,7 @@ export function McpSection() {
                           form={editForm}
                           setForm={setEditForm}
                         />
-                        <p className="text-description mt-2 text-xs">
+                        <p className="mt-2 text-xs text-description">
                           Renaming keeps workspace trust only if the definition
                           is otherwise unchanged; tool approvals move to the new
                           name for tools known while connected.
@@ -901,11 +901,11 @@ export function McpSection() {
                     )}
 
                     <div>
-                      <h4 className="text-description my-0 mb-1 text-xs font-semibold">
+                      <h4 className="my-0 mb-1 text-xs font-semibold text-description">
                         Tools
                       </h4>
                       {server.tools.length === 0 ? (
-                        <p className="text-description text-xs italic">
+                        <p className="text-xs italic text-description">
                           {server.status === "connected"
                             ? "This server exposes no tools."
                             : "Tools appear here once the server is connected."}
@@ -935,7 +935,7 @@ export function McpSection() {
                               </div>
                             );
                           })}
-                          <p className="text-description text-xs">
+                          <p className="text-xs text-description">
                             Approval policies are set in the Tools tab.
                             Auto-approved tools are pinned to their current
                             description and schema; if the server changes
@@ -947,7 +947,7 @@ export function McpSection() {
 
                     {(server.prompts.length > 0 ||
                       server.resources.length > 0) && (
-                      <p className="text-description text-xs">
+                      <p className="text-xs text-description">
                         {server.prompts.length} prompt
                         {server.prompts.length === 1 ? "" : "s"},{" "}
                         {server.resources.length} resource
@@ -957,10 +957,10 @@ export function McpSection() {
 
                     {server.lastStderr && (
                       <div>
-                        <h4 className="text-description my-0 mb-1 text-xs font-semibold">
+                        <h4 className="my-0 mb-1 text-xs font-semibold text-description">
                           Last stderr
                         </h4>
-                        <pre className="bg-input max-h-40 overflow-auto whitespace-pre-wrap rounded p-2 text-xs">
+                        <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-input p-2 text-xs">
                           {server.lastStderr}
                         </pre>
                       </div>

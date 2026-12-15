@@ -123,7 +123,7 @@ export function PermissionsSection() {
               ),
             )}
           </div>
-          <p className="text-description mt-2 text-xs">
+          <p className="mt-2 text-xs text-description">
             {MODE_DESCRIPTIONS[mode]}
           </p>
           {mode === "autonomous" && (
@@ -159,7 +159,7 @@ export function PermissionsSection() {
 
         <section>
           <h3 className="my-0 text-sm font-medium">Remembered rules</h3>
-          <p className="text-description mt-1 text-xs">
+          <p className="mt-1 text-xs text-description">
             Allow/deny per tool. For run_terminal_command an optional argument
             pattern matches a command prefix (e.g. "git status") or glob (e.g.
             "npm run *"). Deny rules win over allow rules and over Autonomous
@@ -206,13 +206,13 @@ export function PermissionsSection() {
           )}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <input
-              className="border-input bg-input rounded border px-2 py-1 text-xs"
+              className="rounded border border-input bg-input px-2 py-1 text-xs"
               placeholder="Tool name (e.g. run_terminal_command)"
               value={toolName}
               onChange={(e) => setToolName(e.target.value)}
             />
             <select
-              className="border-input bg-input rounded border px-2 py-1 text-xs"
+              className="rounded border border-input bg-input px-2 py-1 text-xs"
               value={decision}
               onChange={(e) => setDecision(e.target.value as "allow" | "deny")}
             >
@@ -220,7 +220,7 @@ export function PermissionsSection() {
               <option value="deny">deny</option>
             </select>
             <input
-              className="border-input bg-input rounded border px-2 py-1 text-xs"
+              className="rounded border border-input bg-input px-2 py-1 text-xs"
               placeholder="Shell arg pattern (optional)"
               value={argPattern}
               onChange={(e) => setArgPattern(e.target.value)}
@@ -229,12 +229,12 @@ export function PermissionsSection() {
               Add rule
             </Button>
           </div>
-          {formError && <p className="text-error mt-1 text-xs">{formError}</p>}
+          {formError && <p className="mt-1 text-xs text-error">{formError}</p>}
         </section>
 
         <section>
           <h3 className="my-0 text-sm font-medium">Permission audit log</h3>
-          <p className="text-description mt-1 text-xs">
+          <p className="mt-1 text-xs text-description">
             Durable, append-only, hash-chained log in
             ~/.continue/audit/permission-audit.jsonl (auto-approvals, asks and
             denials). An auto-approval only runs after its entry is recorded; if
@@ -260,7 +260,7 @@ export function PermissionsSection() {
             </Alert>
           )}
           {durableAudit && (
-            <p className="text-description mt-1 text-xs">
+            <p className="mt-1 text-xs text-description">
               {durableAudit.total} entries · chain{" "}
               {durableAudit.verification.ok ? "verified" : "FAILED"} (
               {durableAudit.verification.checked} checked)

@@ -281,7 +281,7 @@ export function CustomProviderSection() {
           <h3 className="m-0 text-sm font-semibold">
             Custom OpenAI-compatible provider
           </h3>
-          <p className="text-description-muted m-0 mt-1 text-xs">
+          <p className="m-0 mt-1 text-xs text-description-muted">
             Point Continue at any OpenAI-compatible endpoint (local server,
             gateway, hosted API). The token is stored in your system keychain —
             config.yaml only gets a secret reference, never the plaintext token.
@@ -398,7 +398,7 @@ export function CustomProviderSection() {
             </Button>
           </div>
           {apiKey && (
-            <span className="text-description-muted mt-1 block text-xs">
+            <span className="mt-1 block text-xs text-description-muted">
               Will be stored in the system keychain, referenced from config.yaml
               as a secret.
             </span>
@@ -428,7 +428,7 @@ export function CustomProviderSection() {
           >
             {status.kind === "testing" ? "Testing…" : "Test connection"}
           </Button>
-          <span className="text-description-muted text-xs">
+          <span className="text-xs text-description-muted">
             Fetches the model list from /v1/models
           </span>
         </div>
@@ -437,7 +437,7 @@ export function CustomProviderSection() {
           <label className="block text-xs font-medium">
             Model
             <select
-              className="bg-input text-foreground mt-1 w-full rounded px-2 py-1.5 text-sm"
+              className="mt-1 w-full rounded bg-input px-2 py-1.5 text-sm text-foreground"
               value={model}
               onChange={(e) => setModel(e.target.value)}
             >
@@ -473,7 +473,7 @@ export function CustomProviderSection() {
         </label>
 
         {status.kind === "error" && (
-          <p className="text-error m-0 text-xs" role="alert">
+          <p className="m-0 text-xs text-error" role="alert">
             {status.message}
           </p>
         )}

@@ -76,7 +76,7 @@ export function MemorySection() {
       />
       <div className="mb-4 flex gap-2">
         <input
-          className="bg-vsc-input-background text-vsc-foreground flex-1 rounded-md border border-none px-2 py-1 text-sm outline-none focus:outline-none"
+          className="flex-1 rounded-md border border-none bg-vsc-input-background px-2 py-1 text-sm text-vsc-foreground outline-none focus:outline-none"
           placeholder="Remember a fact, e.g. I prefer explanations in German"
           type="text"
           value={draft}
@@ -91,9 +91,9 @@ export function MemorySection() {
           Add
         </Button>
       </div>
-      {error && <p className="text-error mb-3 text-sm">{error}</p>}
+      {error && <p className="mb-3 text-sm text-error">{error}</p>}
       {loading ? (
-        <p className="text-description text-sm">Loading memory…</p>
+        <p className="text-sm text-description">Loading memory…</p>
       ) : facts.length === 0 ? (
         <EmptyState message="No facts remembered yet. Add one above, or ask the agent to remember something." />
       ) : (
@@ -102,12 +102,12 @@ export function MemorySection() {
             {facts.map((fact) => (
               <div
                 key={fact.id}
-                className="border-border flex items-center gap-2 border-0 border-b border-solid px-3 py-2 last:border-b-0"
+                className="flex items-center gap-2 border-0 border-b border-solid border-border px-3 py-2 last:border-b-0"
               >
                 {editingId === fact.id ? (
                   <>
                     <input
-                      className="bg-vsc-input-background text-vsc-foreground flex-1 rounded-md border border-none px-2 py-1 text-sm outline-none focus:outline-none"
+                      className="flex-1 rounded-md border border-none bg-vsc-input-background px-2 py-1 text-sm text-vsc-foreground outline-none focus:outline-none"
                       type="text"
                       value={editValue}
                       autoFocus
@@ -138,7 +138,7 @@ export function MemorySection() {
                 ) : (
                   <>
                     <span className="flex-1 text-sm">{fact.text}</span>
-                    <span className="text-description-muted text-xs">
+                    <span className="text-xs text-description-muted">
                       {new Date(fact.updatedAt).toLocaleDateString()}
                     </span>
                     <button

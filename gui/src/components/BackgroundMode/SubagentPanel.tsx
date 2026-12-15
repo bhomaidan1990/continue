@@ -234,7 +234,7 @@ export function SubagentPanel() {
 
   return (
     <div className="px-2 py-1" data-testid="subagent-panel">
-      <div className="text-description-muted flex items-center justify-between text-xs">
+      <div className="flex items-center justify-between text-xs text-description-muted">
         <span>
           Subagents: {running} running, {cards.length - running} finished
           {pending.length > 0 ? ` — ${pending.length} approval(s) needed` : ""}
