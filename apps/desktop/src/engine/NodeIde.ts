@@ -1,12 +1,16 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   access,
+  chmod,
+  mkdir,
+  open,
   readFile,
   readdir,
+  rename,
   stat,
   unlink,
-  writeFile,
 } from "node:fs/promises";
+import { dirname } from "node:path";
 import { hostname, userInfo } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -94,8 +98,38 @@ export class NodeIde extends FileSystemIde {
     return readFile(this.fsPolicy.authorize(fileUri, "read"), "utf8");
   }
 
+  /**
+   * Throw if this URI may not be written by the model actor. Edit
+   * transactions (PR-2.1) call this before persisting a proposal so a
+   * denied path's content never reaches the transaction DB.
+   */
+  assertWritable(fileUri: string): void {
+    this.fsPolicy.authorize(fileUri, "write");
+  }
+
   async writeFile(fileUri: string, contents: string): Promise<void> {
-    await writeFile(this.fsPolicy.authorize(fileUri, "write"), contents);
+    const path = this.fsPolicy.authorize(fileUri, "write");
+    // Atomic per-file write (ADR-03): temp sibling + fsync + rename,
+    // so a crash mid-write leaves either the old or the new content,
+    // never a torn file. The temp name is ours, in the authorized
+    // directory; existing permissions are carried over.
+    await mkdir(dirname(path), { recursive: true });
+    const tmp = `${path}.continue-tmp-${randomUUID()}`;
+    try {
+      const handle = await open(tmp, "w", 0o600);
+      try {
+        await handle.writeFile(contents, "utf8");
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      const existing = await stat(path).catch(() => undefined);
+      await chmod(tmp, existing ? existing.mode & 0o777 : 0o644);
+      await rename(tmp, path);
+    } catch (error) {
+      await unlink(tmp).catch(() => undefined);
+      throw error;
+    }
   }
 
   async removeFile(fileUri: string): Promise<void> {

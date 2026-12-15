@@ -15,8 +15,8 @@ contextBridge.exposeInMainWorld("desktop", {
     ipcRenderer.send("chat:visible", visible),
   sendToChat: (messageType: string, data: unknown) =>
     ipcRenderer.send("gui:send", messageType, data),
-  settleDiff: (accept: boolean, streamId: string) =>
-    ipcRenderer.send("diff:settle", accept, streamId),
+  settleDiff: (accept: boolean, settle: unknown) =>
+    ipcRenderer.send("diff:settle", accept, settle),
   projects: () => ipcRenderer.invoke("projects:state"),
   activate: (id: string | null) => ipcRenderer.invoke("projects:activate", id),
   closeProject: (id: string) => ipcRenderer.invoke("projects:close", id),

@@ -25,6 +25,11 @@ export const handleApplyStateUpdate = createAsyncThunk<
 >(
   "apply/handleStateUpdate",
   async (applyState, { dispatch, getState, extra }) => {
+    // Durable edit transaction outcome (PR-2.1): a closed state is
+    // only a success when the transaction actually applied. Rejected /
+    // conflicted / failed / expired edits wrote nothing.
+    const txApplied =
+      !applyState.txOutcome || applyState.txOutcome === "applied";
     if (applyState.streamId === EDIT_MODE_STREAM_ID) {
       dispatch(updateEditStateApplyState(applyState));
 
@@ -34,7 +39,7 @@ export const handleApplyStateUpdate = createAsyncThunk<
           applyState.toolCallId!,
         );
         if (toolCallState) {
-          logToolUsage(toolCallState, true, true, extra.ideMessenger);
+          logToolUsage(toolCallState, txApplied, true, extra.ideMessenger);
         }
         void dispatch(exitEdit({}));
       }
@@ -51,19 +56,31 @@ export const handleApplyStateUpdate = createAsyncThunk<
 
         if (
           applyState.status === "done" &&
+          !applyState.restored &&
           toolCallState?.toolCall.function.name &&
           getState().ui.toolSettings[toolCallState.toolCall.function.name] ===
             "allowedWithoutPermission"
         ) {
+          // Auto-accept still settles through the durable
+          // transaction path (auditable, conflict-checked).
           extra.ideMessenger.post("acceptDiff", {
             streamId: applyState.streamId,
             filepath: applyState.filepath,
+            txId: applyState.txId,
+            workspaceId: applyState.workspaceId,
+            engineGeneration: applyState.engineGeneration,
           });
         }
 
         if (applyState.status === "closed") {
           if (toolCallState) {
-            const accepted = toolCallState.status !== "canceled";
+            const accepted =
+              txApplied && toolCallState.status !== "canceled";
+            if (!txApplied && toolCallState.status === "calling") {
+              dispatch(
+                errorToolCall({ toolCallId: applyState.toolCallId }),
+              );
+            }
 
             logToolUsage(toolCallState, accepted, true, extra.ideMessenger);
 

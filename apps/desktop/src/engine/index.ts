@@ -1,5 +1,6 @@
 import { Console } from "node:console";
-import { resolve } from "node:path";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { FromCoreProtocol, ToCoreProtocol } from "core/protocol";
@@ -44,12 +45,14 @@ async function startEngine(workspaceDir: string) {
     { registerApplyHandlers },
     { IpcMessenger },
     { NodeIde },
+    { workspaceIdForPath },
   ] = await Promise.all([
     import("core/core"),
     import("core/protocol/messenger/reverseMessageIde"),
     import("./applyEdits"),
     import("./IpcMessenger"),
     import("./NodeIde"),
+    import("../ipc/workspaceId"),
   ]);
 
   const ide = new NodeIde(pathToFileURL(resolve(workspaceDir)).href);
@@ -73,7 +76,30 @@ async function startEngine(workspaceDir: string) {
   ide.showToast = (...params) => messenger.request("showToast", params);
   const core = new Core(messenger, ide);
   new ReverseMessageIde(messenger.on.bind(messenger) as any, ide);
-  registerApplyHandlers(messenger as any, core, ide);
+  // Durable edit transactions (PR-2.1): main injects the userData DB
+  // path + stable workspace id + generation via env. Direct/manual
+  // engine spawns fall back to the global Continue dir (still never
+  // inside the workspace) and the path-derived workspace id.
+  const workspacePath = resolve(workspaceDir);
+  const applyHandlers = registerApplyHandlers(messenger as any, core, ide, {
+    workspaceId: messenger.workspaceId ?? workspaceIdForPath(workspacePath),
+    workspacePath,
+    engineGeneration: messenger.engineGeneration ?? 0,
+    editTxDbPath:
+      process.env.CONTINUE_EDIT_TX_DB ??
+      join(
+        process.env.CONTINUE_GLOBAL_DIR ?? join(homedir(), ".continue"),
+        "edit-transactions.sqlite",
+      ),
+  });
+  // Reconcile/restore pending edit transactions before ready, so no
+  // settle can race startup reconciliation. A DB failure is logged
+  // and applies fail closed; the engine itself still starts.
+  await applyHandlers.ready.catch((error: Error) => {
+    console.error(
+      `Edit transaction store unavailable (edits disabled): ${error.message}`,
+    );
+  });
   // Ready handshake (PR-2.2 / ADR-04): main queues GUI messages until
   // this arrives and refuses a schema/generation/workspace mismatch.
   // Headless CLI runs never reach here and emit nothing.
@@ -87,4 +113,10 @@ async function startEngine(workspaceDir: string) {
       } as any,
     );
   }
+  // Re-emit restored pending reviews; main also requests a replay
+  // (editTx/listPending) on GUI load / project activate in case the
+  // views were not listening yet.
+  await applyHandlers.emitPending().catch((error: Error) => {
+    console.error(`Restoring pending edits failed: ${error.message}`);
+  });
 }

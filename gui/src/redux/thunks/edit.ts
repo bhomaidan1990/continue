@@ -91,6 +91,9 @@ export const exitEdit = createAsyncThunk<
   if (codeToEdit[0] && state.editModeState.applyState.numDiffs) {
     extra.ideMessenger.post("rejectDiff", {
       filepath: codeToEdit[0].filepath,
+      txId: state.editModeState.applyState.txId,
+      workspaceId: state.editModeState.applyState.workspaceId,
+      engineGeneration: state.editModeState.applyState.engineGeneration,
     });
   }
 
