@@ -18,7 +18,8 @@
     "test:secrets": "node --test test/secretStore.test.mjs",
     "test:ipc": "node --test test/ipcEnvelope.test.ts",
     "test:engine-lifecycle": "node --test test/engineManager.test.ts",
-    "test:edit-transactions": "node --test test/editTransactions.test.ts"
+    "test:edit-transactions": "node --test test/editTransactions.test.ts",
+    "test:providers": "node --test test/providerSettings.test.mjs"
   },
   "dependencies": {
     "@lancedb/lancedb": "^0.42.1",

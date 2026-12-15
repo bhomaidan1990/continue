@@ -113,17 +113,44 @@ export function addModel(
   );
 }
 
-export function deleteModel(title: string) {
+/**
+ * Remove a model by title/name. Returns secret names that no remaining
+ * model references, so desktop main can delete them from the
+ * SecretStore (Phase 3 slice 3A) and strip the names before the result
+ * reaches a renderer. A secret shared with another model is kept.
+ */
+export function deleteModel(title: string): { removedSecretNames: string[] } {
+  const refName = (value: unknown) =>
+    typeof value === "string"
+      ? /^\$\{\{\s*secrets\.([A-Za-z0-9_./-]+)\s*\}\}$/.exec(value.trim())?.[1]
+      : undefined;
+  let removedSecretNames: string[] = [];
+  const collect = (models: any[], key: "title" | "name") => {
+    const removed = models.filter((m) => m?.[key] === title);
+    const kept = models.filter((m) => m?.[key] !== title);
+    const stillUsed = new Set(
+      kept.map((m) => refName(m?.apiKey)).filter(Boolean),
+    );
+    removedSecretNames = [
+      ...new Set(
+        removed
+          .map((m) => refName(m?.apiKey))
+          .filter((n): n is string => Boolean(n) && !stillUsed.has(n)),
+      ),
+    ];
+    return kept;
+  };
   editConfigFile(
     (config) => {
-      config.models = config.models.filter((m: any) => m.title !== title);
+      config.models = collect(config.models ?? [], "title") as any;
       return config;
     },
     (config) => {
-      config.models = config.models?.filter((m: any) => m.name !== title);
+      config.models = collect(config.models ?? [], "name") as any;
       return config;
     },
   );
+  return { removedSecretNames };
 }
 
 export function getModelByRole<T extends keyof ExperimentalModelRoles>(

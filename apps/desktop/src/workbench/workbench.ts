@@ -93,7 +93,7 @@ interface Desktop {
   saveProvider(
     provider: unknown,
   ): Promise<{ hasKey: boolean; persisted: boolean; warning?: string }>;
-  removeProvider(id: string): Promise<void>;
+  removeProvider(id: string): Promise<{ removed: boolean; hasKey: boolean }>;
   openConfig(): Promise<void>;
   listPlaintextSecrets(): Promise<PlaintextSecretInfo[]>;
   migratePlaintextSecret(
@@ -680,6 +680,45 @@ async function switchProject(state: ProjectState) {
   syncChatBounds();
 }
 
+// Provider being edited in the connect form (3A), or null when adding.
+// The form is write-only for keys: blank keeps, a value rotates,
+// "Remove stored key" deletes. UI payloads carry hasKey only.
+let editingProvider: ProviderInfo | null = null;
+
+function resetProviderForm() {
+  editingProvider = null;
+  byId<HTMLFormElement>("provider-form").reset();
+  byId("provider-add-summary").textContent = "Connect a provider";
+  byId("provider-submit").textContent = "Connect";
+  byId<HTMLInputElement>("provider-key").placeholder = "sk-...";
+  byId<HTMLInputElement>("provider-key").disabled = false;
+  byId("provider-clear-key-label").hidden = true;
+  byId("provider-cancel-edit").hidden = true;
+}
+
+function startEditProvider(provider: ProviderInfo) {
+  editingProvider = provider;
+  const kind = byId<HTMLSelectElement>("provider-kind");
+  kind.value =
+    provider.apiBase && provider.provider === "openai"
+      ? "openai-compatible"
+      : provider.provider;
+  kind.dispatchEvent(new Event("change"));
+  byId<HTMLInputElement>("provider-models").value = provider.models.join(", ");
+  byId<HTMLInputElement>("provider-base").value = provider.apiBase ?? "";
+  const key = byId<HTMLInputElement>("provider-key");
+  key.value = "";
+  key.placeholder = provider.hasKey
+    ? "Leave blank to keep current key"
+    : "sk-...";
+  byId<HTMLInputElement>("provider-clear-key").checked = false;
+  byId("provider-clear-key-label").hidden = !provider.hasKey;
+  byId("provider-add-summary").textContent = `Edit ${provider.title}`;
+  byId("provider-submit").textContent = "Save changes";
+  byId("provider-cancel-edit").hidden = false;
+  byId<HTMLDetailsElement>("provider-add").open = true;
+}
+
 async function renderProviders() {
   const info = await desktop.settings();
   const list = byId("provider-list");
@@ -708,12 +747,18 @@ async function renderProviders() {
             : "Key this session only"
           : "No key",
       );
+      const edit = element("button", "button secondary small", "Edit");
+      edit.onclick = () => startEditProvider(provider);
       const remove = element("button", "button secondary small", "Disconnect");
       remove.onclick = async () => {
+        // Removing deletes the stored key from the keychain (main).
         await desktop.removeProvider(provider.id);
+        if (editingProvider?.id === provider.id) {
+          resetProviderForm();
+        }
         await renderProviders();
       };
-      row.append(element("span", "dot ok"), text, key, remove);
+      row.append(element("span", "dot ok"), text, key, edit, remove);
       return row;
     }),
   );
@@ -855,6 +900,16 @@ function wireSettings() {
   };
   kind.onchange = syncKind;
   syncKind();
+  byId("provider-cancel-edit").onclick = () => {
+    resetProviderForm();
+    syncKind();
+  };
+  byId<HTMLInputElement>("provider-clear-key").onchange = (event) => {
+    const clear = (event.target as HTMLInputElement).checked;
+    const keyInput = byId<HTMLInputElement>("provider-key");
+    keyInput.disabled = clear;
+    if (clear) keyInput.value = "";
+  };
   byId<HTMLFormElement>("provider-form").onsubmit = async (event) => {
     event.preventDefault();
     const error = byId("provider-error");
@@ -862,11 +917,13 @@ function wireSettings() {
     let saveResult: { warning?: string } = {};
     try {
       saveResult = await desktop.saveProvider({
+        ...(editingProvider ? { id: editingProvider.id } : {}),
         provider: kind.value === "openai-compatible" ? "openai" : kind.value,
-        title: providerLabels[kind.value],
+        title: editingProvider?.title ?? providerLabels[kind.value],
         models: models.value.split(","),
         apiKey: byId<HTMLInputElement>("provider-key").value,
         apiBase: base.value,
+        clearKey: byId<HTMLInputElement>("provider-clear-key").checked,
       });
     } catch (e) {
       error.textContent = String(e).replace(
@@ -875,7 +932,7 @@ function wireSettings() {
       );
       return;
     }
-    byId<HTMLFormElement>("provider-form").reset();
+    resetProviderForm();
     syncKind();
     byId<HTMLDetailsElement>("provider-add").open = false;
     await renderProviders();

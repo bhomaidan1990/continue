@@ -13,7 +13,12 @@ import {
 import type {
   AddCustomProviderModelInput,
   AddCustomProviderModelResult,
+  CustomProviderIdentity,
+  CustomProviderModelInfo,
   CustomProviderTestResult,
+  RemoveCustomProviderModelResult,
+  UpdateCustomProviderModelInput,
+  UpdateCustomProviderModelResult,
 } from "../config/customProvider";
 import { ProfileDescription } from "../config/ProfileLifecycleManager";
 import { SharedConfigSchema } from "../config/sharedConfig";
@@ -130,7 +135,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
       profiles: ProfileDescription[];
     },
   ];
-  "config/deleteModel": [{ title: string }, void];
+  "config/deleteModel": [{ title: string }, { removedSecretNames: string[] }];
   // Main-process SecretStore injection into the engine env. Sent only
   // by desktop main; renderer-originated secrets/* messages are dropped
   // in main and this type is deliberately absent from passThrough.
@@ -146,6 +151,19 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   "config/addCustomProviderModel": [
     AddCustomProviderModelInput,
     AddCustomProviderModelResult,
+  ];
+  // Phase 3 slice 3A edit/remove. List payloads are hasKey-only;
+  // update/remove results may name orphaned secrets for desktop main
+  // to delete from the SecretStore, and main strips those names (and
+  // any secretRef) before a renderer sees the result.
+  "config/listCustomProviderModels": [undefined, CustomProviderModelInfo[]];
+  "config/updateCustomProviderModel": [
+    UpdateCustomProviderModelInput,
+    UpdateCustomProviderModelResult,
+  ];
+  "config/removeCustomProviderModel": [
+    CustomProviderIdentity,
+    RemoveCustomProviderModelResult,
   ];
   "config/refreshProfiles": [
     (

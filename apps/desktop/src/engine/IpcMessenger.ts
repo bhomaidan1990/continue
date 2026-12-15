@@ -93,7 +93,7 @@ class IPCMessengerBase<
           // Secret-bearing handlers: log the type only, never the error
           // (provider errors can echo credentials).
           if (
-            /^(secrets\/|config\/(addModel|addCustomProviderModel|testCustomProvider|addOpenAiKey)|onboarding\/complete|addAutocompleteModel|models\/fetch)$/.test(
+            /^(secrets\/|config\/(addModel|addCustomProviderModel|updateCustomProviderModel|removeCustomProviderModel|listCustomProviderModels|deleteModel|testCustomProvider|addOpenAiKey)|onboarding\/complete|addAutocompleteModel|models\/fetch)$/.test(
               String(msg.messageType),
             )
           ) {

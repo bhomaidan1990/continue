@@ -10,7 +10,10 @@ import {
 import { ConfigHandler } from "./config/ConfigHandler";
 import {
   addCustomProviderModel,
+  listCustomProviderModels,
+  removeCustomProviderModel,
   testCustomProviderConnection,
+  updateCustomProviderModel,
 } from "./config/customProvider";
 import { addModel, assertNoPlaintextApiKey, deleteModel } from "./config/util";
 import { DevDataSqliteDb } from "./data/devdataSqlite";
@@ -484,11 +487,36 @@ export class Core {
       return result;
     });
 
+    on("config/listCustomProviderModels", () => listCustomProviderModels());
+
+    on("config/updateCustomProviderModel", async (msg) => {
+      // Never log msg.data: main strips any rotation token, but a
+      // plaintext token must not reach logs if interception is bypassed.
+      const result = updateCustomProviderModel(msg.data);
+      if (result.updated) {
+        void this.configHandler.reloadConfig(
+          "Custom provider model updated (config/updateCustomProviderModel message)",
+        );
+      }
+      return result;
+    });
+
+    on("config/removeCustomProviderModel", async (msg) => {
+      const result = removeCustomProviderModel(msg.data);
+      if (result.removed) {
+        void this.configHandler.reloadConfig(
+          "Custom provider model removed (config/removeCustomProviderModel message)",
+        );
+      }
+      return result;
+    });
+
     on("config/deleteModel", (msg) => {
-      deleteModel(msg.data.title);
+      const result = deleteModel(msg.data.title);
       void this.configHandler.reloadConfig(
         "Model removed (config/deleteModel message)",
       );
+      return result;
     });
 
     on("config/newPromptFile", async (msg) => {
