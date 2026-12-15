@@ -28,7 +28,7 @@
 
 | Area | Status | Evidence |
 |---|---|---|
-| P0 overall | IN PROGRESS | P0.1 claimed in [#58](https://github.com/bhomaidan1990/continue/pull/58); audit reconnaissance started, no implementation deliverable yet |
+| P0 overall | IN PROGRESS | P0.1 audit deliverable committed in [#58](https://github.com/bhomaidan1990/continue/pull/58) at `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; P0.1 CI run [49647574605](https://github.com/bhomaidan1990/continue/actions/runs/49647574605) has Core checks and dependency audit green; Formatting was still running at this update. No implementation workstream is complete. |
 | P1 plugins | NOT STARTED / deferred until P0 contracts stabilize | None |
 | P2 A2A / marketplace | NOT STARTED / deferred | None |
 
@@ -37,7 +37,7 @@
 ### P0.1 — Architecture audit and specification
 
 - [~] **IN PROGRESS** — Audit existing Skills, Recipes, Rules, MCP, tools, context/RAG, GUI, CI, and security behavior.
-  - Current evidence: ownership claim and scoped plan posted in [PR #58 comment](https://github.com/bhomaidan1990/continue/pull/58#issuecomment-7749495441); source/test reconnaissance started against `devel` at `b9f455aaf80cc282a45ace06bfa7730c33675003`. Audit findings and acceptance evidence remain pending.
+  - Current evidence: audit document committed in [PR #58](https://github.com/bhomaidan1990/continue/pull/58) at `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; it records source paths, behavior, formats/configuration, test inventory, trust boundaries, compatibility gaps, migration sequence, and unresolved decisions. CI run [49647574605](https://github.com/bhomaidan1990/continue/actions/runs/49647574605): Core checks and dependency security audit passed; Formatting was still IN PROGRESS at this update. The PR remains draft and unmerged.
   - Acceptance: current source paths, behavior, formats, configuration, tests, and trust boundaries are documented.
 - [ ] **NOT STARTED** — Produce a compatibility/gap analysis and implementation migration notes.
   - Acceptance: every proposed change maps to an existing subsystem or a demonstrated gap; backward compatibility and non-goals are explicit.
@@ -48,10 +48,10 @@
 
 **Evidence / notes**
 - PR: [#58](https://github.com/bhomaidan1990/continue/pull/58)
-- Commit: claim only; no implementation commit yet (child head `b564670a3f5e770ca18c97915f540847fd685c3e`)
-- Files: planned documentation-only audit deliverable; source inventory includes `core/config/markdown/`, `core/config/getWorkspaceContinueRuleDotFiles.ts`, `core/recipes/`, `core/context/mcp/`, `core/tools/`, context/RAG, GUI, and `.github/workflows/`.
-- Tests / CI: not run; documentation-only audit.
-- Notes: P0.1 is IN PROGRESS after a valid claim. No runtime files changed.
+- Commit: `fc8a0c24d7f1d763b8462018ef4a96cc930814b8` (audit document); current PR head `42cedfd756fe241c6d56361142cfb5d97d6db5d4`
+- Files: `docs/architecture/agent-workstreams/p0-01-audit.md`; `docs/architecture/capability-platform-audit.md` (237 lines). PR #58 compare against `devel`: 3 commits ahead, 0 behind, 2 documentation files added; no runtime, dependency, generated, or lockfile changes.
+- Tests / CI: no runtime tests run (documentation-only). CI run [49647574605](https://github.com/bhomaidan1990/continue/actions/runs/49647574605): Core checks PASS; Dependency security audit PASS; Formatting IN PROGRESS at update time. Previous run `49647441501` was cancelled and is not evidence of success.
+- Notes: P0.1 remains IN PROGRESS pending Formatting CI completion and orchestration review. Do not mark DONE until required CI is green and the audit is reviewed; no implementation workstream is complete.
 
 ### P0.2 — Lightweight capability metadata and discovery contracts
 
@@ -266,7 +266,7 @@ Do not start until P0 contracts are stable and there is a concrete product need.
 | Date (UTC) | Change | PR / commit | Updated by |
 |---|---|---|---|
 | 2026-12-15 | Initial checklist created; all implementation items remain not started. | Planning PR | AI agent |
-| 2026-12-15 | P0.2–P0.8 claimed by Muse orchestrator; P0.1 already externally claimed and not raced. All IN PROGRESS, none complete. | #59–#65 claim comments | Muse orchestrator cea33e92 |
+| 2026-12-15 | P0.2–P0.8 claimed by Muse orchestrator; P0.1 audit deliverable committed and remains IN PROGRESS pending final Formatting CI and review. | #58 commit `fc8a0c2`; #59–#65 claim comments | ChatGPT master orchestrator / Muse orchestrator cea33e92 |
 
 
 ## Child PR assignment map (maintained by the primary orchestrator)
@@ -301,13 +301,13 @@ This board is the operational control for parallel work. The detailed acceptance
 
 | Workstream | Sole owner PR | Status | May start when |
 |---|---:|---|---|
-| P0.2 Metadata/discovery contract | [#59](https://github.com/bhomaidan1990/continue/pull/59) | IN PROGRESS | After reviewing #58 findings |
+| _Empty_ | — | No unclaimed workstream; all P0.1–P0.8 rows are currently claimed and IN PROGRESS. | — |
 
 ### IN PROGRESS
 
 | Workstream | Sole owner PR | Active scope / files | Blockers / coordination |
 |---|---:|---|---|
-| P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS | Documentation-only audit; source inventory and test reconnaissance underway. No runtime changes. |
+| P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS | Audit deliverable committed at `fc8a0c24`; documentation-only. Core checks and dependency audit passed; Formatting CI pending at this update. |
 | P0.2 | [#59](https://github.com/bhomaidan1990/continue/pull/59) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749525883; recon/dependency-gated implementation | See claim; upstream contract gates apply |
 | P0.3 | [#60](https://github.com/bhomaidan1990/continue/pull/60) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749638914; recon/dependency-gated implementation | See claim; upstream contract gates apply |
 | P0.4 | [#61](https://github.com/bhomaidan1990/continue/pull/61) | IN PROGRESS — claimed by Muse orchestrator cea33e92, claim comment 7749642928; recon/dependency-gated implementation | See claim; upstream contract gates apply |
@@ -349,4 +349,4 @@ Dependency PRs/commits reviewed:
 
 ### Board update rule
 
-The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state at this update: P0.1 IN PROGRESS (externally claimed, ChatGPT session); P0.2–P0.8 IN PROGRESS (claimed by Muse orchestrator cea33e92, claims #59:7749525883 #60:7749638914 #61:7749642928 #62:7749650953 #63:7749655719 #64:7749659468 #65:7749662939), dependency-gated. No implementation work is complete; no merges authorized.
+The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state at this update: P0.1 IN PROGRESS (audit committed at `fc8a0c24`; Core checks and dependency audit passed; Formatting pending); P0.2–P0.8 IN PROGRESS (claimed by Muse orchestrator cea33e92, claims #59:7749525883 #60:7749638914 #61:7749642928 #62:7749650953 #63:7749655719 #64:7749659468 #65:7749662939), dependency-gated. No implementation work is complete; no merges authorized.
