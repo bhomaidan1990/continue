@@ -503,8 +503,12 @@ function describeServer(server: InternalMcpOptions) {
   return server.url;
 }
 
-async function askToTrust(ide: IDE, server: InternalMcpOptions) {
-  const diff = getMcpTrustDiff(server);
+async function askToTrust(
+  ide: IDE,
+  server: InternalMcpOptions,
+  storePath: string = trustStorePath(),
+) {
+  const diff = getMcpTrustDiff(server, storePath);
   const change = diff
     ? ` Its definition changed since you trusted it: ${diff.join("; ")}.`
     : "";
@@ -517,7 +521,7 @@ async function askToTrust(ide: IDE, server: InternalMcpOptions) {
   if (choice !== "Allow") {
     return;
   }
-  trustWorkspaceServer(server);
+  trustWorkspaceServer(server, storePath);
   MCPManagerSingleton.getInstance().onConnectionsRefreshed?.();
 }
 
@@ -525,20 +529,21 @@ export async function filterUntrustedWorkspaceServers(
   ide: IDE,
   servers: InternalMcpOptions[],
   errors: ConfigValidationError[],
+  storePath: string = trustStorePath(),
 ) {
   const workspaceDirs = await ide.getWorkspaceDirs();
   const seenUntrusted = new Set<string>();
   const allowed = servers.filter((server) => {
     if (
       !isWorkspaceMcpServer(server, workspaceDirs) ||
-      isTrustedAndMigrate(server, trustStorePath())
+      isTrustedAndMigrate(server, storePath)
     ) {
       untrustedServers.delete(server.id);
       return true;
     }
     seenUntrusted.add(server.id);
     untrustedServers.set(server.id, server);
-    const diff = getMcpTrustDiff(server);
+    const diff = getMcpTrustDiff(server, storePath);
     errors.push({
       fatal: false,
       message: diff
@@ -551,7 +556,7 @@ export async function filterUntrustedWorkspaceServers(
     const fingerprint = mcpServerFingerprint(server);
     if (!promptedServers.has(fingerprint)) {
       promptedServers.add(fingerprint);
-      void askToTrust(ide, server);
+      void askToTrust(ide, server, storePath);
     }
     return false;
   });
