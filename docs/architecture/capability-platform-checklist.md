@@ -58,23 +58,23 @@
 
 ### P0.2 — Lightweight capability metadata and discovery contracts
 
-- [ ] **NOT STARTED** — Define stable capability identity, kind, source, scope, provenance, and status metadata.
+- [~] **IN PROGRESS** — Define stable capability identity, kind, source, scope, provenance, and status metadata.
   - Acceptance: typed contract is documented and validated; no universal execution abstraction is imposed.
-- [ ] **NOT STARTED** — Implement or extend discovery/list/filter/validation APIs where needed.
+- [~] **IN PROGRESS** — Implement or extend discovery/list/filter/validation APIs where needed.
   - Acceptance: existing registries/loaders remain the source of truth where sufficient; duplicate registries are avoided.
-- [ ] **NOT STARTED** — Define deterministic collision and precedence behavior.
+- [~] **IN PROGRESS** — Define deterministic collision and precedence behavior.
   - Acceptance: duplicates are surfaced and resolution is deterministic and tested.
-- [ ] **NOT STARTED** — Add cache invalidation for relevant file/config/server changes.
+- [~] **IN PROGRESS** — Add cache invalidation for relevant file/config/server changes.
   - Acceptance: stale capabilities are not retained after supported change events.
-- [ ] **NOT STARTED** — Add unit and contract tests.
+- [~] **IN PROGRESS** — Add unit and contract tests.
   - Acceptance: positive, invalid, duplicate, scope, and invalidation cases are covered.
 
 **Evidence / notes**
-- PR:
-- Commit:
-- Files:
-- Tests / CI:
-- Notes:
+- PR: #59 (draft, not merged)
+- Commit: partial 7955d1c85; completion commit pending
+- Files: core/capabilities/{types,registry,adapters,index}.ts, capabilities.vitest.ts, README.md
+- Tests / CI: claim 7750136791; results pending this run
+- Notes: sole stream claimed by Muse 03b2881f; P0.1 external, P0.3-P0.8 released/TODO
 
 ### P0.3 — Agent Skills compatibility
 
@@ -309,7 +309,6 @@ This board is the operational control for parallel work. The detailed acceptance
 
 | Workstream | Sole owner PR | Status | May start when |
 |---|---:|---|---|
-| P0.2 Metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | NOT STARTED (released) | Sequentially after P0.1; partial 7955d1c85 |
 | P0.3 Agent Skills | [#60](https://github.com/bhomaidan1990/continue/pull/60) | NOT STARTED (released) | After P0.2; partial 4fd8dafb4 |
 | P0.4 AGENTS.md/rules | [#61](https://github.com/bhomaidan1990/continue/pull/61) | NOT STARTED (released) | Sequentially; execution-risk approval needed |
 | P0.5 MCP adapter | [#62](https://github.com/bhomaidan1990/continue/pull/62) | NOT STARTED (released) | Sequentially; partial 1b7db0ede |
@@ -321,7 +320,8 @@ This board is the operational control for parallel work. The detailed acceptance
 
 | Workstream | Sole owner PR | Active scope / files | Blockers / coordination |
 |---|---:|---|---|
-| P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS — sole active stream | Audit fc8a0c24, formatting 734489d5; CI/review pending. Others released, sequential. |
+| P0.1 Architecture audit | [#58](https://github.com/bhomaidan1990/continue/pull/58) | IN PROGRESS — externally claimed | Audit fc8a0c24, formatting 734489d5; CI/review pending. Not raced. |
+| P0.2 Metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | IN PROGRESS — sole stream claimed by Muse 03b2881f | Claim 7750136791; partial 7955d1c85 core/capabilities; P0.3-P0.8 remain released/TODO. |
 
 ### DONE
 
@@ -356,4 +356,4 @@ Dependency PRs/commits reviewed:
 
 ### Board update rule
 
-The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: ONLY P0.1 IN PROGRESS. P0.2-P0.8 released (7750024615,7750025899,7750027055,7750028273,7750029480,7750030627,7750031678), TODO/NOT STARTED, partial evidence preserved. No merges authorized.
+The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: P0.1 IN PROGRESS (external) + P0.2 IN PROGRESS (Muse 03b2881f, claim 7750136791). P0.3-P0.8 released (7750024615,7750025899,7750027055,7750028273,7750029480,7750030627,7750031678), TODO/NOT STARTED, partial evidence preserved. No merges authorized.
