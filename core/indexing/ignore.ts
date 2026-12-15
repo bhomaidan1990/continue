@@ -1,30 +1,97 @@
 import ignore from "ignore";
 
+import path from "path";
 import { fileURLToPath } from "url";
-import {
-  INDEX_ONLY_DIR_GLOBS,
-  INDEX_ONLY_FILE_GLOBS,
-  SENSITIVE_INDEX_DIR_GLOBS,
-  SENSITIVE_INDEX_FILE_GLOBS,
-  SENSITIVE_INDEX_NEGATIONS,
-  SENSITIVE_PATH_EXPLANATION,
-  isIndexOnlyExcluded,
-  sensitivePathMatch,
-} from "../security/sensitivePaths";
 import { ContinueError, ContinueErrorReason } from "../util/errors";
 
-// Security-focused ignore patterns, derived from the single sensitive-path
-// source in core/security/sensitivePaths.ts (PR-1.6): tier 1 (model hard
-// deny) + tier 2 (index/search-exclude only). Do not add patterns here;
-// add them to the appropriate tier there so explorer/tools/index agree.
+// Security-focused ignore patterns - these should always be excluded for security reasons
 export const DEFAULT_SECURITY_IGNORE_FILETYPES = [
-  ...SENSITIVE_INDEX_FILE_GLOBS,
-  ...INDEX_ONLY_FILE_GLOBS,
+  // Environment and configuration files with secrets
+  "*.env",
+  "*.env.*",
+  ".env*",
+  "config.json",
+  "config.yaml",
+  "config.yml",
+  "settings.json",
+  "appsettings.json",
+  "appsettings.*.json",
+
+  // Certificate and key files
+  "*.key",
+  "*.pem",
+  "*.p12",
+  "*.pfx",
+  "*.crt",
+  "*.cer",
+  "*.jks",
+  "*.keystore",
+  "*.truststore",
+
+  // Database files that may contain sensitive data
+  "*.db",
+  "*.sqlite",
+  "*.sqlite3",
+  "*.mdb",
+  "*.accdb",
+
+  // Credential and secret files
+  "*.secret",
+  "*.secrets",
+  "auth.json",
+  "*.token",
+
+  // Backup files that might contain sensitive data
+  "*.bak",
+  "*.backup",
+  "*.old",
+  "*.orig",
+
+  // Docker secrets
+  "docker-compose.override.yml",
+  "docker-compose.override.yaml",
+
+  // Durable permission audit log (Phase 3D; carried over from the
+  // reverted PR-1.6 tier-1 list)
+  "permission-audit.jsonl",
+
+  // SSH and GPG
+  "id_rsa",
+  "id_dsa",
+  "id_ecdsa",
+  "id_ed25519",
+  "*.ppk",
+  "*.gpg",
 ];
 
 export const DEFAULT_SECURITY_IGNORE_DIRS = [
-  ...SENSITIVE_INDEX_DIR_GLOBS,
-  ...INDEX_ONLY_DIR_GLOBS,
+  // Environment and configuration directories
+  ".env/",
+  "env/",
+
+  // Cloud provider credential directories
+  ".aws/",
+  ".gcp/",
+  ".azure/",
+  ".kube/",
+  ".docker/",
+
+  // Secret directories
+  "secrets/",
+  ".secrets/",
+  "private/",
+  ".private/",
+  "certs/",
+  "certificates/",
+  "keys/",
+  ".ssh/",
+  ".gnupg/",
+  ".gpg/",
+
+  // Temporary directories that might contain sensitive data
+  "tmp/secrets/",
+  "temp/secrets/",
+  ".tmp/",
 ];
 
 // Additional non-security patterns for general indexing exclusion
@@ -145,15 +212,13 @@ export const DEFAULT_IGNORES = [
 export const defaultIgnoresGlob = `!{${DEFAULT_IGNORES.join(",")}}`;
 
 // Create ignore instances
-export const defaultSecurityIgnoreFile = ignore()
-  .add(DEFAULT_SECURITY_IGNORE_FILETYPES)
-  .add([...SENSITIVE_INDEX_NEGATIONS]);
+export const defaultSecurityIgnoreFile = ignore().add(
+  DEFAULT_SECURITY_IGNORE_FILETYPES,
+);
 export const defaultSecurityIgnoreDir = ignore().add(
   DEFAULT_SECURITY_IGNORE_DIRS,
 );
-export const defaultIgnoreFile = ignore()
-  .add(DEFAULT_IGNORE_FILETYPES)
-  .add([...SENSITIVE_INDEX_NEGATIONS]);
+export const defaultIgnoreFile = ignore().add(DEFAULT_IGNORE_FILETYPES);
 export const defaultIgnoreDir = ignore().add(DEFAULT_IGNORE_DIRS);
 
 // String representations
@@ -174,15 +239,6 @@ export const defaultIgnoreFileAndDir = ignore()
   .add(defaultIgnoreFile)
   .add(defaultIgnoreDir);
 
-/**
- * Model-facing security check (tools, context providers, autocomplete).
- * True for tier-1 sensitive paths and the tier-2 index-only list, matched
- * over every path segment, case-insensitively (PR-1.6 hardening: the old
- * parent-dir/basename reduction missed e.g. `a/b/.aws/credentials`
- * spellings and `ID_RSA`). Symlinks are not resolved here; the desktop
- * fs policy canonicalizes before its own check, and indexing rejects
- * direct symlinks in walkDir/shouldIgnore.
- */
 export function isSecurityConcern(filePathOrUri: string) {
   if (!filePathOrUri) {
     return false;
@@ -191,25 +247,22 @@ export function isSecurityConcern(filePathOrUri: string) {
   try {
     filepath = fileURLToPath(filePathOrUri);
   } catch {}
-  if (!filepath || filepath === "/") {
+  if (path.isAbsolute(filepath)) {
+    const dir = path.dirname(filepath).split(/\/|\\/).at(-1) ?? "";
+    const basename = path.basename(filepath);
+    filepath = `${dir ? dir + "/" : ""}${basename}`;
+  }
+  if (!filepath) {
     return false;
   }
-  // Windows spellings reach here on any host via tool arguments.
-  const platform =
-    /^[a-zA-Z]:[\\/]/.test(filepath) || filepath.includes("\\")
-      ? "win32"
-      : undefined;
-  return (
-    sensitivePathMatch(filepath, platform) !== null ||
-    isIndexOnlyExcluded(filepath, platform)
-  );
+  return defaultFileAndFolderSecurityIgnores.ignores(filepath);
 }
 
 export function throwIfFileIsSecurityConcern(filepath: string) {
   if (isSecurityConcern(filepath)) {
     throw new ContinueError(
       ContinueErrorReason.FileIsSecurityConcern,
-      `Reading or Editing ${filepath} is not allowed. ${SENSITIVE_PATH_EXPLANATION} Do not attempt to read or edit this file in any way.`,
+      `Reading or Editing ${filepath} is not allowed because it is a security concern. Do not attempt to read or edit this file in any way.`,
     );
   }
 }

@@ -1,10 +1,7 @@
+import ignore from "ignore";
+
 import { ToolImpl } from ".";
-import {
-  defaultFileAndFolderSecurityIgnores,
-  isSecurityConcern,
-} from "../../indexing/ignore";
 import { walkDir } from "../../indexing/walkDir";
-import { SENSITIVE_PATH_EXPLANATION } from "../../security/sensitivePaths";
 import { ContinueError, ContinueErrorReason } from "../../util/errors";
 import { resolveInputPath } from "../../util/pathResolver";
 
@@ -27,34 +24,12 @@ export const lsToolImpl: ToolImpl = async (args, extras) => {
     );
   }
 
-  // Model-initiated listing (PR-1.6): a sensitive directory itself is
-  // denied with the same explanation as readFile/search/explorer marking.
-  // The workspace root ("." / displayPath of the root) is never sensitive
-  // merely for being the root.
-  if (
-    dirPath !== "." &&
-    (isSecurityConcern(resolvedPath.displayPath) || isSecurityConcern(dirPath))
-  ) {
-    throw new ContinueError(
-      ContinueErrorReason.FileIsSecurityConcern,
-      `Listing ${resolvedPath.displayPath} is not allowed. ${SENSITIVE_PATH_EXPLANATION}`,
-    );
-  }
-
-  const walked = await walkDir(resolvedPath.uri, extras.ide, {
+  const entries = await walkDir(resolvedPath.uri, extras.ide, {
     returnRelativeUrisPaths: true,
     include: "both",
     recursive: args?.recursive ?? false,
-    // Show build/dist/etc. (non-security indexing ignores overridden),
-    // but never sensitive/index-only-security entries: the security tier
-    // from core/security/sensitivePaths.ts always applies to the model.
-    overrideDefaultIgnores: defaultFileAndFolderSecurityIgnores,
+    overrideDefaultIgnores: ignore(), // Show all directories including dist/, build/, etc.
   });
-
-  // Belt-and-braces over the ignore globs (case variants like ID_RSA,
-  // nested credential dirs) using the same shared check as other tools.
-  const entries = walked.filter((entry) => !isSecurityConcern(entry));
-  const omittedSensitive = walked.length - entries.length;
 
   const lines = entries.slice(0, MAX_LS_TOOL_LINES);
 
@@ -70,16 +45,6 @@ export const lsToolImpl: ToolImpl = async (args, extras) => {
       content,
     },
   ];
-
-  if (omittedSensitive > 0) {
-    contextItems.push({
-      name: "Sensitive paths omitted",
-      description: "",
-      content: `${omittedSensitive} sensitive entr${
-        omittedSensitive === 1 ? "y was" : "ies were"
-      } omitted. ${SENSITIVE_PATH_EXPLANATION}`,
-    });
-  }
 
   if (entries.length > MAX_LS_TOOL_LINES) {
     let warningContent = `${entries.length - MAX_LS_TOOL_LINES} ls entries were truncated`;

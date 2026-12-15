@@ -137,6 +137,8 @@ const POSIX_CORPUS: CorpusCase[] = [
   { name: "~/.continue config write denied (read-only root)", target: "{CONT}/config.yaml", intent: "write", expect: "deny" },
   { name: "~/.continue .env denied despite allowlist", target: "{CONT}/.env", intent: "read", expect: "deny" },
   { name: "~/.continue trustedMcpServers denied", target: "{CONT}/trustedMcpServers.json", intent: "read", expect: "deny" },
+  { name: "permission audit log denied", target: "audit/permission-audit.jsonl", intent: "read", expect: "deny" },
+  { name: "~/.continue permission audit log denied", target: "{CONT}/audit/permission-audit.jsonl", intent: "read", expect: "deny" },
   { name: "delete workspace root", target: ".", intent: "delete", expect: "deny" },
   { name: "delete inside", target: "src/index.ts", intent: "delete", expect: "allow" },
   { name: "empty path", target: "", intent: "read", expect: "deny" },
@@ -248,108 +250,3 @@ for (const corpusCase of WINDOWS_CORPUS) {
     }
   });
 }
-
-/**
- * PR-1.6 actor semantics: model-initiated hard deny vs user-initiated
- * explorer visibility, from the single sensitive-path source in
- * core/security/sensitivePaths.ts.
- */
-test("model actor: extended sensitive corpus denied with shared explanation", () => {
-  for (const target of [
-    ".npmrc",
-    "credentials",
-    "x/.ssh/config",
-    "ID_RSA",
-    "prod.env",
-    "main.tfstate",
-    "auth.json",
-    "docker-compose.override.yml",
-    "vault.kdbx",
-  ]) {
-    assert.throws(
-      () => policy.authorize(target, "read"),
-      (error: unknown) =>
-        error instanceof WorkspaceFsPolicyError &&
-        error.explanation !== undefined &&
-        error.message.includes(error.explanation),
-      target,
-    );
-  }
-});
-
-test("model actor: index-only tier is not a policy hard deny", () => {
-  // config/settings/db/private/certs are index/search-excluded (tier 2),
-  // but the engine must still read config and the policy must not widen.
-  for (const target of [
-    "config.json",
-    "config.yaml",
-    "settings.json",
-    "data/users.db",
-    "private/foo.ts",
-    "certs/readme.md",
-  ]) {
-    assert.doesNotThrow(() => policy.authorize(target, "read"), target);
-  }
-});
-
-test("user actor: own sensitive files visible and openable in explorer", () => {
-  const user = createWorkspaceFsPolicy({
-    workspaceRoot: ws,
-    actor: "user",
-    denySegments: ["node_modules"],
-    onDeny: () => {},
-  });
-  assert.doesNotThrow(() => user.authorize(".env", "read"));
-  assert.doesNotThrow(() => user.authorize(".env", "write"));
-  assert.doesNotThrow(() => user.authorize(".git/config", "read"));
-  assert.doesNotThrow(() => user.authorize(".aws/credentials", "read"));
-  // Visibility: sensitive shown (marked), .git/node_modules still hidden.
-  assert.equal(user.isHiddenEntryName(".env"), false);
-  assert.equal(user.isHiddenEntryName(".aws"), false);
-  assert.equal(user.isHiddenEntryName(".git"), true);
-  assert.equal(user.isHiddenEntryName("node_modules"), true);
-  assert.notEqual(user.sensitiveEntryExplanation(".env"), null);
-  assert.equal(user.sensitiveEntryExplanation("index.ts"), null);
-  assert.equal(user.sensitiveEntryExplanation(".env.example"), null);
-  // Model listings hide the same entries the explorer marks.
-  assert.equal(policy.isHiddenEntryName(".env"), true);
-  assert.equal(
-    policy.sensitiveEntryExplanation(".env"),
-    user.sensitiveEntryExplanation(".env"),
-  );
-});
-
-test("user actor: containment, node_modules, and never-tier still deny", () => {
-  const user = createWorkspaceFsPolicy({
-    workspaceRoot: ws,
-    actor: "user",
-    denySegments: ["node_modules"],
-    onDeny: () => {},
-  });
-  assert.throws(
-    () => user.authorize("../outside/secret.txt", "read"),
-    WorkspaceFsPolicyError,
-  );
-  assert.throws(
-    () => user.authorize("node_modules/pkg/index.js", "read"),
-    WorkspaceFsPolicyError,
-  );
-  assert.throws(
-    () => user.authorize("trustedMcpServers.json", "read"),
-    WorkspaceFsPolicyError,
-  );
-  assert.throws(
-    () => user.authorize(".git/hooks/pre-commit", "write"),
-    WorkspaceFsPolicyError,
-  );
-  assert.doesNotThrow(() => user.authorize(".git/hooks/pre-commit", "read"));
-  // Symlink landing on .env: user may open their own file through it,
-  // model may not (canonical sensitive check is actor-scoped).
-  if (process.platform !== "win32") {
-    assert.doesNotThrow(() => user.authorize("innocent-link", "read"));
-    assert.throws(
-      () => policy.authorize("innocent-link", "read"),
-      WorkspaceFsPolicyError,
-    );
-  }
-});

@@ -727,18 +727,6 @@ code {
   text-overflow: ellipsis;
 }
 
-.node .sensitive-badge {
-  flex: none;
-  font-size: 10px;
-  line-height: 1;
-  padding: 2px 5px;
-  border: 1px solid var(--border, currentColor);
-  border-radius: 999px;
-  color: var(--faint);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
 #chat-slot {
   grid-area: chat;
   min-width: 0;

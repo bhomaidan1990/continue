@@ -7,9 +7,6 @@ import { parseArgvInput, parseRecipeParams } from "./shellPanelInput";
 interface Entry {
   name: string;
   isDir: boolean;
-  /** Sensitive entry (PR-1.6): visible to the user, denied to the model. */
-  sensitive?: boolean;
-  sensitiveReason?: string;
 }
 
 interface ApplyState {
@@ -451,13 +448,6 @@ async function renderDir(dir: string, container: HTMLElement, depth: number) {
       label.className = "label";
       label.textContent = entry.name;
       node.append(twisty, icon, label);
-      if (entry.sensitive) {
-        const badge = document.createElement("span");
-        badge.className = "sensitive-badge";
-        badge.textContent = "sensitive";
-        node.append(badge);
-        node.title = entry.sensitiveReason ?? "";
-      }
       wrapper.append(node);
       if (entry.isDir) {
         const children = document.createElement("div");
