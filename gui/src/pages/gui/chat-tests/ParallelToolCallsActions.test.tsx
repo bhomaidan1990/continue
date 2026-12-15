@@ -1,11 +1,14 @@
 import { act } from "@testing-library/react";
 import { ChatMessage } from "core";
+import { serializeTool } from "core/tools";
+import { createNewFileTool, readFileTool } from "core/tools/definitions";
 import { renderWithProviders } from "../../../util/test/render";
 import { sendInputWithMockedResponse } from "../../../util/test/utils";
 import { Chat } from "../Chat";
 import { findAllCurToolCallsByStatus } from "../../../redux/util";
 import { cancelToolCall } from "../../../redux/slices/sessionSlice";
 import { updateConfig } from "../../../redux/slices/configSlice";
+import { setPermissionMode } from "../../../redux/slices/uiSlice";
 
 describe("Parallel Tool Calls - Actions", () => {
   const PARALLEL_TOOL_CALL_RESPONSE: ChatMessage[] = [
@@ -29,10 +32,10 @@ describe("Parallel Tool Calls - Actions", () => {
           id: "tool-call-2",
           type: "function",
           function: {
-            name: "write_file",
+            name: "create_new_file",
             arguments: JSON.stringify({
               filepath: "output.js",
-              content: "test",
+              contents: "test",
             }),
           },
         },
@@ -42,6 +45,12 @@ describe("Parallel Tool Calls - Actions", () => {
 
   test("should handle individual tool call actions without breaking other calls", async () => {
     const { ideMessenger, store } = await renderWithProviders(<Chat />);
+
+    // These tests assert on pending (unapproved) tool calls. The default
+    // permission mode is now "smart", which auto-approves read tools and
+    // would execute them (and re-stream the mock response in a loop), so
+    // pin manual mode where every tool asks first.
+    store.dispatch(setPermissionMode("manual"));
 
     // Mock required responses
     ideMessenger.responses["tools/evaluatePolicy"] = {
@@ -54,6 +63,10 @@ describe("Parallel Tool Calls - Actions", () => {
     store.dispatch(
       updateConfig({
         ...currentConfig,
+        // Tool calls for tools absent from config are denied as unknown
+        // and the mock response re-streams in a loop; register the real
+        // built-in definitions the mock response calls.
+        tools: [serializeTool(readFileTool), serializeTool(createNewFileTool)],
         selectedModelByRole: {
           ...currentConfig.selectedModelByRole,
           chat: {

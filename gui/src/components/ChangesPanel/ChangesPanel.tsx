@@ -74,7 +74,10 @@ export function ChangesPanel() {
           </span>
         </button>
         {reviewableStates.length > 0 && (
-          <AcceptRejectDiffButtons applyStates={reviewableStates} />
+          <AcceptRejectDiffButtons
+            applyStates={reviewableStates}
+            testIdPrefix="changes-panel-all"
+          />
         )}
       </div>
 
@@ -120,7 +123,10 @@ export function ChangesPanel() {
                   </span>
                 )}
                 {reviewable.length > 0 && (
-                  <AcceptRejectDiffButtons applyStates={reviewable} />
+                  <AcceptRejectDiffButtons
+                    applyStates={reviewable}
+                    testIdPrefix={`changes-panel-file-${file.filepath}`}
+                  />
                 )}
               </div>
             );

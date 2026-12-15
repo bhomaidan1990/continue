@@ -417,6 +417,7 @@ describe("streamResponseThunk - tool calls", () => {
           arguments: JSON.stringify({ query: "test function" }),
         },
       },
+      sessionId: "session-123",
     });
 
     // Verify that multiple compilation calls were made (due to tool call continuation)
@@ -997,7 +998,8 @@ describe("streamResponseThunk - tool calls", () => {
     expect(requestSpy).toHaveBeenCalledWith("history/save", expect.anything());
 
     // Verify final state contains the tool call in "generated" state (waiting for approval)
-    const finalState = mockStoreWithManualApproval.getState() as typeof initialState;
+    const finalState =
+      mockStoreWithManualApproval.getState() as typeof initialState;
     // Slice 3D: the ask decision is audit-logged (checked separately).
     expect(finalState.ui.permissionAuditLog).toEqual([
       expect.objectContaining({ toolName: grepName, outcome: "ask" }),
@@ -1799,6 +1801,7 @@ describe("streamResponseThunk - tool calls", () => {
           arguments: JSON.stringify({ query: "test function" }),
         },
       },
+      sessionId: "session-123",
     });
 
     // Verify second streaming call was made for continuation

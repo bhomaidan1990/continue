@@ -10,6 +10,12 @@ import { ToolTip } from "./gui/Tooltip";
 export interface AcceptRejectAllButtonsProps {
   applyStates: ApplyState[];
   onAcceptOrReject?: (outcome: AcceptOrRejectOutcome) => void;
+  /**
+   * Distinguishes simultaneous instances (e.g. ChangesPanel header,
+   * per-file rows, and the Lump toolbar) so their data-testid values
+   * stay unique in the DOM. Omit for the historical edit-* ids.
+   */
+  testIdPrefix?: string;
 }
 
 export type AcceptOrRejectOutcome = "acceptDiff" | "rejectDiff";
@@ -17,6 +23,7 @@ export type AcceptOrRejectOutcome = "acceptDiff" | "rejectDiff";
 export default function AcceptRejectAllButtons({
   applyStates,
   onAcceptOrReject,
+  testIdPrefix,
 }: AcceptRejectAllButtonsProps) {
   const pendingApplyStates = applyStates.filter(
     (state) => state.status === "done",
@@ -56,13 +63,21 @@ export default function AcceptRejectAllButtons({
   return (
     <div
       className="flex flex-row items-center justify-evenly gap-3 px-3"
-      data-testid="accept-reject-all-buttons"
+      data-testid={
+        testIdPrefix
+          ? `${testIdPrefix}-accept-reject-all-buttons`
+          : "accept-reject-all-buttons"
+      }
     >
       <ToolTip content={`Reject All (${rejectShortcut})`}>
         <button
           className="text-foreground flex cursor-pointer flex-row flex-wrap justify-center gap-1 border-none bg-transparent p-0 text-xs opacity-80 hover:opacity-100 hover:brightness-125"
           onClick={() => handleAcceptOrReject("rejectDiff")}
-          data-testid="edit-reject-button"
+          data-testid={
+            testIdPrefix
+              ? `${testIdPrefix}-reject-button`
+              : "edit-reject-button"
+          }
         >
           <div className="flex flex-row items-center gap-1">
             <XMarkIcon className="text-error h-4 w-4" />
@@ -78,7 +93,11 @@ export default function AcceptRejectAllButtons({
         <button
           className="text-foreground flex cursor-pointer flex-row flex-wrap justify-center gap-1 border-none bg-transparent p-0 text-xs opacity-80 hover:opacity-100 hover:brightness-125"
           onClick={() => handleAcceptOrReject("acceptDiff")}
-          data-testid="edit-accept-button"
+          data-testid={
+            testIdPrefix
+              ? `${testIdPrefix}-accept-button`
+              : "edit-accept-button"
+          }
         >
           <div className="flex flex-row items-center gap-1">
             <CheckIcon className="text-success h-4 w-4" />

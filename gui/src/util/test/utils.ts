@@ -35,7 +35,11 @@ export function logAllTestIds() {
 }
 export async function getElementByTestId(testId: string): Promise<HTMLElement> {
   try {
-    const testIdElement = await waitFor(() => screen.findByTestId(testId));
+    // TipTapEditor is lazy-loaded behind Suspense, so a cold render can
+    // take longer than the default 1s wait for the editor to mount.
+    const testIdElement = await waitFor(() => screen.findByTestId(testId), {
+      timeout: 5000,
+    });
     expect(testIdElement).toBeInTheDocument();
     return testIdElement;
   } catch (e) {
@@ -56,7 +60,9 @@ export async function verifyNotPresentByText(text: string): Promise<void> {
 
 export async function getElementByText(text: string): Promise<HTMLElement> {
   try {
-    const textElement = await waitFor(() => screen.findByText(text));
+    const textElement = await waitFor(() => screen.findByText(text), {
+      timeout: 5000,
+    });
     expect(textElement).toBeInTheDocument();
     return textElement;
   } catch (e) {

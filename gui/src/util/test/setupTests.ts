@@ -29,6 +29,14 @@ window.addEventListener("unhandledrejection", (event) => {
   }
 });
 
+// jsdom has no ResizeObserver; components construct it directly.
+// Arrow-function mocks are not constructable, so use a class stub.
+globalThis.ResizeObserver = class ResizeObserver {
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
+} as unknown as typeof ResizeObserver;
+
 // https://github.com/vitest-dev/vitest/issues/821
 Object.defineProperty(window, "matchMedia", {
   writable: true,

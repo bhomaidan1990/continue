@@ -21,11 +21,13 @@ type ExtendedRenderOptions = Omit<RenderOptions, "queries"> & {
 };
 
 function setupMocks() {
-  global.ResizeObserver = vi.fn().mockImplementation(() => ({
-    observe: vi.fn(),
-    unobserve: vi.fn(),
-    disconnect: vi.fn(),
-  }));
+  // Arrow-function mocks are not constructable, so `new ResizeObserver()`
+  // throws. Use a class stub instead.
+  global.ResizeObserver = class ResizeObserver {
+    observe = vi.fn();
+    unobserve = vi.fn();
+    disconnect = vi.fn();
+  } as unknown as typeof ResizeObserver;
 }
 
 export async function renderWithProviders(

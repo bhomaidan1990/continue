@@ -100,10 +100,14 @@ const migrations: MigrationManifest = {
 // persistor from bootstrapping and leaves the GUI blank. Use an explicit
 // localStorage adapter instead.
 const storage = {
-  getItem: (key: string) => Promise.resolve(localStorage.getItem(key)),
+  // Guard against environments without localStorage (e.g. a persist
+  // write firing after the jsdom environment has been torn down).
+  getItem: (key: string) =>
+    Promise.resolve(globalThis.localStorage?.getItem(key) ?? null),
   setItem: (key: string, value: string) =>
-    Promise.resolve(localStorage.setItem(key, value)),
-  removeItem: (key: string) => Promise.resolve(localStorage.removeItem(key)),
+    Promise.resolve(globalThis.localStorage?.setItem(key, value)),
+  removeItem: (key: string) =>
+    Promise.resolve(globalThis.localStorage?.removeItem(key)),
 };
 
 const persistConfig = {

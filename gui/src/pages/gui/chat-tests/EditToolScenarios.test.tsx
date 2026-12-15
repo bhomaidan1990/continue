@@ -1,4 +1,6 @@
+import { serializeTool } from "core/tools";
 import { BuiltInToolNames } from "core/tools/builtIn";
+import { editFileTool } from "core/tools/definitions";
 import { updateConfig } from "../../../redux/slices/configSlice";
 import { renderWithProviders } from "../../../util/test/render";
 import { Chat } from "../Chat";
@@ -85,6 +87,9 @@ test(
     store.dispatch(
       updateConfig({
         ...currentConfig,
+        // Tool calls for tools absent from config are denied as unknown;
+        // register the real built-in edit tool the mock response calls.
+        tools: [serializeTool(editFileTool)],
         selectedModelByRole: {
           ...currentConfig.selectedModelByRole,
           chat: {
