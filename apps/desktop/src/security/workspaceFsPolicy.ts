@@ -27,13 +27,17 @@
  * Residual risk — TOCTOU: check-then-open is inherently racy. A symlink
  * swapped between the realpath check here and the caller's open can
  * redirect access. Node/Electron offer no portable openat2-style
- * dirfd-relative open, and `O_NOFOLLOW` would break legitimate
- * symlink-inside-workspace reads, so a documented residual TOCTOU window
- * remains against a local actor who can already write to the workspace
+ * dirfd-relative open, so a documented residual TOCTOU window remains
+ * against a local actor who can already write to the workspace
  * concurrently. Mitigations in place: canonicalization happens as late as
- * possible (immediately before the caller's fs call, on the exact path
- * returned), and sensitive paths are never followed. This residual is
- * accepted per ADR-01 and must not be described as fully closed.
+ * possible, sensitive paths are never followed, and callers perform the
+ * actual I/O through safeFs.ts (`O_NOFOLLOW` open of this canonical path
+ * — legitimate symlink-inside-workspace reads still work because the
+ * link was already resolved here — plus re-authorization and dev+inode
+ * verification, fd-pinned reads, and parent-verified atomic writes).
+ * That narrows the window; it does not close it. This residual is
+ * accepted per ADR-01 and must not be described as fully closed. See
+ * docs/security-fs-coverage.md for the full coverage audit.
  */
 import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";

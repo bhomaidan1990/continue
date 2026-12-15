@@ -1,0 +1,147 @@
+/**
+ * TOCTOU-mitigation tests for safeFs. Lightweight: `node --test` with
+ * type stripping, no build/Electron. Run via `npm run test:security`.
+ *
+ * These prove the mitigation properties (fd pinning, symlink-swap deny),
+ * not elimination of the race: a swap in the final instant before
+ * rename/unlink remains possible and is documented in safeFs.ts.
+ */
+import assert from "node:assert/strict";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, test } from "node:test";
+
+import {
+  deleteAuthorized,
+  listAuthorized,
+  openAuthorizedFile,
+  readAuthorizedText,
+  statAuthorized,
+  writeAuthorizedText,
+} from "../src/security/safeFs.ts";
+import {
+  createWorkspaceFsPolicy,
+  WorkspaceFsPolicyError,
+  type WorkspaceFsPolicy,
+} from "../src/security/workspaceFsPolicy.ts";
+
+let base: string;
+let ws: string;
+let outside: string;
+let policy: WorkspaceFsPolicy;
+const posixOnly = process.platform !== "win32";
+
+before(() => {
+  base = mkdtempSync(path.join(tmpdir(), "safe-fs-"));
+  ws = path.join(base, "ws");
+  outside = path.join(base, "outside");
+  mkdirSync(path.join(ws, "src"), { recursive: true });
+  mkdirSync(outside, { recursive: true });
+  writeFileSync(path.join(ws, "src", "a.txt"), "inside\n");
+  writeFileSync(path.join(outside, "secret.txt"), "outside\n");
+  if (posixOnly) {
+    symlinkSync(path.join(ws, "src", "a.txt"), path.join(ws, "link-in.txt"));
+    symlinkSync(
+      path.join(outside, "secret.txt"),
+      path.join(ws, "link-out.txt"),
+    );
+    symlinkSync(outside, path.join(ws, "dir-out"));
+  }
+  policy = createWorkspaceFsPolicy({ workspaceRoot: ws, onDeny: () => {} });
+});
+
+after(() => {
+  rmSync(base, { recursive: true, force: true });
+});
+
+test("read inside and via symlink staying inside", async () => {
+  assert.equal(await readAuthorizedText(policy, "src/a.txt"), "inside\n");
+  if (posixOnly) {
+    assert.equal(await readAuthorizedText(policy, "link-in.txt"), "inside\n");
+  }
+});
+
+test("read/stat/list/delete via symlink pointing outside denied", async () => {
+  if (!posixOnly) return;
+  await assert.rejects(
+    readAuthorizedText(policy, "link-out.txt"),
+    WorkspaceFsPolicyError,
+  );
+  await assert.rejects(
+    statAuthorized(policy, "link-out.txt"),
+    WorkspaceFsPolicyError,
+  );
+  await assert.rejects(listAuthorized(policy, "dir-out"), WorkspaceFsPolicyError);
+  await assert.rejects(
+    deleteAuthorized(policy, "link-out.txt"),
+    WorkspaceFsPolicyError,
+  );
+  assert.equal(readFileSync(path.join(outside, "secret.txt"), "utf8"), "outside\n");
+});
+
+test("opened fd is pinned: swapping the path afterwards cannot redirect the read", async () => {
+  if (!posixOnly) return;
+  const target = path.join(ws, "swap.txt");
+  writeFileSync(target, "original\n");
+  const handle = await openAuthorizedFile(policy, "swap.txt");
+  try {
+    // Adversary replaces the path with a symlink to outside *after* open.
+    renameSync(target, path.join(ws, "swap-moved.txt"));
+    symlinkSync(path.join(outside, "secret.txt"), target);
+    assert.equal(await handle.readFile("utf8"), "original\n");
+  } finally {
+    await handle.close();
+    rmSync(target, { force: true });
+    rmSync(path.join(ws, "swap-moved.txt"), { force: true });
+  }
+});
+
+test("write creates, overwrites atomically, and refuses symlink-out destination", async () => {
+  await writeAuthorizedText(policy, "src/new.txt", "new\n");
+  assert.equal(readFileSync(path.join(ws, "src", "new.txt"), "utf8"), "new\n");
+  await writeAuthorizedText(policy, "src/new.txt", "v2\n");
+  assert.equal(readFileSync(path.join(ws, "src", "new.txt"), "utf8"), "v2\n");
+  if (posixOnly) {
+    await assert.rejects(
+      writeAuthorizedText(policy, "link-out.txt", "pwned\n"),
+      WorkspaceFsPolicyError,
+    );
+    await assert.rejects(
+      writeAuthorizedText(policy, "dir-out/new.txt", "pwned\n"),
+      WorkspaceFsPolicyError,
+    );
+    assert.equal(
+      readFileSync(path.join(outside, "secret.txt"), "utf8"),
+      "outside\n",
+    );
+  }
+});
+
+test("write to sensitive path denied, nothing created", async () => {
+  await assert.rejects(
+    writeAuthorizedText(policy, ".env", "SECRET=1\n"),
+    WorkspaceFsPolicyError,
+  );
+  assert.throws(() => readFileSync(path.join(ws, ".env"), "utf8"));
+});
+
+test("list and delete inside work; delete outside denied", async () => {
+  const entries = await listAuthorized(policy, "src");
+  assert.ok(entries.some((entry) => entry.name === "a.txt"));
+  writeFileSync(path.join(ws, "src", "del.txt"), "x\n");
+  await deleteAuthorized(policy, "src/del.txt");
+  assert.throws(() => readFileSync(path.join(ws, "src", "del.txt"), "utf8"));
+  await assert.rejects(
+    deleteAuthorized(policy, "../outside/secret.txt"),
+    WorkspaceFsPolicyError,
+  );
+});

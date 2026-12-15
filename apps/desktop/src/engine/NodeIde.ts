@@ -1,16 +1,3 @@
-import { randomUUID } from "node:crypto";
-import {
-  access,
-  chmod,
-  mkdir,
-  open,
-  readFile,
-  readdir,
-  rename,
-  stat,
-  unlink,
-} from "node:fs/promises";
-import { dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { rgPath } from "@vscode/ripgrep";
@@ -24,6 +11,13 @@ import {
   executeRawShell,
   PROCESS_EXECUTION_LIMITS,
 } from "../security/processExecution";
+import {
+  deleteAuthorized,
+  listAuthorized,
+  readAuthorizedText,
+  statAuthorized,
+  writeAuthorizedText,
+} from "../security/safeFs.ts";
 import {
   createWorkspaceFsPolicy,
   defaultContinueReadRoots,
@@ -87,7 +81,9 @@ export class NodeIde extends FileSystemIde {
   }
 
   async readFile(fileUri: string): Promise<string> {
-    return readFile(this.fsPolicy.authorize(fileUri, "read"), "utf8");
+    // O_NOFOLLOW open + re-authorize/inode verify, read from the fd
+    // (safeFs): narrows, does not eliminate, the check-then-open race.
+    return readAuthorizedText(this.fsPolicy, fileUri);
   }
 
   /**
@@ -100,38 +96,17 @@ export class NodeIde extends FileSystemIde {
   }
 
   async writeFile(fileUri: string, contents: string): Promise<void> {
-    const path = this.fsPolicy.authorize(fileUri, "write");
-    // Atomic per-file write (ADR-03): temp sibling + fsync + rename,
-    // so a crash mid-write leaves either the old or the new content,
-    // never a torn file. The temp name is ours, in the authorized
-    // directory; existing permissions are carried over.
-    await mkdir(dirname(path), { recursive: true });
-    const tmp = `${path}.continue-tmp-${randomUUID()}`;
-    try {
-      const handle = await open(tmp, "w", 0o600);
-      try {
-        await handle.writeFile(contents, "utf8");
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
-      const existing = await stat(path).catch(() => undefined);
-      await chmod(tmp, existing ? existing.mode & 0o777 : 0o644);
-      await rename(tmp, path);
-    } catch (error) {
-      await unlink(tmp).catch(() => undefined);
-      throw error;
-    }
+    // Atomic temp-sibling write with parent-inode re-verification
+    // immediately before rename (safeFs, ADR-03 + TOCTOU mitigation).
+    await writeAuthorizedText(this.fsPolicy, fileUri, contents);
   }
 
   async removeFile(fileUri: string): Promise<void> {
-    await unlink(this.fsPolicy.authorize(fileUri, "delete"));
+    await deleteAuthorized(this.fsPolicy, fileUri);
   }
 
   async listDir(dir: string): Promise<[string, FileType][]> {
-    const entries = await readdir(this.fsPolicy.authorize(dir, "list"), {
-      withFileTypes: true,
-    });
+    const entries = await listAuthorized(this.fsPolicy, dir);
     return entries
       .filter((entry) => !this.fsPolicy.isHiddenEntryName(entry.name))
       .map(
@@ -148,7 +123,7 @@ export class NodeIde extends FileSystemIde {
 
   async fileExists(fileUri: string): Promise<boolean> {
     try {
-      await access(this.fsPolicy.authorize(fileUri, "read"));
+      await statAuthorized(this.fsPolicy, fileUri);
       return true;
     } catch {
       // Denied and missing are indistinguishable to callers on purpose.
@@ -160,7 +135,7 @@ export class NodeIde extends FileSystemIde {
     const result: FileStatsMap = {};
     for (const uri of fileUris) {
       try {
-        const stats = await stat(this.fsPolicy.authorize(uri, "read"));
+        const stats = await statAuthorized(this.fsPolicy, uri);
         result[uri] = { lastModified: stats.mtimeMs, size: stats.size };
       } catch {
         // Denied/missing files are omitted, matching prior behavior.
@@ -191,9 +166,9 @@ export class NodeIde extends FileSystemIde {
   }
 
   async readRangeInFile(fileUri: string, range: Range): Promise<string> {
-    const lines = (
-      await readFile(this.fsPolicy.authorize(fileUri, "read"), "utf8")
-    ).split("\n");
+    const lines = (await readAuthorizedText(this.fsPolicy, fileUri)).split(
+      "\n",
+    );
     const selected = lines.slice(range.start.line, range.end.line + 1);
     if (selected.length === 0) {
       return "";

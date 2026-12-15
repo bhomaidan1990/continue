@@ -1,6 +1,5 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFile, readdir, writeFile } from "node:fs/promises";
 import {
   existsSync,
   mkdirSync,
@@ -25,6 +24,11 @@ import {
 } from "electron";
 
 import { getOrCreateInstallationId } from "../security/installationId";
+import {
+  listAuthorized,
+  readAuthorizedText,
+  writeAuthorizedText,
+} from "../security/safeFs.ts";
 import { createWorkspaceFsPolicy } from "../security/workspaceFsPolicy";
 import {
   SecretStore,
@@ -976,9 +980,7 @@ function createWindow() {
 
   ipcMain.handle("fs:list", async (_event, dir: string) => {
     const policy = workspaceFsPolicy(requireActive());
-    const entries = await readdir(policy.authorize(dir, "list"), {
-      withFileTypes: true,
-    });
+    const entries = await listAuthorized(policy, dir);
     return entries
       .filter((entry) => !policy.isHiddenEntryName(entry.name))
       .map((entry) => ({ name: entry.name, isDir: entry.isDirectory() }))
@@ -986,14 +988,13 @@ function createWindow() {
         a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1,
       );
   });
+  // safeFs: O_NOFOLLOW/fd-pinned reads and atomic verified writes;
+  // narrows the authorize-then-open TOCTOU window, does not close it.
   ipcMain.handle("fs:read", (_event, path: string) =>
-    readFile(workspaceFsPolicy(requireActive()).authorize(path, "read"), "utf8"),
+    readAuthorizedText(workspaceFsPolicy(requireActive()), path),
   );
   ipcMain.handle("fs:write", (_event, path: string, content: string) =>
-    writeFile(
-      workspaceFsPolicy(requireActive()).authorize(path, "write"),
-      content,
-    ),
+    writeAuthorizedText(workspaceFsPolicy(requireActive()), path, content),
   );
   ipcMain.on(
     "diff:settle",
