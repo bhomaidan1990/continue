@@ -478,6 +478,11 @@ export const sessionSlice = createSlice({
           conversationSummary: undefined,
           compaction: undefined,
         };
+        // Reverted history invalidates the last compiled breakdown;
+        // otherwise X-Ray/auto-compact use pre-revert numbers.
+        state.isPruned = false;
+        state.contextPercentage = undefined;
+        state.contextBreakdown = undefined;
       }
     },
     updateHistoryItemAtIndex: (

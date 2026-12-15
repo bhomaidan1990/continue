@@ -65,3 +65,23 @@ export function formatTokens(tokens: number): string {
   }
   return `${tokens}`;
 }
+
+/**
+ * Parse the X-Ray threshold text field on commit (blur/Enter). Returns the
+ * clamped 50-95 percent, or undefined for empty/non-numeric input (caller
+ * reverts to the current setting). Kept separate from the controlled input
+ * value so typing "50" is not rewritten to the clamped value mid-keystroke.
+ */
+export function parseAutoCompactThresholdInput(
+  text: string,
+): number | undefined {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const value = Number(trimmed);
+  if (!Number.isFinite(value)) {
+    return undefined;
+  }
+  return Math.min(95, Math.max(50, Math.round(value)));
+}

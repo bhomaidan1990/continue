@@ -25,6 +25,7 @@ import { Button } from "../ui";
 import { useFontSize } from "../ui/font";
 import ContextStatus from "./ContextStatus";
 import HoverItem from "./InputToolbar/HoverItem";
+import { inputToolbarPropsEqual } from "./inputToolbarPropsEqual";
 
 export interface ToolbarOptions {
   hideUseCodebase?: boolean;
@@ -223,6 +224,7 @@ function InputToolbar(props: InputToolbarProps) {
           )}
           <ToolTip place="top" content="Send (⏎)">
             <Button
+              type="button"
               variant={props.isMainInput ? "primary" : "secondary"}
               size="sm"
               data-testid="submit-input-button"
@@ -250,24 +252,4 @@ function InputToolbar(props: InputToolbarProps) {
   );
 }
 
-function shallowToolbarOptionsEqual(a?: ToolbarOptions, b?: ToolbarOptions) {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return (
-    a.hideAddContext === b.hideAddContext &&
-    a.hideImageUpload === b.hideImageUpload &&
-    a.hideUseCodebase === b.hideUseCodebase &&
-    a.hideSelectModel === b.hideSelectModel &&
-    a.enterText === b.enterText
-  );
-}
-
-export default memo(
-  InputToolbar,
-  (prev, next) =>
-    prev.hidden === next.hidden &&
-    prev.disabled === next.disabled &&
-    prev.isMainInput === next.isMainInput &&
-    prev.activeKey === next.activeKey &&
-    shallowToolbarOptionsEqual(prev.toolbarOptions, next.toolbarOptions),
-);
+export default memo(InputToolbar, inputToolbarPropsEqual);

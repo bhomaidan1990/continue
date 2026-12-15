@@ -1,3 +1,4 @@
+import { resolveAutoCompactSettings } from "core/util/compactionPolicy";
 import { useMemo, useRef } from "react";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { setDialogMessage, setShowDialog } from "../../redux/slices/uiSlice";
@@ -17,6 +18,16 @@ const ContextStatus = () => {
   const history = useAppSelector((state) => state.session.history);
   const percent = Math.round((contextPercentage ?? 0) * 100);
   const isPruned = useAppSelector((state) => state.session.isPruned);
+  // Primitive selectors: resolveAutoCompactSettings returns a fresh object.
+  const autoCompactEnabled = useAppSelector(
+    (state) =>
+      resolveAutoCompactSettings(state.config.config.experimental).enabled,
+  );
+  const autoCompactThresholdPercent = useAppSelector(
+    (state) =>
+      resolveAutoCompactSettings(state.config.config.experimental)
+        .thresholdPercent,
+  );
 
   const isDifferentModelAndSameHistory = useMemo(() => {
     if (!selectedChatModel) return false;
@@ -40,7 +51,7 @@ const ContextStatus = () => {
 
   const barColorClass = isPruned
     ? "bg-error"
-    : percent >= 80
+    : autoCompactEnabled && percent >= autoCompactThresholdPercent
       ? "bg-warning"
       : "bg-description";
 
@@ -80,7 +91,15 @@ const ContextStatus = () => {
         <div
           className="border-command-border relative h-[14px] w-[7px] cursor-pointer rounded-[1px] border-[0.5px] border-solid md:h-[10px] md:w-[5px]"
           onClick={openXray}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              openXray();
+            }
+          }}
           role="button"
+          tabIndex={0}
+          data-testid="context-xray-button"
           aria-label={`Context ${percent}% full. Open Context X-Ray`}
           title="Context X-Ray"
         >

@@ -45,6 +45,17 @@ export function isCompactCommand(
   return slashCommandName === "compact" || text === "/compact";
 }
 
+/**
+ * ideMessenger.request resolves with {status:"error"} instead of throwing.
+ * Throw here so callers do not reload/continue as if compaction succeeded
+ * (silent /compact no-op).
+ */
+export function assertCompactRequestSucceeded(result: any): void {
+  if (result?.status === "error") {
+    throw new Error(result.error ?? "Compaction failed");
+  }
+}
+
 export function shouldAutoCompactBeforeSend(state: RootState): boolean {
   const history = state.session.history;
   return shouldAutoCompact({
@@ -82,9 +93,7 @@ export async function compactCurrentHistory(args: {
       sessionId: session.id,
       trigger,
     });
-    if (result?.status === "error") {
-      throw new Error(result.error);
-    }
+    assertCompactRequestSucceeded(result);
     await dispatch(
       loadSession({ sessionId: session.id, saveCurrentSession: false }),
     );
