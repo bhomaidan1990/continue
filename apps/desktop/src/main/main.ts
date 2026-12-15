@@ -55,6 +55,11 @@ import {
   type EngineMessage,
 } from "./engineManager";
 import { guiTheme, palette } from "./theme";
+import {
+  ShellRunManager,
+  type ShellRunHandle,
+  type ShellRunKind,
+} from "./shellService";
 
 interface Message {
   messageType: string;
@@ -611,6 +616,63 @@ function createWindow() {
   const sendCommand = (command: string) => () =>
     window.webContents.send("command", command);
 
+  // Shell panel + recipe launch (3E): every spawn goes through
+  // ShellRunManager -> processExecution (argv, caps, cancel, audit).
+  // Raw shell is confirmed here, natively, per run, with the exact
+  // command shown; the renderer cannot supply or remember a grant.
+  const shellRuns = new ShellRunManager({
+    confirmRawShell: async ({ command, cwd }) => {
+      const { response } = await dialog.showMessageBox(window, {
+        type: "warning",
+        buttons: ["Cancel", "Run raw shell"],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+        message: "Run this exact shell command?",
+        detail:
+          `${command}\n\nWorking directory: ${cwd}\n\n` +
+          "Raw shell runs with your full user privileges and full " +
+          "shell syntax (pipes, redirection, substitution). It is " +
+          "never auto-approved: you will be asked again for every run.",
+      });
+      return response === 1;
+    },
+    recipeCommand: {
+      executable: process.execPath,
+      argsPrefix: [join(outDir, "engine.cjs"), "run"],
+    },
+    // No provider secrets: the recipe child gets only these names on
+    // top of the processExecution env allowlist.
+    recipeEnv: () => ({
+      ELECTRON_RUN_AS_NODE: "1",
+      OLLAMA_HOST: settings.ollamaUrl,
+    }),
+    globalRecipesDir: join(
+      process.env.CONTINUE_GLOBAL_DIR ?? join(homedir(), ".continue"),
+      "recipes",
+    ),
+    onAudit: (event) => console.error(`[shell] ${JSON.stringify(event)}`),
+  });
+  const shellHandler =
+    (
+      kind: ShellRunKind,
+      start: (workspace: string, request: any) => ShellRunHandle,
+    ) =>
+    (event: Electron.IpcMainInvokeEvent, request: any) => {
+      const failure = (error: unknown) => ({
+        kind,
+        error: error instanceof Error ? error.message : String(error),
+        errorCode: (error as { code?: string })?.code,
+      });
+      try {
+        const handle = start(requireActive(), request);
+        event.sender.send("shell:started", { runId: handle.runId, kind });
+        return handle.done.catch(failure);
+      } catch (error) {
+        return failure(error);
+      }
+    };
+
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       {
@@ -658,6 +720,11 @@ function createWindow() {
             label: "Toggle Editor",
             accelerator: "CmdOrCtrl+E",
             click: sendCommand("toggle-editor"),
+          },
+          {
+            label: "Toggle Terminal",
+            accelerator: "CmdOrCtrl+`",
+            click: sendCommand("toggle-terminal"),
           },
           { type: "separator" },
           { role: "toggleDevTools" },
@@ -884,6 +951,31 @@ function createWindow() {
   });
   ipcMain.handle("settings:openConfig", () => shell.openPath(configPath()));
 
+  // Shell panel + recipe launch (3E). Requests are validated and
+  // confined in ShellRunManager; results/errors return as values so the
+  // panel can render deny reasons (incl. raw-shell not granted).
+  ipcMain.handle(
+    "shell:runArgv",
+    shellHandler("argv", (workspace, request) =>
+      shellRuns.startArgv(workspace, request),
+    ),
+  );
+  ipcMain.handle(
+    "shell:runRawShell",
+    shellHandler("raw-shell", (workspace, request) =>
+      shellRuns.startRawShell(workspace, request),
+    ),
+  );
+  ipcMain.handle(
+    "shell:launchRecipe",
+    shellHandler("recipe", (workspace, request) =>
+      shellRuns.startRecipe(workspace, request),
+    ),
+  );
+  ipcMain.handle("shell:cancel", (_event, runId: string) =>
+    shellRuns.cancel(runId),
+  );
+
   ipcMain.handle("fs:list", async (_event, dir: string) => {
     const policy = workspaceFsPolicy(requireActive());
     const entries = await readdir(policy.authorize(dir, "list"), {
@@ -953,6 +1045,7 @@ function createWindow() {
   window.on("closed", () => {
     // Tree cleanup for every engine; before-quit awaits the same
     // registry stop, so this is belt-and-braces for window-only close.
+    shellRuns.cancelAll();
     void engineRegistry.stopAll();
   });
   return { window, openProject };

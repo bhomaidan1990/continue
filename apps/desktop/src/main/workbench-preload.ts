@@ -35,6 +35,16 @@ contextBridge.exposeInMainWorld("desktop", {
   listPlaintextSecrets: () => ipcRenderer.invoke("secrets:listPlaintext"),
   migratePlaintextSecret: (id: string) =>
     ipcRenderer.invoke("secrets:migratePlaintext", id),
+  // Shell panel + recipe launch (3E): requests only; grants, env and
+  // spawning are decided in main (ShellRunManager/processExecution).
+  shellRunArgv: (request: unknown) =>
+    ipcRenderer.invoke("shell:runArgv", request),
+  shellRunRawShell: (request: unknown) =>
+    ipcRenderer.invoke("shell:runRawShell", request),
+  shellLaunchRecipe: (request: unknown) =>
+    ipcRenderer.invoke("shell:launchRecipe", request),
+  shellCancel: (runId: string) => ipcRenderer.invoke("shell:cancel", runId),
+  onShellStarted: on("shell:started"),
   onProjects: on("projects"),
   onCommand: on("command"),
   onOpenFile: on("open-file"),

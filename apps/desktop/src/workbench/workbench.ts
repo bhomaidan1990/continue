@@ -2,6 +2,7 @@ import * as monaco from "monaco-editor";
 
 import "./workbench.css";
 import { fileIcon, folderIcon } from "./icons";
+import { parseArgvInput, parseRecipeParams } from "./shellPanelInput";
 
 interface Entry {
   name: string;
@@ -99,10 +100,31 @@ interface Desktop {
   migratePlaintextSecret(
     id: string,
   ): Promise<{ migrated: string; remaining: PlaintextSecretInfo[] }>;
+  shellRunArgv(request: unknown): Promise<ShellOutcome>;
+  shellRunRawShell(request: unknown): Promise<ShellOutcome>;
+  shellLaunchRecipe(request: unknown): Promise<ShellOutcome>;
+  shellCancel(runId: string): Promise<boolean>;
+  onShellStarted(
+    handler: (started: { runId: string; kind: string }) => void,
+  ): void;
   onProjects(handler: (state: ProjectState) => void): void;
   onCommand(handler: (command: string) => void): void;
   onOpenFile(handler: (path: string) => void): void;
   onApplyState(handler: (state: ApplyState) => void): void;
+}
+
+interface ShellOutcome {
+  runId?: string;
+  kind: string;
+  exitCode?: number | null;
+  signal?: string | null;
+  stdout?: string;
+  stderr?: string;
+  truncated?: { stdout: boolean; stderr: boolean };
+  durationMs?: number;
+  killReason?: "timeout" | "cancelled";
+  error?: string;
+  errorCode?: string;
 }
 
 interface Tab {
@@ -960,6 +982,146 @@ function toggleEditor() {
   setEditorVisible(app.classList.contains("no-editor"));
 }
 
+/**
+ * Terminal / recipe panel (3E). The renderer only sends requests; main
+ * (ShellRunManager -> processExecution) validates, confines cwd,
+ * caps output/time, and — for raw shell — asks for explicit per-run
+ * confirmation natively. Nothing here can grant or remember approval.
+ */
+let shellRunId: string | undefined;
+
+const SHELL_HINTS: Record<string, { placeholder: string; hint: string }> = {
+  argv: {
+    placeholder: "git status --short",
+    hint: "Argv execution, no shell: quotes group words; ; | && $(...) * are literal argument text. Output and time are capped; Cancel kills the process tree.",
+  },
+  "raw-shell": {
+    placeholder: "npm test 2>&1 | tail -20",
+    hint: "Raw shell: full shell syntax with your privileges. The main process asks for explicit confirmation of the exact command on every run — never auto-approved, never remembered.",
+  },
+  recipe: {
+    placeholder: ".continue/recipes/my-recipe.yaml",
+    hint: "Recipe launch: runs the headless engine (run --recipe … --json) as argv through the same service. Path must be in .continue/recipes/ or the global recipes folder.",
+  },
+};
+
+function toggleTerminal(force?: boolean) {
+  const panel = byId<HTMLElement>("shell-panel");
+  const open = force ?? panel.hidden;
+  panel.hidden = !open;
+  app.classList.toggle("panel-open", open);
+  syncChatBounds();
+  if (open) {
+    byId<HTMLInputElement>("shell-input").focus();
+  }
+}
+
+function wireShellPanel() {
+  const mode = byId<HTMLSelectElement>("shell-mode");
+  const input = byId<HTMLInputElement>("shell-input");
+  const model = byId<HTMLInputElement>("shell-model");
+  const params = byId<HTMLTextAreaElement>("shell-params");
+  const hint = byId<HTMLElement>("shell-hint");
+  const output = byId<HTMLPreElement>("shell-output");
+  const status = byId<HTMLElement>("shell-status");
+  const runButton = byId<HTMLButtonElement>("shell-run");
+  const cancelButton = byId<HTMLButtonElement>("shell-cancel");
+
+  const syncMode = () => {
+    const spec = SHELL_HINTS[mode.value];
+    input.placeholder = spec.placeholder;
+    hint.textContent = spec.hint;
+    model.hidden = mode.value !== "recipe";
+    params.hidden = mode.value !== "recipe";
+  };
+  mode.onchange = syncMode;
+  syncMode();
+
+  desktop.onShellStarted(({ runId }) => {
+    shellRunId = runId;
+    cancelButton.disabled = false;
+  });
+  cancelButton.onclick = () => {
+    if (shellRunId) {
+      void desktop.shellCancel(shellRunId);
+    }
+  };
+  byId("shell-close").onclick = () => toggleTerminal(false);
+  byId("toggle-terminal").onclick = () => toggleTerminal();
+
+  const run = async () => {
+    if (runButton.disabled) {
+      return;
+    }
+    let request: () => Promise<ShellOutcome>;
+    try {
+      if (mode.value === "argv") {
+        const parsed = parseArgvInput(input.value);
+        request = () => desktop.shellRunArgv(parsed);
+      } else if (mode.value === "raw-shell") {
+        const command = input.value.trim();
+        if (!command) {
+          throw new Error("Enter a shell command.");
+        }
+        request = () => desktop.shellRunRawShell({ command });
+      } else {
+        const recipePath = input.value.trim();
+        if (!recipePath) {
+          throw new Error("Enter a recipe path.");
+        }
+        request = () =>
+          desktop.shellLaunchRecipe({
+            recipePath,
+            params: parseRecipeParams(params.value),
+            ...(model.value.trim() ? { model: model.value.trim() } : {}),
+          });
+      }
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : String(error);
+      return;
+    }
+    runButton.disabled = true;
+    status.textContent =
+      mode.value === "raw-shell"
+        ? "Waiting for confirmation in the main process…"
+        : "Running…";
+    output.textContent = "";
+    try {
+      const outcome = await request();
+      if (outcome.error) {
+        status.textContent = outcome.errorCode
+          ? `${outcome.errorCode}: ${outcome.error}`
+          : outcome.error;
+      } else {
+        const parts = [
+          outcome.killReason
+            ? `killed (${outcome.killReason})`
+            : `exit ${outcome.exitCode ?? outcome.signal ?? "?"}`,
+          `${outcome.durationMs ?? 0} ms`,
+        ];
+        if (outcome.truncated?.stdout || outcome.truncated?.stderr) {
+          parts.push("output truncated at cap");
+        }
+        status.textContent = parts.join(" · ");
+        // Output arrives already byte-capped from main; render as text.
+        output.textContent = [outcome.stdout, outcome.stderr]
+          .filter(Boolean)
+          .join("\n");
+      }
+    } finally {
+      shellRunId = undefined;
+      runButton.disabled = false;
+      cancelButton.disabled = true;
+    }
+  };
+  runButton.onclick = () => void run();
+  input.onkeydown = (event) => {
+    if (event.key === "Enter") {
+      void run();
+    }
+  };
+}
+
 function chatCommand(messageType: string, data: unknown = undefined) {
   closeOverlays();
   desktop.sendToChat(messageType, data);
@@ -992,6 +1154,11 @@ async function commandsFor(): Promise<Command[]> {
           },
           { label: "Toggle Explorer", hint: "Ctrl B", run: toggleExplorer },
           { label: "Toggle Editor", hint: "Ctrl E", run: toggleEditor },
+          {
+            label: "Toggle Terminal",
+            hint: "Ctrl `",
+            run: () => toggleTerminal(),
+          },
         ]
       : []),
     { label: "Model Servers", hint: "Ctrl ,", run: openSettings },
@@ -1085,6 +1252,7 @@ function runShortcut(command: string) {
       chatCommand("navigateTo", { path: "/history", toggle: true }),
     "toggle-explorer": () => inProject && toggleExplorer(),
     "toggle-editor": () => inProject && toggleEditor(),
+    "toggle-terminal": () => inProject && toggleTerminal(),
   };
   void actions[command]?.();
 }
@@ -1092,6 +1260,7 @@ function runShortcut(command: string) {
 async function init() {
   wireSettings();
   wirePalette();
+  wireShellPanel();
   byId("home").onclick = () => void desktop.activate(null);
   byId("add-project").onclick = () => void desktop.openFolder();
   byId("welcome-open").onclick = () => void desktop.openFolder();

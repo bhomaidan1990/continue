@@ -19,7 +19,8 @@
     "test:ipc": "node --test test/ipcEnvelope.test.ts",
     "test:engine-lifecycle": "node --test test/engineManager.test.ts",
     "test:edit-transactions": "node --test test/editTransactions.test.ts",
-    "test:providers": "node --test test/providerSettings.test.mjs"
+    "test:providers": "node --test test/providerSettings.test.mjs",
+    "test:shell-service": "node --test test/shellService.test.ts"
   },
   "dependencies": {
     "@lancedb/lancedb": "^0.42.1",
