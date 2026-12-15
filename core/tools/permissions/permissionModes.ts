@@ -30,14 +30,59 @@ export interface PermissionRule {
   createdAt: number;
 }
 
+export type PermissionAuditOutcome = "auto-approved" | "ask" | "denied";
+
 export interface PermissionAuditEntry {
   timestamp: number;
   toolName: string;
   risk: ToolRisk;
   mode: PermissionMode;
   reason: PermissionReason;
+  /** Final outcome. Optional only for pre-3D persisted entries. */
+  outcome?: PermissionAuditOutcome;
   /** Redacted, length-capped summary. Never raw args or secrets. */
   argSummary: string;
+}
+
+export const PERMISSION_MODES: readonly PermissionMode[] = [
+  "manual",
+  "smart",
+  "autonomous",
+];
+export const TOOL_RISKS: readonly ToolRisk[] = [
+  "read",
+  "write",
+  "shell",
+  "network",
+  "unknown",
+];
+export const PERMISSION_AUDIT_OUTCOMES: readonly PermissionAuditOutcome[] = [
+  "auto-approved",
+  "ask",
+  "denied",
+];
+
+/**
+ * Fail-closed mode sanitization for persisted/untrusted values: a missing
+ * value keeps the historical Smart default, but any present-but-invalid
+ * value (corrupt/tampered storage) degrades to Manual, never to a more
+ * permissive mode.
+ */
+export function sanitizePermissionMode(value: unknown): PermissionMode {
+  if (value === undefined || value === null) {
+    return "smart";
+  }
+  return (PERMISSION_MODES as readonly unknown[]).includes(value)
+    ? (value as PermissionMode)
+    : "manual";
+}
+
+export function outcomeForPolicy(policy: ToolPolicy): PermissionAuditOutcome {
+  return policy === "allowedWithoutPermission"
+    ? "auto-approved"
+    : policy === "disabled"
+      ? "denied"
+      : "ask";
 }
 
 export type PermissionReason =
@@ -52,7 +97,36 @@ export type PermissionReason =
   | "autonomous-auto"
   | "autonomous-not-opted-in"
   | "mcp-pinning-ask"
-  | "edit-diff-review";
+  | "edit-diff-review"
+  | "invalid-mode-ask"
+  | "invalid-policy-deny"
+  | "plan-mode-deny"
+  | "unknown-tool-deny"
+  | "dynamic-policy-ask"
+  | "dynamic-policy-deny"
+  | "audit-unavailable";
+
+export const PERMISSION_REASONS: readonly PermissionReason[] = [
+  "base-disabled",
+  "remembered-deny",
+  "remembered-allow",
+  "manual-ask",
+  "smart-read-auto",
+  "smart-ask",
+  "explicit-tool-auto",
+  "explicit-tool-ask",
+  "autonomous-auto",
+  "autonomous-not-opted-in",
+  "mcp-pinning-ask",
+  "edit-diff-review",
+  "invalid-mode-ask",
+  "invalid-policy-deny",
+  "plan-mode-deny",
+  "unknown-tool-deny",
+  "dynamic-policy-ask",
+  "dynamic-policy-deny",
+  "audit-unavailable",
+];
 
 export interface PermissionDecision {
   policy: ToolPolicy;
@@ -198,12 +272,34 @@ export function validatePermissionRule(
 }
 
 const SECRET_PATTERNS: RegExp[] = [
-  // Bearer first: "Authorization: Bearer <token>" must not leave the token.
-  /\bbearer\s+\S+/gi,
+  // Auth schemes first: "Authorization: Bearer/Basic <cred>" must not leave
+  // the credential (the generic pattern below would only eat the scheme).
+  /\b(bearer|basic)\s+\S+/gi,
   /\b(api[_-]?key|access[_-]?token|auth[_-]?token|token|secret|password|passwd|authorization)\b\s*[:=]?\s*\S+/gi,
+  // Known credential formats, even when short or embedded in a URL/flag.
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/g,
+  /\bsk-(ant-)?[A-Za-z0-9_-]{8,}\b/g,
+  /\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{8,}\b/g,
+  /\bgithub_pat_[A-Za-z0-9_]{8,}\b/g,
+  /\bAKIA[0-9A-Z]{16}\b/g,
+  /\bxox[baprs]-[A-Za-z0-9-]{8,}\b/g,
+  /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g,
   // Long opaque blobs (hex/base64-ish) are likely keys or hashes.
   /\b[A-Za-z0-9+/=_-]{32,}\b/g,
 ];
+
+/**
+ * Defense-in-depth re-redaction of an already-built summary. The durable
+ * audit store applies this to every entry it persists, so a caller bug (or
+ * a forged audit/append message) cannot write a secret to disk.
+ */
+export function redactAuditSummary(summary: string): string {
+  let out = String(summary ?? "").replace(/[\u0000-\u001f\u007f]/g, " ");
+  for (const pattern of SECRET_PATTERNS) {
+    out = out.replace(pattern, "[redacted]");
+  }
+  return out.slice(0, 120);
+}
 
 export function redactArgSummary(
   toolName: string,
@@ -214,7 +310,7 @@ export function redactArgSummary(
     for (const pattern of SECRET_PATTERNS) {
       command = command.replace(pattern, "[redacted]");
     }
-    return command.slice(0, 120);
+    return redactAuditSummary(command);
   }
   // For other tools, record only argument names, never values (file contents,
   // URLs with query tokens, etc. stay out of the audit log).
@@ -238,6 +334,13 @@ export function decidePermission(input: PermissionInput): PermissionDecision {
     autoApproved: policy === "allowedWithoutPermission",
   });
 
+  if (
+    input.basePolicy !== "disabled" &&
+    input.basePolicy !== "allowedWithPermission" &&
+    input.basePolicy !== "allowedWithoutPermission"
+  ) {
+    return decide("disabled", "invalid-policy-deny");
+  }
   if (input.basePolicy === "disabled") {
     return decide("disabled", "base-disabled");
   }
@@ -293,8 +396,7 @@ export function decidePermission(input: PermissionInput): PermissionDecision {
       }
       return decide("allowedWithoutPermission", "autonomous-auto");
     }
-    case "smart":
-    default: {
+    case "smart": {
       if (explicitToolAsk) {
         return decide("allowedWithPermission", "explicit-tool-ask");
       }
@@ -306,6 +408,9 @@ export function decidePermission(input: PermissionInput): PermissionDecision {
       }
       return decide("allowedWithPermission", "smart-ask");
     }
+    default:
+      // Unknown/corrupt mode: fail closed to asking, never Smart.
+      return decide("allowedWithPermission", "invalid-mode-ask");
   }
 }
 
@@ -320,6 +425,7 @@ export function makeAuditEntry(
     risk: decision.risk,
     mode: input.mode,
     reason: decision.reason,
+    outcome: outcomeForPolicy(decision.policy),
     argSummary: redactArgSummary(input.toolName, input.args),
   };
 }

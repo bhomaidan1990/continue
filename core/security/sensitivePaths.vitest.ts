@@ -52,6 +52,8 @@ describe("sensitivePathMatch (tier 1, model hard deny)", () => {
     "a/secrets/b/c.txt",
     ".kube/config",
     "trustedMcpServers.json",
+    "permission-audit.jsonl",
+    "audit/permission-audit.jsonl",
   ];
   it.each(sensitive)("denies %s", (target) => {
     const match = sensitivePathMatch(target, "posix");

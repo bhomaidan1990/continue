@@ -8,6 +8,7 @@ import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useWebviewListener } from "../../hooks/useWebviewListener";
 import { selectActiveTools } from "../../redux/selectors/selectActiveTools";
 import { RootState } from "../../redux/store";
+import { sanitizePermissionMode } from "core/tools/permissions/permissionModes";
 import { evaluateToolPolicy } from "../../redux/thunks/evaluateToolPolicies";
 
 interface SubagentCard {
@@ -123,6 +124,14 @@ export function SubagentPanel() {
         state.ui.toolGroupSettings,
         mode,
         state.ui.approvedToolDefinitions,
+        {
+          mode: sanitizePermissionMode(state.ui.permissionMode),
+          rules: state.ui.permissionRules ?? [],
+          autonomousOptedIn:
+            state.ui.autonomousOptInSessionId !== null &&
+            state.ui.autonomousOptInSessionId === state.session.id,
+          sessionId: state.session.id,
+        },
       );
       if (policy === "allowedWithoutPermission") {
         return { approved: true };

@@ -7,6 +7,7 @@ import {
   PermissionInput,
   PermissionRule,
   redactArgSummary,
+  sanitizePermissionMode,
   validatePermissionRule,
 } from "./permissionModes";
 
@@ -299,5 +300,58 @@ describe("explicit per-tool ask setting", () => {
     );
     expect(d.policy).toBe("allowedWithPermission");
     expect(d.reason).toBe("explicit-tool-ask");
+  });
+});
+
+describe("fail-closed defaults (slice 3D)", () => {
+  it("unknown mode asks instead of behaving like Smart", () => {
+    const d = decidePermission(
+      base({ mode: "yolo" as any, toolName: "read_file" }),
+    );
+    expect(d.policy).toBe("allowedWithPermission");
+    expect(d.reason).toBe("invalid-mode-ask");
+  });
+
+  it("invalid base policy denies", () => {
+    const d = decidePermission(base({ basePolicy: "maybe" as any }));
+    expect(d.policy).toBe("disabled");
+    expect(d.reason).toBe("invalid-policy-deny");
+  });
+
+  it("sanitizePermissionMode: missing=smart, invalid=manual", () => {
+    expect(sanitizePermissionMode(undefined)).toBe("smart");
+    expect(sanitizePermissionMode(null)).toBe("smart");
+    expect(sanitizePermissionMode("autonomous")).toBe("autonomous");
+    expect(sanitizePermissionMode("AUTONOMOUS")).toBe("manual");
+    expect(sanitizePermissionMode(42)).toBe("manual");
+    expect(sanitizePermissionMode({})).toBe("manual");
+  });
+
+  it("redacts Basic auth and known token formats in shell summaries", () => {
+    const summary = redactArgSummary("run_terminal_command", {
+      command:
+        "curl -H 'Authorization: Basic dXNlcjpwYXNz' https://x.test/?api_key=shortsecret",
+    });
+    expect(summary).not.toContain("dXNlcjpwYXNz");
+    expect(summary).not.toContain("shortsecret");
+    const gh = redactArgSummary("run_terminal_command", {
+      command: "git push https://ghp_1234567890abcdefghij@github.com/x/y",
+    });
+    expect(gh).not.toContain("ghp_1234567890");
+  });
+
+  it("audit entries carry the final outcome", () => {
+    const denied = makeAuditEntry(
+      base({ basePolicy: "disabled" }),
+      decidePermission(base({ basePolicy: "disabled" })),
+      1,
+    );
+    expect(denied.outcome).toBe("denied");
+    const ask = makeAuditEntry(
+      base({ mode: "manual" }),
+      decidePermission(base({ mode: "manual" })),
+      1,
+    );
+    expect(ask.outcome).toBe("ask");
   });
 });

@@ -77,6 +77,9 @@ export const SENSITIVE_BASENAMES: ReadonlySet<string> = new Set([
   "docker-compose.override.yml",
   "docker-compose.override.yaml",
   "trustedmcpservers.json",
+  // Durable permission audit log: model-initiated access denied so the
+  // model cannot read/rewrite its own audit trail as a workspace file.
+  "permission-audit.jsonl",
 ]);
 
 /** File-name patterns that are sensitive anywhere (tier 1, lowercased). */
@@ -118,6 +121,7 @@ export const SENSITIVE_INDEX_FILE_GLOBS: readonly string[] = [
   "docker-compose.override.yml",
   "docker-compose.override.yaml",
   "trustedMcpServers.json",
+  "permission-audit.jsonl",
   "id_rsa*",
   "id_dsa*",
   "id_ecdsa*",

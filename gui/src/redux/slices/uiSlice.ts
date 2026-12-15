@@ -278,9 +278,8 @@ export const uiSlice = createSlice({
         );
       }
     },
-    clearPermissionAudit: (state) => {
-      state.permissionAuditLog = [];
-    },
+    // No clearPermissionAudit (slice 3D): the durable audit log is
+    // append-only and has no clear path in GUI or protocol.
     setReasoningSetting: (
       state,
       action: PayloadAction<{ modelTitle: string; enabled: boolean }>,
@@ -314,7 +313,6 @@ export const {
   removePermissionRule,
   clearPermissionRules,
   addPermissionAudit,
-  clearPermissionAudit,
 } = uiSlice.actions;
 
 export default uiSlice.reducer;

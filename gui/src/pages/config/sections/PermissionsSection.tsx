@@ -1,18 +1,20 @@
 // Design adapted from aaif-goose/goose (Apache-2.0) permission settings
 // (ui/desktop/src/components/settings/{mode,permission}). Reimplemented in
 // Continue's component style; no goose branding.
+import type { AuditListResult } from "core/audit/durableAuditLog";
 import {
   PermissionMode,
+  sanitizePermissionMode,
   validatePermissionRule,
 } from "core/tools/permissions/permissionModes";
-import { useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
+import { IdeMessengerContext } from "../../../context/IdeMessenger";
 import Alert from "../../../components/gui/Alert";
 import { Button, Card, EmptyState } from "../../../components/ui";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
 import {
   addPermissionRule,
   clearAutonomousOptIn,
-  clearPermissionAudit,
   clearPermissionRules,
   optInAutonomous,
   removePermissionRule,
@@ -31,7 +33,9 @@ const MODE_DESCRIPTIONS: Record<PermissionMode, string> = {
 
 export function PermissionsSection() {
   const dispatch = useAppDispatch();
-  const mode = useAppSelector((store) => store.ui.permissionMode ?? "smart");
+  const mode = useAppSelector((store) =>
+    sanitizePermissionMode(store.ui.permissionMode),
+  );
   const rules = useAppSelector((store) => store.ui.permissionRules ?? []);
   const auditLog = useAppSelector((store) => store.ui.permissionAuditLog ?? []);
   const sessionId = useAppSelector((store) => store.session.id);
@@ -40,6 +44,28 @@ export function PermissionsSection() {
       store.ui.autonomousOptInSessionId !== null &&
       store.ui.autonomousOptInSessionId === store.session.id,
   );
+
+  const ideMessenger = useContext(IdeMessengerContext);
+  const [durableAudit, setDurableAudit] = useState<AuditListResult | null>(
+    null,
+  );
+  const [auditError, setAuditError] = useState<string | undefined>();
+  const refreshAudit = useCallback(async () => {
+    try {
+      const result = await ideMessenger.request("audit/list", { limit: 50 });
+      if (result.status === "success") {
+        setDurableAudit(result.content);
+        setAuditError(undefined);
+      } else {
+        setAuditError(result.error);
+      }
+    } catch (e) {
+      setAuditError(e instanceof Error ? e.message : String(e));
+    }
+  }, [ideMessenger]);
+  useEffect(() => {
+    void refreshAudit();
+  }, [refreshAudit, auditLog.length]);
 
   const [toolName, setToolName] = useState("");
   const [decision, setDecision] = useState<"allow" | "deny">("allow");
@@ -73,7 +99,7 @@ export function PermissionsSection() {
     <>
       <ConfigHeader
         title="Permissions"
-        subtext="Approval mode, remembered rules and auto-approval audit log"
+        subtext="Approval mode, remembered rules and durable permission audit log"
         className="mb-2"
       />
       <div className="mb-4 space-y-6">
@@ -207,30 +233,60 @@ export function PermissionsSection() {
         </section>
 
         <section>
-          <h3 className="my-0 text-sm font-medium">Auto-approval audit log</h3>
+          <h3 className="my-0 text-sm font-medium">Permission audit log</h3>
           <p className="text-description mt-1 text-xs">
-            Most recent auto-approvals (mode, risk, reason). Argument values are
-            never recorded; shell commands are redacted and truncated.
+            Durable, append-only, hash-chained log in
+            ~/.continue/audit/permission-audit.jsonl (auto-approvals, asks and
+            denials). An auto-approval only runs after its entry is recorded; if
+            the log is unavailable it degrades to ask-first. Argument values are
+            never recorded; shell commands are redacted and truncated. There is
+            no clear button by design.
           </p>
-          {auditLog.length === 0 ? (
-            <Card>
-              <EmptyState message="No auto-approvals recorded yet." />
-            </Card>
-          ) : (
-            <div className="space-y-1">
-              {[...auditLog]
-                .reverse()
-                .slice(0, 50)
-                .map((entry, i) => (
+          {auditError && (
+            <Alert type="warning" size="sm">
+              <span className="text-xs">
+                Durable audit unavailable ({auditError}). Auto-approvals will
+                ask first until it recovers.
+              </span>
+            </Alert>
+          )}
+          {durableAudit && !durableAudit.verification.ok && (
+            <Alert type="warning" size="sm">
+              <span className="text-xs">
+                Audit chain verification failed:{" "}
+                {durableAudit.verification.error}. Auto-approvals will ask
+                first; move the log file aside manually to recover.
+              </span>
+            </Alert>
+          )}
+          {durableAudit && (
+            <p className="text-description mt-1 text-xs">
+              {durableAudit.total} entries · chain{" "}
+              {durableAudit.verification.ok ? "verified" : "FAILED"} (
+              {durableAudit.verification.checked} checked)
+            </p>
+          )}
+          {(() => {
+            const entries = durableAudit
+              ? [...durableAudit.entries].reverse()
+              : [...auditLog].reverse().slice(0, 50);
+            return entries.length === 0 ? (
+              <Card>
+                <EmptyState message="No permission decisions recorded yet." />
+              </Card>
+            ) : (
+              <div className="space-y-1">
+                {entries.map((entry, i) => (
                   <div
                     key={`${entry.timestamp}-${i}`}
                     className="rounded bg-gray-50 bg-opacity-5 px-2 py-1 text-xs"
+                    data-testid="permission-audit-entry"
                   >
                     <span className="text-description">
                       {new Date(entry.timestamp).toLocaleString()}
                     </span>{" "}
-                    <code>{entry.toolName}</code> {entry.risk} · {entry.mode} ·{" "}
-                    {entry.reason}
+                    <code>{entry.toolName}</code> {entry.outcome ?? ""} ·{" "}
+                    {entry.risk} · {entry.mode} · {entry.reason}
                     {entry.argSummary && (
                       <span className="text-description">
                         {" "}
@@ -239,15 +295,16 @@ export function PermissionsSection() {
                     )}
                   </div>
                 ))}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => dispatch(clearPermissionAudit())}
-              >
-                Clear audit log
-              </Button>
-            </div>
-          )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void refreshAudit()}
+                >
+                  Refresh
+                </Button>
+              </div>
+            );
+          })()}
         </section>
       </div>
     </>

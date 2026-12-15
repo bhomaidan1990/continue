@@ -40,6 +40,11 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
   "history/search": [],
   "history/export": { filename: "session.md", content: "# Session\n" },
   "memory/list": [],
+  "audit/list": {
+    entries: [],
+    total: 0,
+    verification: { ok: true, checked: 0 },
+  },
   "docs/getIndexedPages": [],
   "history/save": undefined,
   "config/getSerializedProfileInfo": {
@@ -117,6 +122,16 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
 };
 
 const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
+  "audit/append": async (data) => {
+    // Mirror core: raw sessionId is never persisted/returned.
+    const { sessionId: _sessionId, ...entry } = data;
+    return {
+      ...entry,
+      seq: 1,
+      prevHash: "0".repeat(64),
+      hash: "f".repeat(64),
+    };
+  },
   "tools/evaluatePolicy": async (data) => {
     return {
       policy: data.basePolicy,

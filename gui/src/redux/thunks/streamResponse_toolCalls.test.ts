@@ -811,6 +811,14 @@ describe("streamResponseThunk - tool calls", () => {
           tools: [grepTool],
         },
       },
+      // Slice 3D: ask decisions are durably audited too.
+      expect.objectContaining({
+        type: "ui/addPermissionAudit",
+        payload: expect.objectContaining({
+          toolName: grepName,
+          outcome: "ask",
+        }),
+      }),
       {
         type: "session/setInactive",
         payload: undefined,
@@ -990,7 +998,14 @@ describe("streamResponseThunk - tool calls", () => {
 
     // Verify final state contains the tool call in "generated" state (waiting for approval)
     const finalState = mockStoreWithManualApproval.getState();
-    expect(finalState).toEqual({
+    // Slice 3D: the ask decision is audit-logged (checked separately).
+    expect(finalState.ui.permissionAuditLog).toEqual([
+      expect.objectContaining({ toolName: grepName, outcome: "ask" }),
+    ]);
+    expect({
+      ...finalState,
+      ui: { ...finalState.ui, permissionAuditLog: [] },
+    }).toEqual({
       ...initialState,
       session: {
         ...initialState.session,
@@ -1369,6 +1384,14 @@ describe("streamResponseThunk - tool calls", () => {
           tools: [grepTool],
         },
       },
+      // Slice 3D: ask decisions are durably audited too.
+      expect.objectContaining({
+        type: "ui/addPermissionAudit",
+        payload: expect.objectContaining({
+          toolName: grepName,
+          outcome: "ask",
+        }),
+      }),
       {
         type: "session/setInactive",
         payload: undefined,
@@ -1783,7 +1806,14 @@ describe("streamResponseThunk - tool calls", () => {
 
     // Verify final state shows completed tool call and follow-up response
     const finalState = mockStoreWithApproval.getState();
-    expect(finalState).toEqual({
+    // Slice 3D: the ask decision is audit-logged (checked separately).
+    expect(finalState.ui.permissionAuditLog).toEqual([
+      expect.objectContaining({ toolName: grepName, outcome: "ask" }),
+    ]);
+    expect({
+      ...finalState,
+      ui: { ...finalState.ui, permissionAuditLog: [] },
+    }).toEqual({
       ...initialState,
       session: {
         ...initialState.session,
