@@ -4,6 +4,7 @@ import * as YAML from "yaml";
 
 import {
   editConfigFile,
+  getConfigJsonPath,
   getConfigYamlPath,
   setConfigFilePermissions,
 } from "../util/paths";
@@ -71,10 +72,77 @@ export interface AddCustomProviderModelResult {
   added: boolean;
   /** Final (possibly de-duplicated) display name in config. */
   name: string;
+  /** UI payloads carry hasKey only; main strips secretName/secretRef. */
+  hasKey: boolean;
   /** Name of the secret in the SecretStore, if a token was stored. */
   secretName?: string;
   /** `${{ secrets.NAME }}` reference written to config, if any. */
   secretRef?: string;
+  error?: string;
+}
+
+/** Identity of one custom-provider model entry in config. */
+export interface CustomProviderIdentity {
+  name: string;
+  model: string;
+  apiBase: string;
+}
+
+/**
+ * UI-safe view of a custom provider (Phase 3 slice 3A): hasKey only.
+ * Never carries an apiKey value, a secretRef, or a secret name.
+ * `plaintextKey` flags a legacy literal key awaiting explicit
+ * migration in Settings (ADR-06); the value is never returned.
+ */
+export interface CustomProviderModelInfo extends CustomProviderIdentity {
+  contextLength?: number;
+  hasKey: boolean;
+  plaintextKey?: boolean;
+}
+
+export interface UpdateCustomProviderModelInput {
+  /** Entry to edit, as returned by listCustomProviderModels. */
+  original: CustomProviderIdentity;
+  name: string;
+  apiBase: string;
+  model: string;
+  /** <= 0 or null clears the field; undefined keeps the current value. */
+  contextLength?: number | null;
+  /**
+   * Plaintext rotation token. Desktop main strips this into the
+   * SecretStore and forwards secretName/secretRef instead; a plaintext
+   * token arriving here without a reference is refused, config
+   * untouched. Omit to keep the current key.
+   */
+  apiKey?: string;
+  secretName?: string;
+  secretRef?: string;
+  /** Remove the stored key (config field dropped, secret deleted by main). */
+  clearKey?: boolean;
+}
+
+export interface UpdateCustomProviderModelResult {
+  updated: boolean;
+  name: string;
+  hasKey: boolean;
+  secretName?: string;
+  secretRef?: string;
+  /**
+   * Secret names no longer referenced anywhere in the primary config
+   * after this edit (rotation away from an old name, or clearKey).
+   * Desktop main deletes them from the SecretStore and strips this
+   * field before the result reaches a renderer.
+   */
+  removedSecretNames?: string[];
+  error?: string;
+}
+
+export interface RemoveCustomProviderModelResult {
+  removed: boolean;
+  name: string;
+  hasKey: false;
+  /** See UpdateCustomProviderModelResult.removedSecretNames. */
+  removedSecretNames?: string[];
   error?: string;
 }
 
@@ -297,11 +365,17 @@ export function addCustomProviderModel(
     return {
       added: false,
       name: requestedName,
+      hasKey: false,
       error: (error as CustomProviderError).message,
     };
   }
   if (!input.model.trim()) {
-    return { added: false, name: requestedName, error: "Model id is required" };
+    return {
+      added: false,
+      name: requestedName,
+      hasKey: false,
+      error: "Model id is required",
+    };
   }
 
   let secretName: string | undefined;
@@ -315,6 +389,7 @@ export function addCustomProviderModel(
       return {
         added: false,
         name: requestedName,
+        hasKey: false,
         error: "secretRef does not match secretName; model not added",
       };
     }
@@ -324,6 +399,7 @@ export function addCustomProviderModel(
     return {
       added: false,
       name: requestedName,
+      hasKey: false,
       error:
         "Refusing to store a plaintext API token. Add the provider from " +
         "the desktop app so the token goes to the system keychain, or " +
@@ -359,6 +435,7 @@ export function addCustomProviderModel(
       return {
         added: false,
         name: duplicate.name ?? requestedName,
+        hasKey: Boolean(secretRef || duplicate.apiKey),
         secretName,
         secretRef,
         error:
@@ -381,6 +458,7 @@ export function addCustomProviderModel(
     return {
       added: true,
       name: modelEntry.name as string,
+      hasKey: Boolean(secretRef),
       secretName,
       secretRef,
     };
@@ -430,10 +508,277 @@ export function addCustomProviderModel(
   return {
     added,
     name: finalName,
+    hasKey: Boolean(secretRef),
     secretName,
     secretRef,
     ...(added
       ? {}
       : { error: "This model from this API base is already in config." }),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Phase 3 slice 3A: list / edit / remove custom providers             */
+/* ------------------------------------------------------------------ */
+
+const SECRET_REF_NAME_RE = /^\$\{\{\s*secrets\.([A-Za-z0-9_./-]+)\s*\}\}$/;
+
+/** Secret name inside a `${{ secrets.NAME }}` value, or undefined. */
+export function parseSecretRefName(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  return SECRET_REF_NAME_RE.exec(value.trim())?.[1];
+}
+
+function isCustomEntry(entry: any): boolean {
+  return (
+    entry?.provider === "openai" &&
+    typeof entry?.apiBase === "string" &&
+    entry.apiBase.trim() !== "" &&
+    typeof entry?.model === "string"
+  );
+}
+
+function entryName(entry: any): string {
+  return String(entry?.name ?? entry?.title ?? "");
+}
+
+function sameApiBase(a: unknown, b: string): boolean {
+  if (typeof a !== "string") return false;
+  try {
+    return normalizeApiBase(a) === normalizeApiBase(b);
+  } catch {
+    return a.trim().replace(/\/+$/, "") === b.trim().replace(/\/+$/, "");
+  }
+}
+
+function matchesIdentity(entry: any, identity: CustomProviderIdentity) {
+  return (
+    isCustomEntry(entry) &&
+    entryName(entry) === identity.name &&
+    entry.model === identity.model &&
+    sameApiBase(entry.apiBase, identity.apiBase)
+  );
+}
+
+function toInfo(entry: any): CustomProviderModelInfo {
+  const apiKey = typeof entry.apiKey === "string" ? entry.apiKey.trim() : "";
+  return {
+    name: entryName(entry),
+    model: entry.model,
+    apiBase: entry.apiBase,
+    ...(typeof entry.contextLength === "number" && entry.contextLength > 0
+      ? { contextLength: entry.contextLength }
+      : {}),
+    hasKey: apiKey !== "",
+    ...(apiKey !== "" && !parseSecretRefName(apiKey)
+      ? { plaintextKey: true }
+      : {}),
+  };
+}
+
+interface LoadedConfig {
+  kind: "yaml" | "json";
+  path: string;
+  /** YAML document (comments preserved) when kind is yaml. */
+  doc?: ReturnType<typeof YAML.parseDocument>;
+  /** Parsed config object when kind is json. */
+  json?: any;
+  models: any[];
+}
+
+function loadPrimaryConfig(): LoadedConfig {
+  const yamlPath = getConfigYamlPath();
+  if (fs.existsSync(yamlPath)) {
+    const doc = YAML.parseDocument(fs.readFileSync(yamlPath, "utf8"));
+    return {
+      kind: "yaml",
+      path: yamlPath,
+      doc,
+      models: doc.toJSON()?.models ?? [],
+    };
+  }
+  const jsonPath = getConfigJsonPath();
+  const json = fs.existsSync(jsonPath)
+    ? JSON.parse(fs.readFileSync(jsonPath, "utf8"))
+    : { models: [] };
+  return { kind: "json", path: jsonPath, json, models: json.models ?? [] };
+}
+
+function writeLoadedConfig(loaded: LoadedConfig): string {
+  const content =
+    loaded.kind === "yaml"
+      ? loaded.doc!.toString()
+      : JSON.stringify(loaded.json, null, 2) + "\n";
+  fs.writeFileSync(loaded.path, content);
+  setConfigFilePermissions(loaded.path);
+  return content;
+}
+
+/**
+ * Secret names from `candidates` that the written config no longer
+ * references anywhere (models, MCP, …), so main can delete exactly
+ * those from the SecretStore. A secret shared with another entry is
+ * kept. Only the primary config file is scanned.
+ */
+function unreferencedSecrets(
+  candidates: (string | undefined)[],
+  writtenContent: string,
+): string[] {
+  return [...new Set(candidates.filter(Boolean) as string[])].filter(
+    (name) => !writtenContent.includes(`secrets.${name}`),
+  );
+}
+
+/** Custom providers in the primary config, hasKey only (no values/refs). */
+export function listCustomProviderModels(): CustomProviderModelInfo[] {
+  return loadPrimaryConfig().models.filter(isCustomEntry).map(toInfo);
+}
+
+/**
+ * Edit one custom-provider entry in place. Key semantics: omit apiKey
+ * to keep the current key (secretRef or legacy plaintext, untouched —
+ * migration stays explicit), pass secretName/secretRef (stored by
+ * desktop main) to rotate, or clearKey to drop the key. A plaintext
+ * apiKey without a reference is denied and nothing is written.
+ */
+export function updateCustomProviderModel(
+  input: UpdateCustomProviderModelInput,
+): UpdateCustomProviderModelResult {
+  const fail = (error: string): UpdateCustomProviderModelResult => ({
+    updated: false,
+    name: input.original?.name ?? "",
+    hasKey: false,
+    error,
+  });
+  const name = input.name?.trim() || input.model?.trim() || "";
+  let apiBase: string;
+  try {
+    apiBase = normalizeApiBase(input.apiBase);
+  } catch (error) {
+    return fail((error as CustomProviderError).message);
+  }
+  if (!input.model?.trim()) return fail("Model id is required");
+  if (input.clearKey && (input.apiKey || input.secretRef)) {
+    return fail("clearKey cannot be combined with a new API token");
+  }
+  let secretName: string | undefined;
+  let secretRef: string | undefined;
+  if (input.secretRef) {
+    secretName = input.secretName ?? secretNameForProvider(name, apiBase);
+    if (input.secretRef !== secretRefForName(secretName)) {
+      return fail("secretRef does not match secretName; model not updated");
+    }
+    secretRef = input.secretRef;
+  } else if (input.apiKey) {
+    return fail(
+      "Refusing to store a plaintext API token. Edit the provider from " +
+        "the desktop app so the token goes to the system keychain, or " +
+        "reference an environment variable with ${{ secrets.NAME }}.",
+    );
+  }
+
+  const loaded = loadPrimaryConfig();
+  const index = loaded.models.findIndex((m) =>
+    matchesIdentity(m, input.original),
+  );
+  if (index < 0) {
+    return fail("That custom provider is no longer in config; nothing changed");
+  }
+  const current = loaded.models[index];
+  const model = input.model.trim();
+  const clash = loaded.models.some(
+    (m, i) =>
+      i !== index &&
+      ((isCustomEntry(m) &&
+        m.model === model &&
+        sameApiBase(m.apiBase, apiBase)) ||
+        entryName(m) === name),
+  );
+  if (clash) {
+    return fail(
+      "Another model already uses that name, or that model from this API base; nothing changed",
+    );
+  }
+
+  const previousSecretName = parseSecretRefName(current.apiKey);
+  const next: Record<string, unknown> = { ...current };
+  if (loaded.kind === "yaml") {
+    next.name = name;
+    delete next.title;
+  } else {
+    next.title = name;
+    delete next.name;
+  }
+  next.provider = "openai";
+  next.model = model;
+  next.apiBase = apiBase;
+  if (input.contextLength !== undefined) {
+    if (input.contextLength && input.contextLength > 0) {
+      next.contextLength = Math.floor(input.contextLength);
+    } else {
+      delete next.contextLength;
+    }
+  }
+  if (input.clearKey) {
+    delete next.apiKey;
+  } else if (secretRef) {
+    next.apiKey = secretRef;
+  }
+  // Otherwise apiKey is carried over byte-for-byte: a secretRef keeps
+  // resolving after a rename, and a legacy plaintext key is neither
+  // silently migrated nor dropped (explicit migration, ADR-06).
+
+  if (loaded.kind === "yaml") {
+    loaded.doc!.setIn(["models", index], next);
+  } else {
+    loaded.json.models[index] = next;
+  }
+  const written = writeLoadedConfig(loaded);
+  const removedSecretNames = unreferencedSecrets(
+    [previousSecretName === secretName ? undefined : previousSecretName],
+    written,
+  );
+  return {
+    updated: true,
+    name,
+    hasKey: typeof next.apiKey === "string" && next.apiKey.trim() !== "",
+    secretName,
+    secretRef,
+    ...(removedSecretNames.length ? { removedSecretNames } : {}),
+  };
+}
+
+/**
+ * Remove one custom-provider entry. Returns the secret name main must
+ * delete from the SecretStore when nothing else in config references
+ * it. Unknown identity: removed=false, nothing written, no secret
+ * named for deletion.
+ */
+export function removeCustomProviderModel(
+  identity: CustomProviderIdentity,
+): RemoveCustomProviderModelResult {
+  const loaded = loadPrimaryConfig();
+  const index = loaded.models.findIndex((m) => matchesIdentity(m, identity));
+  if (index < 0) {
+    return {
+      removed: false,
+      name: identity?.name ?? "",
+      hasKey: false,
+      error: "That custom provider is no longer in config; nothing changed",
+    };
+  }
+  const previousSecretName = parseSecretRefName(loaded.models[index].apiKey);
+  if (loaded.kind === "yaml") {
+    loaded.doc!.deleteIn(["models", index]);
+  } else {
+    loaded.json.models.splice(index, 1);
+  }
+  const written = writeLoadedConfig(loaded);
+  const removedSecretNames = unreferencedSecrets([previousSecretName], written);
+  return {
+    removed: true,
+    name: identity.name,
+    hasKey: false,
+    ...(removedSecretNames.length ? { removedSecretNames } : {}),
   };
 }

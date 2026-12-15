@@ -136,7 +136,7 @@
           <div id="config-note" class="note" hidden></div>
           <div id="plaintext-secrets" class="note" hidden></div>
           <details id="provider-add">
-            <summary class="button secondary">Connect a provider</summary>
+            <summary class="button secondary" id="provider-add-summary">Connect a provider</summary>
             <form id="provider-form" class="provider-form">
               <label>Provider
                 <select id="provider-kind">
@@ -159,9 +159,14 @@
               <label id="provider-base-label">Endpoint <span class="muted">optional</span>
                 <input id="provider-base" type="text" spellcheck="false" placeholder="https://api.example.com/v1" />
               </label>
+              <label id="provider-clear-key-label" hidden>
+                <input id="provider-clear-key" type="checkbox" />
+                Remove stored key
+              </label>
               <div class="row end">
                 <span id="provider-error" class="error-text"></span>
-                <button type="submit" class="button primary">Connect</button>
+                <button type="button" class="button secondary" id="provider-cancel-edit" hidden>Cancel edit</button>
+                <button type="submit" class="button primary" id="provider-submit">Connect</button>
               </div>
             </form>
           </details>

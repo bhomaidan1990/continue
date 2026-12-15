@@ -439,7 +439,21 @@ export function interceptSecretMessage(
       }
       return forward(data);
     }
-    case "config/addCustomProviderModel": {
+    case "config/addCustomProviderModel":
+    case "config/updateCustomProviderModel": {
+      // Edit (3A) rotates exactly like add: a new token is stored under
+      // the name derived from the (possibly renamed) provider, config
+      // gets only the reference, and core reports the old secret name
+      // for deletion if the edit orphaned it. Omitting the token keeps
+      // the current key; clearKey drops it (handled by core + cleanup).
+      if (data?.clearKey && isPlaintextSecret(data?.apiKey)) {
+        return {
+          action: "drop",
+          reason: "clearKey cannot be combined with a new API token",
+          stored,
+          warnings,
+        };
+      }
       if (isPlaintextSecret(data?.apiKey)) {
         const name = secretNameForCustomProvider(
           String(data.name ?? data.model ?? ""),
@@ -448,6 +462,35 @@ export function interceptSecretMessage(
         const ref = put(name, data.apiKey);
         const { apiKey: _stripped, ...rest } = data;
         return forward({ ...rest, secretName: name, secretRef: ref });
+      }
+      // A renderer-supplied secretRef is not trusted on edit/add: only
+      // main mints references, from a token it just stored.
+      if (data && typeof data === "object" && "secretRef" in data) {
+        const { secretRef: _ref, secretName: _name, ...rest } = data;
+        return forward(rest);
+      }
+      return forward(data);
+    }
+    case "config/removeCustomProviderModel":
+    case "config/listCustomProviderModels":
+    case "config/deleteModel": {
+      // These never need a token. Deny (do not forward) any plaintext
+      // secret smuggled in the payload, so it cannot reach the engine,
+      // config, or logs.
+      if (
+        data &&
+        typeof data === "object" &&
+        Object.entries(data).some(
+          ([key, value]) =>
+            SECRET_FIELD_RE.test(key) && isPlaintextSecret(value),
+        )
+      ) {
+        return {
+          action: "drop",
+          reason: `${messageType} must not carry an API token`,
+          stored,
+          warnings,
+        };
       }
       return forward(data);
     }
@@ -702,4 +745,64 @@ export function applyPlaintextMigration(
     );
   }
   return next.join("\n");
+}
+
+/* ------------------------------------------------------------------ */
+/* Phase 3 slice 3A: engine -> renderer provider-result cleanup        */
+/* ------------------------------------------------------------------ */
+
+const PROVIDER_RESULT_TYPES = new Set([
+  "config/addCustomProviderModel",
+  "config/listCustomProviderModels",
+  "config/updateCustomProviderModel",
+  "config/removeCustomProviderModel",
+  "config/deleteModel",
+]);
+
+function scrubProviderResult(value: any): any {
+  if (Array.isArray(value)) return value.map(scrubProviderResult);
+  if (!value || typeof value !== "object") return value;
+  const next: Record<string, any> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    // hasKey only in UI payloads: no values, refs, or secret names.
+    if (
+      key === "apiKey" ||
+      key === "secretRef" ||
+      key === "secretName" ||
+      key === "removedSecretNames"
+    ) {
+      continue;
+    }
+    next[key] = scrubProviderResult(entry);
+  }
+  return next;
+}
+
+/**
+ * Apply secret lifecycle effects of a provider edit/remove result
+ * before it reaches a renderer: delete secrets core reported as
+ * orphaned (remove, clearKey, rotation away from an old name), then
+ * strip every secret name/reference/value field so the UI payload is
+ * hasKey-only. Non-provider messages pass through untouched. Secret
+ * values are never present here and never logged.
+ */
+export function applyProviderSecretCleanup(
+  store: SecretStore,
+  message: { messageType: string; messageId: string; data: any },
+): { messageType: string; messageId: string; data: any } {
+  if (!PROVIDER_RESULT_TYPES.has(message.messageType)) return message;
+  const content = message.data?.content;
+  if (!content || typeof content !== "object") return message;
+  const removed = Array.isArray(content.removedSecretNames)
+    ? content.removedSecretNames
+    : [];
+  for (const name of removed) {
+    if (typeof name === "string" && SECRET_NAME_RE.test(name)) {
+      store.delete(name);
+    }
+  }
+  return {
+    ...message,
+    data: { ...message.data, content: scrubProviderResult(content) },
+  };
 }

@@ -1,0 +1,228 @@
+import { SecretStore, secretRef } from "./secretStore.ts";
+
+/**
+ * Workbench (desktop settings) provider edit/remove, Phase 3 slice 3A.
+ * Pure helpers over the settings provider list + SecretStore so the
+ * deny paths are unit-testable without Electron; main.ts owns file IO
+ * and engine restarts.
+ *
+ * Invariants (ADR-06): settings/config hold only `${{ secrets.NAME }}`
+ * references, UI payloads carry `hasKey` only, removing a provider or
+ * clearing its key deletes the SecretStore entry, and editing with a
+ * new key rotates it in place (same id-derived secret name). An
+ * externally supplied env var of the same name is the user's to manage
+ * and is never deleted or read here.
+ */
+
+export interface ProviderSettingsEntry {
+  id: string;
+  provider: string;
+  title: string;
+  models: string[];
+  apiBase?: string;
+  /** Only a `${{ secrets.NAME }}` reference; value lives in SecretStore. */
+  secretRef?: string;
+  /** Legacy pre-SecretStore ciphertext; imported then stripped by main. */
+  key?: string;
+}
+
+export interface SaveProviderInput {
+  id?: string;
+  provider: string;
+  title: string;
+  models: string[];
+  apiBase?: string;
+  /** New/rotated key. Omit or blank on edit to keep the current key. */
+  apiKey?: string;
+  /** Delete the stored key. Cannot be combined with apiKey. */
+  clearKey?: boolean;
+}
+
+export interface SaveProviderResult {
+  providers: ProviderSettingsEntry[];
+  provider: ProviderSettingsEntry;
+  hasKey: boolean;
+  persisted: boolean;
+  warning?: string;
+}
+
+export const providerKinds = new Set([
+  "openai",
+  "anthropic",
+  "gemini",
+  "openrouter",
+  "mistral",
+  "deepseek",
+  "groq",
+]);
+
+export function providerSecretName(provider: { id: string }): string {
+  return `DESKTOP_${provider.id.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`;
+}
+
+function normalizeApiBase(apiBase: string): string {
+  const trimmed = apiBase.trim().replace(/\/+$/, "");
+  if (
+    /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) &&
+    !/^https?:\/\//i.test(trimmed)
+  ) {
+    throw new Error("Provider endpoint must be an http(s) URL");
+  }
+  const withScheme = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : `http://${trimmed}`;
+  const url = new URL(withScheme);
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error("Provider endpoint must be an http(s) URL");
+  }
+  // Credentials/query/fragment must never land in settings or config.
+  url.username = "";
+  url.password = "";
+  url.search = "";
+  url.hash = "";
+  return url.toString().replace(/\/+$/, "");
+}
+
+/**
+ * Add a provider, or edit the one named by `input.id`. Editing keeps
+ * the id (and therefore the secret name): a supplied apiKey rotates
+ * the stored secret, a blank one keeps it, clearKey deletes it.
+ * Unknown id / kind, empty models, and clearKey+apiKey are denied and
+ * change nothing.
+ */
+export function saveProviderSettings(
+  providers: ProviderSettingsEntry[],
+  input: SaveProviderInput,
+  store: SecretStore,
+  makeId: () => string,
+): SaveProviderResult {
+  if (!providerKinds.has(input.provider)) {
+    throw new Error(`Unknown provider: ${input.provider}`);
+  }
+  if (!Array.isArray(input.models)) {
+    throw new Error("Add at least one model");
+  }
+  const models = input.models
+    .map((m) => (typeof m === "string" ? m.trim() : ""))
+    .filter(Boolean);
+  if (!models.length) {
+    throw new Error("Add at least one model");
+  }
+  if (input.clearKey && input.apiKey?.trim()) {
+    throw new Error("clearKey cannot be combined with a new API key");
+  }
+  const existing = input.id
+    ? providers.find((p) => p.id === input.id)
+    : undefined;
+  if (input.id && !existing) {
+    throw new Error("That provider no longer exists; nothing changed");
+  }
+  const apiBase = input.apiBase?.trim()
+    ? normalizeApiBase(input.apiBase)
+    : undefined;
+  const provider: ProviderSettingsEntry = {
+    id: existing?.id ?? makeId(),
+    provider: input.provider,
+    title:
+      (typeof input.title === "string" ? input.title.trim() : "") ||
+      input.provider,
+    models,
+    apiBase,
+    secretRef: existing?.secretRef,
+  };
+  const name = providerSecretName(provider);
+  let warning: string | undefined;
+  if (input.clearKey) {
+    store.delete(name);
+    provider.secretRef = undefined;
+  } else if (input.apiKey?.trim()) {
+    // No plaintext fallback: keychain, or session-only with a
+    // user-visible warning (persistence disabled).
+    const result = store.set(name, input.apiKey);
+    provider.secretRef = result.secretRef;
+    if (!result.persisted) {
+      warning =
+        "No system keychain is available, so persistence is disabled: " +
+        "this key is kept for this session only (or set the " +
+        `${name} environment variable). No plaintext fallback was written.`;
+    }
+  } else if (store.hasKey(name)) {
+    provider.secretRef = secretRef(name);
+  } else {
+    provider.secretRef = undefined;
+  }
+  return {
+    providers: existing
+      ? providers.map((p) => (p === existing ? provider : p))
+      : [...providers, provider],
+    provider,
+    hasKey: store.hasKey(name),
+    persisted: store.hasPersisted(name),
+    ...(warning ? { warning } : {}),
+  };
+}
+
+/** Remove a provider and delete its stored secret. Unknown id: no-op. */
+export function removeProviderSettings(
+  providers: ProviderSettingsEntry[],
+  id: string,
+  store: SecretStore,
+): { providers: ProviderSettingsEntry[]; removed: boolean; hasKey: false } {
+  const removed = providers.find((p) => p.id === id);
+  if (!removed) {
+    return { providers, removed: false, hasKey: false };
+  }
+  store.delete(providerSecretName(removed));
+  return {
+    providers: providers.filter((p) => p.id !== id),
+    removed: true,
+    hasKey: false,
+  };
+}
+
+/** UI payload: hasKey only, no key, no secretRef. */
+export function toUiProviders(
+  providers: ProviderSettingsEntry[],
+  store: SecretStore,
+) {
+  return providers.map((provider) => {
+    const { key: _key, secretRef: _ref, ...rest } = provider;
+    return { ...rest, hasKey: store.hasKey(providerSecretName(provider)) };
+  });
+}
+
+/**
+ * Managed config.yaml body. Only secret references are written, and
+ * only for providers that currently have a key.
+ */
+export function managedConfigYaml(
+  providers: ProviderSettingsEntry[],
+  store: SecretStore,
+  managedConfigName: string,
+): string {
+  const lines = [
+    `name: ${managedConfigName}`,
+    "version: 1.0.0",
+    "schema: v1",
+    "models:",
+    "  - name: Ollama",
+    "    provider: ollama",
+    "    model: AUTODETECT",
+  ];
+  for (const provider of providers) {
+    for (const model of provider.models) {
+      lines.push(
+        `  - name: ${JSON.stringify(`${model} (${provider.title})`)}`,
+        `    provider: ${provider.provider}`,
+        `    model: ${JSON.stringify(model)}`,
+      );
+      if (provider.apiBase) {
+        lines.push(`    apiBase: ${JSON.stringify(provider.apiBase)}`);
+      }
+      if (store.hasKey(providerSecretName(provider))) {
+        lines.push(`    apiKey: ${secretRef(providerSecretName(provider))}`);
+      }
+    }
+  }
+  return lines.join("\n") + "\n";
+}

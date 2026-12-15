@@ -28,6 +28,7 @@ import { createWorkspaceFsPolicy } from "../security/workspaceFsPolicy";
 import {
   SecretStore,
   applyPlaintextMigration,
+  applyProviderSecretCleanup,
   interceptSecretMessage,
   scanPlaintextSecrets,
   secretRef,
@@ -36,6 +37,15 @@ import {
   type PlaintextContents,
   type PlaintextSource,
 } from "./secretStore";
+import {
+  managedConfigYaml,
+  providerSecretName,
+  removeProviderSettings,
+  saveProviderSettings,
+  toUiProviders,
+  type ProviderSettingsEntry,
+  type SaveProviderInput,
+} from "./providerSettings";
 import { stampEnvelope, validateEnvelope } from "../ipc/envelope";
 import { workspaceIdForPath } from "../ipc/workspaceId";
 import {
@@ -52,17 +62,7 @@ interface Message {
   data: any;
 }
 
-interface Provider {
-  id: string;
-  provider: string;
-  title: string;
-  models: string[];
-  apiBase?: string;
-  /** Only a `${{ secrets.NAME }}` reference; the value lives in SecretStore. */
-  secretRef?: string;
-  /** Legacy pre-SecretStore safeStorage ciphertext; imported then stripped. */
-  key?: string;
-}
+type Provider = ProviderSettingsEntry;
 
 interface Settings {
   ollamaUrl: string;
@@ -81,15 +81,6 @@ interface Project {
 
 const outDir = __dirname;
 const managedConfigName = "Continue Desktop";
-const providerKinds = new Set([
-  "openai",
-  "anthropic",
-  "gemini",
-  "openrouter",
-  "mistral",
-  "deepseek",
-  "groq",
-]);
 
 const projects: Project[] = [];
 /** One engine per canonical workspace path (PR-2.2). */
@@ -184,39 +175,18 @@ function managesConfig() {
 }
 
 function secretName(provider: Provider) {
-  return `DESKTOP_${provider.id.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`;
+  return providerSecretName(provider);
 }
 
 function writeManagedConfig() {
   if (!managesConfig()) {
     return;
   }
-  const lines = [
-    `name: ${managedConfigName}`,
-    "version: 1.0.0",
-    "schema: v1",
-    "models:",
-    "  - name: Ollama",
-    "    provider: ollama",
-    "    model: AUTODETECT",
-  ];
-  for (const provider of settings.providers) {
-    for (const model of provider.models) {
-      lines.push(
-        `  - name: ${JSON.stringify(`${model} (${provider.title})`)}`,
-        `    provider: ${provider.provider}`,
-        `    model: ${JSON.stringify(model)}`,
-      );
-      if (provider.apiBase) {
-        lines.push(`    apiBase: ${JSON.stringify(provider.apiBase)}`);
-      }
-      if (secretStore.hasKey(secretName(provider))) {
-        lines.push(`    apiKey: ${secretRef(secretName(provider))}`);
-      }
-    }
-  }
   mkdirSync(dirname(configPath()), { recursive: true });
-  writeFileSync(configPath(), lines.join("\n") + "\n");
+  writeFileSync(
+    configPath(),
+    managedConfigYaml(settings.providers, secretStore, managedConfigName),
+  );
 }
 
 function engineEnv() {
@@ -407,7 +377,9 @@ function handleEngineMessage(
       workspaceId: msg.data?.workspaceId ?? project.id,
     });
   }
-  sendGui(project, msg);
+  // Provider edit/remove results: delete orphaned secrets, strip
+  // secret names/refs so the renderer only ever sees hasKey (3A).
+  sendGui(project, applyProviderSecretCleanup(secretStore, msg));
 }
 
 function createEngineManager(
@@ -836,10 +808,7 @@ function createWindow() {
     configPath: configPath(),
     canStoreKeys: secretStore.canPersist,
     // hasKey only in UI payloads: no value, no secretRef.
-    providers: settings.providers.map((provider) => {
-      const { key: _key, secretRef: _ref, ...rest } = provider;
-      return { ...rest, hasKey: secretStore.hasKey(secretName(provider)) };
-    }),
+    providers: toUiProviders(settings.providers, secretStore),
   }));
   ipcMain.handle("settings:setOllama", (_event, url: string) => {
     settings.ollamaUrl = normalizeUrl(new URL(normalizeUrl(url)).href);
@@ -848,72 +817,36 @@ function createWindow() {
   });
   ipcMain.handle(
     "settings:saveProvider",
-    (
-      _event,
-      input: {
-        id?: string;
-        provider: string;
-        title: string;
-        models: string[];
-        apiBase?: string;
-        apiKey?: string;
-      },
-    ) => {
-      if (!providerKinds.has(input.provider)) {
-        throw new Error(`Unknown provider: ${input.provider}`);
-      }
-      const models = input.models.map((m) => m.trim()).filter(Boolean);
-      if (!models.length) {
-        throw new Error("Add at least one model");
-      }
-      const apiBase = input.apiBase?.trim()
-        ? normalizeUrl(new URL(input.apiBase.trim()).href)
-        : undefined;
-      const existing = settings.providers.find((p) => p.id === input.id);
-      const provider: Provider = {
-        id: existing?.id ?? randomUUID().slice(0, 8),
-        provider: input.provider,
-        title: input.title.trim() || input.provider,
-        models,
-        apiBase,
-        secretRef: existing?.secretRef,
-      };
-      let warning: string | undefined;
-      if (input.apiKey?.trim()) {
-        // No plaintext fallback: keychain, or session-only with a
-        // user-visible warning (persistence disabled).
-        const result = secretStore.set(secretName(provider), input.apiKey);
-        provider.secretRef = result.secretRef;
-        if (!result.persisted) {
-          warning =
-            "No system keychain is available, so persistence is disabled: " +
-            "this key is kept for this session only (or set the " +
-            `${secretName(provider)} environment variable). ` +
-            "No plaintext fallback was written.";
-        }
-      } else if (secretStore.hasKey(secretName(provider))) {
-        provider.secretRef = secretRef(secretName(provider));
-      }
-      settings.providers = existing
-        ? settings.providers.map((p) => (p === existing ? provider : p))
-        : [...settings.providers, provider];
+    (_event, input: SaveProviderInput) => {
+      // Add or edit (3A): edit keeps the id/secret name, a new key
+      // rotates, blank keeps, clearKey deletes. Deny paths throw and
+      // change nothing; the result is hasKey-only.
+      const result = saveProviderSettings(
+        settings.providers,
+        input,
+        secretStore,
+        () => randomUUID().slice(0, 8),
+      );
+      settings.providers = result.providers;
       saveSettings();
       void restartEngines();
       return {
-        hasKey: secretStore.hasKey(secretName(provider)),
-        persisted: secretStore.hasPersisted(secretName(provider)),
-        ...(warning ? { warning } : {}),
+        hasKey: result.hasKey,
+        persisted: result.persisted,
+        ...(result.warning ? { warning: result.warning } : {}),
       };
     },
   );
-  ipcMain.handle("settings:removeProvider", (_event, id: string) => {
-    const removed = settings.providers.find((p) => p.id === id);
-    settings.providers = settings.providers.filter((p) => p.id !== id);
-    if (removed) {
-      secretStore.delete(secretName(removed));
-    }
+  ipcMain.handle("settings:removeProvider", async (_event, id: string) => {
+    const result = removeProviderSettings(
+      settings.providers,
+      id,
+      secretStore,
+    );
+    settings.providers = result.providers;
     saveSettings();
-    return restartEngines();
+    await restartEngines();
+    return { removed: result.removed, hasKey: result.hasKey };
   });
   // Explicit per-item migration of legacy plaintext (.env / preset
   // config apiKey). Listing never returns values; migrating one item
