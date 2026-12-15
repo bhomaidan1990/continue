@@ -39,11 +39,14 @@
 - [~] **IN PROGRESS** — Audit existing Skills, Recipes, Rules, MCP, tools, context/RAG, GUI, CI, and security behavior.
   - Current evidence: audit document committed in [PR #58](https://github.com/bhomaidan1990/continue/pull/58) at `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; it records source paths, behavior, formats/configuration, test inventory, trust boundaries, compatibility gaps, migration sequence, and unresolved decisions. CI run [49647574605](https://github.com/bhomaidan1990/continue/actions/runs/49647574605): Core checks and dependency security audit passed; Formatting FAILED in run [49647574605](https://github.com/bhomaidan1990/continue/actions/runs/49647574605) because Prettier reported `docs/architecture/capability-platform-audit.md`. Follow-up commit `734489d5eb697d2031267173d483c2972892a60a` adds the missing final newline; no new CI run is visible yet. The PR remains draft and unmerged.
   - Acceptance: current source paths, behavior, formats, configuration, tests, and trust boundaries are documented.
-- [ ] **NOT STARTED** — Produce a compatibility/gap analysis and implementation migration notes.
+- [~] **IN PROGRESS** — Produce a compatibility/gap analysis and implementation migration notes.
+  - Evidence: audit document sections 3, 7, and 8 map gaps to existing subsystems, preserve backward compatibility, state non-goals, and assign migration ownership. Final review remains pending.
   - Acceptance: every proposed change maps to an existing subsystem or a demonstrated gap; backward compatibility and non-goals are explicit.
-- [ ] **NOT STARTED** — Validate external standards and SDK versions against current authoritative documentation.
+- [~] **IN PROGRESS** — Validate external standards and SDK versions against current authoritative documentation.
+  - Evidence: audit section 4 records Agent Skills, AGENTS.md, and MCP/TypeScript SDK references and the 2026-12-15 audit date. Current SDK documentation confirms v1.x is maintenance for the 2025-11-25 spec and v2 is the stable line for 2026-07-28; final review remains pending.
   - Acceptance: standards/version assumptions are checked and dated; uncertain or evolving features are called out.
-- [ ] **NOT STARTED** — Confirm audit-only PR contains no runtime implementation or unrelated changes.
+- [~] **IN PROGRESS** — Confirm audit-only PR contains no runtime implementation or unrelated changes.
+  - Evidence: PR #58 compare against `devel` shows only `docs/architecture/agent-workstreams/p0-01-audit.md` and `docs/architecture/capability-platform-audit.md`; no runtime, dependency, generated, or lockfile changes. Formatting CI failed on the initial audit head; the final-newline follow-up is awaiting a fresh CI result and final review.
   - Acceptance: PR diff is documentation-only and review confirms scope.
 
 **Evidence / notes**
