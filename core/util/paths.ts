@@ -11,6 +11,7 @@ import dotenv from "dotenv";
 import { IdeType, SerializedContinueConfig } from "../";
 import { defaultConfig } from "../config/default";
 import Types from "../config/types";
+import { assertSafeSessionId, resolveWithinRoot } from "./globalPathGuard";
 
 dotenv.config();
 
@@ -113,7 +114,11 @@ export function getSubagentCardsFilePath(): string {
 }
 
 export function getSessionFilePath(sessionId: string): string {
-  return path.join(getSessionsFolderPath(), `${sessionId}.json`);
+  // The id becomes a filename for read/write/delete (history.ts): reject
+  // traversal spellings and keep the result inside the sessions folder
+  // (explicit ~/.continue allowlist root; see globalPathGuard).
+  assertSafeSessionId(sessionId);
+  return resolveWithinRoot(getSessionsFolderPath(), `${sessionId}.json`);
 }
 
 export function getSessionSearchIndexPath(): string {

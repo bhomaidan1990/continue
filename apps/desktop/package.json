@@ -14,7 +14,7 @@
     "start": "electron out/main.cjs",
     "test:shell": "node --test test/shell.test.mjs",
     "dist": "node ../../scripts/desktop-version.mjs --write && npm run build && electron-builder --publish never",
-    "test:security": "node --test test/workspaceFsPolicy.test.ts",
+    "test:security": "node --test test/workspaceFsPolicy.test.ts test/safeFs.test.ts",
     "test:secrets": "node --test test/secretStore.test.mjs",
     "test:ipc": "node --test test/ipcEnvelope.test.ts",
     "test:engine-lifecycle": "node --test test/engineManager.test.ts",
