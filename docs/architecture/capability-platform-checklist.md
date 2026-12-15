@@ -28,7 +28,7 @@
 
 | Area | Status | Evidence |
 |---|---|---|
-| P0 overall | IN PROGRESS | P0.1 audit deliverable is implemented in [#58](https://github.com/bhomaidan1990/continue/pull/58), current head `cafd4e3d7246ef63787d4b24882272058a8871f5`. CI run [49650688807](https://github.com/bhomaidan1990/continue/actions/runs/49650688807) on this exact head: Core checks PASS, Formatting PASS, Dependency security audit PASS. P0.1 remains IN PROGRESS pending primary-orchestrator review and merge; no P0 workstream is DONE. P0.3 has partial code but is paused/released with no active owner. |
+| P0 overall | IN PROGRESS | P0.1 audit deliverable is implemented in [#58](https://github.com/bhomaidan1990/continue/pull/58), current head `ee3101d0375d4f2314e43695adf9de44597b7715`. Previous head `cafd4e3d7246ef63787d4b24882272058a8871f5` passed Core checks, Formatting, and Dependency security audit in run [49650688807](https://github.com/bhomaidan1990/continue/actions/runs/49650688807). The current head adds an explicit data-flow/trust-boundary map and a refreshed handoff; its CI is pending. P0.1 remains IN PROGRESS pending current-head CI, primary-orchestrator review, and merge; no P0 workstream is DONE. P0.3 has partial code but is paused/released with no active owner. |
 | P1 plugins | NOT STARTED / deferred until P0 contracts stabilize | None |
 | P2 A2A / marketplace | NOT STARTED / deferred | None |
 
@@ -37,7 +37,7 @@
 ### P0.1 — Architecture audit and specification
 
 - [~] **IN PROGRESS** — Audit existing Skills, Recipes, Rules, MCP, tools, context/RAG, GUI, CI, and security behavior.
-  - Current evidence: audit document in [PR #58](https://github.com/bhomaidan1990/continue/pull/58), current head `cafd4e3d7246ef63787d4b24882272058a8871f5`, records source paths, behavior, formats/configuration, test inventory, trust boundaries, compatibility gaps, migration sequence, and unresolved decisions. CI run [49650688807](https://github.com/bhomaidan1990/continue/actions/runs/49650688807) on this exact head: Core checks PASS, Formatting PASS, Dependency security audit PASS. PR #58 remains draft and unmerged.
+  - Current evidence: audit document in [PR #58](https://github.com/bhomaidan1990/continue/pull/58), current head `ee3101d0375d4f2314e43695adf9de44597b7715`, records source paths, behavior, formats/configuration, test inventory, trust boundaries, an explicit data-flow map, compatibility gaps, migration sequence, and unresolved decisions. Previous head `cafd4e3d7246ef63787d4b24882272058a8871f5` passed Core checks, Formatting, and Dependency security audit in run [49650688807](https://github.com/bhomaidan1990/continue/actions/runs/49650688807); CI for the new head is pending. PR #58 remains draft and unmerged.
   - Acceptance: current source paths, behavior, formats, configuration, tests, and trust boundaries are documented.
 - [~] **IN PROGRESS** — Produce a compatibility/gap analysis and implementation migration notes.
   - Evidence: audit document sections 3, 7, and 8 map gaps to existing subsystems, preserve backward compatibility, state non-goals, and assign migration ownership. Final review remains pending.
@@ -51,7 +51,7 @@
 
 **Evidence / notes**
 - PR: [#58](https://github.com/bhomaidan1990/continue/pull/58)
-- Commit: audit document `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; formatting correction `0e1ba2a23fa2c1c232add828fe0fa78c050250e1`; current PR head `cafd4e3d7246ef63787d4b24882272058a8871f5`
+- Commit: audit document `fc8a0c24d7f1d763b8462018ef4a96cc930814b8`; formatting correction `0e1ba2a23fa2c1c232add828fe0fa78c050250e1`; current PR head `ee3101d0375d4f2314e43695adf9de44597b7715`
 - Files: `docs/architecture/agent-workstreams/p0-01-audit.md`; `docs/architecture/capability-platform-audit.md` (237 lines). PR #58 compare against `devel`: 3 commits ahead, 0 behind, 2 documentation files added; no runtime, dependency, generated, or lockfile changes.
 - Tests / CI: no runtime tests run (documentation-only). CI run [49650688807](https://github.com/bhomaidan1990/continue/actions/runs/49650688807) on exact current head: Core checks PASS; Formatting PASS; Dependency security audit PASS. No runtime tests were run because this PR changes documentation only.
 - Notes: audit deliverables and applicable CI checks are complete. P0.1 remains IN PROGRESS because the draft PR is unmerged and awaits primary-orchestrator review; do not mark DONE until the required review/merge gate is satisfied.
