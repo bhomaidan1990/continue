@@ -44,6 +44,8 @@ describe("loadCodebaseRules", () => {
       rule: "Follow coding standards",
       source: "colocated-markdown",
       sourceFile: "file:///workspace/src/rules.md",
+      scopeDirectory: "file:///workspace/src",
+      scopeWorkspaceDirectory: "file:///workspace",
     },
     "file:///workspace/src/redux/rules.md": {
       name: "Redux Rules",
@@ -51,6 +53,8 @@ describe("loadCodebaseRules", () => {
       globs: "**/*.{ts,tsx}",
       source: "colocated-markdown",
       sourceFile: "file:///workspace/src/redux/rules.md",
+      scopeDirectory: "file:///workspace/src/redux",
+      scopeWorkspaceDirectory: "file:///workspace",
     },
     "file:///workspace/src/components/rules.md": {
       name: "Component Rules",
@@ -58,6 +62,8 @@ describe("loadCodebaseRules", () => {
       globs: ["**/*.tsx", "**/*.jsx"],
       source: "colocated-markdown",
       sourceFile: "file:///workspace/src/components/rules.md",
+      scopeDirectory: "file:///workspace/src/components",
+      scopeWorkspaceDirectory: "file:///workspace",
     },
     "file:///workspace/.continue/rules.md": {
       name: "Global Rules",

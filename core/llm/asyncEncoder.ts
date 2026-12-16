@@ -1,3 +1,4 @@
+import fs from "fs";
 import path from "path";
 
 import workerpool from "workerpool";
@@ -60,5 +61,21 @@ function workerCodeFilePath(workerFileName: string): string {
     // `cross-env` seems to make it so __dirname is the root of the project and not the directory containing this file
     return path.join(__dirname, "llm", workerFileName);
   }
-  return path.join(__dirname, workerFileName);
+  const candidate = path.join(__dirname, workerFileName);
+  // Packaged Electron: workers are asarUnpack'ed, and worker_threads
+  // cannot load from inside app.asar.
+  if (
+    candidate.includes("app.asar") &&
+    !candidate.includes("app.asar.unpacked")
+  ) {
+    const unpacked = candidate.replace("app.asar", "app.asar.unpacked");
+    try {
+      if (fs.existsSync(unpacked)) {
+        return unpacked;
+      }
+    } catch {
+      // fall through to the asar path
+    }
+  }
+  return candidate;
 }

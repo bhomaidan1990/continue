@@ -192,9 +192,9 @@ export class Core {
 
         // Refresh @mention dropdown submenu items for MCP providers
         const mcpManager = MCPManagerSingleton.getInstance();
-        const mcpProviderNames = Array.from(mcpManager.connections.keys()).map(
-          (mcpId) => `mcp-${mcpId}`,
-        );
+        const mcpProviderNames = Array.from(
+          mcpManager.getAdapters().keys(),
+        ).map((mcpId) => `mcp-${mcpId}`);
 
         if (mcpProviderNames.length > 0) {
           this.messenger.send("refreshSubmenuItems", {

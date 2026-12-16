@@ -9,6 +9,7 @@ import { AnimatedEllipsis } from "../../AnimatedEllipsis";
 import { BrainIcon } from "../../svg/BrainIcon";
 import StyledMarkdownPreview from "../../StyledMarkdownPreview";
 import { Button } from "../../ui";
+import { isDesktopShell } from "../../../util";
 
 const MarkdownWrapper = styled.div`
   & > div > *:first-child {
@@ -56,13 +57,43 @@ function ThinkingBlockPeek({
     }
   }, [inProgress]);
 
-  return duplicateRedactedThinkingBlock ? null : (
+  const desktop = isDesktopShell();
+  if (duplicateRedactedThinkingBlock) {
+    return null;
+  }
+  if (desktop && inProgress && !redactedThinking) {
+    return (
+      <div className="thread-message px-4">
+        <div
+          className="rounded-xl border border-solid border-[#7c8cff33] bg-[#171326] px-4 py-3"
+          data-testid="thinking-live-card"
+        >
+          <div className="mb-1.5 flex items-center gap-2 text-[13px] text-[#c39bff]">
+            <BrainIcon className="h-4 w-4 animate-pulse" />
+            Thinking...
+          </div>
+          <div
+            className="whitespace-pre-wrap text-[13px] leading-relaxed text-description"
+            data-testid="thinking-live"
+          >
+            {content.slice(-1200)}
+            <span className="ml-0.5 animate-pulse text-[#c39bff]">▍</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return (
     <div className="thread-message">
       <div className="mt-1 flex flex-col px-4">
         <div>
           <Button
             variant="outline"
-            className="flex-0 m-0 mb-2 flex min-w-0 cursor-pointer flex-row items-center gap-1.5 rounded-full border-[0.5px] border-solid border-border px-3 text-xs text-description transition-colors duration-200 ease-in-out hover:brightness-125"
+            className={
+              desktop
+                ? "flex-0 m-0 mb-2 flex min-w-0 cursor-pointer flex-row items-center gap-1.5 border-none bg-transparent p-0 text-[13px] text-description shadow-none transition-colors duration-200 ease-in-out hover:text-foreground"
+                : "flex-0 m-0 mb-2 flex min-w-0 cursor-pointer flex-row items-center gap-1.5 rounded-full border-[0.5px] border-solid border-border px-3 text-xs text-description transition-colors duration-200 ease-in-out hover:brightness-125"
+            }
             data-testid="thinking-block-peek"
             aria-expanded={open}
             aria-controls={`thinking-block-content-${index}`}
@@ -81,16 +112,27 @@ function ThinkingBlockPeek({
               "Redacted Thinking"
             ) : (
               "Thought" +
-              (elapsedTime ? ` for ${elapsedTime}` : "") +
-              (tokens ? ` (${tokens} tokens)` : "")
+              (elapsedTime ? ` for ${elapsedTime.replace(/\.0s$/, "s")}` : "") +
+              (tokens ? ` (${tokens} tokens)` : "") +
+              (desktop ? ` · ${open ? "hide" : "show"}` : "")
             )}
-            {open ? (
-              <ChevronUpIcon className="h-3 w-3" />
-            ) : (
-              <ChevronDownIcon className="h-3 w-3" />
-            )}
+            {!desktop &&
+              (open ? (
+                <ChevronUpIcon className="h-3 w-3" />
+              ) : (
+                <ChevronDownIcon className="h-3 w-3" />
+              ))}
           </Button>
         </div>
+        {!desktop && inProgress && !open && !redactedThinking && content && (
+          <div
+            className="mb-2 line-clamp-3 border-0 border-l-2 border-solid border-[#c39bff66] pl-3 text-xs italic text-description"
+            data-testid="thinking-live"
+          >
+            {content.slice(-400)}
+            <span className="ml-0.5 animate-pulse not-italic">▍</span>
+          </div>
+        )}
         <div
           id={`thinking-block-content-${index}`}
           className={`overflow-y-auto transition-all duration-300 ease-in-out ${

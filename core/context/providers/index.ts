@@ -1,6 +1,7 @@
 import { BaseContextProvider } from "../";
 import { ContextProviderName } from "../../";
 
+import CapabilityContextProvider from "./CapabilityContextProvider";
 import CodebaseContextProvider from "./CodebaseContextProvider";
 import CodeContextProvider from "./CodeContextProvider";
 
@@ -33,6 +34,7 @@ import WebContextProvider from "./WebContextProvider";
  */
 export const Providers: (typeof BaseContextProvider)[] = [
   FileContextProvider,
+  CapabilityContextProvider,
   DiffContextProvider,
   FileTreeContextProvider,
   TerminalContextProvider,

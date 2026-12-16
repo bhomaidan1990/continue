@@ -1,4 +1,8 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import {
+  CallToolResultSchema,
+  ResourceUpdatedNotificationSchema,
+} from "@modelcontextprotocol/sdk/types.js";
 import { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { homedir } from "os";
 import { fileURLToPath } from "url";
@@ -33,12 +37,37 @@ import { resolveRelativePathInDir } from "../../util/ideUtils";
 import { getEnvPathFromUserShell } from "../../util/shellPath";
 import { getOauthToken } from "./MCPOauth";
 import {
+  MCP_ADVERTISED_CLIENT_CAPABILITIES,
+  MCP_CLIENT_INFO,
+  McpCallToolOptions,
+  McpListChangeKind,
+  McpPromptResult,
+  McpReadResourceResult,
+  McpServerAdapter,
+  McpServerInfo,
+  McpToolCallResult,
+} from "./mcpAdapter";
+import { collectMcpPages } from "./mcpPagination";
+import {
   mcpSecretLookup,
   resolveMcpSecretRecord,
   resolveMcpSecretRefs,
 } from "./resolveMcpSecrets";
 
 const DEFAULT_MCP_TIMEOUT = 20_000; // 20 seconds
+
+/** Debounce window coalescing bursts of `list_changed` notifications. */
+const LIST_CHANGED_DEBOUNCE_MS = 250;
+/** Bound on remembered `resources/updated` URIs (most recent kept). */
+const MAX_UPDATED_RESOURCE_URIS = 256;
+/** Server-reported identity strings are untrusted; cap before surfacing. */
+const MAX_SERVER_INFO_LENGTH = 128;
+
+function cappedServerInfoString(value: unknown): string {
+  return typeof value === "string"
+    ? value.slice(0, MAX_SERVER_INFO_LENGTH)
+    : "";
+}
 
 // Commands that are batch scripts on Windows and need cmd.exe to execute
 const WINDOWS_BATCH_COMMANDS = [
@@ -65,8 +94,13 @@ export type MCPExtras = {
   ide: IDE;
 };
 
-class MCPConnection {
-  public client: Client;
+/**
+ * The `McpServerAdapter` implementation. The SDK `Client` and
+ * transport are private: nothing outside this file may depend on SDK
+ * types, so an SDK v2 migration stays confined here and in MCPOauth.
+ */
+class MCPConnection implements McpServerAdapter {
+  private client: Client;
   public abortController: AbortController;
   public status: MCPConnectionStatus = "not-connected";
   public isProtectedResource = false;
@@ -76,6 +110,13 @@ class MCPConnection {
   public tools: MCPTool[] = [];
   public resources: MCPResource[] = [];
   public resourceTemplates: MCPResourceTemplate[] = [];
+  public serverInfo: McpServerInfo | undefined = undefined;
+  public updatedResourceUris: string[] = [];
+  private listChangedListeners = new Set<(kind: McpListChangeKind) => void>();
+  private resourceUpdatedListeners = new Set<(uri: string) => void>();
+  private refreshInFlight = new Set<McpListChangeKind>();
+  private refreshPending = new Set<McpListChangeKind>();
+  private negotiatedProtocolVersion: string | undefined = undefined;
   private transport?: Transport;
   private oauthAccessToken?: string;
   private connectionPromise: Promise<unknown> | null = null;
@@ -90,15 +131,7 @@ class MCPConnection {
   ) {
     // Don't construct transport in constructor to avoid blocking.
 
-    this.client = new Client(
-      {
-        name: "continue-client",
-        version: "1.0.0",
-      },
-      {
-        capabilities: {},
-      },
-    );
+    this.client = this.createClient();
 
     this.abortController = new AbortController();
   }
@@ -120,6 +153,11 @@ class MCPConnection {
     }
     await Promise.allSettled(closeOperations);
     this.transport = undefined;
+    this.refreshInFlight.clear();
+    this.refreshPending.clear();
+    this.serverInfo = undefined;
+    this.negotiatedProtocolVersion = undefined;
+    this.updatedResourceUris = [];
     if (disable) {
       // A disabled server must not keep advertising tools/prompts.
       this.tools = [];
@@ -129,10 +167,7 @@ class MCPConnection {
     }
     // A closed MCP Client cannot be reused when the user re-enables or refreshes
     // this server. Create a fresh client after every disconnect.
-    this.client = new Client(
-      { name: "continue-client", version: "1.0.0" },
-      { capabilities: {} },
-    );
+    this.client = this.createClient();
     this.status = disable ? "disabled" : "not-connected";
   }
 
@@ -147,6 +182,7 @@ class MCPConnection {
       tools: this.tools,
       status: this.status,
       isProtectedResource: this.isProtectedResource,
+      ...(this.serverInfo && { serverInfo: this.serverInfo }),
       lastStderr: this.stdioOutput.stderr
         ? this.stdioOutput.stderr.slice(-8000)
         : undefined,
@@ -180,6 +216,9 @@ class MCPConnection {
     this.resourceTemplates = [];
     this.errors = [];
     this.infos = [];
+    this.serverInfo = undefined;
+    this.negotiatedProtocolVersion = undefined;
+    this.updatedResourceUris = [];
     this.stdioOutput = { stdout: "", stderr: "" };
 
     this.abortController.abort();
@@ -191,7 +230,12 @@ class MCPConnection {
     this.isProtectedResource = false;
     const ide = this.extras?.ide;
     if ("url" in this.options && this.options.type !== "websocket" && ide) {
-      this.oauthAccessToken = await getOauthToken(this.options.url, ide);
+      // An explicit apiKey outranks the OAuth token in getRequestHeaders,
+      // so don't spend a network refresh on a token that won't be sent.
+      const apiKeyWins = "apiKey" in this.options && !!this.options.apiKey;
+      this.oauthAccessToken = await getOauthToken(this.options.url, ide, {
+        refreshExpired: !apiKeyWins,
+      });
       this.isProtectedResource = !!this.oauthAccessToken;
     }
 
@@ -252,6 +296,7 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
                   this.options,
                 );
                 this.transport = transport;
+                this.captureProtocolVersion(transport);
                 try {
                   await this.client.connect(transport, {});
                 } catch (error) {
@@ -311,82 +356,65 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
                 }
               }
 
-              // TODO register server notification handlers
-              // this.client.transport?.onmessage(msg => console.log())
-              // this.client.setNotificationHandler(, notification => {
-              //   console.log(notification)
-              // })
+              // Negotiated identity (display/diagnostics only).
+              const serverVersion = this.client.getServerVersion();
+              if (serverVersion) {
+                this.serverInfo = {
+                  name: cappedServerInfoString(serverVersion.name),
+                  version: cappedServerInfoString(serverVersion.version),
+                  ...(this.negotiatedProtocolVersion && {
+                    protocolVersion: this.negotiatedProtocolVersion,
+                  }),
+                };
+              }
+
               const capabilities = this.client.getServerCapabilities();
+              const listSignal = timeoutController.signal;
 
               // Resources <—> Context Provider
               if (capabilities?.resources) {
                 try {
-                  const { resources } = await this.client.listResources(
-                    {},
-                    { signal: timeoutController.signal },
-                  );
-                  this.resources = resources;
+                  this.resources = await this.listAllResources(listSignal);
                 } catch (e) {
-                  let errorMessage = `Error loading resources for MCP Server ${this.options.name}`;
-                  if (e instanceof Error) {
-                    errorMessage += `: ${e.message}`;
-                  }
-                  this.errors.push(errorMessage);
+                  this.errors.push(this.listErrorMessage("resources", e));
                 }
 
                 // Resource templates
                 try {
-                  const { resourceTemplates } =
-                    await this.client.listResourceTemplates(
-                      {},
-                      { signal: timeoutController.signal },
-                    );
-
-                  this.resourceTemplates = resourceTemplates;
+                  this.resourceTemplates =
+                    await this.listAllResourceTemplates(listSignal);
                 } catch (e) {
-                  let errorMessage = `Error loading resource templates for MCP Server ${this.options.name}`;
-                  if (e instanceof Error) {
-                    errorMessage += `: ${e.message}`;
-                  }
-                  this.errors.push(errorMessage);
+                  this.errors.push(
+                    this.listErrorMessage("resource templates", e),
+                  );
                 }
               }
 
               // Tools <—> Tools
               if (capabilities?.tools) {
                 try {
-                  const { tools } = await this.client.listTools(
-                    {},
-                    { signal: timeoutController.signal },
-                  );
-                  this.tools = tools;
+                  this.tools = await this.listAllTools(listSignal);
                 } catch (e) {
-                  let errorMessage = `Error loading tools for MCP Server ${this.options.name}`;
-                  if (e instanceof Error) {
-                    errorMessage += `: ${e.message}`;
-                  }
-                  this.errors.push(errorMessage);
+                  this.errors.push(this.listErrorMessage("tools", e));
                 }
               }
 
               // Prompts <—> Slash commands
               if (capabilities?.prompts) {
                 try {
-                  const { prompts } = await this.client.listPrompts(
-                    {},
-                    { signal: timeoutController.signal },
-                  );
-                  this.prompts = prompts;
+                  this.prompts = await this.listAllPrompts(listSignal);
                 } catch (e) {
-                  let errorMessage = `Error loading prompts for MCP Server ${this.options.name}`;
-                  if (e instanceof Error) {
-                    errorMessage += `: ${e.message}`;
-                  }
-                  this.errors.push(errorMessage);
+                  this.errors.push(this.listErrorMessage("prompts", e));
                 }
               }
 
               this.status = "connected";
+              // Flush list_changed notifications that arrived while
+              // the initial lists were still loading.
+              for (const kind of [...this.refreshPending]) {
+                this.refreshPending.delete(kind);
+                void this.refreshList(this.client, kind);
+              }
             })(),
           ]);
         } catch (error) {
@@ -645,6 +673,7 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
 
   private async connectTransport(transport: Transport): Promise<void> {
     this.transport = transport;
+    this.captureProtocolVersion(transport);
     try {
       await this.client.connect(transport, {});
     } catch (error) {
@@ -675,9 +704,260 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
         // The client may already have closed the transport.
       }
     }
-    this.client = new Client(
-      { name: "continue-client", version: "1.0.0" },
-      { capabilities: {} },
+    this.client = this.createClient();
+  }
+
+  /**
+   * The SDK reports the negotiated protocol version only through
+   * `transport.setProtocolVersion`. Wrap it (defining it where the
+   * transport lacks one, e.g. stdio) so the selected version can be
+   * surfaced in status; the transport's own behavior is preserved.
+   */
+  private captureProtocolVersion(transport: Transport): void {
+    const original = transport.setProtocolVersion?.bind(transport);
+    transport.setProtocolVersion = (version: string) => {
+      this.negotiatedProtocolVersion = cappedServerInfoString(version);
+      original?.(version);
+    };
+  }
+
+  private createClient(): Client {
+    // `listChanged` handlers are registered by the SDK only when the
+    // server advertises the matching `listChanged` capability.
+    // autoRefresh stays off: the SDK fetcher reads a single page, so
+    // refresh here goes through our paginated list helpers instead.
+    let client: Client;
+    client = new Client(MCP_CLIENT_INFO, {
+      capabilities: MCP_ADVERTISED_CLIENT_CAPABILITIES,
+      listChanged: {
+        tools: {
+          autoRefresh: false,
+          debounceMs: LIST_CHANGED_DEBOUNCE_MS,
+          onChanged: () => this.onListChangedNotification(client, "tools"),
+        },
+        prompts: {
+          autoRefresh: false,
+          debounceMs: LIST_CHANGED_DEBOUNCE_MS,
+          onChanged: () => this.onListChangedNotification(client, "prompts"),
+        },
+        resources: {
+          autoRefresh: false,
+          debounceMs: LIST_CHANGED_DEBOUNCE_MS,
+          onChanged: () => this.onListChangedNotification(client, "resources"),
+        },
+      },
+    });
+    client.setNotificationHandler(
+      ResourceUpdatedNotificationSchema,
+      (notification) => {
+        if (this.client !== client) {
+          return;
+        }
+        this.onResourceUpdatedNotification(notification.params.uri);
+      },
+    );
+    return client;
+  }
+
+  onListChanged(listener: (kind: McpListChangeKind) => void): () => void {
+    this.listChangedListeners.add(listener);
+    return () => {
+      this.listChangedListeners.delete(listener);
+    };
+  }
+
+  onResourceUpdated(listener: (uri: string) => void): () => void {
+    this.resourceUpdatedListeners.add(listener);
+    return () => {
+      this.resourceUpdatedListeners.delete(listener);
+    };
+  }
+
+  private onResourceUpdatedNotification(uri: string): void {
+    if (this.status !== "connected" && this.status !== "connecting") {
+      return;
+    }
+    // Bounded, de-duplicated, most-recent-last. URI is server-sent;
+    // cap its length so a hostile server cannot bloat memory/status.
+    uri = uri.slice(0, 2048);
+    this.updatedResourceUris = [
+      ...this.updatedResourceUris.filter((u) => u !== uri),
+      uri,
+    ].slice(-MAX_UPDATED_RESOURCE_URIS);
+    for (const listener of this.resourceUpdatedListeners) {
+      try {
+        listener(uri);
+      } catch {
+        // Listener bugs must not break notification handling.
+      }
+    }
+  }
+
+  private onListChangedNotification(
+    client: Client,
+    kind: McpListChangeKind,
+  ): void {
+    if (this.client !== client) {
+      return;
+    }
+    if (this.status === "connecting") {
+      // Initial listing is in flight; refresh once connected so the
+      // notification is not lost (flushed in connectClient).
+      this.refreshPending.add(kind);
+      return;
+    }
+    if (this.status !== "connected") {
+      return;
+    }
+    if (this.refreshInFlight.has(kind)) {
+      // Coalesce bursts: one follow-up refresh after the current one.
+      this.refreshPending.add(kind);
+      return;
+    }
+    void this.refreshList(client, kind);
+  }
+
+  private async refreshList(
+    client: Client,
+    kind: McpListChangeKind,
+  ): Promise<void> {
+    this.refreshInFlight.add(kind);
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () => controller.abort(),
+      this.options.timeout ?? DEFAULT_MCP_TIMEOUT,
+    );
+    try {
+      if (kind === "tools") {
+        const tools = await this.listAllTools(controller.signal);
+        if (this.client !== client) return;
+        this.tools = tools;
+      } else if (kind === "prompts") {
+        const prompts = await this.listAllPrompts(controller.signal);
+        if (this.client !== client) return;
+        this.prompts = prompts;
+      } else {
+        // resources/list_changed also covers resource templates.
+        // Update each list independently so one failure keeps the
+        // other list fresh; report the first failure.
+        const [resources, resourceTemplates] = await Promise.allSettled([
+          this.listAllResources(controller.signal),
+          this.listAllResourceTemplates(controller.signal),
+        ]);
+        if (this.client !== client) return;
+        if (resources.status === "fulfilled") {
+          this.resources = resources.value;
+        }
+        if (resourceTemplates.status === "fulfilled") {
+          this.resourceTemplates = resourceTemplates.value;
+        }
+        const failure = [resources, resourceTemplates].find(
+          (r): r is PromiseRejectedResult => r.status === "rejected",
+        );
+        if (failure) {
+          throw failure.reason;
+        }
+      }
+      this.clearRefreshError(kind);
+      for (const listener of this.listChangedListeners) {
+        try {
+          listener(kind);
+        } catch {
+          // Listener bugs must not break notification handling.
+        }
+      }
+    } catch (e) {
+      // Keep the previous cache; surface one error per kind.
+      if (this.client === client) {
+        this.setRefreshError(kind, e);
+      }
+    } finally {
+      clearTimeout(timer);
+      this.refreshInFlight.delete(kind);
+      if (
+        this.refreshPending.delete(kind) &&
+        this.client === client &&
+        this.status === "connected"
+      ) {
+        void this.refreshList(client, kind);
+      }
+    }
+  }
+
+  private refreshErrorPrefix(kind: McpListChangeKind): string {
+    return `Error refreshing ${kind} for MCP Server ${this.options.name}`;
+  }
+
+  private setRefreshError(kind: McpListChangeKind, e: unknown): void {
+    const prefix = this.refreshErrorPrefix(kind);
+    this.errors = this.errors.filter((err) => !err.startsWith(prefix));
+    this.errors.push(e instanceof Error ? `${prefix}: ${e.message}` : prefix);
+  }
+
+  private clearRefreshError(kind: McpListChangeKind): void {
+    const prefix = this.refreshErrorPrefix(kind);
+    this.errors = this.errors.filter((err) => !err.startsWith(prefix));
+  }
+
+  private listErrorMessage(what: string, e: unknown): string {
+    let message = `Error loading ${what} for MCP Server ${this.options.name}`;
+    if (e instanceof Error) {
+      message += `: ${e.message}`;
+    }
+    return message;
+  }
+
+  private listAllTools(signal: AbortSignal): Promise<MCPTool[]> {
+    return collectMcpPages(
+      async (cursor, pageSignal) => {
+        const page = await this.client.listTools(cursor ? { cursor } : {}, {
+          signal: pageSignal,
+        });
+        return { items: page.tools, nextCursor: page.nextCursor };
+      },
+      { signal, dedupeKey: (tool) => tool.name },
+    );
+  }
+
+  private listAllPrompts(signal: AbortSignal): Promise<MCPPrompt[]> {
+    return collectMcpPages(
+      async (cursor, pageSignal) => {
+        const page = await this.client.listPrompts(cursor ? { cursor } : {}, {
+          signal: pageSignal,
+        });
+        return { items: page.prompts, nextCursor: page.nextCursor };
+      },
+      { signal, dedupeKey: (prompt) => prompt.name },
+    );
+  }
+
+  private listAllResources(signal: AbortSignal): Promise<MCPResource[]> {
+    return collectMcpPages(
+      async (cursor, pageSignal) => {
+        const page = await this.client.listResources(cursor ? { cursor } : {}, {
+          signal: pageSignal,
+        });
+        return { items: page.resources, nextCursor: page.nextCursor };
+      },
+      { signal, dedupeKey: (resource) => resource.uri },
+    );
+  }
+
+  private listAllResourceTemplates(
+    signal: AbortSignal,
+  ): Promise<MCPResourceTemplate[]> {
+    return collectMcpPages(
+      async (cursor, pageSignal) => {
+        const page = await this.client.listResourceTemplates(
+          cursor ? { cursor } : {},
+          { signal: pageSignal },
+        );
+        return {
+          items: page.resourceTemplates,
+          nextCursor: page.nextCursor,
+        };
+      },
+      { signal, dedupeKey: (template) => template.uriTemplate },
     );
   }
 
@@ -697,14 +977,96 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
     };
   }
 
-  async getResource(uri: string) {
-    return await this.client.readResource(
+  async callTool(
+    name: string,
+    args: Record<string, unknown> | undefined,
+    options?: McpCallToolOptions,
+  ): Promise<McpToolCallResult> {
+    // Same request, result-schema validation, and timeout the raw
+    // client call in core/tools/callTool.ts used before the adapter.
+    // Authorization stays with the caller; see mcpAdapter.ts.
+    // The caller's signal (and disconnect, via abortController) cancel
+    // the in-flight request: the SDK sends notifications/cancelled.
+    const combined = combineAbortSignals([
+      options?.signal,
+      this.abortController.signal,
+    ]);
+    try {
+      return (await this.client.callTool(
+        { name, arguments: args },
+        CallToolResultSchema,
+        {
+          timeout: this.options.timeout,
+          signal: combined.signal,
+          ...(options?.onProgress && {
+            onprogress: (progress) => {
+              try {
+                options.onProgress?.({
+                  progress: progress.progress,
+                  ...(progress.total !== undefined && {
+                    total: progress.total,
+                  }),
+                  ...(progress.message !== undefined && {
+                    message: progress.message.slice(0, 500),
+                  }),
+                });
+              } catch {
+                // Progress listeners must not break the tool call.
+              }
+            },
+          }),
+        },
+      )) as McpToolCallResult;
+    } finally {
+      combined.cleanup();
+    }
+  }
+
+  async getPrompt(
+    name: string,
+    args: Record<string, string> = {},
+  ): Promise<McpPromptResult> {
+    return (await this.client.getPrompt({
+      name,
+      arguments: args,
+    })) as McpPromptResult;
+  }
+
+  async getResource(uri: string): Promise<McpReadResourceResult> {
+    return (await this.client.readResource(
       { uri },
       {
         timeout: this.options.timeout,
       },
-    );
+    )) as McpReadResourceResult;
   }
+}
+
+/** Abort when any input signal aborts; removes listeners on cleanup. */
+function combineAbortSignals(signals: (AbortSignal | undefined)[]): {
+  signal: AbortSignal;
+  cleanup: () => void;
+} {
+  const controller = new AbortController();
+  const present = signals.filter(
+    (signal): signal is AbortSignal => signal !== undefined,
+  );
+  const onAbort = () => controller.abort();
+  for (const signal of present) {
+    if (signal.aborted) {
+      controller.abort();
+      break;
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      for (const signal of present) {
+        signal.removeEventListener("abort", onAbort);
+      }
+    },
+  };
 }
 
 export default MCPConnection;

@@ -12,7 +12,7 @@ import { getGlobalFolderWithName } from "../util/paths";
 import { localPathToUri } from "../util/pathToUri";
 import { getUriPathBasename, joinPathsToUri } from "../util/uri";
 import { SYSTEM_PROMPT_DOT_FILE } from "./getWorkspaceContinueRuleDotFiles";
-import { SUPPORTED_AGENT_FILES } from "./markdown";
+import { SUPPORTED_AGENT_FILES } from "../llm/rules/constants";
 export function isContinueConfigRelatedUri(uri: string): boolean {
   return (
     uri.endsWith(".continuerc.json") ||
@@ -44,7 +44,11 @@ export function isContinueAgentConfigFile(uri: string): boolean {
 }
 
 export function isColocatedRulesFile(uri: string): boolean {
-  return getUriPathBasename(uri) === RULES_MARKDOWN_FILENAME;
+  const basename = getUriPathBasename(uri);
+  return (
+    basename === RULES_MARKDOWN_FILENAME ||
+    SUPPORTED_AGENT_FILES.includes(basename)
+  );
 }
 
 async function getDefinitionFilesInDir(

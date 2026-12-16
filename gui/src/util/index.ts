@@ -61,6 +61,10 @@ export function isJetBrains() {
 
 export const isShareSessionSupported = () => !isJetBrains();
 
+export function isDesktopShell() {
+  return (window as { isDesktopShell?: boolean }).isDesktopShell === true;
+}
+
 export function isWebEnvironment(): boolean {
   return (
     typeof window !== "undefined" &&

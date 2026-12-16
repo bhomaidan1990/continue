@@ -23,7 +23,10 @@ import ThinkingBlockPeek from "../../components/mainInput/belowMainInput/Thinkin
 import ContinueInputBox from "../../components/mainInput/ContinueInputBox";
 import { useOnboardingCard } from "../../components/OnboardingCard";
 import StepContainer from "../../components/StepContainer";
-import { ChangesPanel } from "../../components/ChangesPanel/ChangesPanel";
+import {
+  ChangesPanel,
+  EditedFilesCard,
+} from "../../components/ChangesPanel/ChangesPanel";
 import { PlanPanel } from "../../components/PlanPanel/PlanPanel";
 import { TabBar } from "../../components/TabBar/TabBar";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
@@ -47,9 +50,14 @@ import {
   autosaveCurrentSession,
   hasComposerDraft,
   loadLastSession,
+  saveCurrentSession,
 } from "../../redux/thunks/session";
 import { streamResponseThunk } from "../../redux/thunks/streamResponse";
-import { isJetBrains, isMetaEquivalentKeyPressed } from "../../util";
+import {
+  isDesktopShell,
+  isJetBrains,
+  isMetaEquivalentKeyPressed,
+} from "../../util";
 import { ToolCallDiv } from "./ToolCallDiv";
 
 import { useStore } from "react-redux";
@@ -59,7 +67,11 @@ import { DeprecationBanner } from "../../components/DeprecationBanner";
 import { FatalErrorIndicator } from "../../components/config/FatalErrorNotice";
 import InlineErrorMessage from "../../components/mainInput/InlineErrorMessage";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/utils/resolveEditorContent";
-import { setDialogMessage, setShowDialog } from "../../redux/slices/uiSlice";
+import {
+  setDialogMessage,
+  setShowDialog,
+  toggleHistoryPanel,
+} from "../../redux/slices/uiSlice";
 import { RootState } from "../../redux/store";
 import { cancelStream } from "../../redux/thunks/cancelStream";
 import { getLocalStorage, setLocalStorage } from "../../util/localStorage";
@@ -83,6 +95,9 @@ const StepsDiv = styled.div`
 
   & > * {
     position: relative;
+    max-width: 760px;
+    margin-left: auto;
+    margin-right: auto;
   }
 
   .thread-message {
@@ -91,6 +106,58 @@ const StepsDiv = styled.div`
 `;
 
 export const MAIN_EDITOR_INPUT_ID = "main-editor-input";
+
+function DesktopChatHeader() {
+  const dispatch = useAppDispatch();
+  const title = useAppSelector((state) => state.session.title);
+  const isStreaming = useAppSelector((state) => state.session.isStreaming);
+  const toolBusy = useAppSelector((state) =>
+    state.session.history.some((item) =>
+      (item.toolCallStates ?? []).some(
+        (call) => call.status === "calling" || call.status === "generated",
+      ),
+    ),
+  );
+  const startNewChat = async () => {
+    try {
+      await dispatch(
+        saveCurrentSession({ openNewSession: false, generateTitle: true }),
+      ).unwrap();
+    } catch (error) {
+      console.error("Failed to save session before new chat", error);
+    }
+    dispatch(newSession());
+  };
+  return (
+    <header
+      data-testid="chat-header"
+      className="flex shrink-0 flex-wrap items-center gap-2 border-0 border-b border-solid border-vsc-input-border px-5 py-3"
+    >
+      <h1 className="m-0 min-w-0 flex-1 truncate text-[15px] font-semibold">
+        {title || "New chat"}
+      </h1>
+      <button
+        type="button"
+        aria-label="New chat"
+        data-testid="chat-header-new"
+        disabled={isStreaming || toolBusy}
+        onClick={() => void startNewChat()}
+        className="h-8 cursor-pointer rounded-lg border border-solid border-vsc-input-border bg-transparent px-3 text-[13px] text-foreground hover:bg-vsc-input-background disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        + New
+      </button>
+      <button
+        type="button"
+        aria-label="History"
+        data-testid="chat-header-history"
+        onClick={() => dispatch(toggleHistoryPanel())}
+        className="h-8 cursor-pointer rounded-lg border border-solid border-vsc-input-border bg-transparent px-3 text-[13px] text-description hover:bg-vsc-input-background hover:text-foreground"
+      >
+        History
+      </button>
+    </header>
+  );
+}
 
 function fallbackRender({ error, resetErrorBoundary }: any) {
   // Call resetErrorBoundary() to reset the error boundary and retry the render.
@@ -121,6 +188,7 @@ export function Chat() {
     (store) => store.config.config.ui?.showSessionTabs,
   );
   const isStreaming = useAppSelector((state) => state.session.isStreaming);
+  const desktop = isDesktopShell();
   const [stepsOpen] = useState<(boolean | undefined)[]>([]);
   const mainTextInputRef = useRef<HTMLInputElement>(null);
   const stepsDivRef = useRef<HTMLDivElement>(null);
@@ -339,7 +407,7 @@ export function Chat() {
         latestSummaryIndex !== -1 && index < latestSummaryIndex;
 
       if (message.role === "user") {
-        return (
+        const input = (
           <ContinueInputBox
             onEnter={(editorState, modifiers) =>
               sendInput(editorState, modifiers, index)
@@ -350,7 +418,15 @@ export function Chat() {
             contextItems={contextItems}
             appliedRules={appliedRules}
             inputId={message.id}
+            bubble={desktop}
           />
+        );
+        return desktop ? (
+          <div data-testid="user-bubble" className="ml-auto w-fit max-w-[80%]">
+            {input}
+          </div>
+        ) : (
+          input
         );
       }
 
@@ -434,46 +510,70 @@ export function Chat() {
         </div>
       );
     },
-    [sendInput, isLastUserInput, history, stepsOpen, isStreaming],
+    [sendInput, isLastUserInput, history, stepsOpen, isStreaming, desktop],
   );
 
   const showScrollbar = showChatScrollbar ?? window.innerHeight > 5000;
 
   return (
     <>
-      {showSessionTabs !== false && !isInEdit && <TabBar ref={tabsRef} />}
+      {desktop && !isInEdit && <DesktopChatHeader />}
+      {!desktop && showSessionTabs !== false && !isInEdit && (
+        <TabBar ref={tabsRef} />
+      )}
       {!isInEdit && <PlanPanel />}
-      {!isInEdit && <ChangesPanel />}
+      {!desktop && !isInEdit && <ChangesPanel />}
       {widget}
 
       <StepsDiv
         ref={stepsDivRef}
-        className={`pt-[8px] ${showScrollbar ? "thin-scrollbar" : "no-scrollbar"} ${history.length > 0 ? "min-h-0 flex-1 overflow-y-scroll" : "shrink-0"}`}
+        className={`pt-[8px] ${showScrollbar ? "thin-scrollbar" : "no-scrollbar"} ${desktop || history.length > 0 ? "min-h-0 flex-1 overflow-y-scroll" : "shrink-0"}`}
       >
         <DeprecationBanner dismissable={true} />
         {highlights}
-        {history
-          .filter((item) => item.message.role !== "system")
-          .map((item, index: number) => (
-            <div
-              key={item.message.id}
-              style={{
-                minHeight: index === history.length - 1 ? "200px" : 0,
-              }}
-            >
-              <ErrorBoundary
-                FallbackComponent={fallbackRender}
-                onReset={() => {
-                  dispatch(newSession());
-                }}
-              >
-                {renderChatHistoryItem(item, index)}
-              </ErrorBoundary>
-              {index === history.length - 1 && <InlineErrorMessage />}
-            </div>
-          ))}
+        {(() => {
+          const visible = history.filter(
+            (item) => item.message.role !== "system",
+          );
+          const last = visible[visible.length - 1];
+          // Design page 1: Edited card sits between tool rows and the
+          // final assistant reply, not below it.
+          const editedBeforeLast =
+            desktop &&
+            last?.message.role === "assistant" &&
+            !last.toolCallStates?.length;
+          return (
+            <>
+              {visible.map((item, index: number) => (
+                <div key={item.message.id}>
+                  {editedBeforeLast && index === visible.length - 1 && (
+                    <EditedFilesCard />
+                  )}
+                  <div
+                    style={{
+                      minHeight: index === history.length - 1 ? "200px" : 0,
+                    }}
+                  >
+                    <ErrorBoundary
+                      FallbackComponent={fallbackRender}
+                      onReset={() => {
+                        dispatch(newSession());
+                      }}
+                    >
+                      {renderChatHistoryItem(item, index)}
+                    </ErrorBoundary>
+                    {index === history.length - 1 && <InlineErrorMessage />}
+                  </div>
+                </div>
+              ))}
+              {desktop && history.length > 0 && !editedBeforeLast && (
+                <EditedFilesCard />
+              )}
+            </>
+          );
+        })()}
       </StepsDiv>
-      <div className={"relative shrink-0"}>
+      <div className="relative mx-auto w-full max-w-[808px] shrink-0">
         <SubagentPanel />
         <AgentActivityBar waitingForModel={!!pendingSend} />
         <ContinueInputBox

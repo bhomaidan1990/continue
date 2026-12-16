@@ -22,11 +22,11 @@ describe("File Path Protocol Matching", () => {
     expect(shouldApplyRule(ruleWithFileProtocol, relativePaths)).toBe(true);
   });
 
-  it("should match when directory name appears in the path", () => {
-    // Even with a more complex relative path, it should match as long as
-    // it contains the right directory structure
+  it("should not match when directory name only appears deeper in the path", () => {
+    // Sibling isolation: a same-named directory elsewhere in the path is
+    // not the rule's directory and must not leak the rule.
     const nestedPaths = ["src/components/nested-folder/example.py"];
-    expect(shouldApplyRule(ruleWithFileProtocol, nestedPaths)).toBe(true);
+    expect(shouldApplyRule(ruleWithFileProtocol, nestedPaths)).toBe(false);
   });
 
   it("should not match when directory name is not in the path", () => {

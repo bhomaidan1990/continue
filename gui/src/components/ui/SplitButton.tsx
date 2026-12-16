@@ -15,7 +15,8 @@ interface SplitButtonProps {
   onClick: () => void;
   options: SplitButtonOption[];
   optionsLabel: string;
-  variant: "primary" | "ghost";
+  variant: "primary" | "ghost" | "outline";
+  size?: "sm" | "md";
   testId?: string;
   menuTestId?: string;
 }
@@ -23,6 +24,8 @@ interface SplitButtonProps {
 const variants = {
   primary: "border-none bg-primary text-primary-foreground",
   ghost: "border-none bg-inherit text-description-muted hover:bg-input",
+  outline:
+    "border border-solid border-vsc-input-border bg-transparent text-foreground hover:brightness-125",
 };
 
 export function SplitButton({
@@ -31,6 +34,7 @@ export function SplitButton({
   options,
   optionsLabel,
   variant,
+  size = "sm",
   testId,
   menuTestId,
 }: SplitButtonProps) {
@@ -41,7 +45,9 @@ export function SplitButton({
         data-testid={testId}
         onClick={onClick}
         className={cn(
-          "flex cursor-pointer items-center rounded-l-md px-1.5 py-0.5 text-2xs font-medium hover:brightness-125",
+          size === "md"
+            ? "flex cursor-pointer items-center rounded-l-lg px-3 py-1.5 text-[13px] font-medium hover:brightness-125"
+            : "flex cursor-pointer items-center rounded-l-md px-1.5 py-0.5 text-2xs font-medium hover:brightness-125",
           variants[variant],
         )}
       >
@@ -51,7 +57,9 @@ export function SplitButton({
         data-testid={menuTestId}
         aria-label={optionsLabel}
         className={cn(
-          "flex cursor-pointer items-center rounded-r-md border-l border-solid border-black/20 px-1 hover:brightness-125",
+          size === "md"
+            ? "flex cursor-pointer items-center rounded-r-lg border-l border-solid border-black/20 px-1.5 hover:brightness-125"
+            : "flex cursor-pointer items-center rounded-r-md border-l border-solid border-black/20 px-1 hover:brightness-125",
           variants[variant],
         )}
       >

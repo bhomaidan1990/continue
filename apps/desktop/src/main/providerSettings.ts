@@ -54,6 +54,7 @@ export const providerKinds = new Set([
   "mistral",
   "deepseek",
   "groq",
+  "ollama",
 ]);
 
 export function providerSecretName(provider: { id: string }): string {
@@ -75,9 +76,23 @@ function normalizeApiBase(apiBase: string): string {
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new Error("Provider endpoint must be an http(s) URL");
   }
-  // Credentials/query/fragment must never land in settings or config.
-  url.username = "";
-  url.password = "";
+  if (url.username || url.password) {
+    throw new Error("Provider endpoint must not contain credentials");
+  }
+  const host = url.hostname;
+  const local =
+    ["localhost", "127.0.0.1", "::1", "[::1]"].includes(host) ||
+    host.endsWith(".local") ||
+    host.endsWith(".ts.net") ||
+    /^10\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host);
+  if (url.protocol === "http:" && !local) {
+    throw new Error(
+      "Remote provider endpoints must use https (keys would travel in plaintext)",
+    );
+  }
   url.search = "";
   url.hash = "";
   return url.toString().replace(/\/+$/, "");
@@ -105,8 +120,12 @@ export function saveProviderSettings(
   const models = input.models
     .map((m) => (typeof m === "string" ? m.trim() : ""))
     .filter(Boolean);
-  if (!models.length) {
+  const isOllama = input.provider === "ollama";
+  if (!models.length && !isOllama) {
     throw new Error("Add at least one model");
+  }
+  if (isOllama && !input.apiBase?.trim()) {
+    throw new Error("Enter the Ollama server address");
   }
   if (input.clearKey && input.apiKey?.trim()) {
     throw new Error("clearKey cannot be combined with a new API key");
@@ -138,7 +157,7 @@ export function saveProviderSettings(
   } else if (input.apiKey?.trim()) {
     // No plaintext fallback: keychain, or session-only with a
     // user-visible warning (persistence disabled).
-    const result = store.set(name, input.apiKey);
+    const result = store.set(name, input.apiKey.trim());
     provider.secretRef = result.secretRef;
     if (!result.persisted) {
       warning =
@@ -199,17 +218,39 @@ export function managedConfigYaml(
   providers: ProviderSettingsEntry[],
   store: SecretStore,
   managedConfigName: string,
+  ollamaUrl?: string,
 ): string {
+  const normalize = (url?: string) =>
+    url?.trim().replace(/\/+$/, "").toLowerCase();
+  // An added Ollama server pointing at the default address replaces the
+  // default AUTODETECT entry instead of duplicating every model.
+  const hasDefaultOllama = providers.some(
+    (provider) =>
+      provider.provider === "ollama" &&
+      normalize(provider.apiBase) === normalize(ollamaUrl),
+  );
   const lines = [
     `name: ${managedConfigName}`,
     "version: 1.0.0",
     "schema: v1",
     "models:",
-    "  - name: Ollama",
-    "    provider: ollama",
-    "    model: AUTODETECT",
+    ...(hasDefaultOllama
+      ? []
+      : ["  - name: Ollama", "    provider: ollama", "    model: AUTODETECT"]),
   ];
   for (const provider of providers) {
+    if (provider.provider === "ollama" && !provider.models.length) {
+      lines.push(
+        `  - name: ${JSON.stringify(`${provider.title} (${new URL(provider.apiBase!).host})`)}`,
+        "    provider: ollama",
+        "    model: AUTODETECT",
+        `    apiBase: ${JSON.stringify(provider.apiBase)}`,
+      );
+      if (store.hasKey(providerSecretName(provider))) {
+        lines.push(`    apiKey: ${secretRef(providerSecretName(provider))}`);
+      }
+      continue;
+    }
     for (const model of provider.models) {
       lines.push(
         `  - name: ${JSON.stringify(`${model} (${provider.title})`)}`,
