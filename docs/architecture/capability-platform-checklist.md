@@ -175,28 +175,28 @@
 
 ### P0.7 — Unified tool discovery and context integration
 
-- [x] **DONE** — Integrate built-in/config-dependent and connected MCP tool/server/resource snapshot metadata through P0.2/P0.5 public surfaces.
-  - Acceptance: stable identities and consistent metadata for connected tools/servers/resources; complete paginated resource/resource-template snapshots now flow through the merged P0.6 (#63) provider API.
+- [x] **DONE** — Integrate built-in/config-dependent and connected MCP tool/server/resource/resource-template metadata through P0.2/P0.5/P0.6 public surfaces.
+  - Acceptance: stable identities and consistent metadata for connected tools/servers/resources, including paginated adapter snapshots.
 - [x] **DONE** — Separate discovery from invocation.
   - Acceptance: discovery does not invoke tools, preprocessors, policy hooks, read resource contents, or bypass authorization.
 - [x] **DONE** — Preserve existing tool names and authorization/execution path.
   - Acceptance: existing `callTool`, permissions, terminal security, and specialized enforcement remain authoritative.
-- [x] **DONE** — Integrate Skills, scoped rules, Recipe suggestions, tools, MCP resource snapshots, and context-provider metadata into existing context/RAG.
+- [x] **DONE** — Integrate Skills, scoped rules, Recipe suggestions, tools, MCP resource/resource-template snapshots, and context-provider metadata into existing context/RAG.
   - Acceptance: existing loaders and retrieval/context providers remain in use; no parallel RAG subsystem.
-- [x] **DONE** — Implement progressive disclosure, per-item token budgets, provenance/redaction, availability filtering, and fresh capability discovery.
-  - Acceptance: summaries are bounded by the active model tokenizer, sources are traceable, unavailable capabilities are excluded, and no additional capability cache is retained. MCP resource metadata freshness follows the existing MCPContextProvider/config snapshot lifecycle.
+- [x] **DONE** — Implement progressive disclosure, per-item token budgets, provenance/redaction, availability filtering, and fresh discovery/invalidation.
+  - Acceptance: summaries are bounded by the active model tokenizer, sources/scope/identity are traceable, unavailable capabilities are excluded, and P0.6 `list_changed` snapshot updates are visible on the next discovery request.
 - [~] **IN PROGRESS** — Validate integration, filtering, provenance, ordering, budgets, non-invocation, default registration, and invalidation with focused and existing tests.
   - Acceptance: focused suites, relevant regression suites, formatting, and type checks pass on the final PR head.
 
 **Evidence / notes**
 
 - PR: [#64](https://github.com/bhomaidan1990/continue/pull/64) — draft; active claim [7761420240](https://github.com/bhomaidan1990/continue/pull/64#issuecomment-7761420240).
-- Branch: `agents/p0-07-tools-context`; single squashed implementation commit: `a6cf5e4140338274b73f76fa7e88234b958d2852` (parent `a1aba3ecea8335e734b41b5464317d56e57207f0`; rebased onto current `devel`).
-- Files: `core/context/capabilityContext.ts`, `core/context/capabilityContext.vitest.ts`, `core/context/providers/CapabilityContextProvider.ts`, `core/context/providers/CapabilityContextProvider.vitest.ts`, `core/context/providers/index.ts`, `core/config/loadContextProviders.ts`, `core/config/loadContextProviders.vitest.ts`, and `.github/workflows/pr-checks.yaml`.
-- Tests: focused Vitest coverage for P0.2 discovery integration, Skills/rules/Recipe/context-provider aggregation, built-in/custom/MCP tools, connected/disconnected MCP server/resource filtering, stable MCP identity, no resource reads/tool invocation, deterministic ordering, provenance/credential redaction, tokenizer budgets, default provider registration, and re-discovery.
+- Branch: `agents/p0-07-tools-context`; single squashed implementation commit: `c6188cb2004d725f3ff530c32cd8716062142011` (parent `a1aba3ecea8335e734b41b5464317d56e57207f0`).
+- Files: `core/context/capabilityContext.ts`, `core/context/capabilityContext.vitest.ts`, `core/context/providers/CapabilityContextProvider.ts`, `core/context/providers/CapabilityContextProvider.vitest.ts`, `core/context/providers/index.ts`, `core/config/loadContextProviders.ts`, `core/config/loadContextProviders.vitest.ts`, `.github/workflows/pr-checks.yaml`, and `docs/architecture/agent-workstreams/p0-07-tools-context.md`.
+- Tests: focused Vitest coverage for P0.2 discovery integration, Skills/rules/Recipe/context-provider aggregation, built-in/custom/MCP tools, connected/disconnected/disabled/invalid MCP filtering, paginated resources and templates, stable opaque resource identity, live adapter-snapshot invalidation, no resource reads/tool invocation, deterministic ordering, provenance/scope/credential redaction, tokenizer budgets, default provider registration, and re-discovery.
 - Local tests: not run; this session has no local repository checkout/runtime. Do not claim local validation.
-- CI: final-head runs [49739339699](https://github.com/bhomaidan1990/continue/actions/runs/49739339699) (Core checks/formatting/dependency audit) and [49739339705](https://github.com/bhomaidan1990/continue/actions/runs/49739339705) (desktop/package checks) are queued/running after rebase onto current `devel`; no final-head pass is claimed yet.
-- Dependencies: P0.2 (#59), P0.5 (#62), and P0.6 (#63) are merged. P0.7 consumes the merged paginated MCP resource/resource-template snapshot through the existing `MCPContextProvider` API and stable manager/adapter surfaces. No P0.5/P0.6-owned files were changed.
+- CI: runs triggered on final head `c6188cb2004d725f3ff530c32cd8716062142011`; status pending at checklist update. Record exact run URLs/outcomes after completion.
+- Dependencies: P0.2 (#59), P0.5 (#62), and P0.6 (#63) are all merged. P0.7 consumes the stable `McpServerAdapter` map and current paginated resource/resource-template snapshots; P0.6 `list_changed` refresh is observed on each discovery request. No remaining implementation dependency. No P0.5/P0.6-owned files were changed.
 
 ### P0.8 — End-to-end compatibility, documentation, and regression testing
 
