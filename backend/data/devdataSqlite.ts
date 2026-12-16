@@ -7,6 +7,8 @@ import { DatabaseConnection } from "../indexing/refreshIndex.js";
 
 import { getDevDataSqlitePath } from "../util/paths.js";
 
+import { assembleProviderUsage } from "./providerUsage.js";
+
 /* The Dev Data SQLITE table is only used for local tokens generated */
 export class DevDataSqliteDb {
   static db: DatabaseConnection | null = null;
@@ -70,6 +72,38 @@ export class DevDataSqliteDb {
         GROUP BY model`,
     );
     return result ?? [];
+  }
+
+  /**
+   * Providers dashboard usage: all-time totals/requests/last-used per
+   * provider+model plus the trailing 14 UTC days for the sparkline.
+   * Read-only aggregation over the existing tokens_generated table —
+   * no second store, nothing estimated.
+   */
+  public static async getProviderUsage() {
+    const db = await DevDataSqliteDb.get();
+    if (!db) {
+      return [];
+    }
+    const totals = await db.all(
+      `SELECT provider, model,
+              sum(tokens_prompt) as promptTokens,
+              sum(tokens_generated) as generatedTokens,
+              count(*) as requests,
+              max(timestamp) as lastUsedAt
+        FROM tokens_generated
+        GROUP BY provider, model
+        ORDER BY max(timestamp) DESC`,
+    );
+    const daily = await db.all(
+      `SELECT provider, model, date(timestamp) as day,
+              sum(tokens_prompt) as promptTokens,
+              sum(tokens_generated) as generatedTokens
+        FROM tokens_generated
+        WHERE date(timestamp) >= date('now', '-13 days')
+        GROUP BY provider, model, date(timestamp)`,
+    );
+    return assembleProviderUsage(totals ?? [], daily ?? []);
   }
 
   static async get() {
