@@ -131,24 +131,24 @@
 
 ### P0.5 — MCP compatibility audit and incremental adapter modernization
 
-- [ ] **IN PROGRESS** — Audit current MCP client, configuration, transports, SDK usage, and protocol negotiation.
+- [x] **COMPLETE** — Audit current MCP client, configuration, transports, SDK usage, and protocol negotiation.
   - Acceptance: supported and unsupported primitives/transports are recorded with source/test references.
-- [ ] **IN PROGRESS** — Introduce or clarify a narrow adapter around the existing MCP implementation.
+- [x] **COMPLETE** — Introduce or clarify a narrow adapter around the existing MCP implementation.
   - Acceptance: current implementation remains behind the adapter; behavior is unchanged by the adapter-only step.
-- [ ] **IN PROGRESS** — Preserve fingerprinting, workspace trust, disabled-server state, OAuth, secret resolution, and lifecycle behavior.
+- [x] **COMPLETE** — Preserve fingerprinting, workspace trust, disabled-server state, OAuth, secret resolution, and lifecycle behavior.
   - Acceptance: existing trust/auth regression tests pass; no security control is removed or weakened.
-- [ ] **IN PROGRESS** — Evaluate SDK v2 migration separately from feature work.
+- [x] **COMPLETE** — Evaluate SDK v2 migration separately from feature work.
   - Acceptance: written compatibility/risk decision exists; no speculative migration or unrelated dependency upgrade.
-- [ ] **IN PROGRESS** — Verify backward compatibility for supported MCP configuration formats.
+- [x] **COMPLETE** — Verify backward compatibility for supported MCP configuration formats.
   - Acceptance: existing configurations load with documented behavior.
 
 **Evidence / notes**
 
-- PR: [#62](https://github.com/bhomaidan1990/continue/pull/62) — claimed 7761000629, sole stream.
-- Commit: partial 1b7db0ede being rebased onto devel 22ddeccbf.
-- Files: core/context/mcp/{mcpAdapter.ts,ADAPTER.md,MCPConnection.ts,MCPManagerSingleton.ts} + callers/tests.
-- Tests / CI: pending rebase/review.
-- Notes: merge+COMPLETE only if critical review + CI pass.
+- PR: [#62](https://github.com/bhomaidan1990/continue/pull/62) — merged 136f14f6043222ce8e26416b0a4bc536f97e947c, branch deleted. Claim 7761000629, review 7761192737.
+- Commit: squashed essential 498e7b73dc914c2fec72386b6317e927596bd972 on devel 22ddeccbf.
+- Files: core/context/mcp/{mcpAdapter.ts,ADAPTER.md,MCPConnection.ts,MCPManagerSingleton.ts} + contract tests, callers (callTool/mcpSlashCommand/doLoadConfig/discovery/core), semver override, shell test alignment.
+- Tests / CI: MCP vitest 117 pass/2 skip, capabilities 25 pass, core tsc PASS; CI all PASS (validate, Formatting, Core checks, Dependency audit after semver ^7.8.6 override, Package linux+windows, version; release skipped).
+- Notes: COMPLETE/DONE. Gaps handed to #63/#64 in ADAPTER.md (pagination, notifications, OAuth refresh, protocol-version surfacing, SDK v2 dedicated PR).
 
 ### P0.6 — MCP feature completeness and security regression coverage
 
@@ -293,7 +293,7 @@ Do not start until P0 contracts are stable and there is a concrete product need.
 | P0.1 Audit                         | [#58](https://github.com/bhomaidan1990/continue/pull/58) | DONE               | Merged as `fff788e1c8804388a74f501305a40befb24dc91e`; formatting/security audit passed; Core checks were still running at merge by explicit owner decision |
 | P0.2 Capability metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | DONE               | Merged 6929a80b7; CI all PASS                                                                                                                              |
 | P0.3 Agent Skills                  | [#60](https://github.com/bhomaidan1990/continue/pull/60) | DONE               | Merged f60c7ffdd; CI all PASS                                                                                                                              |
-| P0.5 MCP adapter                   | [#62](https://github.com/bhomaidan1990/continue/pull/62) | IN PROGRESS        | Claimed 7761000629 (Muse f69b5a57, sole stream, owner-approved 2026-12-16); rebasing partial 1b7db0ede onto devel                                                                                                           |
+| P0.5 MCP adapter                   | [#62](https://github.com/bhomaidan1990/continue/pull/62) | DONE               | Merged 136f14f60; CI all PASS; claim 7761000629, review 7761192737                                                                                                           |
 | P0.6 MCP features/security         | [#63](https://github.com/bhomaidan1990/continue/pull/63) | IN PROGRESS        | ChatGPT session; claim 7761169115; trust/redaction tests + bounded pagination helper; adapter wiring coordinated with #62                                                                                                                            |
 | P0.7 Tools/context                 | [#64](https://github.com/bhomaidan1990/continue/pull/64) | IN PROGRESS        | ChatGPT implementation session; claim 7761420240; isolated context integration; MCP work gated on #62/#63                                                                                                                            |
 | P0.8 Integration/release gates     | [#65](https://github.com/bhomaidan1990/continue/pull/65) | NOT STARTED        | Released 7750031678; strategy only                                                                                                                         |
