@@ -185,19 +185,19 @@
   - Acceptance: existing loaders and retrieval/context providers remain in use; no parallel RAG subsystem.
 - [x] **DONE** — Implement progressive disclosure, per-item token budgets, provenance/redaction, availability filtering, and fresh discovery.
   - Acceptance: summaries are bounded by the active model tokenizer, sources are traceable, unavailable capabilities are excluded, and no stale capability snapshot is cached.
-- [~] **IN PROGRESS** — Add focused tests for integration, filtering, provenance, ordering, budgets, non-invocation, default registration, and invalidation.
-  - Acceptance: focused suites and required CI pass on the final PR head.
+- [~] **IN PROGRESS** — Validate focused tests, formatting, type checks, and required CI on the consolidated final PR head.
+  - Acceptance: all focused suites and required checks pass on the same final commit.
 
 **Evidence / notes**
 
 - PR: [#64](https://github.com/bhomaidan1990/continue/pull/64) — draft; active claim [7761420240](https://github.com/bhomaidan1990/continue/pull/64#issuecomment-7761420240).
-- Branch: `agents/p0-07-tools-context`; current implementation head at checklist update: `49d13bd7022d4b83a8264fc3306f0e76a94b7dfd`.
-- Key commits: initial integration `1bef8138c4c5a0421b5779cbd8278aaed5c5d147`; safe P0.2 integration `8f4281d0382585f22deb896824f1f704d120674e`; redaction/security hardening `28c321c7d8c1f148219aea01d2c02d2ae3b351f2`; stable MCP snapshot integration `f271078fd5ace59a092c5c043e1654150557525e`; final MCP type-safety/integration tests `49d13bd7022d4b83a8264fc3306f0e76a94b7dfd`.
+- Branch: `agents/p0-07-tools-context`; consolidated implementation commit: `720194b1d88cd378abe79e3d4abdf06142f5ae5d`.
+- Commit history: implementation and subsequent corrections were consolidated into the single commit above; no separate formatting-only commits remain on the PR branch.
 - Files: `core/context/capabilityContext.ts`, `core/context/capabilityContext.vitest.ts`, `core/context/providers/CapabilityContextProvider.ts`, `core/context/providers/CapabilityContextProvider.vitest.ts`, `core/context/providers/index.ts`, `core/config/loadContextProviders.ts`, `core/config/loadContextProviders.vitest.ts`, and `.github/workflows/pr-checks.yaml`.
-- Tests: focused Vitest suites cover P0.2 discovery integration, Skills/rules/Recipe/context-provider aggregation, built-in/custom/MCP tools, connected/disconnected MCP server/resource filtering, stable MCP identity, no resource reads/tool invocation, deterministic ordering, provenance/credential redaction, tokenizer budgets, default provider registration, and re-discovery.
+- Tests: the focused CI step explicitly runs the three P0.7 suites. On the earlier head `9e00a4128c472bf3498874e86ded169021925382`, Core type-check, retrieval tests, focused P0.7 tests, and existing config/LLM/terminal-security tests passed; that run's Formatting job failed, so it is not final validation evidence.
+- Final CI: [run 49737999419](https://github.com/bhomaidan1990/continue/actions/runs/49737999419) on commit `720194b1d88cd378abe79e3d4abdf06142f5ae5d` is in progress. Dependency security audit has passed; Core checks and Formatting are pending. Do not mark validation complete until this run finishes successfully.
 - Local tests: not run; this session has no local repository checkout/runtime. Do not claim local validation.
-- CI: checks for the final head `49d13bd7022d4b83a8264fc3306f0e76a94b7dfd` are pending; update this record with exact run URLs/outcomes after completion. Earlier runs are superseded and are not passing evidence.
-- Dependencies: P0.2 (#59) merged; P0.5 (#62) merged and publishes `McpServerAdapter` / `mcpTransportKind`; P0.6 (#63) remains open/draft. Current connected MCP snapshots are integrated through the stable P0.5/P0.2 surface; complete pagination-aware resource/resource-template discovery and additional trust regression coverage remain dependent on #63. No P0.5/P0.6-owned files were changed.
+- Dependencies: P0.2 (#59) merged; P0.5 (#62) merged and publishes the MCP adapter contract consumed through P0.2 discovery and existing MCP context-provider metadata. P0.6 (#63) remains open/draft; complete pagination-aware resource/resource-template discovery and additional trust regression coverage remain dependent on #63. No P0.5/P0.6-owned files were changed.
 
 ### P0.8 — End-to-end compatibility, documentation, and regression testing
 
