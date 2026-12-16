@@ -933,6 +933,13 @@ export interface IDE {
 
   captureScreenshot?(): Promise<Screenshot[]>;
 
+  /**
+   * Raw bytes of a file (e.g. an image), policy-checked like readFile.
+   * When maxBytes is given the implementation must reject larger files
+   * via stat before reading them into memory.
+   */
+  readFileBinary?(fileUri: string, maxBytes?: number): Promise<Uint8Array>;
+
   getGitRootPath(dir: string): Promise<string | undefined>;
 
   listDir(dir: string): Promise<[string, FileType][]>;

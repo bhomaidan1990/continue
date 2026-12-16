@@ -27,6 +27,7 @@ export enum BuiltInToolNames {
   ForgetFact = "forget_fact",
   SearchSessions = "search_sessions",
   TakeScreenshot = "take_screenshot",
+  ReadImage = "read_image",
 
   // excluded from allTools for now
   ViewRepoMap = "view_repo_map",

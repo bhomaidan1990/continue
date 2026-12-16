@@ -15,6 +15,7 @@ import {
   MagnifyingGlassIcon,
   MapIcon,
   PencilIcon,
+  PhotoIcon,
   TrashIcon,
   UserGroupIcon,
   XMarkIcon,
@@ -104,6 +105,7 @@ const toolCallIcons: Record<string, Icon> = {
   MagnifyingGlassIcon,
   MapIcon,
   PencilIcon,
+  PhotoIcon,
   TrashIcon,
   UserGroupIcon,
 };

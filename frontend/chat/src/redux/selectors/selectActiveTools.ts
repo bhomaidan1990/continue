@@ -63,7 +63,8 @@ export const selectActiveTools = createSelector(
           return false;
         }
         if (
-          tool.function.name === BuiltInToolNames.TakeScreenshot &&
+          (tool.function.name === BuiltInToolNames.TakeScreenshot ||
+            tool.function.name === BuiltInToolNames.ReadImage) &&
           !(
             chatModel &&
             modelSupportsImages(

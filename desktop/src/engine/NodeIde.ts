@@ -23,6 +23,7 @@ import {
 import {
   deleteAuthorized,
   listAuthorized,
+  readAuthorizedBytes,
   readAuthorizedText,
   statAuthorized,
   writeAuthorizedText,
@@ -111,6 +112,15 @@ export class NodeIde extends FileSystemIde {
     // (safeFs): narrows, does not eliminate, the check-then-open race.
     return this.withReadApproval(fileUri, () =>
       readAuthorizedText(this.fsPolicy, fileUri),
+    );
+  }
+
+  async readFileBinary(
+    fileUri: string,
+    maxBytes?: number,
+  ): Promise<Uint8Array> {
+    return this.withReadApproval(fileUri, () =>
+      readAuthorizedBytes(this.fsPolicy, fileUri, maxBytes),
     );
   }
 

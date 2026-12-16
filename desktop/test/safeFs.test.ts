@@ -24,6 +24,7 @@ import {
   deleteAuthorized,
   listAuthorized,
   openAuthorizedFile,
+  readAuthorizedBytes,
   readAuthorizedText,
   statAuthorized,
   writeAuthorizedText,
@@ -149,5 +150,15 @@ test("list and delete inside work; delete outside denied", async () => {
   await assert.rejects(
     deleteAuthorized(policy, "../outside/secret.txt"),
     WorkspaceFsPolicyError,
+  );
+});
+
+test("readAuthorizedBytes caps via stat before reading", async () => {
+  writeFileSync(path.join(ws, "src", "big.bin"), Buffer.alloc(1024));
+  const bytes = await readAuthorizedBytes(policy, "src/big.bin", 1024);
+  assert.equal(bytes.length, 1024);
+  await assert.rejects(
+    readAuthorizedBytes(policy, "src/big.bin", 100),
+    /over the 100-byte limit/,
   );
 });

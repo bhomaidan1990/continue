@@ -39,10 +39,11 @@ export function pickTitleModel(
 }
 
 export class ChatDescriber {
-  static maxTokens = 16; // Increased from 12 to meet GPT-5 minimum requirement
+  static maxTokens = 256; // Thinking models may spend tokens reasoning before the title
   static prompt: string | undefined =
     "Given the following... please reply with a title for the chat that is 3-4 words in length, all words used should be directly related to the content of the chat, avoid using verbs unless they are directly related to the content of the chat, no additional text or explanation, you don't need ending punctuation.\n\n";
   static messenger: IMessenger<ToCoreProtocol, FromCoreProtocol>;
+  private static loggedTitleFailure = false;
 
   static async describe(
     model: ILLM,
@@ -63,17 +64,29 @@ export class ChatDescriber {
     completionOptions.maxTokens = ChatDescriber.maxTokens;
     completionOptions.reasoning = false;
 
-    // Prompt the user's current LLM for the title
-    const titleResponse = await model.chat(
-      [
-        {
-          role: "user",
-          content: ChatDescriber.prompt + message,
-        },
-      ],
-      new AbortController().signal,
-      completionOptions,
-    );
+    // Prompt the user's current LLM for the title. A failed/empty title
+    // must never surface as a chat error.
+    let titleResponse;
+    try {
+      titleResponse = await model.chat(
+        [
+          {
+            role: "user",
+            content: ChatDescriber.prompt + message,
+          },
+        ],
+        new AbortController().signal,
+        completionOptions,
+      );
+    } catch (e) {
+      // Never surface as a chat error, but do not hide a permanently
+      // broken title model either: log once per process.
+      if (!ChatDescriber.loggedTitleFailure) {
+        ChatDescriber.loggedTitleFailure = true;
+        console.debug(`Chat title generation failed: ${e}`);
+      }
+      return undefined;
+    }
 
     // Set the title
     return removeQuotesAndEscapes(renderChatMessage(titleResponse));
