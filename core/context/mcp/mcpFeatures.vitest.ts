@@ -6,9 +6,11 @@ import {
   ListResourcesRequestSchema,
   ListResourceTemplatesRequestSchema,
   ListToolsRequestSchema,
+  type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import MCPConnection from "./MCPConnection";
+import { MCPManagerSingleton } from "./MCPManagerSingleton";
 import { collectMcpPages } from "./mcpPagination";
 
 /**
@@ -28,9 +30,10 @@ const tool = (name: string) => ({
 
 interface Harness {
   connection: MCPConnection;
+  manager: MCPManagerSingleton;
   server: Server;
   state: {
-    tools: ReturnType<typeof tool>[];
+    tools: Tool[];
     prompts: { name: string }[];
     resources: { uri: string; name: string }[];
     templates: { uriTemplate: string; name: string }[];
@@ -39,9 +42,11 @@ interface Harness {
   cleanup: () => Promise<void>;
 }
 
-async function connectHarness(): Promise<Harness> {
+async function connectHarness(
+  tools: Tool[] = [tool("alpha"), tool("beta")],
+): Promise<Harness> {
   const state: Harness["state"] = {
-    tools: [tool("alpha"), tool("beta")],
+    tools,
     prompts: [{ name: "greet" }],
     resources: [{ uri: "file:///a.txt", name: "a" }],
     templates: [{ uriTemplate: "file:///{name}", name: "files" }],
@@ -119,24 +124,35 @@ async function connectHarness(): Promise<Harness> {
     InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
 
-  const connection = new MCPConnection({
+  const manager = MCPManagerSingleton.getInstance();
+  const options = {
     id: "feature-test",
     name: "feature-test",
-    type: "stdio",
+    type: "stdio" as const,
     command: "unused",
     args: [],
     timeout: 5000,
+  };
+  vi.spyOn(
+    MCPConnection.prototype as any,
+    "constructStdioTransport",
+  ).mockResolvedValue(clientTransport);
+  await new Promise<void>((resolve) => {
+    manager.onConnectionsRefreshed = resolve;
+    manager.setConnections([options], false);
   });
-  (connection as any).constructStdioTransport = async () => clientTransport;
-  await connection.connectClient(false, new AbortController().signal);
+  manager.onConnectionsRefreshed = undefined;
+  const connection = manager.connections.get(options.id)!;
   expect(connection.status).toBe("connected");
 
   return {
     connection,
+    manager,
     server,
     state,
     cleanup: async () => {
-      await connection.disconnect();
+      manager.onConnectionsRefreshed = undefined;
+      await manager.shutdown();
       await server.close();
     },
   };
@@ -179,8 +195,12 @@ describe("MCP protocol features (P0.6)", () => {
     );
   });
 
-  it("refreshes cached tools on tools/list_changed and notifies listeners", async () => {
+  it("publishes same-count tool changes to the manager after refreshing", async () => {
     harness = await connectHarness();
+    const { manager, connection } = harness;
+    const refreshed = vi.fn(() => manager.getStatuses()[0].tools);
+    manager.onConnectionsRefreshed = refreshed;
+    manager.setConnections([connection.options], false);
     const kinds: string[] = [];
     const unsubscribe = harness.connection.onListChanged((kind) =>
       kinds.push(kind),
@@ -194,11 +214,137 @@ describe("MCP protocol features (P0.6)", () => {
       ]);
     });
     expect(kinds).toEqual(["tools"]);
+    expect(refreshed).toHaveBeenCalledTimes(1);
+    expect(refreshed).toHaveReturnedWith([tool("alpha"), tool("gamma")]);
     unsubscribe();
+  });
+
+  it("validates earlier pages and excludes tools requiring tasks", async () => {
+    harness = await connectHarness([
+      tool("alpha"),
+      {
+        ...tool("beta"),
+        execution: { taskSupport: "optional" },
+        outputSchema: {
+          type: "object",
+          properties: { count: { type: "number" } },
+          required: ["count"],
+        },
+      },
+      { ...tool("task"), execution: { taskSupport: "required" } },
+    ]);
+    const { connection, server } = harness;
+    expect(connection.tools.map((t) => t.name)).toEqual(["alpha", "beta"]);
+    await expect(connection.callTool("beta", {})).rejects.toThrow(
+      "did not return structured content",
+    );
+    const call = vi.fn(async () => ({
+      content: [],
+      structuredContent: { count: "bad" },
+    }));
+    server.setRequestHandler(CallToolRequestSchema, call);
+    await expect(connection.callTool("task", {})).rejects.toThrow(
+      "requires task-based execution",
+    );
+    expect(call).not.toHaveBeenCalled();
+    await expect(connection.callTool("beta", {})).rejects.toThrow(
+      "does not match",
+    );
+    server.setRequestHandler(CallToolRequestSchema, async () => ({
+      content: [],
+      structuredContent: { count: 1 },
+    }));
+    await expect(connection.callTool("beta", {})).resolves.toMatchObject({
+      structuredContent: { count: 1 },
+    });
+    server.setRequestHandler(CallToolRequestSchema, async () => ({
+      isError: true,
+      content: [],
+    }));
+    await expect(connection.callTool("beta", {})).resolves.toMatchObject({
+      isError: true,
+    });
+  });
+
+  it("keeps the last complete validator set until a refresh succeeds", async () => {
+    harness = await connectHarness([
+      tool("alpha"),
+      { ...tool("beta"), outputSchema: { type: "object" } },
+    ]);
+    const { connection, server, manager } = harness;
+    const refreshed = vi.fn();
+    manager.onConnectionsRefreshed = refreshed;
+    server.setRequestHandler(ListToolsRequestSchema, async () => ({
+      tools: [tool("beta")],
+      nextCursor: "loop",
+    }));
+    await server.sendToolListChanged();
+    await vi.waitFor(() =>
+      expect(connection.errors[0]).toContain("repeated cursor"),
+    );
+    expect(refreshed).not.toHaveBeenCalled();
+    await expect(connection.callTool("beta", {})).rejects.toThrow(
+      "did not return structured content",
+    );
+    server.setRequestHandler(ListToolsRequestSchema, async () => ({
+      tools: [tool("alpha"), tool("beta")],
+    }));
+    await server.sendToolListChanged();
+    await vi.waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1));
+    expect(connection.errors).toEqual([]);
+    await expect(connection.callTool("beta", {})).resolves.toHaveProperty(
+      "content",
+    );
+  });
+
+  it("does not reconnect or notify after disabling during a forced refresh", async () => {
+    harness = await connectHarness();
+    const { manager, connection } = harness;
+    const refreshed = vi.fn();
+    manager.onConnectionsRefreshed = refreshed;
+    const refresh = manager.refreshConnection(connection.options.id);
+    await connection.disconnect(true);
+    await refresh;
+    expect(refreshed).not.toHaveBeenCalled();
+    expect(connection.status).toBe("disabled");
+    expect(connection.tools).toEqual([]);
+  });
+
+  it("cancels a pending list refresh before transport close completes", async () => {
+    harness = await connectHarness();
+    const { manager, connection, server } = harness;
+    const refreshed = vi.fn();
+    manager.onConnectionsRefreshed = refreshed;
+    const started = Promise.withResolvers<AbortSignal>();
+    const finish = Promise.withResolvers<void>();
+    server.setRequestHandler(ListToolsRequestSchema, async (_, extra) => {
+      started.resolve(extra.signal);
+      await finish.promise;
+      return { tools: [tool("stale")] };
+    });
+    await server.sendToolListChanged();
+    const signal = await started.promise;
+    const close = vi
+      .spyOn(InMemoryTransport.prototype, "close")
+      .mockReturnValue(finish.promise);
+    const disconnect = connection.disconnect(true);
+    try {
+      await vi.waitFor(() => expect(signal.aborted).toBe(true));
+    } finally {
+      finish.resolve();
+      await disconnect;
+      close.mockRestore();
+    }
+    expect(refreshed).not.toHaveBeenCalled();
+    expect(connection.errors).toEqual([]);
+    expect(connection.tools).toEqual([]);
+    expect(connection.status).toBe("disabled");
   });
 
   it("refreshes prompts and resources/templates on list_changed", async () => {
     harness = await connectHarness();
+    const refreshed = vi.fn();
+    harness.manager.onConnectionsRefreshed = refreshed;
     harness.state.prompts = [{ name: "farewell" }];
     harness.state.resources = [{ uri: "file:///b.txt", name: "b" }];
     harness.state.templates = [
@@ -217,6 +363,23 @@ describe("MCP protocol features (P0.6)", () => {
         harness!.connection.resourceTemplates.map((t) => t.uriTemplate),
       ).toEqual(["https://example.com/{id}"]);
     });
+    expect(refreshed).toHaveBeenCalledTimes(2);
+  });
+
+  it("publishes refreshed resources if the template list fails", async () => {
+    harness = await connectHarness();
+    const { connection, manager, server, state } = harness;
+    const refreshed = vi.fn();
+    manager.onConnectionsRefreshed = refreshed;
+    state.resources = [{ uri: "file:///b.txt", name: "b" }];
+    server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => {
+      throw new Error("template failure");
+    });
+    await server.sendResourceListChanged();
+    await vi.waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1));
+    expect(connection.resources).toEqual(state.resources);
+    expect(connection.resourceTemplates).toEqual(state.templates);
+    expect(connection.errors[0]).toContain("template failure");
   });
 
   it("tracks resources/updated and notifies listeners", async () => {

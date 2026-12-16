@@ -19,7 +19,7 @@ import {
 } from "core/tools/constants";
 import { convertToolCallStatesToSystemCallsAndOutput } from "core/tools/systemMessageTools/convertSystemTools";
 import { SystemMessageToolsFramework } from "core/tools/systemMessageTools/types";
-import { findLast, findLastIndex } from "core/util/findLast";
+import { findLast } from "core/util/findLast";
 import {
   normalizeToMessageParts,
   renderContextItems,
@@ -62,6 +62,7 @@ export function constructMessages(
   const historyCopy = [...filteredHistory];
 
   const msgs: MessageWithContextItems[] = [];
+  let lastUserMsgIndex = 0;
   let appliedRuleIndex = -1;
   let index = -1;
   for (const item of historyCopy) {
@@ -77,6 +78,7 @@ export function constructMessages(
 
     if (item.message.role === "user") {
       appliedRuleIndex = index;
+      lastUserMsgIndex = msgs.length;
       // Gather context items for user messages
       let content = normalizeToMessageParts(item.message);
 
@@ -117,7 +119,7 @@ export function constructMessages(
         });
         msgs.push({
           message: userMessage,
-          ctxItems: [],
+          ctxItems: item.toolCallStates.flatMap(toolCallStateToContextItems),
         });
         continue;
       }
@@ -205,10 +207,6 @@ export function constructMessages(
   )?.message as UserChatMessage | ToolResultChatMessage;
 
   // Some rules apply to all context items since the last user message, inclusiv
-  const lastUserMsgIndex = findLastIndex(
-    msgs,
-    (item) => item.message.role === "user",
-  );
   const itemsBackToLastUserMessage = msgs
     .slice(lastUserMsgIndex, msgs.length)
     .filter(

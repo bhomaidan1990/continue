@@ -1,4 +1,5 @@
 import {
+  ConfigValidationError,
   DataDestination,
   ModelRole,
   PromptTemplates,
@@ -871,6 +872,8 @@ export type FileStatsMap = {
   [path: string]: FileStats;
 };
 
+export type SkillFs = Pick<IDE, "listDir" | "readFile" | "fileExists">;
+
 export interface IDE {
   getIdeInfo(): Promise<IdeInfo>;
 
@@ -898,6 +901,8 @@ export interface IDE {
   getAvailableThreads(): Promise<Thread[]>;
 
   getWorkspaceDirs(): Promise<string[]>;
+
+  readonly userSkillFs?: SkillFs;
 
   fileExists(fileUri: string): Promise<boolean>;
 
@@ -1311,6 +1316,7 @@ interface ToolChoice {
 }
 
 export interface ConfigDependentToolParams {
+  configErrors?: ConfigValidationError[];
   rules: RuleWithSource[];
   enableExperimentalTools: boolean;
   enableSubagents?: boolean;
@@ -2185,6 +2191,7 @@ export interface RuleMetadata {
   scopeDirectory?: string;
   /** Workspace root URI containing scopeDirectory, for multi-root isolation. */
   scopeWorkspaceDirectory?: string;
+  scopeRequiresAbsolutePath?: boolean;
 }
 export interface RuleWithSource extends RuleMetadata {
   rule: string;

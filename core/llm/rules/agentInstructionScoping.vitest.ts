@@ -63,6 +63,37 @@ describe("AGENTS.md scoped rule resolution", () => {
     expect(applicable.map((r) => r.name)).toEqual(["root", "nested"]);
   });
 
+  it("toggles same-name scoped instructions independently with legacy fallback", () => {
+    const other = { ...otherRoot, name: root.name };
+    const targets = [ctx("file:///ws-a/a.ts"), ctx("file:///ws-b/b.ts")];
+    expect(
+      getApplicableRules(undefined, [root, other], targets, {
+        root: "off",
+        [other.sourceFile!]: "on",
+      }),
+    ).toEqual([other]);
+  });
+
+  it("keeps Continue rule order and relative glob matching with a structured target", () => {
+    const first: RuleWithSource = {
+      source: "rules-block",
+      sourceFile: "file:///ws-a/.continue/rules/z.md",
+      rule: "first",
+      globs: "src/**/*.ts",
+    };
+    const second = {
+      ...first,
+      sourceFile: "file:///ws-a/.continue/rules/a.md",
+      rule: "second",
+    };
+    const applicable = getApplicableRules(
+      { role: "user", content: "```ts src/file.ts\nx\n```" },
+      [nested, first, otherRoot, second, root],
+      [ctx("file:///ws-a/src/file.ts")],
+    );
+    expect(applicable).toEqual([first, second, root, nested]);
+  });
+
   it("scoped rules do not apply with no target; single-root always-apply does", () => {
     expect(getApplicableRules(undefined, [nested], [])).toHaveLength(0);
     const singleRoot = agentRule(

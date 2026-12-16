@@ -1,4 +1,5 @@
 import { Console } from "node:console";
+import { watch } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -83,6 +84,9 @@ async function startEngine(workspaceDir: string) {
   // engine spawns fall back to the global Continue dir (still never
   // inside the workspace) and the path-derived workspace id.
   const workspacePath = resolve(workspaceDir);
+  void watchCapabilities(workspacePath, core, ide).catch((error) =>
+    console.warn("Workspace capability watcher stopped", error.code),
+  );
   const applyHandlers = registerApplyHandlers(messenger as any, core, ide, {
     workspaceId: messenger.workspaceId ?? workspaceIdForPath(workspacePath),
     workspacePath,
@@ -121,4 +125,34 @@ async function startEngine(workspaceDir: string) {
   await applyHandlers.emitPending().catch((error: Error) => {
     console.error(`Restoring pending edits failed: ${error.message}`);
   });
+}
+
+async function watchCapabilities(
+  workspace: string,
+  core: import("core/core").Core,
+  ide: import("core").IDE,
+) {
+  const { isCapabilityFile } = await import("core/config/loadLocalAssistants");
+  const { defaultIgnoreDir } = await import("core/indexing/ignore");
+  for await (const { filename } of watch(workspace, {
+    recursive: true,
+    persistent: false,
+  })) {
+    if (!filename) continue;
+    const uri = pathToFileURL(join(workspace, filename)).href;
+    if (
+      !isCapabilityFile(uri) ||
+      defaultIgnoreDir.ignores(filename.replaceAll("\\", "/"))
+    ) {
+      continue;
+    }
+    try {
+      const exists = await ide.fileExists(uri);
+      await core.invoke(exists ? "files/changed" : "files/deleted", {
+        uris: [uri],
+      });
+    } catch {
+      console.warn("Failed to refresh workspace capabilities");
+    }
+  }
 }

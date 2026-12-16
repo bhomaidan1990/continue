@@ -292,6 +292,7 @@ export default async function doLoadConfig(options: {
 
   newConfig.tools.push(
     ...(await getConfigDependentToolDefinitions({
+      configErrors: errors,
       rules: newConfig.rules,
       enableExperimentalTools:
         newConfig.experimental?.enableExperimentalTools ?? false,
@@ -323,7 +324,7 @@ export default async function doLoadConfig(options: {
 
   const ruleCounts: Record<string, number> = {};
   newConfig.rules.forEach((rule) => {
-    if (rule.name) {
+    if (rule.name && !rule.scopeDirectory) {
       if (ruleCounts[rule.name]) {
         ruleCounts[rule.name] = ruleCounts[rule.name] + 1;
       } else {

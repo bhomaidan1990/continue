@@ -99,6 +99,12 @@ jobs:
           DESKTOP_VERSION: ${{ needs.version.outputs.new_version }}
         run: node scripts/build-desktop.mjs --ci --dist
 
+      - name: Smoke test packaged capability discovery
+        if: runner.os == 'Linux'
+        env:
+          TEST_DESKTOP_EXECUTABLE: ${{ github.workspace }}/apps/desktop/dist/linux-unpacked/continue-desktop
+        run: node --test --test-name-pattern='engine refreshes capabilities' apps/desktop/test/engine.test.mjs
+
       - name: Upload package
         uses: actions/upload-artifact@v7
         with:

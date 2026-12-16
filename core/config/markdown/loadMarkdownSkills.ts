@@ -1,7 +1,7 @@
 import * as os from "os";
 
 import { ConfigValidationError, parseMarkdownRule } from "../yaml-schema";
-import type { FileType, IDE, Skill } from "../..";
+import type { FileType, IDE, Skill, SkillFs } from "../..";
 import { localPathToUri } from "../../util/pathToUri";
 import { getGlobalFolderWithName } from "../../util/paths";
 import {
@@ -59,7 +59,7 @@ export interface LoadMarkdownSkillsOptions {
    * (content is "" and files is []); full instructions and the resource
    * listing are loaded on demand by a default call. Defaults to true.
    */
-  includeContent?: boolean;
+  includeContent?: boolean | { skillName: string };
 }
 
 export function getSkillDiscoveryDirs(
@@ -109,8 +109,12 @@ function isDirectory(type: FileType): boolean {
   return (type & FILE_TYPE_DIRECTORY) !== 0;
 }
 
+function getSkillFs(ide: IDE, scope: Skill["scope"]): SkillFs {
+  return scope === "user" ? (ide.userSkillFs ?? ide) : ide;
+}
+
 async function listDirSorted(
-  ide: IDE,
+  ide: SkillFs,
   uri: string,
 ): Promise<[string, FileType][]> {
   const entries = await ide.listDir(uri);
@@ -118,7 +122,11 @@ async function listDirSorted(
 }
 
 /** Collect skill directories (containing SKILL.md) under a skills root. */
-async function collectSkillDirs(ide: IDE, rootUri: string): Promise<string[]> {
+async function collectSkillDirs(
+  ide: SkillFs,
+  rootUri: string,
+  errors: ConfigValidationError[],
+): Promise<string[]> {
   if (!(await ide.fileExists(rootUri))) {
     return [];
   }
@@ -132,6 +140,12 @@ async function collectSkillDirs(ide: IDE, rootUri: string): Promise<string[]> {
     if (hasSkillFile && depth > 0) {
       skillDirs.push(dirUri);
       return; // nested SKILL.md files are resources, not separate skills
+    }
+    if (hasSkillFile) {
+      errors.push({
+        fatal: false,
+        message: `Unsupported skill at ${joinPathsToUri(rootUri, SKILL_FILE)}: move it into a subdirectory matching its frontmatter name (<name>/SKILL.md)`,
+      });
     }
     if (depth >= MAX_DISCOVERY_DEPTH) {
       return;
@@ -153,7 +167,7 @@ async function collectSkillDirs(ide: IDE, rootUri: string): Promise<string[]> {
  * directory through a link.
  */
 async function collectResourceFiles(
-  ide: IDE,
+  ide: SkillFs,
   skillDirUri: string,
 ): Promise<{ files: string[]; truncated: boolean }> {
   const files: string[] = [];
@@ -388,7 +402,7 @@ export async function readSkillResource(
       `Skill resource "${relativePath}" is not a file inside skill "${skill.name}"`,
     );
   }
-  return ide.readFile(uri);
+  return getSkillFs(ide, skill.scope).readFile(uri);
 }
 
 /** Skill-relative paths of a skill's listed resources (for display). */
@@ -409,7 +423,7 @@ export async function loadMarkdownSkills(
 ): Promise<{ skills: Skill[]; errors: ConfigValidationError[] }> {
   const errors: ConfigValidationError[] = [];
   const skills: Skill[] = [];
-  const includeContent = options.includeContent ?? true;
+  const contentSelection = options.includeContent ?? true;
 
   try {
     const workspaceDirs = await ide.getWorkspaceDirs();
@@ -422,9 +436,10 @@ export async function loadMarkdownSkills(
 
     const byName = new Map<string, Skill>();
     for (const { uri: rootUri, scope } of discoveryDirs) {
+      const fs = getSkillFs(ide, scope);
       let skillDirs: string[];
       try {
-        skillDirs = await collectSkillDirs(ide, rootUri);
+        skillDirs = await collectSkillDirs(fs, rootUri, errors);
       } catch (error) {
         errors.push({
           fatal: false,
@@ -436,7 +451,7 @@ export async function loadMarkdownSkills(
       for (const skillDirUri of skillDirs) {
         const fileUri = joinPathsToUri(skillDirUri, SKILL_FILE);
         try {
-          const content = await ide.readFile(fileUri);
+          const content = await fs.readFile(fileUri);
           const { frontmatter, markdown } = parseMarkdownRule(content);
           const parsed = parseSkillFrontmatter(
             frontmatter,
@@ -452,9 +467,13 @@ export async function loadMarkdownSkills(
             continue;
           }
 
+          const includeContent =
+            typeof contentSelection === "boolean"
+              ? contentSelection
+              : contentSelection.skillName === parsed.name;
           let files: string[] = [];
           if (includeContent) {
-            const resources = await collectResourceFiles(ide, skillDirUri);
+            const resources = await collectResourceFiles(fs, skillDirUri);
             files = resources.files;
             if (resources.truncated) {
               errors.push({

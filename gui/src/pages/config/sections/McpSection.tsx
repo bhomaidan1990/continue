@@ -337,24 +337,11 @@ export function McpSection() {
     [ideMessenger],
   );
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
   // Connection state changes arrive as config updates; re-list so health,
   // tools and stderr stay current after add/enable/restart.
-  const statusesKey = (configStatuses ?? [])
-    .map((s) => `${s.id}:${s.status}:${s.tools.length}`)
-    .join("|");
-  const firstStatuses = useRef(true);
   useEffect(() => {
-    if (firstStatuses.current) {
-      firstStatuses.current = false;
-      return;
-    }
     void refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusesKey]);
+  }, [refresh, configStatuses]);
 
   const run = async (
     label: string,
