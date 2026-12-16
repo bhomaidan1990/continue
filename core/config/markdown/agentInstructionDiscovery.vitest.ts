@@ -94,6 +94,22 @@ describe("agent instruction discovery", () => {
       "root B\n\nnested B",
     );
     expect(prompt("file:///ws-a/src/.env")).toBe(`root A\n\n${body}`);
+    expect(prompt("src/components/a.ts")).toBe("");
+  });
+
+  it("does not guess a root when only one workspace has instructions", async () => {
+    delete files["file:///ws-b/CLAUDE.md"];
+    delete files["file:///ws-b/src/AGENTS.md"];
+    const roots = await loadMarkdownRules(mockIde);
+    await cache.refresh(mockIde);
+    const prompt = (value: string) =>
+      getSystemMessageWithRules({
+        availableRules: [...cache.rules, ...roots.rules],
+        userMessage: undefined,
+        contextItems: [{ uri: { type: "file", value }, content: "" }],
+      }).systemMessage;
+    expect(prompt("src/a.ts")).toBe("");
+    expect(prompt("file:///ws-a/src/a.ts")).toBe("root A\n\nnested src");
   });
 
   it("cache update/remove handles create, precedence, delete (rename)", async () => {

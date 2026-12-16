@@ -63,16 +63,6 @@ describe("AGENTS.md scoped rule resolution", () => {
     expect(applicable.map((r) => r.name)).toEqual(["root", "nested"]);
   });
 
-  it("does not guess between workspace roots for a bare relative target", () => {
-    expect(
-      getApplicableRules(
-        undefined,
-        [root, nested, otherRoot],
-        [ctx("src/a.ts")],
-      ),
-    ).toEqual([]);
-  });
-
   it("toggles same-name scoped instructions independently with legacy fallback", () => {
     const other = { ...otherRoot, name: root.name };
     const targets = [ctx("file:///ws-a/a.ts"), ctx("file:///ws-b/b.ts")];

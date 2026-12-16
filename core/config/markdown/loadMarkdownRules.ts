@@ -52,6 +52,7 @@ export async function loadMarkdownRules(ide: IDE): Promise<{
           alwaysApply: workspaceDirs.length === 1,
           scopeDirectory: workspaceDir,
           scopeWorkspaceDirectory: workspaceDir,
+          scopeRequiresAbsolutePath: workspaceDirs.length > 1,
         });
         break; // Highest-precedence agent file in this workspace root
       } catch (e) {

@@ -277,12 +277,14 @@ export const shouldApplyRule = (
     if (filePaths.length === 0) {
       return rule.alwaysApply === true;
     }
-    const filesInScope = filePaths.filter((filePath) =>
-      isFileInDirectory(
-        filePath,
-        rule.scopeDirectory!,
-        rule.scopeWorkspaceDirectory,
-      ),
+    const filesInScope = filePaths.filter(
+      (filePath) =>
+        (!rule.scopeRequiresAbsolutePath || isAbsolutePath(filePath)) &&
+        isFileInDirectory(
+          filePath,
+          rule.scopeDirectory!,
+          rule.scopeWorkspaceDirectory,
+        ),
     );
     if (filesInScope.length === 0) {
       return false;
@@ -370,14 +372,9 @@ export const getApplicableRules = (
 
   // Combine file paths from both sources
   const allFilePaths = [...filePathsFromMessage, ...filePathsFromContextItems];
-  const targets = filePathsFromContextItems.length
+  const scopedFilePaths = filePathsFromContextItems.length
     ? filePathsFromContextItems
     : filePathsFromMessage;
-  const roots = new Set(
-    rules.map((rule) => rule.scopeWorkspaceDirectory).filter(Boolean),
-  );
-  const scopedFilePaths =
-    roots.size > 1 ? targets.filter(isAbsolutePath) : targets;
 
   // Create a map of file paths to their contents for pattern matching
   const fileContents: Record<string, string> = {};

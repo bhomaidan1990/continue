@@ -52,6 +52,7 @@ async function readCodebaseRule(
     ...(!inContinue && {
       scopeDirectory: parentDirUri(uri),
       scopeWorkspaceDirectory: foundInDir,
+      ...(workspaceDirs.length > 1 && { scopeRequiresAbsolutePath: true }),
     }),
   };
 }

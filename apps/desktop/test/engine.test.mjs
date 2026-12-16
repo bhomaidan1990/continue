@@ -74,12 +74,17 @@ class EngineClient {
     this.buffer = "";
     this.stderr = "";
     this.exit = undefined;
+    const executable = process.env.TEST_DESKTOP_EXECUTABLE;
+    const appRoot = executable
+      ? join(dirname(executable), "resources", "app.asar")
+      : appDir;
     this.child = spawn(
-      process.execPath,
-      [join(appDir, "out", "engine.cjs"), workspace],
+      executable ?? process.execPath,
+      [join(appRoot, "out", "engine.cjs"), workspace],
       {
         env: {
           ...process.env,
+          ...(executable && { ELECTRON_RUN_AS_NODE: "1" }),
           HOME: dirname(globalDir),
           USERPROFILE: dirname(globalDir),
           CONTINUE_GLOBAL_DIR: globalDir,

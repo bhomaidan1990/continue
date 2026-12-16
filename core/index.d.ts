@@ -2191,6 +2191,7 @@ export interface RuleMetadata {
   scopeDirectory?: string;
   /** Workspace root URI containing scopeDirectory, for multi-root isolation. */
   scopeWorkspaceDirectory?: string;
+  scopeRequiresAbsolutePath?: boolean;
 }
 export interface RuleWithSource extends RuleMetadata {
   rule: string;

@@ -80,7 +80,7 @@ jobs:
           npm run vitest -- config/markdown llm/rules recipes/ context/mcp
       - name: GUI rule and tool integration tests
         working-directory: gui
-        run: npm test -- constructMessages toolPolicies
+        run: npm test -- constructMessages toolPolicies SubmenuContextProviders
       - name: Config schema, LLM adapter and terminal security tests
         working-directory: core
         run: |

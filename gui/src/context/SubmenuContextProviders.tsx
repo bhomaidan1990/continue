@@ -142,7 +142,7 @@ export const SubmenuContextProvidersProvider = ({
 }) => {
   const ideMessenger = useContext(IdeMessengerContext);
   const submenuContextProviders = useAppSelector(selectSubmenuContextProviders);
-  const lastProviders = useRef(submenuContextProviders);
+  const lastProviders = useRef<ContextProviderDescription[]>([]);
   const toolSettings = useAppSelector((state) => state.ui.toolSettings);
   const toolGroupSettings = useAppSelector(
     (state) => state.ui.toolGroupSettings,
@@ -630,8 +630,22 @@ export const SubmenuContextProvidersProvider = ({
 
   // Reload all submenu items on the initial config load
   useEffect(() => {
-    if (!submenuContextProviders.length) {
-      return;
+    const removed = lastProviders.current.filter(
+      ({ title }) => !submenuContextProviders.some((p) => p.title === title),
+    );
+    if (removed.length) {
+      for (const { title } of removed) {
+        abortControllers.get(title)?.abort();
+        abortControllers.delete(title);
+        providersLoading.delete(title);
+      }
+      const prune = <T,>(items: Record<string, T>) => {
+        const next = { ...items };
+        for (const { title } of removed) delete next[title];
+        return next;
+      };
+      setMinisearches(prune);
+      setFallbackResults(prune);
     }
     // Refresh submenu items when new titles detected
     const newTitles = submenuContextProviders
@@ -644,7 +658,12 @@ export const SubmenuContextProvidersProvider = ({
       void loadSubmenuItems(newTitles);
     }
     lastProviders.current = submenuContextProviders;
-  }, [loadSubmenuItems, submenuContextProviders]);
+  }, [
+    loadSubmenuItems,
+    submenuContextProviders,
+    abortControllers,
+    providersLoading,
+  ]);
 
   return (
     <SubmenuContextProvidersContext.Provider
