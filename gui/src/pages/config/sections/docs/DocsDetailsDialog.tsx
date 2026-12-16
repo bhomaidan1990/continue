@@ -1,4 +1,4 @@
-import { DocsIndexingDetails } from "core";
+import { DocsIndexingDetails } from "@continuedev/shared";
 import { useCallback, useContext, useEffect, useState } from "react";
 import { useDispatch } from "react-redux";
 import { Tooltip } from "react-tooltip";

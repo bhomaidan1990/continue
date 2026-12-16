@@ -2,7 +2,7 @@ import {
   LLMInteractionStartChat,
   LLMInteractionStartComplete,
   LLMInteractionStartFim,
-} from "core";
+} from "@continuedev/shared";
 import Expander from "./Expander";
 import Message from "./Message";
 

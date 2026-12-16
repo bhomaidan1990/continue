@@ -2,7 +2,7 @@ import {
   LLMInteractionCancel,
   LLMInteractionError,
   LLMInteractionSuccess,
-} from "core";
+} from "@continuedev/shared";
 import Expander from "./Expander";
 import Message from "./Message";
 

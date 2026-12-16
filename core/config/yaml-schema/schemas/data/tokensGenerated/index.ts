@@ -1,9 +1,1 @@
-import { z } from "zod";
-import { baseDevDataAllSchema } from "../base.js";
-
-export const tokensGeneratedEventAllSchema = baseDevDataAllSchema.extend({
-  model: z.string(),
-  provider: z.string(),
-  promptTokens: z.number(),
-  generatedTokens: z.number(),
-});
+export * from "@continuedev/shared/config/yaml-schema/schemas/data/tokensGenerated/index";

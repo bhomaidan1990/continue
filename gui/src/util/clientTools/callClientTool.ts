@@ -1,6 +1,9 @@
-import { ContextItem, ToolCallState } from "core";
-import { BuiltInToolNames } from "core/tools/builtIn";
-import { ContinueError, ContinueErrorReason } from "core/util/errors";
+import { ContextItem, ToolCallState } from "@continuedev/shared";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
+import {
+  ContinueError,
+  ContinueErrorReason,
+} from "@continuedev/shared/util/errors";
 import { IIdeMessenger } from "../../context/IdeMessenger";
 import { AppThunkDispatch, RootState } from "../../redux/store";
 import { editToolImpl } from "./editImpl";

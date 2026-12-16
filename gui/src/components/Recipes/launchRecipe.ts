@@ -1,6 +1,9 @@
 import { JSONContent } from "@tiptap/core";
-import { BrowserSerializedContinueConfig, ModelDescription } from "core";
-import type { RecipeLaunchPlan } from "core/recipes/types";
+import {
+  BrowserSerializedContinueConfig,
+  ModelDescription,
+} from "@continuedev/shared";
+import type { RecipeLaunchPlan } from "@continuedev/shared/recipes/types";
 import { updateConfig } from "../../redux/slices/configSlice";
 import { selectSelectedProfile } from "../../redux/slices/profilesSlice";
 import { setMode } from "../../redux/slices/sessionSlice";

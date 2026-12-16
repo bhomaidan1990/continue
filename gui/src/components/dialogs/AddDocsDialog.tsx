@@ -1,5 +1,5 @@
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
-import { IndexingStatus, SiteIndexingConfig } from "core";
+import { IndexingStatus, SiteIndexingConfig } from "@continuedev/shared";
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
 import { Input, SecondaryButton } from "..";

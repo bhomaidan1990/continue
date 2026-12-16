@@ -1,5 +1,6 @@
 import { slugifyRecipeName } from "./renderRecipe";
 import { Recipe, RecipeMode } from "./types";
+import type { SessionLike } from "@continuedev/shared/contracts/history";
 
 /**
  * Convert a chat session into a recipe: the first user message becomes the
@@ -9,14 +10,7 @@ import { Recipe, RecipeMode } from "./types";
  * Design adapted from aaif-goose/goose (Apache-2.0) session-to-recipe.
  */
 
-export interface SessionLike {
-  title?: string;
-  mode?: string;
-  chatModelTitle?: string | null;
-  history: Array<{
-    message: { role: string; content: unknown };
-  }>;
-}
+export type { SessionLike };
 
 function textOf(content: unknown): string {
   if (typeof content === "string") {

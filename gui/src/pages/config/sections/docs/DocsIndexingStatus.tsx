@@ -1,10 +1,10 @@
-import { ConfigYaml } from "core/config/yaml-schema/browser";
+import { ConfigYaml } from "@continuedev/shared/config/yaml-schema/browser";
 import {
   ArrowPathIcon,
   PencilIcon,
   StopIcon,
 } from "@heroicons/react/24/outline";
-import { SiteIndexingConfig } from "core";
+import { SiteIndexingConfig } from "@continuedev/shared";
 import { useContext, useEffect, useMemo, useState } from "react";
 import ConfirmationDialog from "../../../../components/dialogs/ConfirmationDialog";
 import { ToolTip } from "../../../../components/gui/Tooltip";

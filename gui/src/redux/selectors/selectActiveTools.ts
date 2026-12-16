@@ -1,6 +1,6 @@
 import { createSelector } from "@reduxjs/toolkit";
-import { Tool } from "core";
-import { BuiltInToolNames } from "core/tools/builtIn";
+import { Tool } from "@continuedev/shared";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { DEFAULT_TOOL_SETTING } from "../slices/uiSlice";
 import { RootState } from "../store";
 

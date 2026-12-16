@@ -1,6 +1,6 @@
-import { ModelRole } from "core/config/yaml-schema/browser";
+import { ModelRole } from "@continuedev/shared/config/yaml-schema/browser";
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import { ProfileDescription } from "core/config/ProfileLifecycleManager";
+import { ProfileDescription } from "@continuedev/shared/contracts/profile";
 import { updateConfig } from "../slices/configSlice";
 import { ThunkApiType } from "../store";
 

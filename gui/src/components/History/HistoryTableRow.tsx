@@ -4,8 +4,8 @@ import {
   PencilSquareIcon,
   TrashIcon,
 } from "@heroicons/react/24/outline";
-import { BaseSessionMetadata } from "core";
-import { getUriPathBasename } from "core/util/uri";
+import { BaseSessionMetadata } from "@continuedev/shared";
+import { getUriPathBasename } from "@continuedev/shared/util/uri";
 import React, { useContext, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Input } from "..";

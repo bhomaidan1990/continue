@@ -1,4 +1,4 @@
-import { SymbolWithRange } from "core";
+import { SymbolWithRange } from "@continuedev/shared";
 import { useContext, useMemo } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { ToolTip } from "../gui/Tooltip";

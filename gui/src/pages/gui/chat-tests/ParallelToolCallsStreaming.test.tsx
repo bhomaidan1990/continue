@@ -1,7 +1,10 @@
 import { act } from "@testing-library/react";
-import { ChatMessage } from "core";
-import { serializeTool } from "core/tools";
-import { createNewFileTool, readFileTool } from "core/tools/definitions";
+import { ChatMessage } from "@continuedev/shared";
+import { serializeTool } from "@continuedev/shared/tools";
+import {
+  createNewFileTool,
+  readFileTool,
+} from "@continuedev/shared/tools/definitions";
 import { renderWithProviders } from "../../../util/test/render";
 import { sendInputWithMockedResponse } from "../../../util/test/utils";
 import { Chat } from "../Chat";

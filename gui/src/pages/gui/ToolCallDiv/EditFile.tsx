@@ -1,5 +1,5 @@
-import { ContextItem, ToolCallState } from "core";
-import { getMarkdownLanguageTagForFile } from "core/util";
+import { ContextItem, ToolCallState } from "@continuedev/shared";
+import { getMarkdownLanguageTagForFile } from "@continuedev/shared/util";
 import StyledMarkdownPreview from "../../../components/StyledMarkdownPreview";
 
 type EditToolCallProps = {

@@ -1,4 +1,4 @@
-import { getLastNPathParts } from "core/util/uri";
+import { getLastNPathParts } from "@continuedev/shared/util/uri";
 import { MouseEventHandler } from "react";
 import FileIcon from "../../FileIcon";
 import { ToolTip } from "../../gui/Tooltip";

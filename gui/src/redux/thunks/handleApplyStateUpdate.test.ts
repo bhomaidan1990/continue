@@ -1,5 +1,9 @@
-import { ApplyState, ApplyToFilePayload, ToolCallState } from "core";
-import { EDIT_MODE_STREAM_ID } from "core/edit/constants";
+import {
+  ApplyState,
+  ApplyToFilePayload,
+  ToolCallState,
+} from "@continuedev/shared";
+import { EDIT_MODE_STREAM_ID } from "@continuedev/shared/edit/constants";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { logAgentModeEditOutcome } from "../../util/editOutcomeLogger";
 import {

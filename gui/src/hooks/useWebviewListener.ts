@@ -1,5 +1,5 @@
-import type { ToWebviewProtocol } from "core/protocol/index.js";
-import { Message } from "core/protocol/messenger";
+import type { ToWebviewProtocol } from "@continuedev/shared/protocol";
+import { Message } from "@continuedev/shared/protocol/messenger";
 import { useContext, useEffect } from "react";
 import { IdeMessengerContext } from "../context/IdeMessenger";
 

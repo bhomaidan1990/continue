@@ -1,5 +1,5 @@
-import { ChatMessage } from "core";
-import { renderChatMessage } from "core/util/messageContent";
+import { ChatMessage } from "@continuedev/shared";
+import { renderChatMessage } from "@continuedev/shared/util/messageContent";
 import { v4 as uuidv4 } from "uuid";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addToolCallDeltaToState } from "../../util/toolCallState";
@@ -7,7 +7,7 @@ import { ChatHistoryItemWithMessageId, sessionSlice } from "./sessionSlice";
 
 // Mock dependencies
 vi.mock("uuid");
-vi.mock("core/util/messageContent");
+vi.mock("@continuedev/shared/util/messageContent");
 vi.mock("../../util/toolCallState");
 
 const mockUuidv4 = vi.mocked(uuidv4);

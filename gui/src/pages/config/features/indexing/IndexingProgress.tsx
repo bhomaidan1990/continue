@@ -1,4 +1,4 @@
-import { IndexingProgressUpdate } from "core";
+import { IndexingProgressUpdate } from "@continuedev/shared";
 import { useContext, useEffect, useState } from "react";
 import { useDispatch } from "react-redux";
 

@@ -236,7 +236,7 @@ export function HelpSection() {
                 }}
               />
 
-              {process.env.NODE_ENV === "development" && (
+              {import.meta.env.MODE === "development" && (
                 <ConfigRow
                   title="Theme Test Page"
                   description="Development page for testing themes"

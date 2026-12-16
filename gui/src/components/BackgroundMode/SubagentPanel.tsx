@@ -5,14 +5,14 @@ import type {
   SubagentApprovalRequest,
   SubagentCardRecord,
   SubagentEvent,
-} from "core";
+} from "@continuedev/shared";
 import { useContext, useEffect, useRef, useState } from "react";
 import { useStore } from "react-redux";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useWebviewListener } from "../../hooks/useWebviewListener";
 import { selectActiveTools } from "../../redux/selectors/selectActiveTools";
 import { RootState } from "../../redux/store";
-import { sanitizePermissionMode } from "core/tools/permissions/permissionModes";
+import { sanitizePermissionMode } from "@continuedev/shared/tools/permissions/permissionModes";
 import { evaluateToolPolicy } from "../../redux/thunks/evaluateToolPolicies";
 
 interface SubagentCard {

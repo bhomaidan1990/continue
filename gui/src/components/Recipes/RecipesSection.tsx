@@ -1,11 +1,11 @@
-import { buildRecipeLaunchPlan } from "core/recipes/renderRecipe";
+import { buildRecipeLaunchPlan } from "@continuedev/shared/recipes/renderRecipe";
 import type {
   LoadedRecipe,
   Recipe,
   RecipeListResult,
   RecipeMode,
   RecipeSource,
-} from "core/recipes/types";
+} from "@continuedev/shared/recipes/types";
 import { useCallback, useContext, useEffect, useState } from "react";
 import { useStore } from "react-redux";
 import { useNavigate } from "react-router-dom";

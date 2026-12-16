@@ -1,4 +1,4 @@
-import { IndexingProgressUpdate } from "core";
+import { IndexingProgressUpdate } from "@continuedev/shared";
 
 export interface IndexingProgressSubtextProps {
   update: IndexingProgressUpdate;

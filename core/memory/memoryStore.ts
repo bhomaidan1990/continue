@@ -6,15 +6,9 @@ import * as fs from "fs";
 import * as path from "path";
 
 import { getMemoryFilePath } from "../util/paths.js";
+import type { MemoryFact } from "@continuedev/shared/contracts/memory";
 
-export interface MemoryFact {
-  id: string;
-  text: string;
-  createdAt: number;
-  updatedAt: number;
-  /** Where the fact came from: "gui", "tool", or free-form. */
-  source?: string;
-}
+export type { MemoryFact };
 
 export const MAX_MEMORY_FACT_LENGTH = 2000;
 export const MAX_MEMORY_FACTS = 500;

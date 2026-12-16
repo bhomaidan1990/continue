@@ -1,4 +1,4 @@
-import { ctxItemToRifWithContents } from "core/commands/util";
+import { ctxItemToRifWithContents } from "../../util/contextItemRange";
 import { lazy, memo, Suspense, useEffect, useMemo, useRef } from "react";
 import { useRemark } from "react-remark";
 import rehypeKatex from "rehype-katex";

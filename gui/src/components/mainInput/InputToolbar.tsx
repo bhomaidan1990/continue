@@ -1,7 +1,7 @@
 import { AtSymbolIcon, PhotoIcon } from "@heroicons/react/24/outline";
 import { ArrowUpIcon, StopIcon } from "@heroicons/react/24/solid";
-import { InputModifiers } from "core";
-import { modelSupportsImages } from "core/llm/autodetect";
+import { InputModifiers } from "@continuedev/shared";
+import { modelSupportsImages } from "@continuedev/shared/llm/modelCapabilities";
 import { memo, useContext, useRef } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";

@@ -1,4 +1,4 @@
-import { ConfigResult, ConfigValidationError, FullSlug } from "./yaml-schema";
+import { ConfigResult } from "./yaml-schema";
 
 import {
   BrowserSerializedContinueConfig,
@@ -10,16 +10,9 @@ import {
 import { Logger } from "../util/Logger.js";
 import { finalToBrowserConfig } from "./load.js";
 import { IProfileLoader } from "./profile/IProfileLoader.js";
+import type { ProfileDescription } from "@continuedev/shared/contracts/profile";
 
-export interface ProfileDescription {
-  fullSlug: FullSlug;
-  title: string;
-  id: string;
-  iconUrl: string;
-  errors: ConfigValidationError[] | undefined;
-  uri: string;
-  rawYaml?: string;
-}
+export type { ProfileDescription };
 
 export class ProfileLifecycleManager {
   private savedConfigResult: ConfigResult<ContinueConfig> | undefined;

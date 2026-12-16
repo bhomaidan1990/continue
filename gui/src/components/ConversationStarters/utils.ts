@@ -1,5 +1,4 @@
-import { SlashCommandDescWithSource } from "core";
-import {} from "core/config/default";
+import { SlashCommandDescWithSource } from "@continuedev/shared";
 
 /**
  * Sorts commands with bookmarked ones first

@@ -1,5 +1,5 @@
 import { Editor } from "@tiptap/core";
-import { ContextProviderDescription } from "core";
+import { ContextProviderDescription } from "@continuedev/shared";
 import { Mention } from "../extensions";
 
 function isEditorContentEmpty(editor: Editor): boolean {

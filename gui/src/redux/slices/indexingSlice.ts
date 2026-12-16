@@ -1,5 +1,5 @@
 import { PayloadAction, createSlice } from "@reduxjs/toolkit";
-import { IndexingStatus } from "core";
+import { IndexingStatus } from "@continuedev/shared";
 
 export type IndexingState = {
   indexing: {

@@ -30,38 +30,18 @@ import {
   PERMISSION_AUDIT_OUTCOMES,
   PERMISSION_MODES,
   PERMISSION_REASONS,
-  PermissionAuditEntry,
-  PermissionAuditOutcome,
   TOOL_RISKS,
   redactAuditSummary,
 } from "../tools/permissions/permissionModes";
 import { getAuditLogPath } from "../util/paths.js";
+import type {
+  AuditAppendInput,
+  DurableAuditEntry,
+  AuditVerification,
+  AuditListResult,
+} from "@continuedev/shared/contracts/audit";
 
-export interface AuditAppendInput extends PermissionAuditEntry {
-  outcome: PermissionAuditOutcome;
-  /** Raw session id; only its fingerprint is persisted. */
-  sessionId?: string;
-}
-
-export interface DurableAuditEntry extends PermissionAuditEntry {
-  outcome: PermissionAuditOutcome;
-  seq: number;
-  prevHash: string;
-  hash: string;
-  sessionFingerprint?: string;
-}
-
-export interface AuditVerification {
-  ok: boolean;
-  checked: number;
-  error?: string;
-}
-
-export interface AuditListResult {
-  entries: DurableAuditEntry[];
-  total: number;
-  verification: AuditVerification;
-}
+export type * from "@continuedev/shared/contracts/audit";
 
 export const MAX_DURABLE_AUDIT_ENTRIES = 5000;
 export const MAX_DURABLE_AUDIT_BYTES = 5 * 1024 * 1024;

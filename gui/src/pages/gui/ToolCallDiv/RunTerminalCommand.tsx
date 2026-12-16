@@ -1,4 +1,4 @@
-import { ToolCallState } from "core";
+import { ToolCallState } from "@continuedev/shared";
 import { UnifiedTerminalCommand } from "../../../components/UnifiedTerminal/UnifiedTerminal";
 
 interface RunTerminalCommandToolCallProps {

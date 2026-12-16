@@ -1,5 +1,5 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import { BuiltInToolNames } from "core/tools/builtIn";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import {
   abortStream,
   cancelToolCall,

@@ -1,5 +1,5 @@
-import { ToCoreFromIdeOrWebviewProtocol } from "./core.js";
-import { ToIdeFromWebviewOrCoreProtocol } from "./ide.js";
+import type { ToCoreFromIdeProtocol as WireProtocol } from "@continuedev/shared/protocol/ideCore";
+import type { BackendProtocol } from "./core";
 
-export type ToIdeFromCoreProtocol = ToIdeFromWebviewOrCoreProtocol;
-export type ToCoreFromIdeProtocol = ToCoreFromIdeOrWebviewProtocol;
+export type { ToIdeFromCoreProtocol } from "@continuedev/shared/protocol/ideCore";
+export type ToCoreFromIdeProtocol = WireProtocol & BackendProtocol;

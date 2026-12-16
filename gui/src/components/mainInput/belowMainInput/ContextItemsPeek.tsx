@@ -1,7 +1,7 @@
 import { ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
-import { ContextItemWithId } from "core";
-import { ctxItemToRifWithContents } from "core/commands/util";
-import { getUriPathBasename } from "core/util/uri";
+import { ContextItemWithId } from "@continuedev/shared";
+import { ctxItemToRifWithContents } from "../../../util/contextItemRange";
+import { getUriPathBasename } from "@continuedev/shared/util/uri";
 import { ComponentType, type JSX, useContext, useMemo } from "react";
 import {
   IdeMessengerContext,

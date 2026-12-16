@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { BuiltInToolNames } from "core/tools/builtIn";
-import { callMcpToolTool } from "core/tools/definitions/callMcpTool";
-import { createPlanTool } from "core/tools/definitions/createPlan";
-import { updatePlanTool } from "core/tools/definitions/updatePlan";
-import { searchMcpToolsTool } from "core/tools/definitions/searchMcpTools";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
+import { callMcpToolTool } from "@continuedev/shared/tools/definitions/callMcpTool";
+import { createPlanTool } from "@continuedev/shared/tools/definitions/createPlan";
+import { updatePlanTool } from "@continuedev/shared/tools/definitions/updatePlan";
+import { searchMcpToolsTool } from "@continuedev/shared/tools/definitions/searchMcpTools";
 
 import { selectActiveTools } from "./selectActiveTools";
 

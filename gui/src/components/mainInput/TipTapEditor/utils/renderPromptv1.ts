@@ -2,10 +2,10 @@ import {
   ContextProviderName,
   RangeInFile,
   SlashCommandDescWithSource,
-} from "core";
-import { SUPPORTED_PROMPT_CONTEXT_PROVIDERS } from "core/promptFiles";
-import { renderTemplatedString } from "core/util/handlebars/renderTemplatedString";
-import { resolveRelativePathInDir } from "core/util/ideUtils";
+} from "@continuedev/shared";
+import { SUPPORTED_PROMPT_CONTEXT_PROVIDERS } from "@continuedev/shared/promptFiles";
+import { renderTemplatedString } from "@continuedev/shared/util/handlebars/renderTemplatedString";
+import { resolveRelativePathInDir } from "@continuedev/shared/util/ideUtils";
 import { IIdeMessenger } from "../../../../context/IdeMessenger";
 
 export async function getRenderedV1Prompt(

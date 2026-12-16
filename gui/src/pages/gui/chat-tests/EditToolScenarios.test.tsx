@@ -1,13 +1,13 @@
-import { serializeTool } from "core/tools";
-import { BuiltInToolNames } from "core/tools/builtIn";
-import { editFileTool } from "core/tools/definitions";
+import { serializeTool } from "@continuedev/shared/tools";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
+import { editFileTool } from "@continuedev/shared/tools/definitions";
 import { updateConfig } from "../../../redux/slices/configSlice";
 import { renderWithProviders } from "../../../util/test/render";
 import { Chat } from "../Chat";
 
 import { waitFor } from "@testing-library/dom";
 import { act } from "@testing-library/react";
-import { ChatMessage } from "core";
+import { ChatMessage } from "@continuedev/shared";
 import { setInactive } from "../../../redux/slices/sessionSlice";
 import {
   getElementByTestId,

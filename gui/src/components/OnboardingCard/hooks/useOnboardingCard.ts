@@ -1,4 +1,4 @@
-import { OnboardingModes } from "core/protocol/core";
+import { OnboardingModes } from "@continuedev/shared/protocol/core";
 import { useNavigate } from "react-router-dom";
 import { OnboardingCardState } from "..";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks";

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { ToolCallState } from "core";
+import { ToolCallState } from "@continuedev/shared";
 import { Provider } from "react-redux";
 import { describe, expect, it } from "vitest";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";

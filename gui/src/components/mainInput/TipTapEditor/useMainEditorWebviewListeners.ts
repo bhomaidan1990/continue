@@ -1,6 +1,6 @@
 import { Editor } from "@tiptap/react";
-import { InputModifiers } from "core";
-import { rifWithContentsToContextItem } from "core/commands/util";
+import { InputModifiers } from "@continuedev/shared";
+import { rifWithContentsToContextItem } from "../../../util/contextItemRange";
 import { MutableRefObject } from "react";
 import { useWebviewListener } from "../../../hooks/useWebviewListener";
 import { useAppSelector } from "../../../redux/hooks";

@@ -8,8 +8,8 @@ import {
   MessagePart,
   RangeInFile,
   SlashCommandDescWithSource,
-} from "core";
-import { stripImages } from "core/util/messageContent";
+} from "@continuedev/shared";
+import { stripImages } from "@continuedev/shared/util/messageContent";
 import { IIdeMessenger } from "../../../../context/IdeMessenger";
 import { setIsGatheringContext } from "../../../../redux/slices/sessionSlice";
 import { applyRecipeLaunch } from "../../../Recipes/launchRecipe";

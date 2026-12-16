@@ -1,6 +1,6 @@
 import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
-import { ChatMessage } from "core";
-import { renderContextItems } from "core/util/messageContent";
+import { ChatMessage } from "@continuedev/shared";
+import { renderContextItems } from "@continuedev/shared/util/messageContent";
 import { selectCurrentToolCalls } from "../selectors/selectToolCalls";
 import {
   ChatHistoryItemWithMessageId,

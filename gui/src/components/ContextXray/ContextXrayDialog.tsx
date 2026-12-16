@@ -6,12 +6,12 @@
 import {
   SharedConfigSchema,
   modifyAnyConfigWithSharedConfig,
-} from "core/config/sharedConfig";
+} from "@continuedev/shared/config/sharedConfig";
 import {
   MAX_AUTO_COMPACT_THRESHOLD_PERCENT,
   MIN_AUTO_COMPACT_THRESHOLD_PERCENT,
   resolveAutoCompactSettings,
-} from "core/util/compactionPolicy";
+} from "@continuedev/shared/util/compactionPolicy";
 import { useContext, useEffect, useState } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";

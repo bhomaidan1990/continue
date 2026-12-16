@@ -6,7 +6,7 @@ import {
   ShieldExclamationIcon,
   TrashIcon,
 } from "@heroicons/react/24/outline";
-import type { ManagedMcpServer } from "core";
+import type { ManagedMcpServer } from "@continuedev/shared";
 import {
   formatKeyValueLines,
   McpServerInput,
@@ -14,7 +14,7 @@ import {
   parseArgsLines,
   parseKeyValueLines,
   parseMcpServerJsonPaste,
-} from "core/context/mcp/mcpServerInput";
+} from "@continuedev/shared/context/mcp/mcpServerInput";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import Alert from "../../../components/gui/Alert";
 import Switch from "../../../components/gui/Switch";

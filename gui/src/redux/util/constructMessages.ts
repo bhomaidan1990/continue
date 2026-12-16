@@ -7,24 +7,24 @@ import {
   TextMessagePart,
   ToolResultChatMessage,
   UserChatMessage,
-} from "core";
-import { chatMessageIsEmpty } from "core/llm/messages";
-import { getSystemMessageWithRules } from "core/llm/rules/getSystemMessageWithRules";
-import { RulePolicies } from "core/llm/rules/types";
-import { BuiltInToolNames } from "core/tools/builtIn";
+} from "@continuedev/shared";
+import { chatMessageIsEmpty } from "@continuedev/shared/llm/messages";
+import { getSystemMessageWithRules } from "@continuedev/shared/llm/rules/getSystemMessageWithRules";
+import { RulePolicies } from "@continuedev/shared/llm/rules/types";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import {
   CANCELLED_TOOL_CALL_MESSAGE,
   ERRORED_TOOL_CALL_OUTPUT_MESSAGE,
   NO_TOOL_CALL_OUTPUT_MESSAGE,
-} from "core/tools/constants";
-import { convertToolCallStatesToSystemCallsAndOutput } from "core/tools/systemMessageTools/convertSystemTools";
-import { SystemMessageToolsFramework } from "core/tools/systemMessageTools/types";
-import { findLast } from "core/util/findLast";
+} from "@continuedev/shared/tools/constants";
+import { convertToolCallStatesToSystemCallsAndOutput } from "@continuedev/shared/tools/systemMessageTools/convertSystemTools";
+import { SystemMessageToolsFramework } from "@continuedev/shared/tools/systemMessageTools/types";
+import { findLast } from "@continuedev/shared/util/findLast";
 import {
   normalizeToMessageParts,
   renderContextItems,
   renderContextItemsWithStatus,
-} from "core/util/messageContent";
+} from "@continuedev/shared/util/messageContent";
 import { toolCallStateToContextItems } from "../../pages/gui/ToolCallDiv/utils";
 
 // Helper function to render context items and append status information

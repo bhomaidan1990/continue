@@ -4,19 +4,12 @@
 import { BaseSessionMetadata, Session } from "../index.js";
 
 import { renderChatMessage } from "./messageContent.js";
+import type {
+  SessionSearchResult,
+  SessionExportFormat,
+} from "@continuedev/shared/contracts/history";
 
-export interface SessionSearchResult {
-  sessionId: string;
-  title: string;
-  dateCreated: string;
-  workspaceDirectory: string;
-  messageCount?: number;
-  /** Short excerpt around the first match (plain text). */
-  snippet: string;
-  /** Higher is better; title matches weigh more than body matches. */
-  score: number;
-  matchCount: number;
-}
+export type { SessionSearchResult, SessionExportFormat };
 
 function countOccurrences(haystack: string, needle: string): number {
   let count = 0;
@@ -215,8 +208,6 @@ ${messages}
 </html>
 `;
 }
-
-export type SessionExportFormat = "markdown" | "html";
 
 export function exportSession(
   session: Session,

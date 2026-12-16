@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { BuiltInToolNames } from "core/tools/builtIn";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { Provider } from "react-redux";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IdeMessengerContext } from "../../../../context/IdeMessenger";

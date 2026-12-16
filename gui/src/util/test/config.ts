@@ -1,6 +1,9 @@
 import { EnhancedStore } from "@reduxjs/toolkit";
-import { BrowserSerializedContinueConfig, ModelDescription } from "core";
-import { copyOf } from "core/util";
+import {
+  BrowserSerializedContinueConfig,
+  ModelDescription,
+} from "@continuedev/shared";
+import { copyOf } from "@continuedev/shared/util";
 import { MockIdeMessenger } from "../../context/MockIdeMessenger";
 
 interface TestConfigUpdateParams {

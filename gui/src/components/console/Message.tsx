@@ -3,7 +3,7 @@ import {
   ChatMessage,
   ThinkingChatMessage,
   UserChatMessage,
-} from "core";
+} from "@continuedev/shared";
 import { memo } from "react";
 
 export interface MessageProps {

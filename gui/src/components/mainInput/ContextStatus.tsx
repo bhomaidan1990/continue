@@ -1,4 +1,4 @@
-import { resolveAutoCompactSettings } from "core/util/compactionPolicy";
+import { resolveAutoCompactSettings } from "@continuedev/shared/util/compactionPolicy";
 import { useMemo, useRef } from "react";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { setDialogMessage, setShowDialog } from "../../redux/slices/uiSlice";

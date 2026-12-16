@@ -1,74 +1,11 @@
-import {
-  DiffLine,
-  Position,
-  Range,
-  RangeInFile,
-  TabAutocompleteOptions,
-} from "../";
 import { SnippetPayload } from "../autocomplete/snippets";
-import { AutocompleteCodeSnippet } from "../autocomplete/snippets/types";
 import { HelperVars } from "../autocomplete/util/HelperVars";
 
-export type RecentlyEditedRange = RangeInFile & {
-  timestamp: number;
-  lines: string[];
-  symbols: Set<string>;
-};
-
-export interface AutocompleteInput {
-  isUntitledFile: boolean;
-  completionId: string;
-  filepath: string;
-  pos: Position;
-  recentlyVisitedRanges: AutocompleteCodeSnippet[];
-  recentlyEditedRanges: RecentlyEditedRange[];
-  // Used for notebook files
-  manuallyPassFileContents?: string;
-  // Used for VS Code git commit input box
-  manuallyPassPrefix?: string;
-  selectedCompletionInfo?: {
-    text: string;
-    range: Range;
-  };
-  injectDetails?: string;
-}
-
-export interface NextEditOutcome extends TabAutocompleteOptions {
-  // Originally from Autocomplete.
-  // accepted?: boolean;
-  elapsed: number;
-  // prefix: string;
-  // suffix: string;
-  // prompt: string;
-  // completion: string;
-  modelProvider: string;
-  modelName: string;
-  completionOptions: any;
-  // cacheHit: boolean;
-  // numLines: number;
-  // filepath: string;
-  completionId: string;
-  gitRepo?: string;
-  uniqueId: string;
-  requestId?: string;
-  timestamp: number;
-
-  // New for Next Edit.
-  fileUri: string;
-  workspaceDirUri: string;
-  prompt: string;
-  userEdits: string;
-  userExcerpts: string;
-  originalEditableRange: string;
-  completion: string;
-  cursorPosition: { line: number; character: number };
-  finalCursorPosition: { line: number; character: number };
-  accepted?: boolean;
-  aborted?: boolean;
-  editableRegionStartLine: number;
-  editableRegionEndLine: number;
-  diffLines: DiffLine[];
-}
+export type {
+  AutocompleteInput,
+  RecentlyEditedRange,
+} from "@continuedev/shared/contracts/autocomplete";
+export type { NextEditOutcome } from "@continuedev/shared/contracts/nextEdit";
 
 export interface PromptMetadata {
   prompt: UserPrompt;

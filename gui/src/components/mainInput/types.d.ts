@@ -1,4 +1,7 @@
-import { ContextProviderDescription, SlashCommandSource } from "core";
+import {
+  ContextProviderDescription,
+  SlashCommandSource,
+} from "@continuedev/shared";
 
 export type ComboBoxItemType =
   "contextProvider" | "slashCommand" | "file" | "query" | "folder" | "action";

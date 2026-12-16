@@ -7,7 +7,7 @@ import {
   countMessagesSinceSummary,
   resolveAutoCompactSettings,
   shouldAutoCompact,
-} from "core/util/compactionPolicy";
+} from "@continuedev/shared/util/compactionPolicy";
 import { setCompactionLoading } from "../slices/sessionSlice";
 import { AppDispatch, RootState } from "../store";
 import { autosaveCurrentSession, loadSession } from "./session";

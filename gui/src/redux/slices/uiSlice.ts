@@ -1,14 +1,14 @@
-import { ToolPolicy } from "core/tools/terminalSecurity";
+import { ToolPolicy } from "@continuedev/shared/tools/terminalSecurity";
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
-import { RuleWithSource, Tool } from "core";
-import { BUILT_IN_GROUP_NAME } from "core/tools/builtIn";
+import { RuleWithSource, Tool } from "@continuedev/shared";
+import { BUILT_IN_GROUP_NAME } from "@continuedev/shared/tools/builtIn";
 import type { JSX } from "react";
 import {
   MAX_PERMISSION_AUDIT_ENTRIES,
   PermissionAuditEntry,
   PermissionMode,
   PermissionRule,
-} from "core/tools/permissions/permissionModes";
+} from "@continuedev/shared/tools/permissions/permissionModes";
 import {
   defaultOnboardingCardState,
   OnboardingCardState,

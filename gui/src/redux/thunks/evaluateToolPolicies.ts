@@ -1,10 +1,10 @@
-import { ToolPolicy } from "core/tools/terminalSecurity";
-import { Tool, ToolCallState } from "core";
-import { BuiltInToolNames } from "core/tools/builtIn";
+import { ToolPolicy } from "@continuedev/shared/tools/terminalSecurity";
+import { Tool, ToolCallState } from "@continuedev/shared";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import {
   applyAuditGate,
   resolveAutonomySettings,
-} from "core/tools/permissions/autonomyPolicy";
+} from "@continuedev/shared/tools/permissions/autonomyPolicy";
 import {
   classifyToolRisk,
   decidePermission,
@@ -16,7 +16,7 @@ import {
   PermissionReason,
   PermissionRule,
   redactArgSummary,
-} from "core/tools/permissions/permissionModes";
+} from "@continuedev/shared/tools/permissions/permissionModes";
 import { IIdeMessenger } from "../../context/IdeMessenger";
 import { isEditTool } from "../../util/toolCallState";
 import { errorToolCall, updateToolCallOutput } from "../slices/sessionSlice";

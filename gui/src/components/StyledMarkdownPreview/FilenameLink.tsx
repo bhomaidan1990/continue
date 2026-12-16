@@ -1,5 +1,8 @@
-import { RangeInFile } from "core";
-import { findUriInDirs, getUriPathBasename } from "core/util/uri";
+import { RangeInFile } from "@continuedev/shared";
+import {
+  findUriInDirs,
+  getUriPathBasename,
+} from "@continuedev/shared/util/uri";
 import { useContext } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import FileIcon from "../FileIcon";

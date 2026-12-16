@@ -5,7 +5,7 @@ import {
   PlusIcon,
 } from "@heroicons/react/24/outline";
 import type { Editor } from "@tiptap/react";
-import type { RangeInFile } from "core";
+import type { RangeInFile } from "@continuedev/shared";
 import {
   forwardRef,
   useContext,

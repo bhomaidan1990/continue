@@ -1,7 +1,10 @@
 import { EditorContent } from "@tiptap/react";
 import type { Editor, JSONContent } from "@tiptap/react";
-import { ContextProviderDescription, InputModifiers } from "core";
-import { modelSupportsImages } from "core/llm/autodetect";
+import {
+  ContextProviderDescription,
+  InputModifiers,
+} from "@continuedev/shared";
+import { modelSupportsImages } from "@continuedev/shared/llm/modelCapabilities";
 import {
   memo,
   useCallback,
@@ -187,7 +190,7 @@ function TipTapEditorInner(props: TipTapEditorProps) {
     setActiveKey,
   });
 
-  const blurTimeout = useRef<NodeJS.Timeout | null>(null);
+  const blurTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelBlurTimeout = useCallback(() => {
     if (blurTimeout.current) {
       clearTimeout(blurTimeout.current);

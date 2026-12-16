@@ -1,7 +1,7 @@
 import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
-import { BaseSessionMetadata, ChatMessage, Session } from "core";
-import { NEW_SESSION_TITLE } from "core/util/constants";
-import { renderChatMessage } from "core/util/messageContent";
+import { BaseSessionMetadata, ChatMessage, Session } from "@continuedev/shared";
+import { NEW_SESSION_TITLE } from "@continuedev/shared/util/constants";
+import { renderChatMessage } from "@continuedev/shared/util/messageContent";
 import { IIdeMessenger } from "../../context/IdeMessenger";
 import { selectSelectedChatModel } from "../slices/configSlice";
 import { selectSelectedProfile } from "../slices/profilesSlice";

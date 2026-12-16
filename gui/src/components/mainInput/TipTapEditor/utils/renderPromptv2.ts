@@ -1,6 +1,6 @@
-import { SlashCommandDescWithSource } from "core";
-import { SUPPORTED_PROMPT_CONTEXT_PROVIDERS } from "core/promptFiles";
-import { resolveRelativePathInDir } from "core/util/ideUtils";
+import { SlashCommandDescWithSource } from "@continuedev/shared";
+import { SUPPORTED_PROMPT_CONTEXT_PROVIDERS } from "@continuedev/shared/promptFiles";
+import { resolveRelativePathInDir } from "@continuedev/shared/util/ideUtils";
 import { IIdeMessenger } from "../../../../context/IdeMessenger";
 import { GetContextRequest } from "./types";
 

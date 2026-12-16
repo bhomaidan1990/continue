@@ -73,7 +73,4 @@ export const getConfigDependentToolDefinitions = async (
   return tools;
 };
 
-export function serializeTool(tool: Tool) {
-  const { preprocessArgs, evaluateToolCallPolicy, ...rest } = tool;
-  return rest;
-}
+export { serializeTool } from "@continuedev/shared/tools";

@@ -3,7 +3,7 @@ import {
   describeCron,
   isValidCron,
   nextCronRun,
-} from "core/scheduler/cron";
+} from "@continuedev/shared/scheduler/cron";
 
 /**
  * Cron preset picker + custom 5-field expression input.

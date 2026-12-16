@@ -1,4 +1,4 @@
-import { RangeInFileWithContents, SymbolWithRange } from "core";
+import { RangeInFileWithContents, SymbolWithRange } from "@continuedev/shared";
 
 const terminalLanguages = ["bash", "sh"];
 const commonTerminalCommands = [

@@ -1,6 +1,6 @@
 import { DocumentTextIcon, GlobeAltIcon } from "@heroicons/react/24/outline";
-import { RuleMetadata } from "core";
-import { getRuleSourceDisplayName } from "core/llm/rules/rules-utils";
+import { RuleMetadata } from "@continuedev/shared";
+import { getRuleSourceDisplayName } from "@continuedev/shared/llm/rules/rules-utils";
 import { ComponentType, useMemo } from "react";
 import ToggleDiv from "../../ToggleDiv";
 import { useOpenRule } from "../Lump/useEditBlock";

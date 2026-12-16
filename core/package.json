@@ -15,6 +15,7 @@
   "author": "Continue Dev, Inc",
   "license": "Apache-2.0",
   "devDependencies": {
+    "@continuedev/shared": "1.0.0",
     "@modelcontextprotocol/ext-apps": "^1.7.5",
     "@types/follow-redirects": "^1.14.4",
     "@types/jest": "^30.0.0",

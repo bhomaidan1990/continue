@@ -1,4 +1,7 @@
-import { ConfigYaml, parseConfigYaml } from "core/config/yaml-schema/browser";
+import {
+  ConfigYaml,
+  parseConfigYaml,
+} from "@continuedev/shared/config/yaml-schema/browser";
 import {
   ArrowPathIcon,
   ChevronDownIcon,
@@ -11,8 +14,8 @@ import {
   StopCircleIcon,
   UserCircleIcon,
 } from "@heroicons/react/24/outline";
-import { MCPConnectionStatus, MCPServerStatus } from "core";
-import { BUILT_IN_GROUP_NAME } from "core/tools/builtIn";
+import { MCPConnectionStatus, MCPServerStatus } from "@continuedev/shared";
+import { BUILT_IN_GROUP_NAME } from "@continuedev/shared/tools/builtIn";
 import { useContext, useMemo, useState } from "react";
 import Alert from "../../../components/gui/Alert";
 import { ToolTip } from "../../../components/gui/Tooltip";

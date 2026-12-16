@@ -1,5 +1,5 @@
-import { ToolCallState } from "core";
-import { BuiltInToolNames } from "core/tools/builtIn";
+import { ToolCallState } from "@continuedev/shared";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { useAppDispatch, useAppSelector } from "../../../../redux/hooks";
 import { selectPendingToolCalls } from "../../../../redux/selectors/selectToolCalls";
 import { callToolById } from "../../../../redux/thunks/callToolById";

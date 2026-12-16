@@ -1,32 +1,16 @@
-import {
-  ToCoreFromWebviewProtocol,
-  ToWebviewFromCoreProtocol,
-} from "./coreWebview";
-import { ToWebviewOrCoreFromIdeProtocol } from "./ide";
-import { ToCoreFromIdeProtocol, ToIdeFromCoreProtocol } from "./ideCore";
-import {
-  ToIdeFromWebviewProtocol,
-  ToWebviewFromIdeProtocol,
-} from "./ideWebview";
+import type {
+  FromIdeProtocol as FromIde,
+  ToCoreProtocol as ToCore,
+} from "@continuedev/shared/protocol";
+import type { BackendProtocol } from "./core";
 
-export type IProtocol = Record<string, [any, any]>;
+export type {
+  FromWebviewProtocol,
+  IProtocol,
+  ToIdeProtocol,
+  ToWebviewProtocol,
+  FromCoreProtocol,
+} from "@continuedev/shared/protocol";
 
-// IDE
-export type ToIdeProtocol = ToIdeFromWebviewProtocol & ToIdeFromCoreProtocol;
-export type FromIdeProtocol = ToWebviewFromIdeProtocol &
-  ToCoreFromIdeProtocol &
-  ToWebviewOrCoreFromIdeProtocol;
-
-// Webview
-export type ToWebviewProtocol = ToWebviewFromIdeProtocol &
-  ToWebviewFromCoreProtocol &
-  ToWebviewOrCoreFromIdeProtocol;
-export type FromWebviewProtocol = ToIdeFromWebviewProtocol &
-  ToCoreFromWebviewProtocol;
-
-// Core
-export type ToCoreProtocol = ToCoreFromIdeProtocol &
-  ToCoreFromWebviewProtocol &
-  ToWebviewOrCoreFromIdeProtocol;
-export type FromCoreProtocol = ToWebviewFromCoreProtocol &
-  ToIdeFromCoreProtocol;
+export type FromIdeProtocol = FromIde & BackendProtocol;
+export type ToCoreProtocol = ToCore & BackendProtocol;

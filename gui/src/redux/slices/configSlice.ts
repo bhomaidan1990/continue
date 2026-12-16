@@ -1,10 +1,10 @@
 import {
   ConfigResult,
   ConfigValidationError,
-} from "core/config/yaml-schema/browser";
+} from "@continuedev/shared/config/yaml-schema/browser";
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
-import { BrowserSerializedContinueConfig } from "core";
-import { DEFAULT_CONTEXT_LENGTH } from "core/llm/constants";
+import { BrowserSerializedContinueConfig } from "@continuedev/shared";
+import { DEFAULT_CONTEXT_LENGTH } from "@continuedev/shared/llm/constants";
 
 export type ConfigState = {
   configError: ConfigValidationError[] | undefined;

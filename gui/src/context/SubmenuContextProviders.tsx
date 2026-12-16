@@ -2,12 +2,15 @@ import {
   ContextProviderDescription,
   ContextProviderName,
   ContextSubmenuItemWithProvider,
-} from "core";
-import { deduplicateArray, splitCamelCaseAndNonAlphaNumeric } from "core/util";
+} from "@continuedev/shared";
+import {
+  deduplicateArray,
+  splitCamelCaseAndNonAlphaNumeric,
+} from "@continuedev/shared/util";
 import {
   getShortestUniqueRelativeUriPaths,
   getUriPathBasename,
-} from "core/util/uri";
+} from "@continuedev/shared/util/uri";
 import MiniSearch, { SearchResult } from "minisearch";
 import {
   createContext,

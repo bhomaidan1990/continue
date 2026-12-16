@@ -1,7 +1,7 @@
 // Design adapted from aaif-goose/goose (Apache-2.0), memory extension GUI.
 // Reimplemented for Continue; no goose branding.
 import { PencilIcon, TrashIcon } from "@heroicons/react/24/outline";
-import type { MemoryFact } from "core/memory/memoryStore";
+import type { MemoryFact } from "@continuedev/shared/contracts/memory";
 import { useCallback, useContext, useEffect, useState } from "react";
 import { Button, Card, EmptyState } from "../../../components/ui";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";

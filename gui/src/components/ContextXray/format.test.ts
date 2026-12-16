@@ -1,4 +1,4 @@
-import { ContextTokenBreakdown } from "core";
+import { ContextTokenBreakdown } from "@continuedev/shared";
 import { describe, expect, it } from "vitest";
 import {
   categoryRows,

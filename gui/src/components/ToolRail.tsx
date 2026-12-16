@@ -5,9 +5,9 @@ import {
   GlobeAltIcon,
   ServerIcon,
 } from "@heroicons/react/24/outline";
-import { MCPServerStatus, Tool } from "core";
-import { modelSupportsReasoning } from "core/llm/autodetect";
-import { BuiltInToolNames } from "core/tools/builtIn";
+import { MCPServerStatus, Tool } from "@continuedev/shared";
+import { modelSupportsReasoning } from "@continuedev/shared/llm/modelCapabilities";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { ComponentType } from "react";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
 import { selectSelectedChatModel } from "../redux/slices/configSlice";

@@ -1,5 +1,1 @@
-/**
- * Policy for tool execution
- */
-export type ToolPolicy =
-  "allowedWithPermission" | "allowedWithoutPermission" | "disabled";
+export type { ToolPolicy } from "@continuedev/shared/tools/terminalSecurity";

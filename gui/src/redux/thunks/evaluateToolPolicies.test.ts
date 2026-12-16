@@ -1,6 +1,9 @@
-import { Tool, ToolCallState } from "core";
-import { serializeTool } from "core/tools";
-import { grepSearchTool, runTerminalCommandTool } from "core/tools/definitions";
+import { Tool, ToolCallState } from "@continuedev/shared";
+import { serializeTool } from "@continuedev/shared/tools";
+import {
+  grepSearchTool,
+  runTerminalCommandTool,
+} from "@continuedev/shared/tools/definitions";
 import { describe, expect, it } from "vitest";
 import { MockIdeMessenger } from "../../context/MockIdeMessenger";
 import { evaluateToolPolicy, PermissionSettings } from "./evaluateToolPolicies";

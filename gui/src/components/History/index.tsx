@@ -1,5 +1,5 @@
-import { BaseSessionMetadata } from "core";
-import type { SessionSearchResult } from "core/util/sessionSearchExport";
+import { BaseSessionMetadata } from "@continuedev/shared";
+import type { SessionSearchResult } from "@continuedev/shared/contracts/history";
 import MiniSearch from "minisearch";
 import React, {
   Fragment,

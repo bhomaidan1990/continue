@@ -1,4 +1,4 @@
-import { OnboardingModes } from "core/protocol/core";
+import { OnboardingModes } from "@continuedev/shared/protocol/core";
 import { useContext } from "react";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
 import { getLocalStorage, setLocalStorage } from "../../../util/localStorage";

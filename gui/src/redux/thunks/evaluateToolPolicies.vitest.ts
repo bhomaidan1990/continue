@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { BuiltInToolNames } from "core/tools/builtIn";
-import { callMcpToolTool } from "core/tools/definitions/callMcpTool";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
+import { callMcpToolTool } from "@continuedev/shared/tools/definitions/callMcpTool";
 import { toolDefinition } from "../slices/uiSlice";
 import { evaluateToolPolicy } from "./evaluateToolPolicies";
 

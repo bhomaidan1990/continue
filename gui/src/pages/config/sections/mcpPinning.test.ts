@@ -1,4 +1,4 @@
-import type { MCPTool } from "core";
+import type { MCPTool } from "@continuedev/shared";
 import { describe, expect, it } from "vitest";
 import { toolDefinition } from "../../../redux/slices/uiSlice";
 import { mcpToolPinningState } from "./mcpPinning";

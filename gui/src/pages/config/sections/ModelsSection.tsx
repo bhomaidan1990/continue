@@ -1,5 +1,5 @@
-import { ModelRole } from "core/config/yaml-schema/browser";
-import { ModelDescription } from "core";
+import { ModelRole } from "@continuedev/shared/config/yaml-schema/browser";
+import { ModelDescription } from "@continuedev/shared";
 import { useContext, useState } from "react";
 import Shortcut from "../../../components/gui/Shortcut";
 import { useEditModel } from "../../../components/mainInput/Lump/useEditBlock";

@@ -14,10 +14,9 @@ import {
 } from "../config/sharedConfig";
 
 import { getGlobalContextFilePath } from "./paths";
+import type { GlobalContextModelSelections } from "@continuedev/shared/contracts/profile";
 
-export type GlobalContextModelSelections = Partial<
-  Record<ModelRole, string | null>
->;
+export type { GlobalContextModelSelections };
 
 export type GlobalContextType = {
   indexingPaused: boolean;

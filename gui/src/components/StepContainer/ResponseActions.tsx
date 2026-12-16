@@ -3,8 +3,8 @@ import {
   BarsArrowDownIcon,
   TrashIcon,
 } from "@heroicons/react/24/outline";
-import { ChatHistoryItem } from "core";
-import { renderChatMessage } from "core/util/messageContent";
+import { ChatHistoryItem } from "@continuedev/shared";
+import { renderChatMessage } from "@continuedev/shared/util/messageContent";
 import { useAppSelector } from "../../redux/hooks";
 import { useCompactConversation } from "../../util/compactConversation";
 import { FeedbackButtons } from "../FeedbackButtons";

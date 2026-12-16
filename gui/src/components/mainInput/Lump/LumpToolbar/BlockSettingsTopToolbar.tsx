@@ -2,7 +2,7 @@ import {
   ExclamationTriangleIcon,
   FolderIcon,
 } from "@heroicons/react/24/outline";
-import { getUriPathBasename } from "core/util/uri";
+import { getUriPathBasename } from "@continuedev/shared/util/uri";
 import { useContext, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { IdeMessengerContext } from "../../../../context/IdeMessenger";

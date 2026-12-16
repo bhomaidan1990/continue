@@ -4,7 +4,7 @@ import {
   InputModifiers,
   RuleMetadata,
   SlashCommandSource,
-} from "core";
+} from "@continuedev/shared";
 import { lazy, memo, Suspense, useMemo } from "react";
 import { defaultBorderRadius, vscBackground } from "..";
 import { useAppSelector } from "../../redux/hooks";

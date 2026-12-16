@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ContextItemWithId, RangeInFileWithContents } from "../index";
-import { ctxItemToRifWithContents } from "./util";
+import {
+  ContextItemWithId,
+  RangeInFileWithContents,
+} from "@continuedev/shared";
+import { ctxItemToRifWithContents } from "./contextItemRange";
 
 describe("ctxItemToRifWithContents", () => {
   it("should parse start and end lines from the item name when format is valid", () => {

@@ -1,5 +1,5 @@
-import { ContinueErrorReason } from "core/util/errors";
-import * as ideUtils from "core/util/ideUtils";
+import { ContinueErrorReason } from "@continuedev/shared/util/errors";
+import * as ideUtils from "@continuedev/shared/util/ideUtils";
 import { beforeEach, describe, expect, it, Mock, vi } from "vitest";
 import { applyForEditTool } from "../../redux/thunks/handleApplyStateUpdate";
 import { ClientToolExtras } from "./callClientTool";
@@ -8,7 +8,7 @@ vi.mock("uuid", () => ({
   v4: vi.fn(() => "test-uuid"),
 }));
 
-vi.mock("core/util/ideUtils", () => ({
+vi.mock("@continuedev/shared/util/ideUtils", () => ({
   resolveRelativePathInDir: vi.fn(),
 }));
 

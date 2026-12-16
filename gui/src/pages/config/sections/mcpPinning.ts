@@ -1,5 +1,5 @@
-import type { MCPTool, Tool } from "core";
-import { getToolNameFromMCPServer } from "core/tools/mcpToolName";
+import type { MCPTool, Tool } from "@continuedev/shared";
+import { getToolNameFromMCPServer } from "@continuedev/shared/tools/mcpToolName";
 import {
   DEFAULT_TOOL_SETTING,
   pinnedToolPolicy,

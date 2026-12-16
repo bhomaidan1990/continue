@@ -1,4 +1,4 @@
-import { ToolCallState } from "core";
+import { ToolCallState } from "@continuedev/shared";
 import { useEffect, useState } from "react";
 
 export function describeToolCallMeta(state: ToolCallState, now: number) {

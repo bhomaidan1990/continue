@@ -26,14 +26,17 @@ import {
   Tool,
   ToolCallDelta,
   ToolCallState,
-} from "core";
-import { mergeReasoningDetails } from "core/llm/openaiTypeConverters";
-import { NEW_SESSION_TITLE } from "core/util/constants";
+} from "@continuedev/shared";
+import { mergeReasoningDetails } from "../util/mergeReasoningDetails";
+import { NEW_SESSION_TITLE } from "@continuedev/shared/util/constants";
 import {
   renderChatMessage,
   renderContextItems,
-} from "core/util/messageContent";
-import { findUriInDirs, getUriPathBasename } from "core/util/uri";
+} from "@continuedev/shared/util/messageContent";
+import {
+  findUriInDirs,
+  getUriPathBasename,
+} from "@continuedev/shared/util/uri";
 import { findLastIndex } from "lodash";
 import { v4 as uuidv4 } from "uuid";
 import { type InlineErrorMessageType } from "../../components/mainInput/InlineErrorMessage";

@@ -1,4 +1,4 @@
-import { IndexingStatus } from "core";
+import { IndexingStatus } from "@continuedev/shared";
 import { useMemo } from "react";
 import { useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";

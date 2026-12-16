@@ -1,5 +1,5 @@
-import { BrowserSerializedContinueConfig } from "core";
-import type { RecipeLaunchPlan } from "core/recipes/types";
+import { BrowserSerializedContinueConfig } from "@continuedev/shared";
+import type { RecipeLaunchPlan } from "@continuedev/shared/recipes/types";
 import { describe, expect, it } from "vitest";
 import { EMPTY_CONFIG } from "../../redux/slices/configSlice";
 import { buildRecipeEditorState, validateRecipeLaunch } from "./launchRecipe";

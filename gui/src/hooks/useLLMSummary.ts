@@ -1,7 +1,7 @@
 import {
   calculateRequestCost,
   CostBreakdown,
-} from "core/llm/utils/calculateRequestCost";
+} from "@continuedev/shared/llm/utils/calculateRequestCost";
 import { useMemo } from "react";
 import { LLMInteraction } from "./useLLMLog";
 

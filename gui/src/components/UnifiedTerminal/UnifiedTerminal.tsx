@@ -1,6 +1,6 @@
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import Anser, { AnserJsonEntry } from "anser";
-import { ToolCallState } from "core";
+import { ToolCallState } from "@continuedev/shared";
 import { escapeCarriageReturn } from "escape-carriage";
 import { type JSX, useContext, useMemo, useState } from "react";
 import styled, { keyframes } from "styled-components";

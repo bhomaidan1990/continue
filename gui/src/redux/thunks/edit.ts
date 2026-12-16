@@ -4,8 +4,8 @@ import {
   MessageModes,
   RangeInFileWithContents,
   SetCodeToEditPayload,
-} from "core";
-import { stripImages } from "core/util/messageContent";
+} from "@continuedev/shared";
+import { stripImages } from "@continuedev/shared/util/messageContent";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor";
 import {
   clearCodeToEdit,

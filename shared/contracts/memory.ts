@@ -1,0 +1,8 @@
+export interface MemoryFact {
+  id: string;
+  text: string;
+  createdAt: number;
+  updatedAt: number;
+  /** Where the fact came from: "gui", "tool", or free-form. */
+  source?: string;
+}

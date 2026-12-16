@@ -23,7 +23,7 @@ type ExtendedRenderOptions = Omit<RenderOptions, "queries"> & {
 function setupMocks() {
   // Arrow-function mocks are not constructable, so `new ResizeObserver()`
   // throws. Use a class stub instead.
-  global.ResizeObserver = class ResizeObserver {
+  globalThis.ResizeObserver = class ResizeObserver {
     observe = vi.fn();
     unobserve = vi.fn();
     disconnect = vi.fn();

@@ -1,9 +1,12 @@
 import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
-import { LLMFullCompletionOptions, ModelDescription } from "core";
-import { sanitizePermissionMode } from "core/tools/permissions/permissionModes";
-import { getRuleId } from "core/llm/rules/getSystemMessageWithRules";
-import { ToCoreProtocol } from "core/protocol";
-import { BUILT_IN_GROUP_NAME } from "core/tools/builtIn";
+import {
+  LLMFullCompletionOptions,
+  ModelDescription,
+} from "@continuedev/shared";
+import { sanitizePermissionMode } from "@continuedev/shared/tools/permissions/permissionModes";
+import { getRuleId } from "@continuedev/shared/llm/rules/getSystemMessageWithRules";
+import { ToCoreProtocol } from "@continuedev/shared/protocol";
+import { BUILT_IN_GROUP_NAME } from "@continuedev/shared/tools/builtIn";
 import { selectActiveTools } from "../selectors/selectActiveTools";
 import { selectSelectedChatModel } from "../slices/configSlice";
 import {
@@ -23,11 +26,11 @@ import {
 import { ThunkApiType } from "../store";
 import { constructMessages } from "../util/constructMessages";
 
-import { modelSupportsNativeTools } from "core/llm/toolSupport";
-import { applyToolOverrides } from "core/tools/applyToolOverrides";
-import { addSystemMessageToolsToSystemMessage } from "core/tools/systemMessageTools/buildToolsSystemMessage";
-import { interceptSystemToolCalls } from "core/tools/systemMessageTools/interceptSystemToolCalls";
-import { SystemMessageToolCodeblocksFramework } from "core/tools/systemMessageTools/toolCodeblocks";
+import { modelSupportsNativeTools } from "@continuedev/shared/llm/toolSupport";
+import { applyToolOverrides } from "@continuedev/shared/tools/applyToolOverrides";
+import { addSystemMessageToolsToSystemMessage } from "@continuedev/shared/tools/systemMessageTools/buildToolsSystemMessage";
+import { interceptSystemToolCalls } from "@continuedev/shared/tools/systemMessageTools/interceptSystemToolCalls";
+import { SystemMessageToolCodeblocksFramework } from "@continuedev/shared/tools/systemMessageTools/toolCodeblocks";
 
 import {
   selectCurrentToolCalls,
@@ -84,7 +87,7 @@ export const streamNormalInput = createAsyncThunk<
     { legacySlashCommandData, depth = 0 },
     { dispatch, extra, getState },
   ) => {
-    if (process.env.NODE_ENV === "test" && depth > 50) {
+    if (import.meta.env.MODE === "test" && depth > 50) {
       const message = `Max stream depth of ${50} reached in test`;
       console.error(message, JSON.stringify(getState(), null, 2));
       throw new Error(message);

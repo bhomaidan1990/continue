@@ -1,5 +1,8 @@
+import {
+  formatZodError,
+  parseConfigYaml,
+} from "@continuedev/shared/config/yaml-schema/load/unroll";
 import * as YAML from "yaml";
-import { ZodError } from "zod";
 import { mergeConfigYamlRequestOptions, RequestOptions } from "../browser.js";
 import { PlatformClient, Registry } from "../interfaces/index.js";
 import { encodeSecretLocation } from "../interfaces/SecretResult.js";
@@ -21,7 +24,6 @@ import {
   Block,
   blockSchema,
   ConfigYaml,
-  configYamlSchema,
   Rule,
 } from "../schemas/index.js";
 import { ConfigResult, ConfigValidationError } from "../validation.js";
@@ -29,33 +31,7 @@ import { BlockDuplicationDetector } from "./blockDuplicationDetector.js";
 import { packageIdentifierToShorthandSlug } from "./clientRender.js";
 import { BlockType, getBlockType } from "./getBlockType.js";
 
-export function parseConfigYaml(configYaml: string): ConfigYaml {
-  try {
-    const parsed = YAML.parse(configYaml);
-    const result = configYamlSchema.safeParse(parsed);
-    if (result.success) {
-      return result.data;
-    }
-
-    throw new Error(formatZodError(result.error), {
-      cause: "result.success was false",
-    });
-  } catch (e) {
-    if (
-      e instanceof Error &&
-      "cause" in e &&
-      e.cause === "result.success was false"
-    ) {
-      throw new Error(`Failed to parse config: ${e.message}`);
-    } else if (e instanceof ZodError) {
-      throw new Error(`Failed to parse config: ${formatZodError(e)}`);
-    } else {
-      throw new Error(
-        `Failed to parse config: ${e instanceof Error ? e.message : e}`,
-      );
-    }
-  }
-}
+export { parseConfigYaml };
 
 export function parseAssistantUnrolled(configYaml: string): AssistantUnrolled {
   try {
@@ -840,17 +816,4 @@ export function mergeOverrides<T extends Record<string, any>>(
     }
   }
   return block;
-}
-
-function formatZodError(error: any): string {
-  const issues = error.issues ?? error.errors;
-  if (issues && Array.isArray(issues)) {
-    return issues
-      .map((e: any) => {
-        const path = e.path.length > 0 ? `${e.path.join(".")}: ` : "";
-        return `${path}${e.message}`;
-      })
-      .join(", ");
-  }
-  return error.message || "Validation failed";
 }

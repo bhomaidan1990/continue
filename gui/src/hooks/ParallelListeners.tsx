@@ -2,13 +2,13 @@ import { createSelector } from "@reduxjs/toolkit";
 import {
   SharedConfigSchema,
   modifyAnyConfigWithSharedConfig,
-} from "core/config/sharedConfig";
-import { ModelRole } from "core/config/yaml-schema/browser";
-import { resolveAutoCompactSettings } from "core/util/compactionPolicy";
+} from "@continuedev/shared/config/sharedConfig";
+import { ModelRole } from "@continuedev/shared/config/yaml-schema/browser";
+import { resolveAutoCompactSettings } from "@continuedev/shared/util/compactionPolicy";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { IdeMessengerContext } from "../context/IdeMessenger";
 
-import { FromCoreProtocol } from "core/protocol";
+import { FromCoreProtocol } from "@continuedev/shared/protocol";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
 import { RootState } from "../redux/store";
 import {
@@ -32,7 +32,7 @@ import {
 } from "../redux/slices/sessionSlice";
 import { setTTSActive } from "../redux/slices/uiSlice";
 
-import { modelSupportsReasoning } from "core/llm/autodetect";
+import { modelSupportsReasoning } from "@continuedev/shared/llm/modelCapabilities";
 import { selectSelectedProfile } from "../redux/slices/profilesSlice";
 import { cancelStream } from "../redux/thunks/cancelStream";
 import { updateSelectedModelByRole } from "../redux/thunks/updateSelectedModelByRole";

@@ -1,11 +1,11 @@
-import { ToolPolicy } from "core/tools/terminalSecurity";
+import { ToolPolicy } from "@continuedev/shared/tools/terminalSecurity";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
   InformationCircleIcon,
 } from "@heroicons/react/24/outline";
-import { Tool } from "core";
-import { BUILT_IN_GROUP_NAME } from "core/tools/builtIn";
+import { Tool } from "@continuedev/shared";
+import { BUILT_IN_GROUP_NAME } from "@continuedev/shared/tools/builtIn";
 import { useEffect, useMemo, useState } from "react";
 import { useDispatch } from "react-redux";
 import { Tooltip } from "react-tooltip";

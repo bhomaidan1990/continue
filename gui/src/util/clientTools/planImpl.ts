@@ -1,4 +1,4 @@
-import { PlanDocument, PlanTask, PlanTaskStatus } from "core";
+import { PlanDocument, PlanTask, PlanTaskStatus } from "@continuedev/shared";
 import { v4 as uuidv4 } from "uuid";
 import { setPlan } from "../../redux/slices/sessionSlice";
 import type { ClientToolImpl, ClientToolOutput } from "./callClientTool";

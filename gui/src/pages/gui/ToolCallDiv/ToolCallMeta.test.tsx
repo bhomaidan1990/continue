@@ -1,4 +1,4 @@
-import { ToolCallState } from "core";
+import { ToolCallState } from "@continuedev/shared";
 import { describe, expect, it } from "vitest";
 import { describeToolCallMeta } from "./ToolCallMeta";
 

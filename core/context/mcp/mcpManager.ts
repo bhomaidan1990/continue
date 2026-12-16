@@ -42,6 +42,10 @@ import {
   revokeWorkspaceServerTrust,
   trustWorkspaceServer,
 } from "./workspaceTrust";
+import type {
+  McpServerScope,
+  McpServerUpdateResult,
+} from "@continuedev/shared/contracts/mcp";
 
 /**
  * Backend for the MCP server manager GUI.
@@ -55,27 +59,11 @@ import {
  * for the rename/YAML/OAuth rules (slice 3B).
  */
 
-export type McpServerScope = "global" | "workspace";
+export type { McpServerScope, McpServerUpdateResult };
 
 export interface McpManagerStores {
   trustStorePath?: string;
   disabledStorePath?: string;
-}
-
-/** Outcome of an edit, so the GUI can re-key pinning and warn. */
-export interface McpServerUpdateResult {
-  renamed?: {
-    oldName: string;
-    /** Actual loaded name (single-file JSON servers load by slug). */
-    newName: string;
-    /** Tools known at rename time; empty if it was not connected. */
-    toolNames: string[];
-  };
-  fingerprintChanged: boolean;
-  /** Workspace server that will not start until (re-)trusted. */
-  requiresReconsent: boolean;
-  /** On rename: trust carried over (fingerprint unchanged). */
-  trustPreserved?: boolean;
 }
 
 function isEditableSourceFile(sourceFile: string | undefined): boolean {

@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { BuiltInToolNames } from "core/tools/builtIn";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import {
   runTerminalCommandTool,
   searchWebTool,
   takeScreenshotTool,
-} from "core/tools/definitions";
+} from "@continuedev/shared/tools/definitions";
 import { Provider } from "react-redux";
 import { describe, expect, it } from "vitest";
 import { IdeMessengerContext } from "../context/IdeMessenger";

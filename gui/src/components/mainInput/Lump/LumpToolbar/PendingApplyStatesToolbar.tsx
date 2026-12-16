@@ -1,5 +1,5 @@
-import { ApplyState } from "core";
-import { getUriPathBasename } from "core/util/uri";
+import { ApplyState } from "@continuedev/shared";
+import { getUriPathBasename } from "@continuedev/shared/util/uri";
 import AcceptRejectDiffButtons from "../../../AcceptRejectDiffButtons";
 import FileIcon from "../../../FileIcon";
 

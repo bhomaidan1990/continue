@@ -1,4 +1,4 @@
-import { IndexingStatus } from "core";
+import { IndexingStatus } from "@continuedev/shared";
 import { ToolTip } from "../../../../components/gui/Tooltip";
 
 interface StatusIndicatorProps {

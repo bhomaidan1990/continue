@@ -1,4 +1,4 @@
-import { PlanDocument, PlanTask, PlanTaskStatus } from "core";
+import { PlanDocument, PlanTask, PlanTaskStatus } from "@continuedev/shared";
 import { JSONContent } from "@tiptap/react";
 import { v4 as uuidv4 } from "uuid";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";

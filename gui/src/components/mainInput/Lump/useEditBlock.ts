@@ -1,5 +1,5 @@
-import { ModelDescription, RuleMetadata } from "core";
-import { DEFAULT_SYSTEM_MESSAGES_URL } from "core/llm/defaultSystemMessages";
+import { ModelDescription, RuleMetadata } from "@continuedev/shared";
+import { DEFAULT_SYSTEM_MESSAGES_URL } from "@continuedev/shared/llm/defaultSystemMessages";
 import { useContext } from "react";
 import { useAuth } from "../../../context/Auth";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";

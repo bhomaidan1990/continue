@@ -1,12 +1,16 @@
-import { MessagePart, RangeInFile, SlashCommandDescWithSource } from "core";
-import { stripImages } from "core/util/messageContent";
+import {
+  MessagePart,
+  RangeInFile,
+  SlashCommandDescWithSource,
+} from "@continuedev/shared";
+import { stripImages } from "@continuedev/shared/util/messageContent";
 
 import {
   buildRecipeLaunchPlan,
   parseRecipeArgString,
   slugifyRecipeName,
-} from "core/recipes/renderRecipe";
-import type { RecipeLaunchPlan } from "core/recipes/types";
+} from "@continuedev/shared/recipes/renderRecipe";
+import type { RecipeLaunchPlan } from "@continuedev/shared/recipes/types";
 import { IIdeMessenger } from "../../../../context/IdeMessenger";
 import { renderMcpPrompt } from "./renderMcpPrompt";
 import { getRenderedV1Prompt } from "./renderPromptv1";

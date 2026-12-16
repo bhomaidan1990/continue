@@ -1,9 +1,9 @@
-import { describeCron, isValidCron } from "core/scheduler/cron";
+import { describeCron, isValidCron } from "@continuedev/shared/scheduler/cron";
 import type {
   Schedule,
   ScheduleRun,
   SchedulerState,
-} from "core/scheduler/types";
+} from "@continuedev/shared/scheduler/types";
 import { useCallback, useContext, useEffect, useState } from "react";
 
 import { IdeMessengerContext } from "../../context/IdeMessenger";

@@ -1,18 +1,18 @@
-import { ChatMessage, IDE, PromptLog } from "core";
+import { ChatMessage, IDE, PromptLog } from "@continuedev/shared";
 import type {
   FromWebviewProtocol,
   ToCoreProtocol,
   ToWebviewProtocol,
-} from "core/protocol";
-import { Message } from "core/protocol/messenger";
-import { MessageIde } from "core/protocol/messenger/messageIde";
+} from "@continuedev/shared/protocol";
+import { Message } from "@continuedev/shared/protocol/messenger";
+import { MessageIde } from "@continuedev/shared/protocol/messenger/messageIde";
 import {
   GeneratorReturnType,
   GeneratorYieldType,
   WebviewProtocolGeneratorMessage,
   WebviewSingleMessage,
   WebviewSingleProtocolMessage,
-} from "core/protocol/util";
+} from "@continuedev/shared/protocol/util";
 import { createContext } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { isJetBrains } from "../util";

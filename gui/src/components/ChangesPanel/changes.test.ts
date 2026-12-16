@@ -1,5 +1,5 @@
-import { ApplyState, ToolCallState } from "core";
-import { BuiltInToolNames } from "core/tools/builtIn";
+import { ApplyState, ToolCallState } from "@continuedev/shared";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { describe, expect, it } from "vitest";
 import {
   getReviewableApplyStates,

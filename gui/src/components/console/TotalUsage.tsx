@@ -1,4 +1,4 @@
-import { calculateRequestCost } from "core/llm/utils/calculateRequestCost";
+import { calculateRequestCost } from "@continuedev/shared/llm/utils/calculateRequestCost";
 import React, { useMemo, useState } from "react";
 import { LLMLog } from "../../hooks/useLLMLog";
 import useTotalUsage from "../../hooks/useTotalUsage";

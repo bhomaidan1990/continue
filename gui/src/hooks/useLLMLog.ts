@@ -8,7 +8,7 @@ import {
   LLMInteractionStartComplete,
   LLMInteractionStartFim,
   LLMInteractionSuccess,
-} from "core";
+} from "@continuedev/shared";
 import { useEffect, useReducer } from "react";
 import { v4 as uuidv4 } from "uuid";
 

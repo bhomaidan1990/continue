@@ -7,9 +7,9 @@ import {
   MessagePart,
   RangeInFile,
   TextMessagePart,
-} from "core";
-import { ctxItemToRifWithContents } from "core/commands/util";
-import { getUriDescription } from "core/util/uri";
+} from "@continuedev/shared";
+import { ctxItemToRifWithContents } from "../../../../util/contextItemRange";
+import { getUriDescription } from "@continuedev/shared/util/uri";
 import { CodeBlock, Mention, PromptBlock } from "../extensions";
 import { GetContextRequest } from "./types";
 

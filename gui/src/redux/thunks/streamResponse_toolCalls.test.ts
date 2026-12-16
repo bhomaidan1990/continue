@@ -1,5 +1,9 @@
 import { JSONContent } from "@tiptap/core";
-import { AssistantChatMessage, InputModifiers, PromptLog } from "core";
+import {
+  AssistantChatMessage,
+  InputModifiers,
+  PromptLog,
+} from "@continuedev/shared";
 import { describe, expect, it, vi } from "vitest";
 import { createMockStore } from "../../util/test/mockStore";
 import { streamResponseThunk } from "./streamResponse";
@@ -22,13 +26,13 @@ vi.mock(
   }),
 );
 
-import { ModelDescription } from "core";
-import { serializeTool } from "core/tools";
+import { ModelDescription } from "@continuedev/shared";
+import { serializeTool } from "@continuedev/shared/tools";
 import {
   editFileTool,
   grepSearchTool,
   runTerminalCommandTool,
-} from "core/tools/definitions";
+} from "@continuedev/shared/tools/definitions";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/utils/resolveEditorContent";
 import { MockIdeMessenger } from "../../context/MockIdeMessenger";
 import { RootState } from "../store";

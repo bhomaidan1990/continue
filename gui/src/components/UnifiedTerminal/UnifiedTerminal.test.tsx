@@ -1,5 +1,5 @@
 import { screen, waitFor } from "@testing-library/react";
-import { ToolCallState } from "core";
+import { ToolCallState } from "@continuedev/shared";
 import { renderWithProviders } from "../../util/test/render";
 import { UnifiedTerminalCommand } from "./UnifiedTerminal";
 

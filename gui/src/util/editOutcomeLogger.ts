@@ -2,7 +2,7 @@ import {
   ApplyState,
   BrowserSerializedContinueConfig,
   ToolCallState,
-} from "core";
+} from "@continuedev/shared";
 import { IIdeMessenger } from "../context/IdeMessenger";
 import { ChatHistoryItemWithMessageId } from "../redux/slices/sessionSlice";
 

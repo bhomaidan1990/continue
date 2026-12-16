@@ -3,7 +3,7 @@ import {
   ChevronDownIcon,
   InformationCircleIcon,
 } from "@heroicons/react/24/outline";
-import { MessageModes } from "core";
+import { MessageModes } from "@continuedev/shared";
 import { useCallback, useEffect, useMemo } from "react";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { setMode } from "../../redux/slices/sessionSlice";

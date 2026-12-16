@@ -1,5 +1,5 @@
-import { parseConfigYaml } from "core/config/yaml-schema/browser";
-import { IndexingStatus } from "core";
+import { parseConfigYaml } from "@continuedev/shared/config/yaml-schema/browser";
+import { IndexingStatus } from "@continuedev/shared";
 import { useMemo } from "react";
 import { useAuth } from "../../../../context/Auth";
 import { useAppSelector } from "../../../../redux/hooks";

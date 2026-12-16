@@ -1,7 +1,10 @@
 import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
-import { ContextItem, McpUiState } from "core";
-import { CLIENT_TOOLS_IMPLS } from "core/tools/builtIn";
-import { ContinueError, ContinueErrorReason } from "core/util/errors";
+import { ContextItem, McpUiState } from "@continuedev/shared";
+import { CLIENT_TOOLS_IMPLS } from "@continuedev/shared/tools/builtIn";
+import {
+  ContinueError,
+  ContinueErrorReason,
+} from "@continuedev/shared/util/errors";
 
 import { callClientTool } from "../../util/clientTools/callClientTool";
 import { selectSelectedChatModel } from "../slices/configSlice";

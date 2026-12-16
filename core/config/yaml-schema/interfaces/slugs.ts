@@ -1,3 +1,8 @@
+import type {
+  FullSlug,
+  PackageSlug,
+} from "@continuedev/shared/contracts/profile";
+
 type ProcessWithEnv = {
   env?: Record<string, string | undefined>;
 };
@@ -45,14 +50,7 @@ function expandLeadingTilde(identifier: string): string {
   return homeDirectory + identifier.slice(1);
 }
 
-export interface PackageSlug {
-  ownerSlug: string;
-  packageSlug: string;
-}
-
-export interface FullSlug extends PackageSlug {
-  versionSlug: string;
-}
+export type { FullSlug, PackageSlug };
 
 // Identifier roughly equals URI, except that we want to provide shorthand for slugs and filepaths
 // Later it is possible to allow URIs as well since they can be uniquely parsed

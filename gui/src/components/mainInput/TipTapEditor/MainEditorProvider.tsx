@@ -1,5 +1,5 @@
 import { Editor } from "@tiptap/react";
-import { InputModifiers } from "core";
+import { InputModifiers } from "@continuedev/shared";
 import React, {
   createContext,
   useContext,

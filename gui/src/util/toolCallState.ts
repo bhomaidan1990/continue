@@ -1,6 +1,6 @@
-import { ToolCallDelta, ToolCallState } from "core";
-import { BuiltInToolNames } from "core/tools/builtIn";
-import { incrementalParseJson } from "core/util/incrementalParseJson";
+import { ToolCallDelta, ToolCallState } from "@continuedev/shared";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
+import { incrementalParseJson } from "@continuedev/shared/util/incrementalParseJson";
 
 // Merge streamed tool calls
 // See example of data coming in here:

@@ -1,4 +1,4 @@
-import { ChatHistoryItem, ToolCallState } from "core";
+import { ChatHistoryItem, ToolCallState } from "@continuedev/shared";
 import { useEffect, useState } from "react";
 import { useAppSelector } from "../redux/hooks";
 

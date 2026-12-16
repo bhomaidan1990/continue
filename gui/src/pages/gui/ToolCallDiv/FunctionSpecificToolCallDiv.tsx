@@ -1,6 +1,6 @@
-import { ToolCallState } from "core";
-import { BuiltInToolNames } from "core/tools/builtIn";
-import { EditOperation } from "core/tools/definitions/multiEdit";
+import { ToolCallState } from "@continuedev/shared";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
+import { EditOperation } from "@continuedev/shared/tools/definitions/multiEdit";
 import { CreateFile } from "./CreateFile";
 import { EditFile } from "./EditFile";
 import { FindAndReplaceDisplay } from "./FindAndReplace";

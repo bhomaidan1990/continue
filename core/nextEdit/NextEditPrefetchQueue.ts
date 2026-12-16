@@ -1,11 +1,8 @@
 import { RangeInFile } from "..";
 import { NextEditProvider } from "./NextEditProvider";
-import { NextEditOutcome } from "./types";
+import type { ProcessedItem } from "@continuedev/shared/contracts/nextEdit";
 
-export interface ProcessedItem {
-  location: RangeInFile;
-  outcome: NextEditOutcome; // Result from the model
-}
+export type { ProcessedItem };
 
 /**
  * Keeps a queue of the broken down diffs from a changed editable range, as determined in core/nextEdit/diff.ts

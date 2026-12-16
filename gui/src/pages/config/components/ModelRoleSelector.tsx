@@ -3,8 +3,8 @@ import {
   ChevronUpDownIcon,
   CubeIcon,
 } from "@heroicons/react/24/outline";
-import { ModelDescription } from "core";
-import { LLMConfigurationStatuses } from "core/llm/constants";
+import { ModelDescription } from "@continuedev/shared";
+import { LLMConfigurationStatuses } from "@continuedev/shared/llm/constants";
 import { MouseEvent, ReactNode, useContext } from "react";
 import { defaultBorderRadius } from "../../../components";
 import InfoHover from "../../../components/InfoHover";

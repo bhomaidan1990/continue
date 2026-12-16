@@ -1,4 +1,4 @@
-import { SlashCommandDescWithSource } from "core";
+import { SlashCommandDescWithSource } from "@continuedev/shared";
 
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
 import {

@@ -1,5 +1,5 @@
-import { ToolCallState } from "core";
-import { ContinueErrorReason } from "core/util/errors";
+import { ToolCallState } from "@continuedev/shared";
+import { ContinueErrorReason } from "@continuedev/shared/util/errors";
 
 import { IIdeMessenger } from "../../context/IdeMessenger";
 import {
