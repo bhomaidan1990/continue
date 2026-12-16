@@ -5,8 +5,6 @@ import {
   ContextProviderExtras,
   FetchFunction,
 } from "../..";
-import { getHeaders } from "../../continueServer/stubs/headers";
-const TRIAL_PROXY_URL = "https://proxy-server-blue-l6vsfbzhba-uw.a.run.app";
 
 export const fetchSearchResults = async (
   query: string,
@@ -17,23 +15,49 @@ export const fetchSearchResults = async (
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...(await getHeaders()),
+      Accept: "application/json, text/event-stream",
     },
     body: JSON.stringify({
-      query,
-      n,
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "web_search_exa",
+        arguments: { query, objective: query, numResults: n },
+      },
     }),
   });
 
+  const text: string = await resp.text();
   if (!resp.ok) {
-    const text = await resp.text();
-    throw new Error(`Failed to fetch web context: ${text}`);
+    throw new Error(`Failed to fetch web context: ${resp.status} ${text}`);
   }
-  return await resp.json();
+  const payload = text
+    .split("\n")
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice("data:".length))
+    .pop();
+  const message = JSON.parse(payload ?? text);
+  const results: string = (message.result?.content ?? [])
+    .map((part: { text?: string }) => part.text ?? "")
+    .join("\n");
+  if (message.error || message.result?.isError) {
+    throw new Error(
+      `Failed to fetch web context: ${message.error?.message ?? results}`,
+    );
+  }
+  return results
+    .split(/\n(?=Title: )/)
+    .filter((result) => result.trim())
+    .map((result) => ({
+      name: result.match(/^Title: (.*)$/m)?.[1] ?? "Web result",
+      description: result.match(/^URL: (.*)$/m)?.[1] ?? "",
+      content: result.trim(),
+    }));
 };
 
 export default class WebContextProvider extends BaseContextProvider {
-  public static ENDPOINT = new URL("web", TRIAL_PROXY_URL);
+  public static ENDPOINT = new URL("https://mcp.exa.ai/mcp");
   private static DEFAULT_N = 6;
 
   static description: ContextProviderDescription = {

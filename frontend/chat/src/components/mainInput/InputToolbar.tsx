@@ -214,7 +214,7 @@ function InputToolbar(props: InputToolbarProps) {
                 aria-label="Stop"
                 data-testid="stop-input-button"
                 onClick={() => void dispatch(cancelStream())}
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-solid border-[#f26d6d66] bg-[#2a1418] text-[#f26d6d] hover:brightness-125"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-solid border-[#f26d6d66] bg-[#fde8e8] text-[#d64545] hover:brightness-125 dark:bg-[#2a1418] dark:text-[#f26d6d]"
               >
                 <StopIcon className="h-3.5 w-3.5" />
               </button>
@@ -276,7 +276,7 @@ function InputToolbar(props: InputToolbarProps) {
               title={`The agent can read the whole workspace folder: ${workspaceName}`}
             >
               <FolderOpenIcon
-                className="h-4 w-4 shrink-0 text-[#ffc764]"
+                className="h-4 w-4 shrink-0 text-[#b7791f] dark:text-[#ffc764]"
                 aria-hidden="true"
               />
               <span className="truncate">{workspaceName}/</span>

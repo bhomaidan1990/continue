@@ -210,6 +210,10 @@ class Ollama extends BaseLLM implements ModelInstaller {
           return;
         }
         const body = await response.json();
+        if (!this.explicitContextLength) {
+          this._contextLength =
+            this.contextLengthFromShow(body) ?? this._contextLength;
+        }
         if (body.parameters) {
           const params = [];
           for (const line of body.parameters.split("\n")) {
@@ -220,11 +224,6 @@ class Ollama extends BaseLLM implements ModelInstaller {
             let key = parts[1];
             let value = parts[2];
             switch (key) {
-              case "num_ctx":
-                if (!this.explicitContextLength) {
-                  this._contextLength = Number.parseInt(value);
-                }
-                break;
               case "stop":
                 if (!this.completionOptions.stop) {
                   this.completionOptions.stop = [];
@@ -750,6 +749,24 @@ class Ollama extends BaseLLM implements ModelInstaller {
   }
 
   detectedCapabilities: Record<string, string[]> = {};
+  detectedContextLengths: Record<string, number> = {};
+
+  private contextLengthFromShow(body: {
+    parameters?: string;
+    model_info?: Record<string, unknown>;
+  }): number | undefined {
+    const maxDetectedContextLength = 32_768;
+    const numCtx = body.parameters?.match(/^num_ctx\s+(\d+)$/m)?.[1];
+    if (numCtx) {
+      return Number.parseInt(numCtx);
+    }
+    const trained = Object.entries(body.model_info ?? {}).find(([key]) =>
+      key.endsWith(".context_length"),
+    )?.[1];
+    return typeof trained === "number"
+      ? Math.min(trained, maxDetectedContextLength)
+      : undefined;
+  }
 
   async listModels(): Promise<string[]> {
     const headers: Record<string, string> = {
@@ -778,11 +795,14 @@ class Ollama extends BaseLLM implements ModelInstaller {
               headers,
               body: JSON.stringify({ model: name }),
             });
-            const capabilities: string[] | undefined = show.ok
-              ? (await show.json()).capabilities
-              : undefined;
+            const info = show.ok ? await show.json() : undefined;
+            const capabilities: string[] | undefined = info?.capabilities;
             if (capabilities) {
               this.detectedCapabilities[name] = capabilities;
+            }
+            const contextLength = info && this.contextLengthFromShow(info);
+            if (contextLength) {
+              this.detectedContextLengths[name] = contextLength;
             }
             return !capabilities || capabilities.includes("completion");
           } catch {

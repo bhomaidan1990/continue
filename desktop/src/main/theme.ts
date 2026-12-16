@@ -1,4 +1,4 @@
-export const palette = {
+const dark = {
   background: "#0f1115",
   chrome: "#0c0e12",
   surface: "#151920",
@@ -10,72 +10,97 @@ export const palette = {
   muted: "#8b93a7",
   accent: "#7c8cff",
   accentHover: "#95a2ff",
+  onAccent: "#0b0d12",
+  selected: "#232a3a",
   success: "#3ecf8e",
   warning: "#f5b74f",
   error: "#f26d6d",
 };
 
-const p = palette;
+type Palette = typeof dark;
 
-const variables: Record<string, string> = {
-  "font-family":
-    "Inter, 'Segoe UI', system-ui, -apple-system, Ubuntu, sans-serif",
-  "font-size": "13px",
-  "editor-font-family":
-    "'JetBrains Mono', 'Fira Code', 'Cascadia Code', ui-monospace, monospace",
-  "editor-font-size": "13px",
-  "editor-background": p.background,
-  "editor-foreground": p.text,
-  "sideBar-background": p.background,
-  "sideBar-foreground": p.text,
-  "sideBar-border": p.border,
-  "panel-background": p.surface,
-  "panel-foreground": p.text,
-  "panel-border": p.border,
-  border: p.border,
-  focusBorder: p.accent,
-  foreground: p.text,
-  descriptionForeground: p.muted,
-  "input-background": p.surface,
-  "input-foreground": p.text,
-  "input-border": p.border,
-  "input-placeholderForeground": p.muted,
-  "button-background": p.accent,
-  "button-foreground": "#0b0d12",
-  "button-hoverBackground": p.accentHover,
-  "button-secondaryBackground": p.raised,
-  "button-secondaryForeground": p.text,
-  "button-secondaryHoverBackground": p.border,
-  "badge-background": p.raised,
-  "badge-foreground": p.text,
-  "list-activeSelectionBackground": "#232a3a",
-  "list-activeSelectionForeground": p.text,
-  "list-hoverBackground": p.raised,
-  "list-deemphasizedForeground": p.muted,
-  "list-errorForeground": p.error,
-  "list-warningForeground": p.warning,
-  "textLink-foreground": p.accentHover,
-  "textCodeBlock-background": p.surface,
-  "editorError-foreground": p.error,
-  "editorWarning-foreground": p.warning,
-  "editor-findMatchBackground": "#7c8cff55",
-  "editor-findMatchHighlightBackground": "#7c8cff33",
-  "charts-blue": p.accent,
-  "charts-green": p.success,
-  "testing-iconPassed": p.success,
-  "terminal-ansiGreen": p.success,
-  "gitDecoration-addedResourceForeground": p.success,
-  "notebookStatusRunningIcon-foreground": p.accent,
-  "notebookStatusSuccessIcon-foreground": p.success,
-  "commandCenter-background": p.surface,
-  "commandCenter-foreground": p.text,
-  "commandCenter-activeBorder": p.accent,
-  "commandCenter-inactiveBorder": p.border,
-  "tab-activeBorderTop": p.accent,
-  "tree-tableOddRowsBackground": p.surface,
+export const palettes: Record<"dark" | "light", Palette> = {
+  dark,
+  light: {
+    background: "#f6f7fb",
+    chrome: "#eceef4",
+    surface: "#ffffff",
+    card: "#fbfbfd",
+    raised: "#eef0f6",
+    border: "#d9dde7",
+    text: "#1b1f2a",
+    menuText: "#4a5163",
+    muted: "#5d6578",
+    accent: "#5b6cf0",
+    accentHover: "#4a5ae0",
+    onAccent: "#ffffff",
+    selected: "#e3e7f7",
+    success: "#1f9d63",
+    warning: "#b7791f",
+    error: "#d64545",
+  },
 };
 
-const polish = `
+function themeCss(p: Palette) {
+  const variables: Record<string, string> = {
+    "font-family":
+      "Inter, 'Segoe UI', system-ui, -apple-system, Ubuntu, sans-serif",
+    "font-size": "13px",
+    "editor-font-family":
+      "'JetBrains Mono', 'Fira Code', 'Cascadia Code', ui-monospace, monospace",
+    "editor-font-size": "13px",
+    "editor-background": p.background,
+    "editor-foreground": p.text,
+    "sideBar-background": p.background,
+    "sideBar-foreground": p.text,
+    "sideBar-border": p.border,
+    "panel-background": p.surface,
+    "panel-foreground": p.text,
+    "panel-border": p.border,
+    border: p.border,
+    focusBorder: p.accent,
+    foreground: p.text,
+    descriptionForeground: p.muted,
+    "input-background": p.surface,
+    "input-foreground": p.text,
+    "input-border": p.border,
+    "input-placeholderForeground": p.muted,
+    "button-background": p.accent,
+    "button-foreground": p.onAccent,
+    "button-hoverBackground": p.accentHover,
+    "button-secondaryBackground": p.raised,
+    "button-secondaryForeground": p.text,
+    "button-secondaryHoverBackground": p.border,
+    "badge-background": p.raised,
+    "badge-foreground": p.text,
+    "list-activeSelectionBackground": p.selected,
+    "list-activeSelectionForeground": p.text,
+    "list-hoverBackground": p.raised,
+    "list-deemphasizedForeground": p.muted,
+    "list-errorForeground": p.error,
+    "list-warningForeground": p.warning,
+    "textLink-foreground": p.accentHover,
+    "textCodeBlock-background": p.surface,
+    "editorError-foreground": p.error,
+    "editorWarning-foreground": p.warning,
+    "editor-findMatchBackground": "#7c8cff55",
+    "editor-findMatchHighlightBackground": "#7c8cff33",
+    "charts-blue": p.accent,
+    "charts-green": p.success,
+    "testing-iconPassed": p.success,
+    "terminal-ansiGreen": p.success,
+    "gitDecoration-addedResourceForeground": p.success,
+    "notebookStatusRunningIcon-foreground": p.accent,
+    "notebookStatusSuccessIcon-foreground": p.success,
+    "commandCenter-background": p.surface,
+    "commandCenter-foreground": p.text,
+    "commandCenter-activeBorder": p.accent,
+    "commandCenter-inactiveBorder": p.border,
+    "tab-activeBorderTop": p.accent,
+    "tree-tableOddRowsBackground": p.surface,
+  };
+
+  const polish = `
 * { transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s; }
 body { -webkit-font-smoothing: antialiased; letter-spacing: 0.1px; }
 
@@ -136,7 +161,7 @@ div.cursor-text:has(.ProseMirror) button:not([data-testid="submit-input-button"]
 
 [data-testid="submit-input-button"] {
   background: ${p.accent} !important;
-  color: #0b0d12 !important;
+  color: ${p.onAccent} !important;
   font-weight: 600;
 }
 [data-testid="submit-input-button"]:not([aria-label="Send"]) {
@@ -196,7 +221,7 @@ a { text-decoration-color: #7c8cff66; text-underline-offset: 2px; }
 aside[class*="4xl:flex"] { display: none !important; }
 `;
 
-export const guiTheme = `
+  return `
 :root {
 ${Object.entries(variables)
   .map(([name, value]) => `  --vscode-${name}: ${value};`)
@@ -207,3 +232,9 @@ body { font-family: var(--vscode-font-family); }
 ::-webkit-scrollbar-thumb { background: ${p.border}; border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-track { background: transparent; }
 ${polish}`;
+}
+
+export const guiTheme = `${themeCss(palettes.dark)}
+@media (prefers-color-scheme: light) {
+${themeCss(palettes.light)}
+}`;

@@ -176,10 +176,14 @@ function DesktopChatHeader({
       <nav aria-label="Task views">
         {(
           [
-            ["Task", ChatBubbleLeftRightIcon, "#b4a0ff"],
-            ["Review", DocumentCheckIcon, "#55dfae"],
-            ["Context", CircleStackIcon, "#56d4f5"],
-            ["Agents", UserGroupIcon, "#ffab76"],
+            [
+              "Task",
+              ChatBubbleLeftRightIcon,
+              "text-[#6a4fe0] dark:text-[#b4a0ff]",
+            ],
+            ["Review", DocumentCheckIcon, "text-[#1f9d63] dark:text-[#55dfae]"],
+            ["Context", CircleStackIcon, "text-[#0f8fa8] dark:text-[#56d4f5]"],
+            ["Agents", UserGroupIcon, "text-[#d0603a] dark:text-[#ffab76]"],
           ] as const
         ).map(([name, Icon, color]) => (
           <button
@@ -188,7 +192,7 @@ function DesktopChatHeader({
             aria-pressed={panel === name}
             onClick={() => onSelect(name)}
           >
-            <Icon aria-hidden="true" style={{ color }} />
+            <Icon aria-hidden="true" className={color} />
             {name}
             {name === "Review" && pending.length > 0 && (
               <span>{pending.length}</span>

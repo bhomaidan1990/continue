@@ -30,6 +30,7 @@ function server(name: string, status = "connected") {
 function setup({
   mode = "agent",
   reasoning = true,
+  images = true,
   isInEdit = false,
   servers = [
     server("GitHub"),
@@ -40,6 +41,7 @@ function setup({
 }: {
   mode?: string;
   reasoning?: boolean;
+  images?: boolean;
   isInEdit?: boolean;
   servers?: ReturnType<typeof server>[];
 } = {}) {
@@ -59,6 +61,7 @@ function setup({
             model: "qwen3",
             underlyingProviderName: "ollama",
             completionOptions: { reasoning },
+            capabilities: { uploadImage: images },
           } as any,
         },
       },
@@ -140,6 +143,23 @@ describe("ToolRail", () => {
       expect(toggle).toHaveAttribute("aria-pressed", "true");
     },
   );
+
+  it("disables Screen with a hint when the model is text-only", () => {
+    const store = setup({ images: false });
+    const screenButton = button(`tool-rail-${BuiltInToolNames.TakeScreenshot}`);
+    expect(screenButton).toHaveAttribute("aria-disabled", "true");
+    expect(screenButton).toHaveAttribute("aria-pressed", "false");
+    expect(screenButton.getAttribute("aria-label")).toContain(
+      "Local model is text-only",
+    );
+
+    fireEvent.click(screenButton);
+    expect(
+      (store.getState() as RootState).ui.toolSettings[
+        BuiltInToolNames.TakeScreenshot
+      ],
+    ).toBeUndefined();
+  });
 
   it("excludes and re-includes an MCP server's tools", () => {
     const store = setup();

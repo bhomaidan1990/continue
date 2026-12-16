@@ -1,6 +1,8 @@
 import { createSelector } from "@reduxjs/toolkit";
 import { Tool } from "@continuedev/shared";
+import { modelSupportsImages } from "@continuedev/shared/llm/modelCapabilities";
 import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
+import { selectSelectedChatModel } from "../slices/configSlice";
 import { DEFAULT_TOOL_SETTING } from "../slices/uiSlice";
 import { RootState } from "../store";
 
@@ -12,8 +14,17 @@ export const selectActiveTools = createSelector(
     (store: RootState) => store.ui.toolGroupSettings,
     (store: RootState) => store.session.plan,
     (store: RootState) => store.ui.activeRecipeMcpServers,
+    selectSelectedChatModel,
   ],
-  (mode, tools, policies, groupPolicies, plan, recipeMcpServers): Tool[] => {
+  (
+    mode,
+    tools,
+    policies,
+    groupPolicies,
+    plan,
+    recipeMcpServers,
+    chatModel,
+  ): Tool[] => {
     if (mode === "chat") {
       return [];
     } else {
@@ -49,6 +60,20 @@ export const selectActiveTools = createSelector(
         // Progress updates only make sense after a plan exists. In Chat mode
         // all tools are already suppressed by the early return above.
         if (tool.function.name === BuiltInToolNames.UpdatePlan && !plan) {
+          return false;
+        }
+        if (
+          tool.function.name === BuiltInToolNames.TakeScreenshot &&
+          !(
+            chatModel &&
+            modelSupportsImages(
+              chatModel.provider,
+              chatModel.model,
+              chatModel.title,
+              chatModel.capabilities,
+            )
+          )
+        ) {
           return false;
         }
         const toolPolicy =

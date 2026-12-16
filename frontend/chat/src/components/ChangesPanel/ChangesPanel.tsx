@@ -71,7 +71,7 @@ export function EditedFilesCard({ onReview }: { onReview: () => void }) {
     <section
       aria-label="Edited files"
       data-testid="edited-files-card"
-      className="mx-4 my-2 rounded-xl border border-solid border-vsc-input-border bg-[#10131a]"
+      className="mx-4 my-2 rounded-xl border border-solid border-vsc-input-border bg-[#f1f3f8] dark:bg-[#10131a]"
     >
       <div className="flex items-center gap-2 px-4 py-2.5">
         <PencilSquareIcon
@@ -313,9 +313,9 @@ export function ChangesPanel({
                     key={index}
                     className={`flex whitespace-pre-wrap ${
                       line.kind === "added"
-                        ? "bg-[#12251d]"
+                        ? "bg-[#dcf3e8] dark:bg-[#12251d]"
                         : line.kind === "removed"
-                          ? "bg-[#2a1418]"
+                          ? "bg-[#fde8e8] dark:bg-[#2a1418]"
                           : ""
                     }`}
                   >

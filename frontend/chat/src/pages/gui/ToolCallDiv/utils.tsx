@@ -1,4 +1,24 @@
-import * as Icons from "@heroicons/react/24/outline";
+import {
+  ArrowRightIcon,
+  BookmarkIcon,
+  CameraIcon,
+  CheckIcon,
+  ClipboardDocumentCheckIcon,
+  ClipboardDocumentListIcon,
+  CodeBracketIcon,
+  CommandLineIcon,
+  DocumentIcon,
+  DocumentTextIcon,
+  FolderIcon,
+  FolderOpenIcon,
+  GlobeAltIcon,
+  MagnifyingGlassIcon,
+  MapIcon,
+  PencilIcon,
+  TrashIcon,
+  UserGroupIcon,
+  XMarkIcon,
+} from "@heroicons/react/24/outline";
 import {
   ContextItem,
   ContextItemWithId,
@@ -67,15 +87,29 @@ export function getGroupActionVerb(toolCallStates: ToolCallState[]): string {
   return "Performing";
 }
 
-type IconName = keyof typeof Icons;
-
 type Icon = ComponentType<SVGProps<SVGSVGElement>> | undefined;
 
+const toolCallIcons: Record<string, Icon> = {
+  BookmarkIcon,
+  CameraIcon,
+  ClipboardDocumentCheckIcon,
+  ClipboardDocumentListIcon,
+  CodeBracketIcon,
+  CommandLineIcon,
+  DocumentIcon,
+  DocumentTextIcon,
+  FolderIcon,
+  FolderOpenIcon,
+  GlobeAltIcon,
+  MagnifyingGlassIcon,
+  MapIcon,
+  PencilIcon,
+  TrashIcon,
+  UserGroupIcon,
+};
+
 export function getIconByName(name: string): Icon | null {
-  if (name in Icons) {
-    return Icons[name as IconName] as Icon;
-  }
-  return null;
+  return Object.hasOwn(toolCallIcons, name) ? toolCallIcons[name] : null;
 }
 
 export function getStatusIcon(state: ToolStatus) {
@@ -84,12 +118,12 @@ export function getStatusIcon(state: ToolStatus) {
     case "calling":
       return <Spinner />;
     case "generated":
-      return <Icons.ArrowRightIcon color={vscButtonBackground} />;
+      return <ArrowRightIcon color={vscButtonBackground} />;
     case "done":
-      return <Icons.CheckIcon className="text-success" />;
+      return <CheckIcon className="text-success" />;
     case "canceled":
     case "errored":
-      return <Icons.XMarkIcon className="text-error" />;
+      return <XMarkIcon className="text-error" />;
   }
 }
 

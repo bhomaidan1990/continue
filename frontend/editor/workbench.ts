@@ -48,8 +48,33 @@ monaco.editor.defineTheme("continue-dark", {
   },
 });
 
+monaco.editor.defineTheme("continue-light", {
+  base: "vs",
+  inherit: true,
+  rules: [],
+  colors: {
+    "editor.background": "#f6f7fb",
+    "editor.lineHighlightBackground": "#eef0f6",
+    "editorLineNumber.foreground": "#a0a7b8",
+    "editorLineNumber.activeForeground": "#4a5163",
+    "editorGutter.background": "#f6f7fb",
+    "diffEditor.insertedTextBackground": "#1f9d6326",
+    "diffEditor.removedTextBackground": "#d6454526",
+    "diffEditor.insertedLineBackground": "#1f9d6314",
+    "diffEditor.removedLineBackground": "#d6454514",
+    "scrollbarSlider.background": "#c3c9d680",
+  },
+});
+
+const lightScheme = window.matchMedia("(prefers-color-scheme: light)");
+const monacoTheme = () =>
+  lightScheme.matches ? "continue-light" : "continue-dark";
+lightScheme.addEventListener("change", () =>
+  monaco.editor.setTheme(monacoTheme()),
+);
+
 const editorOptions: monaco.editor.IStandaloneEditorConstructionOptions = {
-  theme: "continue-dark",
+  theme: monacoTheme(),
   automaticLayout: true,
   fontFamily:
     "'JetBrains Mono', 'Fira Code', 'Cascadia Code', ui-monospace, monospace",
@@ -1796,6 +1821,7 @@ function runShortcut(command: string) {
     "open-folder": () => desktop.openFolder(),
     palette: openPalette,
     settings: openSettings,
+    "toggle-theme": () => desktop.toggleTheme(),
     "new-chat": () => inProject && chatCommand("newSession"),
     history: () =>
       inProject &&

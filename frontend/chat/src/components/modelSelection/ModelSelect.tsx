@@ -147,8 +147,12 @@ function ModelSelect() {
   // Sort so that options without an API key are at the end
   useEffect(() => {
     const alphaSort = options.sort((a, b) => a.title.localeCompare(b.title));
-    const enabledOptions = alphaSort.filter((option) => option.hasKey);
-    const disabledOptions = alphaSort.filter((option) => !option.hasKey);
+    const enabledOptions = alphaSort.filter(
+      (option) => option.hasKey !== false,
+    );
+    const disabledOptions = alphaSort.filter(
+      (option) => option.hasKey === false,
+    );
 
     const sorted = [...enabledOptions, ...disabledOptions];
 
@@ -294,7 +298,7 @@ function ModelSelect() {
                   option={option}
                   idx={idx}
                   key={idx}
-                  showMissingApiKeyMsg={!option.hasKey}
+                  showMissingApiKeyMsg={option.hasKey === false}
                   isSelected={option.value === selectedModel?.title}
                 />
               ))

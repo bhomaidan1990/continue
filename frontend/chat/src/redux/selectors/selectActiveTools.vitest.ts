@@ -4,6 +4,7 @@ import { callMcpToolTool } from "@continuedev/shared/tools/definitions/callMcpTo
 import { createPlanTool } from "@continuedev/shared/tools/definitions/createPlan";
 import { updatePlanTool } from "@continuedev/shared/tools/definitions/updatePlan";
 import { searchMcpToolsTool } from "@continuedev/shared/tools/definitions/searchMcpTools";
+import { takeScreenshotTool } from "@continuedev/shared/tools/definitions/takeScreenshot";
 
 import { selectActiveTools } from "./selectActiveTools";
 
@@ -48,7 +49,7 @@ const existingPlan = {
   tasks: [],
 };
 
-function select(mode: string, withPlan = true) {
+function select(mode: string, withPlan = true, images = true) {
   return selectActiveTools({
     session: { mode, plan: withPlan ? existingPlan : undefined },
     config: {
@@ -62,7 +63,16 @@ function select(mode: string, withPlan = true) {
           terminalTool,
           customWriteTool,
           customReadTool,
+          takeScreenshotTool,
         ],
+        selectedModelByRole: {
+          chat: {
+            title: "Local model",
+            provider: "ollama",
+            model: "qwen3",
+            capabilities: { uploadImage: images },
+          },
+        },
       },
     },
     ui: { toolSettings: {}, toolGroupSettings: {} },
@@ -99,5 +109,12 @@ describe("selectActiveTools with MCP discovery", () => {
     expect(names).not.toContain(BuiltInToolNames.RunTerminalCommand);
     expect(names).toContain(BuiltInToolNames.CreatePlan);
     expect(names).toContain(BuiltInToolNames.UpdatePlan);
+  });
+
+  it("offers screen capture only to models that accept images", () => {
+    const names = (images: boolean) =>
+      select("agent", true, images).map((tool) => tool.function.name);
+    expect(names(true)).toContain(BuiltInToolNames.TakeScreenshot);
+    expect(names(false)).not.toContain(BuiltInToolNames.TakeScreenshot);
   });
 });

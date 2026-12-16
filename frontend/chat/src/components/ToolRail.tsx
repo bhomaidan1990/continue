@@ -6,7 +6,10 @@ import {
   ServerIcon,
 } from "@heroicons/react/24/outline";
 import { MCPServerStatus, Tool } from "@continuedev/shared";
-import { modelSupportsReasoning } from "@continuedev/shared/llm/modelCapabilities";
+import {
+  modelSupportsImages,
+  modelSupportsReasoning,
+} from "@continuedev/shared/llm/modelCapabilities";
 import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { ComponentType } from "react";
 import { isDesktopShell } from "../util";
@@ -26,11 +29,11 @@ import { BrainIcon } from "./svg/BrainIcon";
 type IconType = ComponentType<{ className?: string }>;
 
 const iconColors = new Map<IconType, string>([
-  [BrainIcon, "text-[#c7a6ff]"],
-  [GlobeAltIcon, "text-[#58d7f6]"],
-  [CameraIcon, "text-[#ff91ba]"],
-  [CommandLineIcon, "text-[#5de3ad]"],
-  [ServerIcon, "text-[#ffbf69]"],
+  [BrainIcon, "text-[#8f4fd6] dark:text-[#c7a6ff]"],
+  [GlobeAltIcon, "text-[#0f8fa8] dark:text-[#58d7f6]"],
+  [CameraIcon, "text-[#d6467a] dark:text-[#ff91ba]"],
+  [CommandLineIcon, "text-[#1f9d63] dark:text-[#5de3ad]"],
+  [ServerIcon, "text-[#b7791f] dark:text-[#ffbf69]"],
 ]);
 
 const BUILT_IN_TOOLS: { toolName: string; label: string; icon: IconType }[] = [
@@ -55,6 +58,7 @@ interface RailButtonProps {
   icon: IconType;
   enabled: boolean;
   warning?: boolean;
+  unavailable?: boolean;
   onToggle: () => void;
   testId: string;
 }
@@ -65,6 +69,7 @@ function RailButton({
   icon: Icon,
   enabled,
   warning,
+  unavailable,
   onToggle,
   testId,
 }: RailButtonProps) {
@@ -75,12 +80,15 @@ function RailButton({
         type="button"
         data-testid={testId}
         aria-pressed={enabled}
+        aria-disabled={unavailable}
         aria-label={tooltip}
-        onClick={onToggle}
-        className={`relative flex h-[52px] w-[54px] cursor-pointer flex-col items-center justify-center gap-1 rounded-[10px] border border-solid px-0 transition-colors duration-150 ${
-          enabled
-            ? "border-[#4b56a8] bg-[#1d2340] text-foreground"
-            : "border-transparent bg-transparent text-description hover:text-foreground"
+        onClick={unavailable ? undefined : onToggle}
+        className={`relative flex h-[52px] w-[54px] flex-col items-center justify-center gap-1 rounded-[10px] border border-solid px-0 transition-colors duration-150 ${
+          unavailable
+            ? "cursor-not-allowed border-transparent bg-transparent text-description opacity-50"
+            : enabled
+              ? "cursor-pointer border-[#7c8cff] bg-[#e3e7f7] text-foreground dark:border-[#4b56a8] dark:bg-[#1d2340]"
+              : "cursor-pointer border-transparent bg-transparent text-description hover:text-foreground"
         }`}
       >
         <Icon
@@ -119,6 +127,14 @@ export function ToolRail() {
 
   const toolsAvailable = !isInEdit && mode !== "chat";
   const supportsReasoning = modelSupportsReasoning(model);
+  const supportsImages =
+    !!model &&
+    modelSupportsImages(
+      model.provider,
+      model.model,
+      model.title,
+      model.capabilities,
+    );
 
   const builtIns = toolsAvailable
     ? BUILT_IN_TOOLS.flatMap((entry) => {
@@ -218,15 +234,23 @@ export function ToolRail() {
         />
       )}
       {builtIns.map(({ tool, label, icon }) => {
-        const enabled = isToolEnabled(tool);
+        const unavailable =
+          tool.function.name === BuiltInToolNames.TakeScreenshot &&
+          !supportsImages;
+        const enabled = !unavailable && isToolEnabled(tool);
         return (
           <RailButton
             key={tool.function.name}
             testId={`tool-rail-${tool.function.name}`}
             label={label}
-            tooltip={`${enabled ? "Disable" : "Enable"} ${tool.displayTitle}`}
+            tooltip={
+              unavailable
+                ? `Screen capture needs a model that accepts images. ${model?.title ?? "The selected model"} is text-only: switch to a vision model to use it.`
+                : `${enabled ? "Disable" : "Enable"} ${tool.displayTitle}`
+            }
             icon={icon}
             enabled={enabled}
+            unavailable={unavailable}
             onToggle={() => toggleTool(tool)}
           />
         );

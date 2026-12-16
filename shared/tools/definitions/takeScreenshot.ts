@@ -14,7 +14,7 @@ export const takeScreenshotTool: Tool = {
   function: {
     name: BuiltInToolNames.TakeScreenshot,
     description:
-      "Captures the user's primary screen and returns it as an image. Use it when you need to see what is on the user's screen, such as a running app, a rendered UI or an error dialog.",
+      "Captures every screen the user has (one image per monitor, the primary one marked) and returns them as images. Use it when you need to see what is on the user's screen, such as a running app, a rendered UI or an error dialog.",
     parameters: {
       type: "object",
       properties: {},

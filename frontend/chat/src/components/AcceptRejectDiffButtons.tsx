@@ -81,7 +81,7 @@ export default function AcceptRejectAllButtons({
           className={
             labeled
               ? "cursor-pointer whitespace-nowrap rounded-lg border border-solid border-[#f26d6d55] bg-transparent px-2.5 py-1 text-[13px] text-error hover:brightness-125"
-              : "flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-solid border-[#f26d6d55] bg-[#2a1418] text-error hover:brightness-125"
+              : "flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-solid border-[#f26d6d55] bg-[#fde8e8] text-error hover:brightness-125 dark:bg-[#2a1418]"
           }
           onClick={() => handleAcceptOrReject("rejectDiff")}
           data-testid={
@@ -99,7 +99,7 @@ export default function AcceptRejectAllButtons({
           className={
             labeled
               ? "cursor-pointer whitespace-nowrap rounded-lg border-none bg-[#1f9d63] px-2.5 py-1 text-[13px] font-medium text-white hover:brightness-110"
-              : "flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-solid border-[#3ecf8e55] bg-[#12251d] text-success hover:brightness-125"
+              : "flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-solid border-[#3ecf8e55] bg-[#dcf3e8] text-success hover:brightness-125 dark:bg-[#12251d]"
           }
           onClick={() => handleAcceptOrReject("acceptDiff")}
           data-testid={

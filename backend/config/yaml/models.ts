@@ -173,6 +173,11 @@ async function autodetectModels({
                 : modelName,
             capabilities:
               model.capabilities ?? detectedCapabilities(llm, modelName),
+            contextLength:
+              model.contextLength ??
+              model.defaultCompletionOptions?.contextLength ??
+              (llm as { detectedContextLengths?: Record<string, number> })
+                .detectedContextLengths?.[modelName],
           },
           uniqueId,
           llmLogger,

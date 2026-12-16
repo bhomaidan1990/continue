@@ -49,6 +49,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
     sourcemap: true,
+    chunkSizeWarningLimit: 1500,
     // Webview preload deps resolve against the document root, not the
     // script URL, so preloaded chunks/CSS 401. Static/dynamic imports
     // are relative and load fine without preload hints.

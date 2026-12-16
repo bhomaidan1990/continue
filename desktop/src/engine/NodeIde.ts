@@ -12,6 +12,7 @@ import type {
   SkillFs,
 } from "@continuedev/shared";
 import { defaultIgnoresGlob, FileSystemIde } from "core/engine";
+import ignore from "ignore";
 
 import { getOrCreateInstallationId } from "../security/installationId";
 import {
@@ -29,6 +30,7 @@ import {
 import {
   createWorkspaceFsPolicy,
   defaultContinueReadRoots,
+  WorkspaceFsPolicyError,
   type WorkspaceFsPolicy,
 } from "../security/workspaceFsPolicy";
 
@@ -78,23 +80,23 @@ export class NodeIde extends FileSystemIde {
    * unchecked path remains reachable through this class.
    */
   private readonly fsPolicy: WorkspaceFsPolicy;
+  private readonly readOnlyRoots = defaultContinueReadRoots();
+  private readonly readApprovals = new Map<string, Promise<boolean>>();
   readonly userSkillFs: SkillFs;
 
-  captureScreenshot?: () => Promise<Screenshot | null>;
+  captureScreenshot?: () => Promise<Screenshot[]>;
 
   constructor(private readonly workspaceUri: string) {
     super(workspaceUri);
-    const readOnlyRoots = defaultContinueReadRoots();
     this.fsPolicy = createWorkspaceFsPolicy({
       workspaceRoot: workspaceUri,
-      readOnlyRoots,
+      readOnlyRoots: this.readOnlyRoots,
     });
     const skillPolicy = createWorkspaceFsPolicy({
       workspaceRoot: workspaceUri,
       readOnlyRoots: [
-        ...readOnlyRoots,
+        ...defaultContinueReadRoots(),
         join(homedir(), ".agents", "skills"),
-        join(homedir(), ".claude", "skills"),
       ],
     });
     this.userSkillFs = {
@@ -107,7 +109,43 @@ export class NodeIde extends FileSystemIde {
   async readFile(fileUri: string): Promise<string> {
     // O_NOFOLLOW open + re-authorize/inode verify, read from the fd
     // (safeFs): narrows, does not eliminate, the check-then-open race.
-    return readAuthorizedText(this.fsPolicy, fileUri);
+    return this.withReadApproval(fileUri, () =>
+      readAuthorizedText(this.fsPolicy, fileUri),
+    );
+  }
+
+  private async withReadApproval<T>(
+    target: string,
+    read: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await read();
+    } catch (error) {
+      if (
+        !(error instanceof WorkspaceFsPolicyError) ||
+        error.reason !== "path is outside every registered root"
+      ) {
+        throw error;
+      }
+      const path = target.startsWith("file:") ? fileURLToPath(target) : target;
+      let approval = this.readApprovals.get(path);
+      if (!approval) {
+        approval = this.showToast(
+          "warning",
+          `The agent wants to read ${path}, which is outside this project. Allow read-only access to it and everything inside it until the app restarts? Secrets such as .ssh, .env and key files stay blocked.`,
+          "Allow",
+          "Deny",
+        ).then((choice: unknown) => choice === "Allow");
+        this.readApprovals.set(path, approval);
+      }
+      if (!(await approval)) {
+        throw error;
+      }
+      if (!this.readOnlyRoots.includes(path)) {
+        this.readOnlyRoots.push(path);
+      }
+      return read();
+    }
   }
 
   /**
@@ -130,7 +168,9 @@ export class NodeIde extends FileSystemIde {
   }
 
   listDir(dir: string): Promise<[string, FileType][]> {
-    return this.listDirWithPolicy(this.fsPolicy, dir);
+    return this.withReadApproval(dir, () =>
+      this.listDirWithPolicy(this.fsPolicy, dir),
+    );
   }
 
   private async listDirWithPolicy(policy: WorkspaceFsPolicy, dir: string) {
@@ -329,8 +369,7 @@ export class NodeIde extends FileSystemIde {
   ): Promise<string[]> {
     const output = await this.ripgrep([
       "--files",
-      "--iglob",
-      pattern,
+      "--hidden",
       "--ignore-file",
       ".continueignore",
       "--ignore-file",
@@ -341,7 +380,10 @@ export class NodeIde extends FileSystemIde {
     if (output === NO_MATCHES) {
       return [];
     }
-    const files = output.split("\n").filter(Boolean);
+    const matchesPattern = ignore().add(pattern);
+    const files = output
+      .split("\n")
+      .filter((file) => file && matchesPattern.ignores(file));
     return maxResults ? files.slice(0, maxResults) : files;
   }
 

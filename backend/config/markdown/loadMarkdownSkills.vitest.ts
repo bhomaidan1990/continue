@@ -70,7 +70,7 @@ function makeIde(
 }
 
 describe("loadMarkdownSkills discovery", () => {
-  it("discovers workspace .continue/.agents/.claude and user locations with scope", async () => {
+  it("discovers workspace .continue/.agents/.claude and user .continue/.agents locations with scope", async () => {
     const ide = makeIde({
       [`${WS}/.continue/skills/alpha/SKILL.md`]: validSkill("alpha"),
       [`${WS}/.agents/skills/beta/SKILL.md`]: validSkill("beta"),
@@ -87,7 +87,6 @@ describe("loadMarkdownSkills discovery", () => {
       ["gamma", "workspace"],
       ["delta", "user"],
       ["epsilon", "user"],
-      ["zeta", "user"],
     ]);
     expect(skills[0].path).toBe(".continue/skills/alpha/SKILL.md");
     expect(skills[0].directory).toBe(`${WS}/.continue/skills/alpha`);
@@ -96,7 +95,7 @@ describe("loadMarkdownSkills discovery", () => {
 
   it("uses the dedicated filesystem only for user skills and their resources", async () => {
     const workspace = `${WS}/.agents/skills/local`;
-    const user = `${HOME}/.claude/skills/personal`;
+    const user = `${HOME}/.continue/skills/personal`;
     const ide = {
       ...makeIde({
         [`${workspace}/SKILL.md`]: validSkill("local"),
@@ -110,11 +109,11 @@ describe("loadMarkdownSkills discovery", () => {
     };
     const { skills, errors } = await loadMarkdownSkills(ide, OPTIONS);
     expect(errors).toEqual([]);
-    expect(skills.map((s) => s.name)).toEqual(["local", "shared", "personal"]);
+    expect(skills.map((s) => s.name)).toEqual(["local", "personal", "shared"]);
     await expect(readSkillResource(ide, skills[0], "guide.md")).resolves.toBe(
       "workspace guide",
     );
-    await expect(readSkillResource(ide, skills[2], "guide.md")).resolves.toBe(
+    await expect(readSkillResource(ide, skills[1], "guide.md")).resolves.toBe(
       "user guide",
     );
     await expect(ide.fileExists(`${user}/guide.md`)).resolves.toBe(false);

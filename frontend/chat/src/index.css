@@ -398,6 +398,15 @@ body {
   height: 16px;
 }
 
+@media (prefers-color-scheme: light) {
+  .task-header [data-testid="chat-header-new"] {
+    color: #4a3fd0;
+  }
+  .task-header nav span {
+    color: #157a4f;
+  }
+}
+
 .task-header ~ div [data-testid="model-select-button"] {
   max-width: clamp(90px, 28vw, 220px);
 }

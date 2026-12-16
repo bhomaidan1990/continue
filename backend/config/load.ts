@@ -617,7 +617,7 @@ function llmToSerializedModelDescription(llm: ILLM): ModelDescription {
     model: llm.model,
     title: llm.title ?? llm.model,
     // PR-1.3: hasKey only in UI payloads, never the resolved key.
-    hasKey: !!llm.apiKey,
+    hasKey: llm.apiKey === undefined ? undefined : llm.apiKey !== "",
     apiBase: llm.apiBase,
     contextLength: llm.contextLength,
     template: llm.template,
