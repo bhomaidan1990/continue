@@ -117,6 +117,14 @@ Put provider API keys in `.env`. To use Ollama on the host, set `apiBase: http:/
 
 MCP servers load from the Continue config, `.mcp.json` and `.cursor/mcp.json`. Servers defined in workspace files can run local commands, so they start only after you allow them. The prompt shows the source file, the command and its environment variable names. Allowed servers are stored in `~/.continue/trustedMcpServers.json` and must be allowed again when their definition changes.
 
+## Testing
+
+Backend, frontend, desktop, live-engine and GUI suites run against a pinned local Ollama model; see [docs/testing.md](docs/testing.md) for the repeatable commands and the intensive QA evidence (agent tools, context providers, MCP, indexing/reranking, workbench).
+
+| Agent tools                                       | MCP servers                                 |
+| ------------------------------------------------- | ------------------------------------------- |
+| ![Agent tool use](docs/assets/agent-tool-use.png) | ![MCP servers](docs/assets/mcp-servers.png) |
+
 ## Removed features
 
 Context providers `clipboard`, `discord`, `gitCommit`, `github-issues`, `gitlab-mr`, `google`, `greptile` and `postgres`, and the legacy slash commands, are removed. A config that still lists one shows the non-fatal error `Unknown context provider <name>`.
