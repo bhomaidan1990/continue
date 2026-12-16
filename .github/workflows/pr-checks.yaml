@@ -92,15 +92,15 @@ jobs:
 
           workflow = Path(".github/workflows/pr-checks.yaml")
           content = workflow.read_text()
-          job_start = content.index("\\n  p0-07-format-fix:")
-          job_end = content.index("\\n  core-checks:", job_start)
+          job_start = content.index("\n  p0-07-format-fix:")
+          job_end = content.index("\n  core-checks:", job_start)
           content = content[:job_start] + content[job_end:]
 
-          formatter_start = content.index("\\n  prettier-check:")
-          formatter_end = content.index("\\n  core-checks:", formatter_start)
+          formatter_start = content.index("\n  prettier-check:")
+          formatter_end = content.index("\n  core-checks:", formatter_start)
           formatter = content[formatter_start:formatter_end]
-          formatter = formatter.replace("    needs: p0-07-format-fix\\n", "")
-          formatter = formatter.replace("    if: always()\\n", "")
+          formatter = formatter.replace("    needs: p0-07-format-fix\n", "")
+          formatter = formatter.replace("    if: always()\n", "")
           content = content[:formatter_start] + formatter + content[formatter_end:]
           workflow.write_text(content)
           PY
