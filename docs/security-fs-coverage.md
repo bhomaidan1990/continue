@@ -10,18 +10,18 @@ not covered so that claim is never made on the basis of the policy alone.
 
 ## Covered: workspace access via workspaceFsPolicy + safeFs
 
-`apps/desktop/src/security/workspaceFsPolicy.ts` is the sole allow/deny
+`desktop/src/security/workspaceFsPolicy.ts` is the sole allow/deny
 entry point for workspace paths. Callers:
 
-- Engine `NodeIde` (`apps/desktop/src/engine/NodeIde.ts`): read, write,
+- Engine `NodeIde` (`desktop/src/engine/NodeIde.ts`): read, write,
   delete, list, exists, stats, read-range. The `~/.continue` root is
   registered read-only there; sensitive paths inside it stay denied.
 - Main-process workbench IPC `fs:list` / `fs:read` / `fs:write`
-  (`apps/desktop/src/main/main.ts`): workspace-only, `node_modules`
+  (`desktop/src/main/main.ts`): workspace-only, `node_modules`
   denied.
 
 Both now perform the actual I/O through
-`apps/desktop/src/security/safeFs.ts`, which mitigates the
+`desktop/src/security/safeFs.ts`, which mitigates the
 authorize-then-open TOCTOU window: `O_NOFOLLOW` open of the canonical
 path, re-authorization plus dev+inode comparison against a fresh lstat,
 reads from the pinned fd, atomic temp-sibling writes (`O_EXCL|O_NOFOLLOW`)
@@ -44,7 +44,7 @@ actor, not as a closed race.
 
 Core cannot import the desktop policy. Core sites that construct fixed
 names under the global Continue dir (`$CONTINUE_GLOBAL_DIR` or
-`~/.continue`, via `core/util/paths.ts`) are allowlist-by-construction:
+`~/.continue`, via `backend/util/paths.ts`) are allowlist-by-construction:
 config (`config/load.ts`, `config/util.ts`, `config/customProvider.ts`),
 session history (`util/history.ts`, `util/sessionIndex.ts`), global
 context, memory, scheduler store, subagent cards, MCP trust/disabled
@@ -53,7 +53,7 @@ fd pinning; a symlinked component inside `~/.continue` is followed.
 
 One input-derived name in this group is now runtime-checked:
 `getSessionFilePath()` rejects traversal session ids and verifies
-containment in the sessions folder (`core/util/globalPathGuard.ts`), so a
+containment in the sessions folder (`backend/util/globalPathGuard.ts`), so a
 hostile/corrupted session id cannot become an arbitrary-file
 read/write/unlink through `history.ts`.
 
@@ -68,15 +68,15 @@ own `.env` migration. They are not fd-pinned either.
 ## Not covered
 
 - Indexing internals that open files by path outside `ide.readFile`
-  (e.g. `core/indexing/CodebaseIndexer.ts` sqlite file handling,
+  (e.g. `backend/indexing/CodebaseIndexer.ts` sqlite file handling,
   `continueignore.ts`, docs crawlers, tree-sitter WASM loading,
   `util/generateRepoMap.ts` stream, `data/devdataSqlite.ts`). Indexing
   reads of workspace file _contents_ go through `ide.readFile` and are
   therefore policy-checked; the index/database files themselves live
   under `~/.continue` and are name-resolved.
 - Config/recipe/MCP loading of workspace- or user-specified paths
-  (`core/config/profile/*`, `core/recipes/loadRecipes.ts` global-dir
-  branch, `core/context/mcp/*`): paths come from the user's own config
+  (`backend/config/profile/*`, `backend/recipes/loadRecipes.ts` global-dir
+  branch, `backend/context/mcp/*`): paths come from the user's own config
   and are read directly. Workspace recipe files go through
   `ide.readFile`/`ide.writeFile`; global recipe files do not.
 - Anything a spawned process does (terminal tool, MCP servers, git,
@@ -84,7 +84,7 @@ own `.env` migration. They are not fd-pinned either.
   this fs policy. Ripgrep search results in particular can surface file
   _names_ the fs policy would deny reading; contents still require a
   policy-checked read.
-- The inherited `core/util/filesystem.ts` FileSystemIde base class:
+- The inherited `backend/util/filesystem.ts` FileSystemIde base class:
   unchecked by itself; the desktop `NodeIde` overrides every fs method.
   Any future IDE implementation must do the same or route through the
   policy.

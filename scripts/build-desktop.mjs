@@ -3,11 +3,11 @@
 //
 //   1. stamp desktop version from git tag / DESKTOP_VERSION (floor 2.x)
 //   2. workspace install     (root npm workspace: core, gui)
-//   3. desktop install       (apps/desktop)
+//   3. desktop install       (desktop)
 //   4. core build, then gui  (gui needs core)
 //   5. desktop               (build; --dist also packages the installer)
 //
-// Why serialized native installs: the root workspace and apps/desktop/
+// Why serialized native installs: the root workspace and desktop/
 // both install native modules (@vscode/sqlite3, @lancedb/lancedb,
 // onnxruntime-node). Parallel `npm ci` races on the shared
 // ~/.cache/node-gyp header cache and corrupts the extraction — including
@@ -62,10 +62,10 @@ export function buildPlan({ dist = false, skipInstall = false, ci = false } = {}
   if (!skipInstall) {
     steps.push({
       id: "native-install-desktop",
-      label: "native install: apps/desktop (serialized)",
+      label: "native install: desktop (serialized)",
       cmd: npm,
       args: install,
-      cwd: join(repoRoot, "apps", "desktop"),
+      cwd: join(repoRoot, "desktop"),
       native: true,
     });
   }
@@ -90,7 +90,7 @@ export function buildPlan({ dist = false, skipInstall = false, ci = false } = {}
       label: dist ? "desktop build + package installer" : "desktop build",
       cmd: npm,
       args: ["run", dist ? "dist" : "build"],
-      cwd: join(repoRoot, "apps", "desktop"),
+      cwd: join(repoRoot, "desktop"),
     },
   );
   return steps;

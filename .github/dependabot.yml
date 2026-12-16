@@ -15,7 +15,7 @@ updates:
           - "*"
 
   - package-ecosystem: npm
-    directory: "/apps/desktop"
+    directory: "/desktop"
     schedule:
       interval: weekly
     groups:

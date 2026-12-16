@@ -2,7 +2,7 @@
  * Deny-path tests for processExecution (ADR-02 / PR-1.2).
  *
  * Lightweight by design: `node --test` with Node's type stripping, no
- * build/Electron/Ollama. Run from apps/desktop:
+ * build/Electron/Ollama. Run from desktop:
  *   node --test test/processExecution.test.ts
  * (No package.json script added: PR-1.1/1.3 both edit that file; the
  * test:security script can include this file once they land.)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Local/CI-gate dependency installs without the node-gyp cache race.
 #
-# The root npm workspace (core, gui) and apps/desktop/ both
+# The root npm workspace (core, gui) and desktop/ both
 # install native modules (@vscode/sqlite3, @lancedb/lancedb,
 # onnxruntime-node). Running `npm ci` for them in parallel -- including from
 # two different worktrees/gates on the same machine -- races on the shared
@@ -9,9 +9,9 @@
 # therefore install one at a time under a machine-wide flock.
 #
 # Usage:
-#   scripts/ci-local.sh                 # root workspace + apps/desktop
+#   scripts/ci-local.sh                 # root workspace + desktop
 #   scripts/ci-local.sh .               # only the root workspace
-#   scripts/ci-local.sh --dry-run apps/desktop
+#   scripts/ci-local.sh --dry-run desktop
 #
 # Extra npm flags can be passed after --, e.g.:
 #   scripts/ci-local.sh . -- --no-fund
@@ -26,7 +26,7 @@ lock_file="${CONTINUE_NPM_CI_LOCK:-${TMPDIR:-/tmp}/continue-npm-ci-native.lock}"
 
 # Trees whose install builds/downloads native modules into the shared
 # node-gyp cache. Keep in sync with allowScripts in their package.json.
-native_trees=("." "apps/desktop")
+native_trees=("." "desktop")
 
 dry_run=0
 trees=()
@@ -53,7 +53,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 if [ "${#trees[@]}" -eq 0 ]; then
-  trees=("." "apps/desktop")
+  trees=("." "desktop")
 fi
 
 is_native() {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Desktop version stamping.
 //
-// The committed apps/desktop/package.json version is only a floor-era
+// The committed desktop/package.json version is only a floor-era
 // placeholder; real builds stamp the version from git tags (or from
 // DESKTOP_VERSION in CI, where the release workflow computes the next
 // version) so local `npm run dist` artifacts are never "0.0.1".
@@ -25,7 +25,7 @@ export const VERSION_FLOOR_MAJOR = 2;
 export const PLACEHOLDER_VERSION = "0.0.1";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const desktopDir = join(repoRoot, "apps", "desktop");
+export const desktopDir = join(repoRoot, "desktop");
 
 /** Parse "desktop-v0.10.0" / "vv2.2.2" / "v2.2.3" / "2.2.3-rc.1". */
 export function parseVersionInput(input) {
@@ -127,7 +127,7 @@ export function gitDescribe(cwd = repoRoot) {
   }
 }
 
-/** Stamp version into apps/desktop/package.json and its lockfile roots. */
+/** Stamp version into desktop/package.json and its lockfile roots. */
 export function stampVersion(version, dir = desktopDir) {
   const normalized = normalizeVersion(version);
   for (const file of ["package.json", "package-lock.json"]) {

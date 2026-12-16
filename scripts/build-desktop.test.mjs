@@ -18,7 +18,7 @@ import {
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const desktopPkg = JSON.parse(
-  readFileSync(join(repoRoot, "apps/desktop/package.json"), "utf8"),
+  readFileSync(join(repoRoot, "desktop/package.json"), "utf8"),
 );
 
 test("version floor: historical 0.x tags raise only the major to 2", () => {
@@ -52,7 +52,7 @@ test("committed desktop version is floored, not 0.0.1", () => {
   assert.notEqual(desktopPkg.version, "0.0.1");
   assert.ok(Number(desktopPkg.version.split(".")[0]) >= 2);
   const lock = JSON.parse(
-    readFileSync(join(repoRoot, "apps/desktop/package-lock.json"), "utf8"),
+    readFileSync(join(repoRoot, "desktop/package-lock.json"), "utf8"),
   );
   assert.equal(lock.version, desktopPkg.version);
   assert.equal(lock.packages[""].version, desktopPkg.version);
@@ -120,7 +120,7 @@ test("asar is on and native/binary/worker/model paths are unpacked", () => {
   // Every esbuild-external native/binary dep in build-engine.mjs must
   // be reachable as a real file, not only inside app.asar.
   const engineBuild = readFileSync(
-    join(repoRoot, "apps/desktop/scripts/build-engine.mjs"),
+    join(repoRoot, "desktop/scripts/build-engine.mjs"),
     "utf8",
   );
   for (const external of [

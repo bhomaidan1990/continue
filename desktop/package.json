@@ -14,7 +14,7 @@
     "start": "electron out/main.cjs",
     "test:shell": "node --test test/shell.test.mjs",
     "test:model-selection": "node --test test/modelSelection.test.mjs",
-    "dist": "node ../../scripts/desktop-version.mjs --write && npm run build && electron-builder --publish never",
+    "dist": "node ../scripts/desktop-version.mjs --write && npm run build && electron-builder --publish never",
     "test:security": "node --test test/workspaceFsPolicy.test.ts test/safeFs.test.ts",
     "test:secrets": "node --test test/secretStore.test.mjs",
     "test:ipc": "node --test test/ipcEnvelope.test.ts",
@@ -23,21 +23,21 @@
     "test:providers": "node --test test/providerSettings.test.mjs",
     "test:shell-service": "node --test test/shellService.test.ts",
     "test:installation-id": "node --test test/installationId.test.ts",
-    "test:packaging": "node --test ../../scripts/build-desktop.test.mjs"
+    "test:packaging": "node --test ../scripts/build-desktop.test.mjs"
   },
   "dependencies": {
     "@lancedb/lancedb": "^0.42.1",
     "@vscode/ripgrep": "^1.18.0",
     "@vscode/sqlite3": "5.1.15-vscode",
     "apache-arrow": "^21.2.0",
-    "node-domexception": "file:../../backend/vendor/node-domexception",
+    "node-domexception": "file:../backend/vendor/node-domexception",
     "onnxruntime-node": "1.14.0",
     "puppeteer-chromium-resolver": "^25.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "core": "file:../../backend",
+    "core": "file:../backend",
     "electron": "45.7.0",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",

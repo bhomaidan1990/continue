@@ -69,12 +69,12 @@ Requires Node.js 24.24.0 (see `.nvmrc`). The order matters: the chat build needs
 
 ```bash
 # Single ordered build: stamp version from git tag -> root workspace
-# install -> apps/desktop install (native installs run
+# install -> desktop install (native installs run
 # one at a time under a machine-wide lock; parallel `npm ci` corrupts the
-# shared ~/.cache/node-gyp header cache) -> backend/gui -> desktop.
+# shared ~/.cache/node-gyp header cache) -> backend and chat -> desktop.
 # Add --skip-install to reuse node_modules, --dry-run to print the plan.
 node scripts/build-desktop.mjs
-cd apps/desktop
+cd desktop
 npm start -- /path/to/workspace
 ```
 
@@ -101,7 +101,7 @@ If you keep your own `config.yaml`, list the server's models with `provider: oll
 ```bash
 node scripts/build-desktop.mjs --dist
 # or, with dependencies already installed:
-cd apps/desktop && npm run dist
+cd desktop && npm run dist
 ```
 
 This writes the installer for the current OS to `dist/`: a deb on Linux and an .exe on Windows (no AppImage or macOS release). The version is stamped from git tags by `scripts/desktop-version.mjs` (or `DESKTOP_VERSION` in the release workflow) and floored at major 2: the historical `desktop-v0.10.0` tag stamps `2.10.0`, and builds ahead of a tag stamp a `-dev.<count>` prerelease of the next patch. There is no `0.0.1` placeholder artifact. The app ships with `asar: true`; native modules, models, wasm and worker files are `asarUnpack`ed so they remain real files.

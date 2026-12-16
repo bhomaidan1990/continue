@@ -17,7 +17,6 @@ const echoFixtureSource = path.join(
   "..",
   "..",
   "..",
-  "apps",
   "desktop",
   "test",
   "fixtures",
@@ -25,7 +24,7 @@ const echoFixtureSource = path.join(
 );
 
 // The fixture imports @modelcontextprotocol/sdk and zod. In the desktop
-// app those resolve from apps/desktop/node_modules; here, run a copy next
+// app those resolve from desktop/node_modules; here, run a copy next
 // to a symlink to the workspace node_modules so the test is self-contained.
 function stagedEchoFixture(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-echo-"));

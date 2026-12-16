@@ -1,7 +1,7 @@
 /**
  * Deny-path tests for the shell panel / recipe launch service
  * (Phase 3 slice 3E). Lightweight: `node --test` with type stripping,
- * no build/Electron/Ollama. Run from apps/desktop:
+ * no build/Electron/Ollama. Run from desktop:
  *   node --test test/shellService.test.ts
  */
 import assert from "node:assert/strict";

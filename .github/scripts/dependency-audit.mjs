@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const roots = [".", "apps/desktop"];
+const roots = [".", "desktop"];
 const reportDir = "dependency-audit";
 mkdirSync(reportDir, { recursive: true });
 

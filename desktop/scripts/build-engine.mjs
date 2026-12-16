@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
-const repoDir = join(appDir, "..", "..");
+const repoDir = join(appDir, "..");
 const backendDir = join(repoDir, "backend");
 const outDir = join(appDir, "out");
 

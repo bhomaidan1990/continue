@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [devel]
     paths:
-      - "apps/desktop/**"
+      - "desktop/**"
       - "backend/**"
       - "frontend/**"
       - "shared/**"
@@ -15,7 +15,7 @@ on:
   push:
     branches: [devel]
     paths:
-      - "apps/desktop/**"
+      - "desktop/**"
       - "backend/**"
       - "frontend/**"
       - "shared/**"
@@ -81,10 +81,10 @@ jobs:
         include:
           - name: linux-x64
             os: ubuntu-22.04
-            files: apps/desktop/dist/*.deb
+            files: desktop/dist/*.deb
           - name: windows-x64
             os: windows-latest
-            files: apps/desktop/dist/*.exe
+            files: desktop/dist/*.exe
     defaults:
       run:
         shell: bash
@@ -99,7 +99,7 @@ jobs:
           cache: npm
 
       # Single ordered build: stamp version -> serialized
-      # native installs (core, apps/desktop) -> backend/gui -> desktop dist.
+      # native installs (core, desktop) -> backend and chat -> desktop dist.
       - name: Build and package desktop app
         env:
           DESKTOP_VERSION: ${{ needs.version.outputs.new_version }}
@@ -108,8 +108,8 @@ jobs:
       - name: Smoke test packaged capability discovery
         if: runner.os == 'Linux'
         env:
-          TEST_DESKTOP_EXECUTABLE: ${{ github.workspace }}/apps/desktop/dist/linux-unpacked/continue-desktop
-        run: node --test --test-name-pattern='engine refreshes capabilities' apps/desktop/test/engine.test.mjs
+          TEST_DESKTOP_EXECUTABLE: ${{ github.workspace }}/desktop/dist/linux-unpacked/continue-desktop
+        run: node --test --test-name-pattern='engine refreshes capabilities' desktop/test/engine.test.mjs
 
       - name: Upload package
         uses: actions/upload-artifact@v7

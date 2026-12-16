@@ -2,7 +2,7 @@
 
 A standalone, local-first AI coding workbench. It runs any model you choose, indexes your code on your own machine and acts on it through tools.
 
-![Continue Desktop](apps/desktop/media/workbench.png)
+![Continue Desktop](desktop/media/workbench.png)
 
 ## Why it stands out
 
@@ -19,7 +19,7 @@ A standalone, local-first AI coding workbench. It runs any model you choose, ind
 
 ```mermaid
 flowchart LR
-  UI["GUI<br/>React (frontend/chat/)"] <-->|IPC| Shell["Desktop shell<br/>Electron (apps/desktop)"]
+  UI["GUI<br/>React (frontend/chat/)"] <-->|IPC| Shell["Desktop shell<br/>Electron (desktop)"]
   Editor["Monaco (frontend/editor/)"] <-->|IPC| Shell
   Shell <-->|IPC| Core["Engine<br/>backend/"]
   Core --> LLM["LLM layer<br/>70+ providers, tokenizers"]
@@ -34,7 +34,7 @@ flowchart LR
 | GUI           | `frontend/chat/`   | Chat, settings, history, schedules                                             |
 | Editor        | `frontend/editor/` | Workspace tabs, Monaco, file explorer and diff review                          |
 | Shared        | `shared/`          | IPC contracts, configuration schemas and portable helpers                      |
-| Desktop shell | `apps/desktop/`    | Window, secret store, sandboxed file system, engine process                    |
+| Desktop shell | `desktop/`         | Window, secret store, sandboxed file system, engine process                    |
 | Engine        | `backend/`         | LLM calls, context, tools, indexing, automation, model metadata, config schema |
 
 ## How retrieval works
@@ -67,8 +67,8 @@ flowchart LR
 | Integrations  | Jira issues, problems, terminal output, debug locals                    |
 
 <p align="center">
-  <img src="apps/desktop/media/settings.png" width="48%" alt="Settings">
-  <img src="apps/desktop/media/welcome.png" width="48%" alt="Welcome">
+  <img src="desktop/media/settings.png" width="48%" alt="Settings">
+  <img src="desktop/media/welcome.png" width="48%" alt="Welcome">
 </p>
 
 ## Download
@@ -79,19 +79,19 @@ Desktop releases are tagged `desktop-v*` and built from `devel`, with a Linux de
 
 Requires Node.js **24.24.0** (see `.nvmrc`), npm and Git.
 
-`backend`, `shared`, `frontend/chat` and `frontend/editor` form one npm workspace with a single lockfile at the root. `apps/desktop` keeps its own lockfile because it packages Electron.
+`backend`, `shared`, `frontend/chat` and `frontend/editor` form one npm workspace with a single lockfile at the root. `desktop` keeps its own lockfile because it packages Electron.
 
 ```bash
 scripts/ci-local.sh
 npm run build -w frontend/chat
-cd apps/desktop
+cd desktop
 npm run typecheck
 npm run build
 ```
 
-Install with `scripts/ci-local.sh`, not a parallel `npm ci`: the native modules in the root workspace and `apps/desktop` race on the shared node-gyp cache.
+Install with `scripts/ci-local.sh`, not a parallel `npm ci`: the native modules in the root workspace and `desktop` race on the shared node-gyp cache.
 
-See [apps/desktop/README.md](apps/desktop/README.md) to run, package and test the app, including Ollama on another machine.
+See [desktop/README.md](desktop/README.md) to run, package and test the app, including Ollama on another machine.
 
 ## Docker (headless engine)
 

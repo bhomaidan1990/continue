@@ -2,7 +2,7 @@
  * Deny-path tests for workspaceFsPolicy (ADR-01 / PR-1.1).
  *
  * Lightweight by design: `node --test` with Node's type stripping, no
- * build/Electron/Ollama. Run: `npm run test:security` in apps/desktop.
+ * build/Electron/Ollama. Run: `npm run test:security` in desktop.
  *
  * The adversarial corpus below is checked in deliberately: POSIX cases run
  * against the real policy on a temp fixture (real symlinks), Windows cases

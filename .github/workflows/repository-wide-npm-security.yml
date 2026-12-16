@@ -46,7 +46,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          directories=("." "apps/desktop")
+          directories=("." "desktop")
           failed=0
           for directory in "${directories[@]}"; do
             echo "::group::npm ci ${directory}"
@@ -83,7 +83,7 @@ jobs:
 
           echo "::group::Desktop checks"
           (
-            cd apps/desktop
+            cd desktop
             npm run typecheck
             npm run build
             npm run test:engine
