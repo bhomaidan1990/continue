@@ -15,7 +15,10 @@ describe("call_mcp_tool", () => {
       status: "connected",
       options: { timeout: 12000 },
       tools: [{ name: "list_items" }],
-      client: { callTool: callToolMock },
+      // Adapter contract (mcpAdapter.ts); schema validation and the
+      // configured timeout are asserted at the SDK boundary in
+      // mcpAdapter.vitest.ts.
+      callTool: callToolMock,
     };
     vi.spyOn(
       MCPManagerSingleton.getInstance(),
@@ -56,11 +59,7 @@ describe("call_mcp_tool", () => {
 
     expect(result.errorMessage).toBeUndefined();
     expect(result.contextItems[0].content).toBe("MCP result");
-    expect(callToolMock).toHaveBeenCalledWith(
-      { name: "list_items", arguments: { limit: 5 } },
-      expect.anything(),
-      { timeout: 12000 },
-    );
+    expect(callToolMock).toHaveBeenCalledWith("list_items", { limit: 5 });
   });
 
   it("rejects non-object arguments instead of silently invoking the tool with an empty object", async () => {

@@ -1,4 +1,5 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { homedir } from "os";
 import { fileURLToPath } from "url";
@@ -33,6 +34,14 @@ import { resolveRelativePathInDir } from "../../util/ideUtils";
 import { getEnvPathFromUserShell } from "../../util/shellPath";
 import { getOauthToken } from "./MCPOauth";
 import {
+  MCP_ADVERTISED_CLIENT_CAPABILITIES,
+  MCP_CLIENT_INFO,
+  McpPromptResult,
+  McpReadResourceResult,
+  McpServerAdapter,
+  McpToolCallResult,
+} from "./mcpAdapter";
+import {
   mcpSecretLookup,
   resolveMcpSecretRecord,
   resolveMcpSecretRefs,
@@ -65,8 +74,13 @@ export type MCPExtras = {
   ide: IDE;
 };
 
-class MCPConnection {
-  public client: Client;
+/**
+ * The `McpServerAdapter` implementation. The SDK `Client` and
+ * transport are private: nothing outside this file may depend on SDK
+ * types, so an SDK v2 migration stays confined here and in MCPOauth.
+ */
+class MCPConnection implements McpServerAdapter {
+  private client: Client;
   public abortController: AbortController;
   public status: MCPConnectionStatus = "not-connected";
   public isProtectedResource = false;
@@ -90,15 +104,7 @@ class MCPConnection {
   ) {
     // Don't construct transport in constructor to avoid blocking.
 
-    this.client = new Client(
-      {
-        name: "continue-client",
-        version: "1.0.0",
-      },
-      {
-        capabilities: {},
-      },
-    );
+    this.client = MCPConnection.createClient();
 
     this.abortController = new AbortController();
   }
@@ -129,10 +135,7 @@ class MCPConnection {
     }
     // A closed MCP Client cannot be reused when the user re-enables or refreshes
     // this server. Create a fresh client after every disconnect.
-    this.client = new Client(
-      { name: "continue-client", version: "1.0.0" },
-      { capabilities: {} },
-    );
+    this.client = MCPConnection.createClient();
     this.status = disable ? "disabled" : "not-connected";
   }
 
@@ -675,10 +678,13 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
         // The client may already have closed the transport.
       }
     }
-    this.client = new Client(
-      { name: "continue-client", version: "1.0.0" },
-      { capabilities: {} },
-    );
+    this.client = MCPConnection.createClient();
+  }
+
+  private static createClient(): Client {
+    return new Client(MCP_CLIENT_INFO, {
+      capabilities: MCP_ADVERTISED_CLIENT_CAPABILITIES,
+    });
   }
 
   private getRequestHeaders(options: {
@@ -697,13 +703,37 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
     };
   }
 
-  async getResource(uri: string) {
-    return await this.client.readResource(
+  async callTool(
+    name: string,
+    args: Record<string, unknown> | undefined,
+  ): Promise<McpToolCallResult> {
+    // Same request, result-schema validation, and timeout the raw
+    // client call in core/tools/callTool.ts used before the adapter.
+    // Authorization stays with the caller; see mcpAdapter.ts.
+    return (await this.client.callTool(
+      { name, arguments: args },
+      CallToolResultSchema,
+      { timeout: this.options.timeout },
+    )) as McpToolCallResult;
+  }
+
+  async getPrompt(
+    name: string,
+    args: Record<string, string> = {},
+  ): Promise<McpPromptResult> {
+    return (await this.client.getPrompt({
+      name,
+      arguments: args,
+    })) as McpPromptResult;
+  }
+
+  async getResource(uri: string): Promise<McpReadResourceResult> {
+    return (await this.client.readResource(
       { uri },
       {
         timeout: this.options.timeout,
       },
-    );
+    )) as McpReadResourceResult;
   }
 }
 

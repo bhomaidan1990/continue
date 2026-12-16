@@ -464,7 +464,7 @@ test("sidebar lists chat models and marks the active one", { skip }, async () =>
   await workbench.evaluate(`document.querySelector(".close-overlay")?.click()`);
 });
 
-test("Show Logs opens a plain-text logs window", { skip }, async () => {
+test("Show Logs opens a logs window", { skip }, async () => {
   assert.equal(
     await workbench.evaluate(`document.getElementById("menubar").hidden`),
     process.platform === "darwin",
@@ -472,7 +472,7 @@ test("Show Logs opens a plain-text logs window", { skip }, async () => {
   await workbench.evaluate(`window.desktop.showLogs()`);
   const opened = await waitFor(async () => {
     const pages = await (await fetch(`http://localhost:${port}/json`)).json();
-    return pages.some((p) => p.url.startsWith("data:text/plain"));
+    return pages.some((p) => p.url.startsWith("data:text/html"));
   }, 10000);
   assert.ok(opened, "logs window did not open");
 });
@@ -544,7 +544,7 @@ test("settings page shows servers, task models, compact and YAML", { skip }, asy
     await waitFor(
       () =>
         workbench.evaluate(
-          `document.getElementById("yaml-status").textContent === "Invalid"`,
+          `document.getElementById("yaml-status").classList.contains("bad") && document.getElementById("yaml-status").textContent.length > 0`,
         ),
       5000,
     ),

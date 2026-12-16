@@ -155,7 +155,7 @@ describe("MCPConnection", () => {
         command: "test-command",
         args: [],
       });
-      const oldClient = conn.client;
+      const oldClient = (conn as any).client;
       const clientClose = vi
         .spyOn(oldClient, "close")
         .mockResolvedValue(undefined);
@@ -166,7 +166,7 @@ describe("MCPConnection", () => {
 
       expect(clientClose).toHaveBeenCalled();
       expect(transportClose).toHaveBeenCalled();
-      expect(conn.client).not.toBe(oldClient);
+      expect((conn as any).client).not.toBe(oldClient);
       expect(conn.status).toBe("not-connected");
     });
   });

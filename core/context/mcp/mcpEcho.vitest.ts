@@ -53,10 +53,7 @@ describe("MCP echo server (manager acceptance)", () => {
     expect(connection.status).toBe("connected");
     expect(connection.tools.map((tool) => tool.name)).toContain("echo");
 
-    const result: any = await connection.client.callTool({
-      name: "echo",
-      arguments: { text: "hello" },
-    });
+    const result = await connection.callTool("echo", { text: "hello" });
     expect(JSON.stringify(result)).toContain("echo: hello");
 
     await connection.disconnect(true);
