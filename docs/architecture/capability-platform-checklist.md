@@ -294,7 +294,7 @@ Do not start until P0 contracts are stable and there is a concrete product need.
 | P0.2 Capability metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | DONE               | Merged 6929a80b7; CI all PASS                                                                                                                              |
 | P0.3 Agent Skills                  | [#60](https://github.com/bhomaidan1990/continue/pull/60) | DONE               | Merged f60c7ffdd; CI all PASS                                                                                                                              |
 | P0.5 MCP adapter                   | [#62](https://github.com/bhomaidan1990/continue/pull/62) | IN PROGRESS        | Claimed 7761000629 (Muse f69b5a57, sole stream, owner-approved 2026-12-16); rebasing partial 1b7db0ede onto devel                                                                                                           |
-| P0.6 MCP features/security         | [#63](https://github.com/bhomaidan1990/continue/pull/63) | NOT STARTED        | Released 7750029480; recon only                                                                                                                            |
+| P0.6 MCP features/security         | [#63](https://github.com/bhomaidan1990/continue/pull/63) | IN PROGRESS        | ChatGPT session; claim 7761169115; trust/redaction tests + bounded pagination helper; adapter wiring coordinated with #62                                                                                                                            |
 | P0.7 Tools/context                 | [#64](https://github.com/bhomaidan1990/continue/pull/64) | NOT STARTED        | Released 7750030627; recon only                                                                                                                            |
 | P0.8 Integration/release gates     | [#65](https://github.com/bhomaidan1990/continue/pull/65) | NOT STARTED        | Released 7750031678; strategy only                                                                                                                         |
 
@@ -326,7 +326,7 @@ This board is the operational control for parallel work. The detailed acceptance
 | Workstream | Sole owner PR | Active scope / files | Blockers / coordination |
 | ---------- | ------------: | -------------------- | ----------------------- |
 | P0.5 MCP adapter | [#62](https://github.com/bhomaidan1990/continue/pull/62) | Muse f69b5a57; adapter boundary and callers/tests per claim 7761000629 | P0.5 sole writer for adapter; coordinate stable contract for #63 |
-| P0.6 MCP features/security | [#63](https://github.com/bhomaidan1990/continue/pull/63) | ChatGPT session; independent protocol/security test inventory and scaffolding per claim 7761169115 | Parallel with #62; behavior changes wait for stable adapter contract |
+| P0.6 MCP features/security | [#63](https://github.com/bhomaidan1990/continue/pull/63) | ChatGPT session; trust/redaction regressions and SDK-independent pagination helper/tests (commits `d64853c`, `eee633f`, `41d8809`) | Parallel with #62; helper awaits P0.5 adapter wiring; no shared files edited |
 
 ### PAUSED — partial work preserved, no active owner
 
