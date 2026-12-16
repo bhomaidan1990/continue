@@ -28,6 +28,24 @@ export interface ProjectState {
   projects: ProjectInfo[];
 }
 
+export type SshConnection =
+  | { mode: "existing"; localPort: number }
+  | {
+      mode: "managed";
+      host: string;
+      user?: string;
+      sshPort?: number;
+      remotePort: number;
+      localPort?: number;
+      autoConnect: boolean;
+    };
+
+export interface SshStatus {
+  state: "connecting" | "connected" | "offline" | "failed" | "disconnected";
+  port?: number;
+  detail: string;
+}
+
 export interface ProviderInfo {
   id: string;
   provider: string;
@@ -35,6 +53,8 @@ export interface ProviderInfo {
   models: string[];
   apiBase?: string;
   hasKey: boolean;
+  ssh?: SshConnection;
+  sshStatus?: SshStatus;
 }
 
 export interface PlaintextSecretInfo {
@@ -119,6 +139,8 @@ export interface Desktop {
   ): Promise<{ hasKey: boolean; persisted: boolean; warning?: string }>;
   removeProvider(id: string): Promise<{ removed: boolean; hasKey: boolean }>;
   testProvider(id: string): Promise<{ ok: boolean; detail: string }>;
+  setSshConnected(id: string, connected: boolean): Promise<void>;
+  onSshStatus(handler: () => void): void;
   showLogs(): Promise<void>;
   openConfig(): Promise<void>;
   listPlaintextSecrets(): Promise<PlaintextSecretInfo[]>;

@@ -1,7 +1,15 @@
 import {
   ArrowLeftIcon,
   ChatBubbleOvalLeftIcon,
+  ClockIcon,
+  PlusIcon,
 } from "@heroicons/react/24/outline";
+import {
+  ChatBubbleLeftRightIcon,
+  CircleStackIcon,
+  DocumentCheckIcon,
+  UserGroupIcon,
+} from "@heroicons/react/24/solid";
 import { Editor, JSONContent } from "@tiptap/react";
 import { ChatHistoryItem, InputModifiers } from "@continuedev/shared";
 import { renderChatMessage } from "@continuedev/shared/util/messageContent";
@@ -14,6 +22,7 @@ import {
   useState,
 } from "react";
 import { ErrorBoundary } from "react-error-boundary";
+import { useNavigate } from "react-router-dom";
 import styled from "styled-components";
 import { Button, lightGray, vscBackground } from "../../components";
 import { useFindWidget } from "../../components/find/FindWidget";
@@ -28,6 +37,8 @@ import {
   EditedFilesCard,
 } from "../../components/ChangesPanel/ChangesPanel";
 import { PlanPanel } from "../../components/PlanPanel/PlanPanel";
+import ContextXrayDialog from "../../components/ContextXray/ContextXrayDialog";
+import { ToolRail } from "../../components/ToolRail";
 import { TabBar } from "../../components/TabBar/TabBar";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useWebviewListener } from "../../hooks/useWebviewListener";
@@ -67,11 +78,7 @@ import { DeprecationBanner } from "../../components/DeprecationBanner";
 import { FatalErrorIndicator } from "../../components/config/FatalErrorNotice";
 import InlineErrorMessage from "../../components/mainInput/InlineErrorMessage";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/utils/resolveEditorContent";
-import {
-  setDialogMessage,
-  setShowDialog,
-  toggleHistoryPanel,
-} from "../../redux/slices/uiSlice";
+import { setDialogMessage, setShowDialog } from "../../redux/slices/uiSlice";
 import { RootState } from "../../redux/store";
 import { cancelStream } from "../../redux/thunks/cancelStream";
 import { getLocalStorage, setLocalStorage } from "../../util/localStorage";
@@ -107,8 +114,18 @@ const StepsDiv = styled.div`
 
 export const MAIN_EDITOR_INPUT_ID = "main-editor-input";
 
-function DesktopChatHeader() {
+type TaskPanel = "Task" | "Review" | "Context" | "Agents";
+
+function DesktopChatHeader({
+  panel,
+  onSelect,
+}: {
+  panel: TaskPanel;
+  onSelect: (panel: TaskPanel) => void;
+}) {
   const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const pending = useAppSelector(selectDoneApplyStates);
   const title = useAppSelector((state) => state.session.title);
   const isStreaming = useAppSelector((state) => state.session.isStreaming);
   const toolBusy = useAppSelector((state) =>
@@ -129,32 +146,56 @@ function DesktopChatHeader() {
     dispatch(newSession());
   };
   return (
-    <header
-      data-testid="chat-header"
-      className="flex shrink-0 flex-wrap items-center gap-2 border-0 border-b border-solid border-vsc-input-border px-5 py-3"
-    >
-      <h1 className="m-0 min-w-0 flex-1 truncate text-[15px] font-semibold">
-        {title || "New chat"}
-      </h1>
-      <button
-        type="button"
-        aria-label="New chat"
-        data-testid="chat-header-new"
-        disabled={isStreaming || toolBusy}
-        onClick={() => void startNewChat()}
-        className="h-8 cursor-pointer rounded-lg border border-solid border-vsc-input-border bg-transparent px-3 text-[13px] text-foreground hover:bg-vsc-input-background disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        + New
-      </button>
-      <button
-        type="button"
-        aria-label="History"
-        data-testid="chat-header-history"
-        onClick={() => dispatch(toggleHistoryPanel())}
-        className="h-8 cursor-pointer rounded-lg border border-solid border-vsc-input-border bg-transparent px-3 text-[13px] text-description hover:bg-vsc-input-background hover:text-foreground"
-      >
-        History
-      </button>
+    <header data-testid="chat-header" className="task-header">
+      <div className="flex items-center gap-2 px-3 pt-2">
+        <h1
+          className="m-0 min-w-0 flex-1 truncate text-[15px] font-semibold"
+          title={title}
+        >
+          {title || "New chat"}
+        </h1>
+        <button
+          type="button"
+          aria-label="History"
+          title="Session history"
+          data-testid="chat-header-history"
+          onClick={() => navigate("/history")}
+        >
+          <ClockIcon aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          aria-label="New chat"
+          data-testid="chat-header-new"
+          disabled={isStreaming || toolBusy}
+          onClick={() => void startNewChat()}
+        >
+          <PlusIcon aria-hidden="true" /> New
+        </button>
+      </div>
+      <nav aria-label="Task views">
+        {(
+          [
+            ["Task", ChatBubbleLeftRightIcon, "#b4a0ff"],
+            ["Review", DocumentCheckIcon, "#55dfae"],
+            ["Context", CircleStackIcon, "#56d4f5"],
+            ["Agents", UserGroupIcon, "#ffab76"],
+          ] as const
+        ).map(([name, Icon, color]) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={panel === name}
+            onClick={() => onSelect(name)}
+          >
+            <Icon aria-hidden="true" style={{ color }} />
+            {name}
+            {name === "Review" && pending.length > 0 && (
+              <span>{pending.length}</span>
+            )}
+          </button>
+        ))}
+      </nav>
     </header>
   );
 }
@@ -199,6 +240,7 @@ export function Chat() {
   );
   const codeToEdit = useAppSelector((state) => state.editModeState.codeToEdit);
   const isInEdit = useAppSelector((store) => store.session.isInEdit);
+  const [panel, setPanel] = useState<TaskPanel>("Task");
 
   const lastSessionId = useAppSelector((state) => state.session.lastSessionId);
   const hasDismissedExploreDialog = useAppSelector(
@@ -211,6 +253,9 @@ export function Chat() {
   useAutoScroll(stepsDivRef, history);
 
   const currentSessionId = useAppSelector((state) => state.session.id);
+  useEffect(() => {
+    setPanel("Task");
+  }, [currentSessionId, isInEdit]);
   const currentSessionTitle = useAppSelector((state) => state.session.title);
   const currentSessionMode = useAppSelector((state) => state.session.mode);
   const currentPlan = useAppSelector((state) => state.session.plan);
@@ -517,19 +562,31 @@ export function Chat() {
 
   return (
     <>
-      {desktop && !isInEdit && <DesktopChatHeader />}
+      {desktop && !isInEdit && (
+        <DesktopChatHeader panel={panel} onSelect={setPanel} />
+      )}
       {!desktop && showSessionTabs !== false && !isInEdit && (
         <TabBar ref={tabsRef} />
       )}
-      {!isInEdit && <PlanPanel />}
+      {!isInEdit && panel === "Task" && <PlanPanel />}
       {!desktop && !isInEdit && <ChangesPanel />}
-      {widget}
+      {panel === "Task" && widget}
+      {panel === "Review" && <ChangesPanel variant="aside" />}
+      {panel === "Context" && (
+        <div className="thin-scrollbar min-h-0 flex-1 overflow-auto">
+          <ContextXrayDialog />
+        </div>
+      )}
 
       <StepsDiv
         ref={stepsDivRef}
+        hidden={panel !== "Task"}
         className={`pt-[8px] ${showScrollbar ? "thin-scrollbar" : "no-scrollbar"} ${desktop || history.length > 0 ? "min-h-0 flex-1 overflow-y-scroll" : "shrink-0"}`}
       >
         <DeprecationBanner dismissable={true} />
+        {desktop && history.length === 0 && (
+          <EmptyChatBody showOnboardingCard={onboardingCard.show} />
+        )}
         {highlights}
         {(() => {
           const visible = history.filter(
@@ -547,7 +604,7 @@ export function Chat() {
               {visible.map((item, index: number) => (
                 <div key={item.message.id}>
                   {editedBeforeLast && index === visible.length - 1 && (
-                    <EditedFilesCard />
+                    <EditedFilesCard onReview={() => setPanel("Review")} />
                   )}
                   <div
                     style={{
@@ -567,21 +624,34 @@ export function Chat() {
                 </div>
               ))}
               {desktop && history.length > 0 && !editedBeforeLast && (
-                <EditedFilesCard />
+                <EditedFilesCard onReview={() => setPanel("Review")} />
               )}
             </>
           );
         })()}
       </StepsDiv>
+      {desktop && (
+        <div
+          className={
+            panel === "Agents"
+              ? "thin-scrollbar min-h-0 flex-1 overflow-auto p-2"
+              : "thin-scrollbar max-h-[25vh] overflow-auto"
+          }
+        >
+          <SubagentPanel expanded={panel === "Agents"} />
+        </div>
+      )}
       <div className="relative mx-auto w-full max-w-[808px] shrink-0">
-        <SubagentPanel />
+        {!desktop && <SubagentPanel />}
+        {desktop && !isInEdit && <ToolRail />}
         <AgentActivityBar waitingForModel={!!pendingSend} />
         <ContinueInputBox
           isMainInput
           isLastUserInput={false}
-          onEnter={(editorState, modifiers, editor) =>
-            sendInput(editorState, modifiers, undefined, editor)
-          }
+          onEnter={(editorState, modifiers, editor) => {
+            setPanel("Task");
+            return sendInput(editorState, modifiers, undefined, editor);
+          }}
           inputId={MAIN_EDITOR_INPUT_ID}
         />
 
@@ -607,7 +677,7 @@ export function Chat() {
           </div>
           <FatalErrorIndicator />
           {!hasDismissedExploreDialog && <ExploreDialogWatcher />}
-          {history.length === 0 && (
+          {!desktop && history.length === 0 && (
             <EmptyChatBody showOnboardingCard={onboardingCard.show} />
           )}
         </div>

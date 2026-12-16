@@ -1,3 +1,5 @@
+import type { SshConnection } from "@continuedev/shared/editor";
+import { loopbackPort, validateSsh } from "./ollamaSsh.ts";
 import { SecretStore, secretRef } from "./secretStore.ts";
 
 /**
@@ -20,6 +22,7 @@ export interface ProviderSettingsEntry {
   title: string;
   models: string[];
   apiBase?: string;
+  ssh?: SshConnection;
   /** Only a `${{ secrets.NAME }}` reference; value lives in SecretStore. */
   secretRef?: string;
   /** Legacy pre-SecretStore ciphertext; imported then stripped by main. */
@@ -32,6 +35,8 @@ export interface SaveProviderInput {
   title: string;
   models: string[];
   apiBase?: string;
+  ssh?: SshConnection;
+  connect?: boolean;
   /** New/rotated key. Omit or blank on edit to keep the current key. */
   apiKey?: string;
   /** Delete the stored key. Cannot be combined with apiKey. */
@@ -124,7 +129,8 @@ export function saveProviderSettings(
   if (!models.length && !isOllama) {
     throw new Error("Add at least one model");
   }
-  if (isOllama && !input.apiBase?.trim()) {
+  const ssh = input.ssh && validateSsh(input.ssh);
+  if (isOllama && !ssh && !input.apiBase?.trim()) {
     throw new Error("Enter the Ollama server address");
   }
   if (input.clearKey && input.apiKey?.trim()) {
@@ -136,9 +142,34 @@ export function saveProviderSettings(
   if (input.id && !existing) {
     throw new Error("That provider no longer exists; nothing changed");
   }
-  const apiBase = input.apiBase?.trim()
-    ? normalizeApiBase(input.apiBase)
-    : undefined;
+  if (ssh && (!isOllama || input.apiKey || existing?.secretRef)) {
+    throw new Error(
+      "SSH connections use Ollama and system SSH authentication only.",
+    );
+  }
+  if (
+    ssh &&
+    (!input.title?.trim() ||
+      providers.some(
+        (p) => p !== existing && p.ssh && p.title === input.title.trim(),
+      ))
+  ) {
+    throw new Error("Choose a unique SSH connection name.");
+  }
+  const apiBase =
+    !ssh && input.apiBase?.trim() ? normalizeApiBase(input.apiBase) : undefined;
+  const localPort = ssh?.localPort ?? loopbackPort(apiBase);
+  if (
+    localPort &&
+    providers.some(
+      (p) =>
+        p !== existing &&
+        (ssh || p.ssh) &&
+        (p.ssh?.localPort ?? loopbackPort(p.apiBase)) === localPort,
+    )
+  ) {
+    throw new Error(`Port ${localPort} is already assigned to another server.`);
+  }
   const provider: ProviderSettingsEntry = {
     id: existing?.id ?? makeId(),
     provider: input.provider,
@@ -147,6 +178,7 @@ export function saveProviderSettings(
       input.provider,
     models,
     apiBase,
+    ...(ssh ? { ssh } : {}),
     secretRef: existing?.secretRef,
   };
   const name = providerSecretName(provider);
@@ -227,6 +259,7 @@ export function managedConfigYaml(
   const hasDefaultOllama = providers.some(
     (provider) =>
       provider.provider === "ollama" &&
+      !provider.ssh &&
       normalize(provider.apiBase) === normalize(ollamaUrl),
   );
   const lines = [
@@ -239,9 +272,11 @@ export function managedConfigYaml(
       : ["  - name: Ollama", "    provider: ollama", "    model: AUTODETECT"]),
   ];
   for (const provider of providers) {
+    if (provider.ssh && !provider.apiBase) continue;
+    const label = provider.ssh ? `SSH: ${provider.title}` : provider.title;
     if (provider.provider === "ollama" && !provider.models.length) {
       lines.push(
-        `  - name: ${JSON.stringify(`${provider.title} (${new URL(provider.apiBase!).host})`)}`,
+        `  - name: ${JSON.stringify(provider.ssh ? label : `${label} (${new URL(provider.apiBase!).host})`)}`,
         "    provider: ollama",
         "    model: AUTODETECT",
         `    apiBase: ${JSON.stringify(provider.apiBase)}`,
@@ -253,7 +288,7 @@ export function managedConfigYaml(
     }
     for (const model of provider.models) {
       lines.push(
-        `  - name: ${JSON.stringify(`${model} (${provider.title})`)}`,
+        `  - name: ${JSON.stringify(`${model} (${label})`)}`,
         `    provider: ${provider.provider}`,
         `    model: ${JSON.stringify(model)}`,
       );

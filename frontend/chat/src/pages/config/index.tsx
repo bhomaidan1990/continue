@@ -4,6 +4,7 @@ import Alert from "../../components/gui/Alert";
 import { Divider } from "../../components/ui/Divider";
 import { TabGroup } from "../../components/ui/TabGroup";
 import { useNavigationListener } from "../../hooks/useNavigationListener";
+import { isDesktopShell } from "../../util";
 import { bottomTabSections, getAllTabs, topTabSections } from "./configTabs";
 import { DeprecationBanner } from "../../components/DeprecationBanner";
 import { AccountDropdown } from "./features/account/AccountDropdown";
@@ -15,6 +16,7 @@ function ConfigPage() {
   const activeTab = searchParams.get("tab") || "settings";
 
   const allTabs = getAllTabs();
+  const section = allTabs.find((tab) => tab.id === activeTab);
 
   const handleTabClick = (tabId: string) => {
     if (tabId === "back") {
@@ -23,6 +25,40 @@ function ConfigPage() {
       navigate(`/config?tab=${tabId}`);
     }
   };
+
+  if (isDesktopShell()) {
+    return (
+      <div className="flex min-h-0 min-w-0 flex-col">
+        <header className="task-header flex items-center gap-2 p-3">
+          <button type="button" onClick={() => navigate("/")}>
+            {allTabs.find((tab) => tab.id === "back")?.icon} Back to task
+          </button>
+          <span className="ml-auto flex text-[#8adfff]">{section?.icon}</span>
+          <select
+            aria-label="Workspace feature"
+            className="min-w-0 rounded-lg border border-solid border-vsc-input-border bg-vsc-background p-2 text-sm text-foreground"
+            value={activeTab}
+            onChange={(event) => handleTabClick(event.target.value)}
+          >
+            {allTabs
+              .filter((tab) => tab.id !== "back")
+              .map((tab) => (
+                <option key={tab.id} value={tab.id}>
+                  {tab.label}
+                </option>
+              ))}
+          </select>
+        </header>
+        <div
+          key={activeTab}
+          className="thin-scrollbar min-h-0 flex-1 overflow-auto p-4"
+        >
+          <DeprecationBanner dismissable={true} />
+          {section?.component}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full flex-row overflow-hidden">
@@ -80,9 +116,7 @@ function ConfigPage() {
         {/* Tab Content for larger screens (md and above) */}
         <div className="thin-scrollbar relative hidden flex-1 overflow-y-auto sm:block">
           <DeprecationBanner dismissable={true} />
-          <div className="space-y-6 px-4 py-4">
-            {allTabs.find((tab) => tab.id === activeTab)?.component}
-          </div>
+          <div className="space-y-6 px-4 py-4">{section?.component}</div>
         </div>
       </div>
     </div>

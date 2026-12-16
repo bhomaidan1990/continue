@@ -291,3 +291,123 @@ body {
 .user-bubble-shape > div {
   border-radius: 14px 14px 4px 14px;
 }
+
+.task-header {
+  flex: none;
+  border-bottom: 1px solid var(--vscode-panel-border);
+  background: var(--vscode-panel-background);
+}
+
+.task-header button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 7px;
+  border: none;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  font: 550 12px var(--vscode-font-family);
+  cursor: pointer;
+}
+
+.task-header button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.task-header svg {
+  width: 17px;
+  height: 17px;
+}
+
+.task-header [data-testid="chat-header-new"] {
+  background: #9080ff20;
+  color: #c7beff;
+}
+
+.task-header nav {
+  display: flex;
+  justify-content: space-evenly;
+  margin-top: 6px;
+  padding: 0 6px;
+}
+
+.task-header nav button {
+  flex: 1;
+  min-height: 39px;
+  border-radius: 6px 6px 0 0;
+  border-bottom: 2px solid transparent;
+}
+
+.task-header nav button[aria-pressed="true"] {
+  border-color: var(--vscode-focusBorder);
+  color: var(--vscode-foreground);
+  background: #9386ff10;
+}
+
+.task-header button:enabled:hover {
+  background: var(--vscode-list-hoverBackground);
+  color: var(--vscode-foreground);
+}
+
+.task-header nav span {
+  background: #55dfae26;
+  border-radius: 5px;
+  padding: 1px 5px;
+  color: #76efc4;
+}
+
+.task-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  padding: 4px 10px 8px;
+  scrollbar-width: thin;
+}
+
+.task-tools > span {
+  display: none;
+}
+
+.task-tools > * {
+  flex: none;
+}
+
+.task-tools button {
+  width: auto;
+  height: 30px;
+  padding: 0 8px;
+  flex-direction: row;
+  border-radius: 8px;
+}
+
+.task-tools button[aria-pressed="true"] {
+  background: var(--vscode-input-background);
+  border-color: var(--vscode-panel-border);
+}
+
+.task-tools button:hover {
+  border-color: var(--vscode-focusBorder);
+}
+
+.task-tools button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.task-header ~ div [data-testid="model-select-button"] {
+  max-width: clamp(90px, 28vw, 220px);
+}
+
+@media (max-width: 420px) {
+  .task-header nav button {
+    padding-inline: 3px;
+    gap: 3px;
+  }
+  .task-header nav svg {
+    width: 15px;
+  }
+}

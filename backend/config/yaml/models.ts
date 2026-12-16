@@ -167,7 +167,10 @@ async function autodetectModels({
           model: {
             ...model,
             model: modelName,
-            name: modelName,
+            name:
+              model.provider === "ollama" && model.name.startsWith("SSH: ")
+                ? `${modelName} (${model.name})`
+                : modelName,
             capabilities:
               model.capabilities ?? detectedCapabilities(llm, modelName),
           },

@@ -9,6 +9,7 @@ import { MCPServerStatus, Tool } from "@continuedev/shared";
 import { modelSupportsReasoning } from "@continuedev/shared/llm/modelCapabilities";
 import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { ComponentType } from "react";
+import { isDesktopShell } from "../util";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
 import { selectSelectedChatModel } from "../redux/slices/configSlice";
 import { setHasReasoningEnabled } from "../redux/slices/sessionSlice";
@@ -23,6 +24,14 @@ import { ToolTip } from "./gui/Tooltip";
 import { BrainIcon } from "./svg/BrainIcon";
 
 type IconType = ComponentType<{ className?: string }>;
+
+const iconColors = new Map<IconType, string>([
+  [BrainIcon, "text-[#c7a6ff]"],
+  [GlobeAltIcon, "text-[#58d7f6]"],
+  [CameraIcon, "text-[#ff91ba]"],
+  [CommandLineIcon, "text-[#5de3ad]"],
+  [ServerIcon, "text-[#ffbf69]"],
+]);
 
 const BUILT_IN_TOOLS: { toolName: string; label: string; icon: IconType }[] = [
   { toolName: BuiltInToolNames.SearchWeb, label: "Web", icon: GlobeAltIcon },
@@ -59,8 +68,9 @@ function RailButton({
   onToggle,
   testId,
 }: RailButtonProps) {
+  const desktop = isDesktopShell();
   return (
-    <ToolTip place="left" content={tooltip}>
+    <ToolTip place={desktop ? "top" : "left"} content={tooltip}>
       <button
         type="button"
         data-testid={testId}
@@ -73,7 +83,9 @@ function RailButton({
             : "border-transparent bg-transparent text-description hover:text-foreground"
         }`}
       >
-        <Icon className="h-5 w-5" />
+        <Icon
+          className={`h-5 w-5 ${enabled && desktop ? iconColors.get(Icon) : ""}`}
+        />
         <span className="max-w-12 truncate text-[11px] leading-tight">
           {label}
         </span>
@@ -182,7 +194,11 @@ export function ToolRail() {
     <nav
       aria-label="Tools"
       data-testid="tool-rail"
-      className="flex w-[70px] shrink-0 flex-col items-center gap-1.5 overflow-y-auto border-0 border-l border-solid border-vsc-input-border px-2 py-2.5"
+      className={
+        isDesktopShell()
+          ? "task-tools"
+          : "flex w-[70px] shrink-0 flex-col items-center gap-1.5 overflow-y-auto border-0 border-l border-solid border-vsc-input-border px-2 py-2.5"
+      }
     >
       <span className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-description">
         Tools

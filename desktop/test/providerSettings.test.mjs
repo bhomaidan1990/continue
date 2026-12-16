@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { EventEmitter, once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { sshEndpoint, watchOllamaSsh } from "../src/main/ollamaSsh.ts";
 import {
   managedConfigYaml,
   providerSecretName,
@@ -41,6 +44,134 @@ function tempStore(available = true) {
     ),
   };
 }
+
+const gpu = {
+  mode: "managed",
+  host: "gpu-box",
+  user: "alice",
+  remotePort: 11434,
+  sshPort: 2222,
+  autoConnect: true,
+};
+
+test("Ollama keeps the default server and only publishes connected SSH routes", (t) => {
+  const { dir, store } = tempStore(true);
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const input = { provider: "ollama", title: "GPU", models: [], ssh: gpu };
+  const save = (ssh) =>
+    saveProviderSettings([], { ...input, ssh }, store, () => "ssh1");
+  for (const invalid of [
+    { host: "-oProxyCommand=x" },
+    { user: "a b" },
+    { remotePort: 0 },
+    { localPort: 65536 },
+    { sshPort: 22.5 },
+  ]) {
+    assert.throws(() => save({ ...gpu, ...invalid }));
+  }
+  const { provider } = save({ ...gpu, password: "discard", localPort: 11435 });
+  assert.equal(provider.ssh.password, undefined);
+  assert.equal(provider.apiBase, undefined);
+  assert.throws(
+    () =>
+      saveProviderSettings(
+        [provider],
+        {
+          ...input,
+          title: "Second",
+          ssh: { mode: "existing", localPort: 11435 },
+        },
+        store,
+        () => "ssh2",
+      ),
+    /assigned/,
+  );
+  const yaml = (p) =>
+    managedConfigYaml([p], store, "Continue Desktop", "http://localhost:11434");
+  assert.doesNotMatch(yaml(provider), /GPU/);
+  const active = yaml({ ...provider, apiBase: sshEndpoint(11435) });
+  assert.equal(active.match(/AUTODETECT/g).length, 2);
+  assert.match(active, /SSH: GPU/);
+  assert.match(active, /127\.0\.0\.1:11435/);
+  assert.doesNotMatch(active, /alice|gpu-box|2222/);
+});
+
+test(
+  "automatic SSH binds only loopback and stops its child",
+  { timeout: 5000 },
+  async (t) => {
+    const child = new EventEmitter();
+    child.stderr = new EventEmitter();
+    const server = createServer((socket) => socket.end());
+    child.kill = t.mock.fn(() => {
+      server.close();
+      child.emit("close");
+    });
+    const ready = Promise.withResolvers();
+    let args;
+    const tunnel = watchOllamaSsh(
+      gpu,
+      new Set([11434]),
+      async () => ["qwen"],
+      (status) => {
+        if (status.state !== "connecting") ready.resolve(status);
+      },
+      (command, argv) => {
+        assert.equal(command, "ssh");
+        args = argv;
+        const local = Number(argv[argv.indexOf("-L") + 1].split(":")[1]);
+        server.listen(local, "127.0.0.1");
+        return child;
+      },
+    );
+    t.after(() => tunnel.stop());
+    const status = await ready.promise;
+    assert.equal(status.state, "connected", status.detail);
+    assert.notEqual(status.port, 11434);
+    assert.deepEqual(args.slice(-7), [
+      "-L",
+      `127.0.0.1:${status.port}:127.0.0.1:11434`,
+      "-p",
+      "2222",
+      "-l",
+      "alice",
+      "gpu-box",
+    ]);
+    assert.ok(args.includes("StrictHostKeyChecking=yes"));
+    tunnel.stop();
+    assert.equal(child.kill.mock.callCount(), 1);
+  },
+);
+
+test("manual conflicts never switch ports and existing tunnels never launch SSH", async (t) => {
+  const server = createServer();
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const localPort = server.address().port;
+  const launch = t.mock.fn();
+  const check = async (ssh) => {
+    const ready = Promise.withResolvers();
+    const tunnel = watchOllamaSsh(
+      ssh,
+      new Set(),
+      async (url) => (url === sshEndpoint(localPort) ? [] : null),
+      (status) => {
+        if (status.state !== "connecting") ready.resolve(status);
+      },
+      launch,
+    );
+    t.after(() => tunnel.stop());
+    return ready.promise;
+  };
+  const busy = await check({ ...gpu, localPort });
+  assert.equal(busy.state, "failed");
+  assert.match(busy.detail, new RegExp(`port ${localPort} is busy`));
+  const existing = await check({ mode: "existing", localPort });
+  assert.equal(existing.state, "connected");
+  assert.equal(existing.port, localPort);
+  assert.equal(launch.mock.callCount(), 0);
+});
 
 test("add then edit: blank keeps key, new key rotates, settings/YAML/UI hold no plaintext", () => {
   const { dir, store } = tempStore();

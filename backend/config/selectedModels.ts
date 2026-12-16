@@ -19,6 +19,7 @@ export function rectifySelectedModelsFromGlobalContext(
     currentSelectedModels?.[profileId] ?? {};
 
   let fellBack = false;
+  const selections = { ...currentForProfile };
 
   // summarize not implemented yet
   const roles: ModelRole[] = [
@@ -40,6 +41,9 @@ export function rectifySelectedModelsFromGlobalContext(
       );
       if (match) {
         newModel = match;
+      } else if (currentSelection.includes(" (SSH: ")) {
+        configCopy.selectedModelByRole[role] = null;
+        continue;
       }
     }
 
@@ -60,6 +64,7 @@ export function rectifySelectedModelsFromGlobalContext(
     }
 
     configCopy.selectedModelByRole[role] = newModel;
+    selections[role] = newModel?.title ?? null;
   }
 
   // In the case shared config wasn't respected,
@@ -67,12 +72,7 @@ export function rectifySelectedModelsFromGlobalContext(
   if (fellBack) {
     globalContext.update("selectedModelsByProfileId", {
       ...currentSelectedModels,
-      [profileId]: Object.fromEntries(
-        Object.entries(configCopy.selectedModelByRole).map(([key, value]) => [
-          key,
-          value?.title ?? null,
-        ]),
-      ),
+      [profileId]: selections,
     });
   }
 

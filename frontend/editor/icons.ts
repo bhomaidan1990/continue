@@ -40,7 +40,7 @@ const badges: Record<string, Badge> = {
   md: { label: "MD", color: "#8fb3ff" },
   mdx: { label: "MDX", color: "#8fb3ff" },
   txt: { label: "TXT", color: "#9aa3b5" },
-  html: { label: "</>", color: "#ef7f53" },
+  html: { label: "HTM", color: "#ef7f53" },
   css: { label: "CSS", color: "#56b6f2" },
   scss: { label: "SCS", color: "#e06cb0" },
   sql: { label: "SQL", color: "#e8a64b" },
@@ -63,7 +63,7 @@ const imageExtensions = new Set([
 ]);
 
 function svg(body: string) {
-  return `<svg viewBox="0 0 16 16" class="ficon">${body}</svg>`;
+  return `<svg viewBox="0 0 16 16" class="ficon" aria-hidden="true">${body}</svg>`;
 }
 
 function page(color: string, inner: string) {
@@ -75,10 +75,10 @@ function page(color: string, inner: string) {
 }
 
 function badge({ label, color }: Badge) {
-  const size = label.length > 2 ? 3.6 : 4.6;
-  return page(
-    color,
-    `<text x="8" y="12.2" text-anchor="middle" font-size="${size}" font-weight="800" font-family="Inter, system-ui, sans-serif" fill="${color}">${label}</text>`,
+  const size = label.length > 2 ? 5.2 : 6.5;
+  return svg(
+    `<rect x="1" y="1" width="14" height="14" rx="3.25" fill="${color}40"/>` +
+      `<text x="8" y="10.4" text-anchor="middle" font-size="${size}" font-weight="800" font-family="Inter, system-ui, sans-serif" fill="${color}">${label}</text>`,
   );
 }
 
@@ -156,7 +156,7 @@ export function fileIcon(name: string) {
   if (imageExtensions.has(ext)) {
     return glyphs.image;
   }
-  const known = badges[ext];
+  const known = Object.hasOwn(badges, ext) && badges[ext];
   return known
     ? badge(known)
     : page(
@@ -167,7 +167,7 @@ export function fileIcon(name: string) {
 
 const folderRoles: [RegExp, string, string][] = [
   [
-    /^(src|source|lib|app|apps|packages|core)$/,
+    /^(src|source|lib|app|apps|packages|core|backend|frontend|shared|desktop)$/,
     "#6c8cf5",
     '<path d="M6.5 8.25l-1.5 1.5 1.5 1.5M9.5 8.25l1.5 1.5-1.5 1.5" fill="none" stroke="#6c8cf5"/>',
   ],
