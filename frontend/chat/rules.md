@@ -1,1 +1,1 @@
-- Whenever adding links in the `gui` that direct to `continue.dev`, you should use the IDE's `openUrl` command to open the URL in the user's default browser.
+- For links to `continue.dev` in `frontend/chat`, use the IDE's `openUrl` command to open the URL in the user's default browser.

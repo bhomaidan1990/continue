@@ -104,7 +104,7 @@ export function getMemoryFilePath(): string {
   return path.join(getContinueGlobalPath(), "memory.json");
 }
 
-/** Durable permission audit log (slice 3D); see core/audit/durableAuditLog.ts. */
+/** Durable permission audit log (slice 3D); see backend/audit/durableAuditLog.ts. */
 export function getAuditLogPath(): string {
   return path.join(getContinueGlobalPath(), "audit", "permission-audit.jsonl");
 }

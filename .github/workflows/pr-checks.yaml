@@ -70,14 +70,15 @@ jobs:
       - name: Check desktop boundaries and renderer contracts
         run: |
           npm run check:boundaries
+          npm run test:build-scripts
           npm run tsc:check -w shared
           npm run tsc:check -w frontend/chat
           npm run tsc:check -w frontend/editor
           npm test -w frontend/editor
-      - name: Core type-check
+      - name: Backend type-check
         working-directory: backend
         run: npm run tsc:check
-      - name: Core retrieval unit tests
+      - name: Backend retrieval unit tests
         working-directory: backend
         run: npm run vitest -- context/retrieval
       - name: Capability context integration tests
@@ -85,7 +86,7 @@ jobs:
         run: |
           npm run vitest -- capabilities/ context/capability context/providers/CapabilityContextProvider.vitest.ts config/loadContextProviders.vitest.ts tools/callTool.mcp.vitest.ts tools/mcpToolName.vitest.ts
           npm run vitest -- config/markdown llm/rules recipes/ context/mcp
-      - name: GUI rule and tool integration tests
+      - name: Chat rule and tool integration tests
         working-directory: frontend/chat
         run: npm test -- constructMessages toolPolicies SubmenuContextProviders
       - name: Config schema, LLM adapter and terminal security tests

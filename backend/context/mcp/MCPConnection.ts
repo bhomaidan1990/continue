@@ -1052,7 +1052,7 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
       );
     }
     // Same request, result-schema validation, and timeout the raw
-    // client call in core/tools/callTool.ts used before the adapter.
+    // client call in backend/tools/callTool.ts used before the adapter.
     // Authorization stays with the caller; see mcpAdapter.ts.
     // The caller's signal (and disconnect, via abortController) cancel
     // the in-flight request: the SDK sends notifications/cancelled.

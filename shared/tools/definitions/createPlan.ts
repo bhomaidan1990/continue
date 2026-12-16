@@ -64,7 +64,7 @@ export const createPlanTool: Tool = {
       ],
       [
         "tasks",
-        '[{"title":"Add plan model","description":"Persist plan metadata","files":["core/index.d.ts"]}]',
+        '[{"title":"Add plan model","description":"Persist plan metadata","files":["shared/index.ts"]}]',
       ],
     ],
   },

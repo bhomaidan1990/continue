@@ -95,8 +95,8 @@ export function getSkillDiscoveryDirs(
   });
 }
 
-// FileType is a bitmask (see core/index.d.ts); numeric literals follow the
-// existing convention (e.g. core/indexing/walkDir.ts) since the enum has no
+// FileType is a bitmask (see shared/index.ts); numeric literals follow the
+// existing convention (e.g. backend/indexing/walkDir.ts) since the enum has no
 // runtime module.
 const FILE_TYPE_DIRECTORY = 2;
 const FILE_TYPE_SYMBOLIC_LINK = 64;

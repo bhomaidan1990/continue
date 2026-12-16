@@ -70,7 +70,7 @@ export class MCPManagerSingleton {
   }
 
   /**
-   * Consumers outside core/context/mcp/ see only the narrow adapter
+   * Consumers outside backend/context/mcp/ see only the narrow adapter
    * contract (mcpAdapter.ts), never the SDK client.
    */
   getConnection(id: string): McpServerAdapter | undefined {
@@ -79,7 +79,7 @@ export class MCPManagerSingleton {
 
   /**
    * All connections as adapters, keyed by server id. This is the
-   * discovery entry point for code outside core/context/mcp/ (e.g.
+   * discovery entry point for code outside backend/context/mcp/ (e.g.
    * P0.2 capability discovery); the raw `connections` map stays an
    * implementation detail of this directory.
    */

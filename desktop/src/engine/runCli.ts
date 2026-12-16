@@ -20,7 +20,7 @@ import {
  * all engine/core logging goes to stderr. Exit codes: 0 ok, 1 run
  * failed, 2 usage error. `--mock` (or CONTINUE_RUN_MOCK=1) runs without
  * a model for smoke tests. Real runs are chat-only and respect MCP
- * workspace trust / permission defaults (see core/scheduler/runner.ts).
+ * workspace trust / permission defaults (see backend/scheduler/runner.ts).
  */
 export async function runHeadlessCli(argv: string[]): Promise<number> {
   const useMock =

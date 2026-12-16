@@ -19,7 +19,7 @@ import { CronPicker } from "./CronPicker";
  *
  * The scheduler is off by default and only fires while the desktop
  * app/engine is running. Unattended runs are chat-only: no tools/MCP
- * approvals are bypassed (see core/scheduler/types.ts).
+ * approvals are bypassed (see shared/scheduler/types.ts).
  */
 export function SchedulePanel() {
   const ideMessenger = useContext(IdeMessengerContext);

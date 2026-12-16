@@ -1,4 +1,4 @@
-import { copyFileSync, cpSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,4 +57,6 @@ copyFileSync(join(editorDir, "index.html"), join(workbenchOut, "index.html"));
 copyFileSync(join(editorDir, "icon.svg"), join(workbenchOut, "icon.svg"));
 copyFileSync(join(appDir, "resources", "icon.png"), join(outDir, "icon.png"));
 
-cpSync(guiDist, join(outDir, "gui"), { recursive: true });
+const guiOut = join(outDir, "gui");
+rmSync(guiOut, { recursive: true, force: true });
+cpSync(guiDist, guiOut, { recursive: true });

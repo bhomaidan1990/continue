@@ -21,7 +21,7 @@ import { cn } from "../../util/cn";
 //   background-size: 10px 10px;
 // `;
 
-// // gui/src/components/gui/Select.tsx
+// // frontend/chat/src/components/gui/Select.tsx
 // import React from 'react';
 
 export const Select: React.FC<

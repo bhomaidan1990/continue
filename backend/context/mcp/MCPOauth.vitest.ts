@@ -33,7 +33,7 @@ describe("MCPOauth", () => {
   let mockMcpServerUrl: string;
 
   beforeEach(() => {
-    // file is present in the core/test directory
+    // file is present in the backend/test directory
     globalContextFilePath = getGlobalContextFilePath();
     if (fs.existsSync(globalContextFilePath)) {
       fs.unlinkSync(globalContextFilePath);

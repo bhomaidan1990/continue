@@ -46,7 +46,7 @@ export interface ProcessedTestCase {
  * - completion: `'foo: ", bar);'`
  * - appliedCompletion: `'foo: ", bar'`
  *
- * Output: input and expected output of {@link core/autocomplete/util/processSingleLineCompletion/processSingleLineCompletion|processSingleLineCompletion()}
+ * Output: input and expected output of {@link backend/autocomplete/util/processSingleLineCompletion.ts|processSingleLineCompletion()}
  *
  */
 export function processTestCase({

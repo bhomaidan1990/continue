@@ -1,6 +1,6 @@
 /**
  * Pure projections from existing subsystem types to capability
- * descriptors (P0.2, PR #59). Type-only imports from core/index.d.ts:
+ * descriptors (P0.2, PR #59). Type-only imports from backend/index.d.ts:
  * no loader, executor, or security behavior changes, and no runtime
  * coupling. Consumers (#60 Skills, #61 rules, #62 MCP, #64 tools) call
  * these after their existing loaders run, then register the result.
@@ -232,7 +232,7 @@ export interface ToolCapabilityOptions {
 }
 
 /**
- * Tool projection for discovery only. Execution stays in core/tools
+ * Tool projection for discovery only. Execution stays in backend/tools
  * callTool with its existing permission path; the model-facing
  * function.name is preserved verbatim as the descriptor name.
  */

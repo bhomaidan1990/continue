@@ -99,7 +99,7 @@ jobs:
           cache: npm
 
       # Single ordered build: stamp version -> serialized
-      # native installs (core, desktop) -> backend and chat -> desktop dist.
+      # native installs (root workspace, desktop) -> backend and chat -> desktop dist.
       - name: Build and package desktop app
         env:
           DESKTOP_VERSION: ${{ needs.version.outputs.new_version }}

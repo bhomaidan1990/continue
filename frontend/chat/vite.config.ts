@@ -74,7 +74,7 @@ export default defineConfig({
               priority: 30,
             },
             {
-              name: "core-edit",
+              name: "shared-edit",
               test: sharedEditModulePattern,
               minSize: 10_000,
               maxSize: 300_000,

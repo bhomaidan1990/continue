@@ -1,4 +1,4 @@
-backend/.continue-test
+backend/test/.continue-test
 frontend/chat/dist
 **/.continueignore
 **/node_modules

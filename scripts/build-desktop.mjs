@@ -2,9 +2,9 @@
 // Single entry point for building the desktop app, in enforced order:
 //
 //   1. stamp desktop version from git tag / DESKTOP_VERSION (floor 2.x)
-//   2. workspace install     (root npm workspace: core, gui)
+//   2. workspace install     (root npm workspace: backend, shared, chat, editor)
 //   3. desktop install       (desktop)
-//   4. core build, then gui  (gui needs core)
+//   4. backend build, then chat
 //   5. desktop               (build; --dist also packages the installer)
 //
 // Why serialized native installs: the root workspace and desktop/
@@ -20,7 +20,7 @@
 //   node scripts/build-desktop.mjs [--dist] [--skip-install] [--dry-run]
 //   npm run build:desktop -- --dist
 //
-// --skip-install reuses existing node_modules (steps 2 and 4 are
+// --skip-install reuses existing node_modules (steps 2 and 3 are
 // skipped; builds still run in order).
 // Installs use `npm ci` when CI=true or --ci is passed, else `npm install`.
 import { spawn } from "node:child_process";
@@ -71,15 +71,15 @@ export function buildPlan({ dist = false, skipInstall = false, ci = false } = {}
   }
   steps.push(
     {
-      id: "core-build",
-      label: "core build",
+      id: "backend-build",
+      label: "backend build",
       cmd: npm,
       args: ["run", "build"],
       cwd: join(repoRoot, "backend"),
     },
     {
-      id: "gui-build",
-      label: "gui build",
+      id: "chat-build",
+      label: "chat build",
       cmd: npm,
       args: ["run", "build"],
       cwd: join(repoRoot, "frontend", "chat"),

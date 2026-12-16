@@ -12,7 +12,7 @@ describe("buildPlanDocument", () => {
           {
             title: "Add types",
             description: "Define session plan data.",
-            files: ["core/index.d.ts", "core/util/history.ts"],
+            files: ["shared/index.ts", "backend/util/history.ts"],
           },
         ],
         risks: ["Preserve old session compatibility"],
@@ -30,7 +30,7 @@ describe("buildPlanDocument", () => {
         {
           title: "Add types",
           status: "pending",
-          files: ["core/index.d.ts", "core/util/history.ts"],
+          files: ["shared/index.ts", "backend/util/history.ts"],
         },
       ],
       risks: ["Preserve old session compatibility"],

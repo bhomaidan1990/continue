@@ -11,7 +11,7 @@ import type {
 /**
  * Narrow MCP adapter boundary (P0.5, PR #62).
  *
- * This module is the only contract code outside `core/context/mcp/` may
+ * This module is the only contract code outside `backend/context/mcp/` may
  * depend on to talk to an MCP server. It deliberately imports no
  * `@modelcontextprotocol/*` package: the SDK client, transports, OAuth
  * provider, secret resolution, workspace trust, fingerprinting, and
@@ -27,7 +27,7 @@ import type {
  *   trust filter (`filterUntrustedWorkspaceServers`) admits them.
  * - `callTool` performs no authorization. Callers must route through
  *   Continue's existing tool permission path first (see
- *   `core/tools/callTool.ts`); discovering a tool in `tools` is not
+ *   `backend/tools/callTool.ts`); discovering a tool in `tools` is not
  *   permission to invoke it.
  * - Configured options keep `${{ secrets.X }}` templates unresolved;
  *   resolution happens inside the implementation at connect time and

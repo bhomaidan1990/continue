@@ -20,6 +20,9 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const desktopPkg = JSON.parse(
   readFileSync(join(repoRoot, "desktop/package.json"), "utf8"),
 );
+const desktopLock = JSON.parse(
+  readFileSync(join(repoRoot, "desktop/package-lock.json"), "utf8"),
+);
 
 test("version floor: historical 0.x tags raise only the major to 2", () => {
   assert.equal(normalizeVersion("desktop-v0.10.0"), "2.10.0");
@@ -51,11 +54,17 @@ test("resolveVersion never returns the 0.0.1 placeholder", () => {
 test("committed desktop version is floored, not 0.0.1", () => {
   assert.notEqual(desktopPkg.version, "0.0.1");
   assert.ok(Number(desktopPkg.version.split(".")[0]) >= 2);
-  const lock = JSON.parse(
-    readFileSync(join(repoRoot, "desktop/package-lock.json"), "utf8"),
+  assert.equal(desktopLock.version, desktopPkg.version);
+  assert.equal(desktopLock.packages[""].version, desktopPkg.version);
+});
+
+test("desktop lock tracks the backend runtime dependencies", () => {
+  const backend = JSON.parse(
+    readFileSync(join(repoRoot, "backend/package.json"), "utf8"),
   );
-  assert.equal(lock.version, desktopPkg.version);
-  assert.equal(lock.packages[""].version, desktopPkg.version);
+  const core = desktopLock.packages["node_modules/core"];
+  assert.equal(core.resolved, "file:../backend");
+  assert.deepEqual(core.dependencies, backend.dependencies);
 });
 
 test("stampVersion writes package.json and lockfile roots", () => {
@@ -78,14 +87,14 @@ test("stampVersion writes package.json and lockfile roots", () => {
   assert.equal(lock.packages[""].version, "2.12.0");
 });
 
-test("build plan enforces workspace -> desktop install -> gui -> desktop", () => {
+test("build plan enforces workspace -> desktop install -> backend -> chat -> desktop", () => {
   const ids = buildPlan({ dist: true, ci: true }).map((s) => s.id);
   const order = [
     "stamp-version",
     "native-install-workspace",
     "native-install-desktop",
-    "core-build",
-    "gui-build",
+    "backend-build",
+    "chat-build",
     "desktop-build",
   ];
   assert.deepEqual(ids, order);
@@ -97,7 +106,7 @@ test("build plan enforces workspace -> desktop install -> gui -> desktop", () =>
   // --skip-install drops installs but keeps build order.
   assert.deepEqual(
     buildPlan({ skipInstall: true }).map((s) => s.id),
-    ["stamp-version", "core-build", "gui-build", "desktop-build"],
+    ["stamp-version", "backend-build", "chat-build", "desktop-build"],
   );
 });
 
@@ -107,9 +116,13 @@ test("dry-run prints the ordered plan without executing it", () => {
     [join(repoRoot, "scripts/build-desktop.mjs"), "--dry-run", "--dist"],
     { encoding: "utf8" },
   );
-  const positions = ["native-install-workspace", "native-install-desktop", "gui-build", "desktop-build"].map(
-    (id) => out.indexOf(id),
-  );
+  const positions = [
+    "native-install-workspace",
+    "native-install-desktop",
+    "backend-build",
+    "chat-build",
+    "desktop-build",
+  ].map((id) => out.indexOf(id));
   assert.ok(positions.every((p) => p >= 0));
   assert.deepEqual([...positions].sort((a, b) => a - b), positions);
 });

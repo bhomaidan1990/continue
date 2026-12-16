@@ -8,7 +8,7 @@ import { ChatMessage, IDE } from "../index.js";
 import { renderChatMessage } from "@continuedev/shared/util/messageContent";
 import { getContinueGlobalPath } from "../util/paths.js";
 
-// If useful elsewhere, helper funcs should move to core/util/index.ts or similar
+// If useful elsewhere, helper funcs should move to shared/util/index.ts or similar
 function getOffsetDatetime(date: Date): Date {
   const offset = date.getTimezoneOffset();
   const offsetHours = Math.floor(offset / 60);

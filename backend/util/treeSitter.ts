@@ -181,8 +181,8 @@ export async function getQueryForFile(
     return undefined;
   }
 
-  // Query files live in core/tree-sitter. Search
-  // the layouts we run in: tests (cwd = core/), built core
+  // Query files live in backend/tree-sitter. Search
+  // the layouts we run in: tests (cwd = backend/), built backend
   // (dist/util -> ../../tree-sitter), and packaged (tree-sitter next to
   // the bundle).
   const candidates = [

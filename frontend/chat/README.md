@@ -1,3 +1,3 @@
-# Continue GUI
+# Continue Chat
 
-React interface for the Continue desktop app (`apps/desktop`), communicating with the core engine over the desktop IPC bridge.
+The React chat renderer communicates with the [backend](../../backend/) through the [desktop IPC bridge](../../desktop/). Both use the [shared contracts](../../shared/).

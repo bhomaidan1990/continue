@@ -107,7 +107,7 @@ describe("Full session lifecycle", () => {
           id: "task-history-test",
           title: "Test persistence",
           description: "Save and reload the structured plan.",
-          files: ["core/util/history.ts"],
+          files: ["backend/util/history.ts"],
           status: "pending" as const,
         },
       ],

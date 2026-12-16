@@ -5,7 +5,7 @@ import type { ProcessedItem } from "@continuedev/shared/contracts/nextEdit";
 export type { ProcessedItem };
 
 /**
- * Keeps a queue of the broken down diffs from a changed editable range, as determined in core/nextEdit/diff.ts
+ * Keeps a queue of the broken down diffs from a changed editable range, as determined in backend/nextEdit/diff/diff.ts
  */
 /**
  * This is where the chain is stored. Think of it as a regular queue, but being a singleton because we need one source of truth for the chain.

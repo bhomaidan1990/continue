@@ -95,7 +95,7 @@ function shortHash(value: string): string {
 
 /**
  * Custom-provider secret name. Must stay identical to PR-A's
- * `secretNameForProvider` in core/config/customProvider.ts so existing
+ * `secretNameForProvider` in backend/config/customProvider.ts so existing
  * config references keep resolving after migration.
  */
 export function secretNameForCustomProvider(

@@ -125,7 +125,7 @@ export class Core {
   nextEditProvider: NextEditProvider;
   private docsService: DocsService;
   // Scheduler (PR-G): off by default; only fires while this core/engine
-  // process is running. See core/scheduler/types.ts for safety defaults.
+  // process is running. See shared/scheduler/types.ts for safety defaults.
   readonly schedulerStore = new SchedulerStore();
   scheduler?: Scheduler;
   private globalContext = new GlobalContext();
@@ -355,7 +355,7 @@ export class Core {
 
     // Scheduler + headless runs (PR-G). Additive handlers; unattended
     // runs are chat-only and never bypass MCP trust/pinning or tool
-    // approvals (see core/scheduler/runner.ts).
+    // approvals (see backend/scheduler/runner.ts).
     on("scheduler/list", () => {
       this.schedulerStore.reload();
       return this.schedulerStore.getState();

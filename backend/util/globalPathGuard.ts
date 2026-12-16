@@ -3,7 +3,7 @@
  * directly under the global Continue dir (`~/.continue` /
  * `$CONTINUE_GLOBAL_DIR`) instead of going through the desktop
  * workspaceFsPolicy (which core cannot import: the policy lives in
- * apps/desktop and is workspace-scoped).
+ * desktop and is workspace-scoped).
  *
  * This is containment for paths core constructs itself (session files,
  * config, history, index, audit log, …). It is NOT a sandbox: most core

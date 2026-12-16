@@ -1,7 +1,7 @@
 // Persistent subagent cards (Phase 3 slice 3F).
 //
 // Patterns borrowed from the durable edit transactions of PR-2.1
-// (apps/desktop/src/engine/editTransactions.ts, ADR-03), adapted to a
+// (desktop/src/engine/editTransactions.ts, ADR-03), adapted to a
 // plain JSON file because cards are display state, not a settlement
 // ledger: no conditional-UPDATE exactly-once claim is needed, and core
 // (not just the desktop engine) must read/write them, where the native

@@ -2,8 +2,8 @@
  * In-memory capability metadata registry (P0.2, PR #59).
  *
  * Existing loaders/registries remain the source of truth for their
- * subsystem (core/tools for tool execution, core/config/markdown for
- * Skills/rules, core/context/mcp for MCP servers, core/recipes for
+ * subsystem (backend/tools for tool execution, backend/config/markdown for
+ * Skills/rules, backend/context/mcp for MCP servers, backend/recipes for
  * Recipes). This registry only stores projected descriptors so that
  * listing, filtering, collision reporting, and cache invalidation are
  * consistent. It never loads, executes, or authorizes anything.
