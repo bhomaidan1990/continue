@@ -400,6 +400,16 @@ export class CapabilityRegistry {
     return true;
   }
 
+  private removeMatching(filter: CapabilityFilter): string[] {
+    const ids = filter.onlyEffective
+      ? this.list(filter).map(({ descriptor }) => descriptor.id)
+      : [...this.byId.values()]
+          .filter((descriptor) => matchesFilter(descriptor, filter))
+          .map((descriptor) => descriptor.id);
+    for (const id of ids) this.byId.delete(id);
+    return ids;
+  }
+
   /**
    * Invalidate (drop) every descriptor matching the filter — the hook
    * file/config/server change handlers call so stale capabilities are
@@ -408,17 +418,11 @@ export class CapabilityRegistry {
    * was actually removed.
    */
   invalidate(filter: CapabilityFilter = {}): string[] {
-    const removed: string[] = [];
-    for (const descriptor of [...this.byId.values()]) {
-      if (matchesFilter(descriptor, filter)) {
-        this.byId.delete(descriptor.id);
-        removed.push(descriptor.id);
-      }
-    }
+    const removed = this.removeMatching(filter).sort();
     if (removed.length > 0) {
-      this.emit("invalidated", removed.sort());
+      this.emit("invalidated", removed);
     }
-    return removed.sort();
+    return removed;
   }
 
   /**
@@ -433,13 +437,7 @@ export class CapabilityRegistry {
     filter: CapabilityFilter,
     descriptors: readonly CapabilityDescriptor[],
   ): CapabilityRegistrationResult[] {
-    const removed: string[] = [];
-    for (const descriptor of [...this.byId.values()]) {
-      if (matchesFilter(descriptor, filter)) {
-        this.byId.delete(descriptor.id);
-        removed.push(descriptor.id);
-      }
-    }
+    const removed = this.removeMatching(filter);
     const results: CapabilityRegistrationResult[] = [];
     const storedIds: string[] = [];
     for (const descriptor of descriptors) {

@@ -46,8 +46,6 @@ jobs:
           fi
 
   prettier-check:
-    needs: p0-07-format-fix
-    if: always()
     name: Formatting
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -64,55 +62,6 @@ jobs:
         run: npm ci
       - name: Check formatting
         run: npx prettier --check "**/*.{js,jsx,ts,tsx,json,css,md}" --ignore-path .gitignore --ignore-path .prettierignore
-  p0-07-format-fix:
-    name: Apply P0.7 formatting once
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          repository: ${{ github.event.pull_request.head.repo.full_name }}
-          ref: ${{ github.event.pull_request.head.ref }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: npm
-      - name: Install root dependencies
-        run: npm ci
-      - name: Format P0.7 provider files
-        working-directory: core
-        run: npx prettier --write context/providers/CapabilityContextProvider.ts context/providers/CapabilityContextProvider.vitest.ts
-      - name: Remove one-shot formatter and stage exact formatting
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-
-          workflow = Path(".github/workflows/pr-checks.yaml")
-          content = workflow.read_text()
-          job_start = content.index("\n  p0-07-format-fix:")
-          job_end = content.index("\n  core-checks:", job_start)
-          content = content[:job_start] + content[job_end:]
-
-          formatter_start = content.index("\n  prettier-check:")
-          formatter_end = content.index("\n  core-checks:", formatter_start)
-          formatter = content[formatter_start:formatter_end]
-          formatter = formatter.replace("    needs: p0-07-format-fix\n", "")
-          formatter = formatter.replace("    if: always()\n", "")
-          content = content[:formatter_start] + formatter + content[formatter_end:]
-          workflow.write_text(content)
-          PY
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .github/workflows/pr-checks.yaml core/context/providers/CapabilityContextProvider.ts core/context/providers/CapabilityContextProvider.vitest.ts
-          if git diff --cached --quiet; then
-            exit 0
-          fi
-          git commit -m "style(context): format P0.7 capability provider"
-          git push origin "HEAD:${{ github.event.pull_request.head.ref }}"
-
   core-checks:
     name: Core checks
     runs-on: ubuntu-latest
@@ -128,7 +77,7 @@ jobs:
         run: npm run vitest -- context/retrieval
       - name: Capability context integration tests
         working-directory: core
-        run: npm run vitest -- context/capabilityContext.vitest.ts context/providers/CapabilityContextProvider.vitest.ts config/loadContextProviders.vitest.ts tools/callTool.mcp.vitest.ts tools/mcpToolName.vitest.ts
+        run: npm run vitest -- capabilities/ context/capabilityContext.vitest.ts context/providers/CapabilityContextProvider.vitest.ts config/loadContextProviders.vitest.ts tools/callTool.mcp.vitest.ts tools/mcpToolName.vitest.ts
       - name: Config schema, LLM adapter and terminal security tests
         working-directory: core
         run: |

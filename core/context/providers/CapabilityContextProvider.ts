@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import type {
   ContextItem,
   ContextProviderDescription,
@@ -29,16 +30,6 @@ import { decodeMCPToolUri } from "../../tools/callTool";
 import { MCPManagerSingleton } from "../mcp/MCPManagerSingleton";
 import MCPContextProvider from "./MCPContextProvider";
 import { capabilityEntryToContextItem } from "../capabilityContext";
-
-function ruleScope(rule: ContinueConfig["rules"][number]) {
-  return rule.scopeDirectory
-    ? {
-        type: "directory" as const,
-        path: rule.scopeDirectory,
-        workspaceRoot: rule.scopeWorkspaceDirectory,
-      }
-    : { type: "workspace" as const };
-}
 
 /**
  * Project an already-configured tool into metadata. MCP identity comes from
@@ -91,7 +82,9 @@ function mcpResourceCapability(
     id: makeCapabilityId(
       "context-provider",
       "mcp-server",
-      `${serverId}/${kind}/${uri}`,
+      `resource:${createHash("sha256")
+        .update(JSON.stringify([serverId, kind, uri]))
+        .digest("hex")}`,
     ),
     kind: "context-provider",
     name,
@@ -181,9 +174,7 @@ async function discoverContextCapabilities(
     ...mcpServers.filter((server) =>
       availableMcpServerIds.has(server.provenance.serverId ?? ""),
     ),
-    ...config.rules.map((rule) =>
-      ruleCapability(rule, { scope: ruleScope(rule) }),
-    ),
+    ...config.rules.map((rule) => ruleCapability(rule)),
     ...recipes.recipes.map(recipeCapability),
     ...toolsById.values(),
     ...config.contextProviders
@@ -209,9 +200,7 @@ async function discoverContextCapabilities(
   // Read the current adapter snapshots on every request. P0.6 updates these
   // arrays after paginated discovery and list_changed notifications.
   const resourceDescriptors = [
-    ...MCPManagerSingleton.getInstance()
-      .getAdapters()
-      .entries(),
+    ...MCPManagerSingleton.getInstance().getAdapters().entries(),
   ].flatMap(([serverId, adapter]) => {
     if (
       !availableMcpServerIds.has(serverId) ||
@@ -281,10 +270,7 @@ class CapabilityContextProvider extends BaseContextProvider {
   async loadSubmenuItems(
     args: LoadSubmenuItemsArgs,
   ): Promise<ContextSubmenuItem[]> {
-    const entries = await discoverContextCapabilities(
-      args.config,
-      args.ide,
-    );
+    const entries = await discoverContextCapabilities(args.config, args.ide);
 
     return entries.map(({ descriptor, effective, shadowedBy }) => ({
       id: descriptor.id,

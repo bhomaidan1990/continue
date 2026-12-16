@@ -4,11 +4,9 @@
  * no loader, executor, or security behavior changes, and no runtime
  * coupling. Consumers (#60 Skills, #61 rules, #62 MCP, #64 tools) call
  * these after their existing loaders run, then register the result.
- *
- * Where the existing type does not record provenance (Skill has only a
- * path), the caller — who knows which directory it loaded from — must
- * supply it explicitly rather than the adapter guessing.
  */
+import { createHash } from "crypto";
+
 import type {
   ContextProviderDescription,
   ManagedMcpServer,
@@ -44,15 +42,16 @@ export function skillCapability(
   skill: Skill,
   options: SkillCapabilityOptions,
 ): CapabilityDescriptor {
+  const location = skill.directory ?? skill.path;
   return {
-    id: makeCapabilityId("skill", options.source, skill.path || skill.name),
+    id: makeCapabilityId("skill", options.source, location || skill.name),
     kind: "skill",
     name: skill.name,
     description: skill.description,
     provenance: {
       source: options.source,
       origin: options.origin,
-      location: skill.path,
+      location,
     },
     scope: options.scope ?? { type: "workspace" },
     status: options.status ?? "enabled",
@@ -91,6 +90,34 @@ export function ruleCapability(
   const source = options.source ?? RULE_SOURCE_MAP[rule.source];
   const name =
     rule.name ?? rule.slug ?? rule.sourceFile?.split("/").pop() ?? rule.source;
+  const scope: CapabilityScope =
+    options.scope ??
+    (rule.scopeDirectory
+      ? {
+          type: "directory",
+          path: rule.scopeDirectory,
+          workspaceRoot: rule.scopeWorkspaceDirectory,
+        }
+      : { type: "workspace" });
+  const lookupKey =
+    scope.type === "directory"
+      ? JSON.stringify([
+          scope.workspaceRoot,
+          scope.path,
+          (rule.slug ?? name).trim(),
+        ])
+      : rule.slug;
+  let localId = rule.sourceFile ?? `${rule.source}:${name}`;
+  if (
+    !rule.sourceFile &&
+    (rule.source === "rules-block" || scope.type === "directory")
+  ) {
+    const digest = createHash("sha256")
+      .update(lookupKey ?? "")
+      .update(JSON.stringify(rule, Object.keys(rule).sort()))
+      .digest("hex");
+    localId = `${rule.source}:${digest}`;
+  }
   const metadata: Record<string, string | number | boolean> = {
     ruleSource: rule.source,
   };
@@ -104,17 +131,13 @@ export function ruleCapability(
       : rule.globs;
   }
   return {
-    id: makeCapabilityId(
-      "rule",
-      source,
-      rule.sourceFile ?? `${rule.source}:${name}`,
-    ),
+    id: makeCapabilityId("rule", source, localId),
     kind: "rule",
     name,
-    lookupKey: rule.slug,
+    lookupKey,
     description: rule.description,
     provenance: { source, origin: rule.source, location: rule.sourceFile },
-    scope: options.scope ?? { type: "workspace" },
+    scope,
     status: options.status ?? "enabled",
     validation: options.validation ?? VALID,
     metadata,
@@ -227,13 +250,14 @@ export function toolCapability(
         : "unknown");
   const localId =
     source === "mcp-server"
-      ? `${options.serverId ?? tool.group}/${tool.originalFunctionName ?? tool.function.name}`
+      ? `${encodeURIComponent(options.serverId ?? tool.group)}/${encodeURIComponent(tool.originalFunctionName ?? tool.function.name)}`
       : tool.function.name;
   return {
     id: makeCapabilityId("tool", source, localId),
     kind: "tool",
     name: tool.function.name,
     description: tool.function.description ?? tool.displayTitle,
+    inputSchema: tool.function.parameters,
     provenance: {
       source,
       origin: tool.group,
@@ -248,6 +272,9 @@ export function toolCapability(
     metadata: {
       group: tool.group,
       readonly: tool.readonly,
+      ...(tool.defaultToolPolicy
+        ? { defaultToolPolicy: tool.defaultToolPolicy }
+        : {}),
       ...(tool.originalFunctionName
         ? { originalFunctionName: tool.originalFunctionName }
         : {}),

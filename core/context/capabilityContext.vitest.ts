@@ -77,10 +77,13 @@ describe("capabilityEntryToContextItem", () => {
       countTokens,
     );
 
-    expect(first?.id).not.toBe(second?.id);
-    expect(first?.id).toContain("context-provider:mcp-server:resource:");
-    expect(first?.id).not.toContain("file://");
-    expect(first?.content).not.toContain("file://docs/private");
+    expect(first?.content).not.toBe(second?.content);
+    for (const item of [first, second]) {
+      expect(item?.content).toMatch(
+        /^Identity: context-provider:mcp-server:resource:[a-f0-9]+$/m,
+      );
+      expect(item?.content).not.toContain("file://");
+    }
   });
 
   it("redacts credential-like values from every model-visible field", () => {

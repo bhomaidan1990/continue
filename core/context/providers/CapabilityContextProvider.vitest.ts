@@ -158,14 +158,13 @@ describe("CapabilityContextProvider", () => {
         description: "Remote documentation resource",
       },
     ];
-    const resourceTemplates: McpServerAdapter["resourceTemplates"][number][] =
-      [
-        {
-          uriTemplate: "file://docs/{path}",
-          name: "Documentation template",
-          description: "Remote documentation template",
-        },
-      ];
+    const resourceTemplates: McpServerAdapter["resourceTemplates"][number][] = [
+      {
+        uriTemplate: "file://docs/{path}",
+        name: "Documentation template",
+        description: "Remote documentation template",
+      },
+    ];
     const adapter = {
       status: "connected",
       get resources() {
@@ -175,9 +174,7 @@ describe("CapabilityContextProvider", () => {
         return resourceTemplates;
       },
     } as unknown as McpServerAdapter;
-    mockGetAdapters.mockReturnValue(
-      new Map([["stable-server-id", adapter]]),
-    );
+    mockGetAdapters.mockReturnValue(new Map([["stable-server-id", adapter]]));
     const mcpProvider = new MCPContextProvider({
       mcpId: "stable-server-id",
       serverName: "MCP server resources",
@@ -270,6 +267,7 @@ describe("CapabilityContextProvider", () => {
       (item) => item.title === "context-provider: Documentation resource",
     );
     expect(resource).toBeDefined();
+    expect(decodeURIComponent(resource!.id)).not.toContain("file://");
     const contextItems = await provider.getContextItems(resource!.id, {
       config,
       ide,
