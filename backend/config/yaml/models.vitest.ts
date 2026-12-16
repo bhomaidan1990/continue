@@ -64,6 +64,20 @@ vi.mock("../../llm/llms", () => ({
         };
         return ["magistral:latest", "llava:latest", "plain:latest"];
       }
+
+      async detectModelCapabilities(model: string) {
+        return (
+          {
+            "muse-glimmer:latest": [
+              "completion",
+              "vision",
+              "tools",
+              "thinking",
+            ],
+            "plain:latest": ["completion"],
+          } as Record<string, string[]>
+        )[model];
+      }
     },
   ],
 }));
@@ -443,5 +457,39 @@ describe("llmsFromModelConfig requestOptions merging", () => {
       "llava:latest": [false, true],
       "plain:latest": [false, false],
     });
+  });
+
+  it("merges Ollama-reported vision into an explicit model configured with only tool_use", async () => {
+    const [llm] = await llmsFromModelConfig({
+      model: {
+        name: "Muse Glimmer (ai-pc)",
+        provider: "ollama",
+        model: "muse-glimmer:latest",
+        apiBase: "http://localhost:11435",
+        capabilities: ["tool_use"],
+      },
+      uniqueId: "test-id",
+      llmLogger: mockLLMLogger,
+      config: mockConfig,
+    });
+    expect(llm.capabilities?.tools).toBe(true);
+    expect(llm.capabilities?.uploadImage).toBe(true);
+  });
+
+  it("leaves undeclared capabilities undefined for autodetection fallback", async () => {
+    const [llm] = await llmsFromModelConfig({
+      model: {
+        name: "Plain",
+        provider: "ollama",
+        model: "plain:latest",
+        capabilities: ["tool_use"],
+      },
+      uniqueId: "test-id",
+      llmLogger: mockLLMLogger,
+      config: mockConfig,
+    });
+    expect(llm.capabilities?.tools).toBe(true);
+    // Not false: absence is unspecified, heuristics may still apply.
+    expect(llm.capabilities?.uploadImage).toBeUndefined();
   });
 });

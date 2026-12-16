@@ -32,7 +32,9 @@ export async function resolveInputPath(
   ide: IDE,
   inputPath: string,
 ): Promise<ResolvedPath | null> {
-  const trimmedPath = inputPath.trim();
+  // Models commonly emit "./file.png" for workspace-relative paths; the
+  // URI join below rejects a leading "./" segment, so normalize it away.
+  const trimmedPath = inputPath.trim().replace(/^(\.\/)+/, "");
 
   // Handle file:// URIs
   if (trimmedPath.startsWith("file://")) {
