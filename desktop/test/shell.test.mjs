@@ -188,6 +188,13 @@ before(async () => {
   const globalDir = join(root, "global");
   mkdirSync(workspace);
   mkdirSync(globalDir);
+  const second = join(root, "second");
+  mkdirSync(second);
+  mkdirSync(join(root, "user-data"));
+  writeFileSync(
+    join(root, "user-data", "settings.json"),
+    JSON.stringify({ recent: [second] }),
+  );
   writeFileSync(
     join(workspace, "calc.py"),
     "def add(a, b):\n    return a - b\n",
@@ -204,7 +211,7 @@ before(async () => {
         "    provider: mock",
         "    model: mock",
         "    roles: [chat, apply]",
-        "    contextLength: 8192",
+        "    contextLength: 16384",
         "    requestOptions:",
         "      extraBodyProperties:",
         "        chatStream:",
@@ -436,6 +443,14 @@ test("workbench reviews an applied edit and accepts it", { skip }, async () => {
   );
   assert.ok(closed, "review bar did not close after accepting");
   assert.equal(readFileSync(join(workspace, "calc.py"), "utf8"), fixed);
+  const { targetInfo } = await workbench.call("Target.getTargetInfo");
+  const { targetInfos } = await workbench.call("Target.getTargets");
+  assert.ok(
+    targetInfos.some(
+      (target) => target.type === "worker" && target.parentId === targetInfo.targetId,
+    ),
+    "no Monaco worker attached to the workbench",
+  );
 });
 
 test("sidebar lists chat models and marks the active one", { skip }, async () => {
@@ -564,4 +579,33 @@ test("settings page shows servers, task models, compact and YAML", { skip }, asy
     ),
   );
   await workbench.evaluate(`document.querySelector("#settings .settings-back").click()`);
+});
+
+test("switching workspaces isolates and restores editor tabs", { skip }, async () => {
+  await workbench.evaluate(
+    `void desktop.openRecent(${JSON.stringify(join(root, "second"))})`,
+  );
+  assert.ok(
+    await waitFor(
+      () =>
+        workbench.evaluate(
+          `document.getElementById("workspace-name").textContent === "second" &&
+           !document.querySelector(".tab.active")`,
+        ),
+      15000,
+    ),
+  );
+  await workbench.evaluate(
+    `void desktop.projects().then(({ activeId }) => desktop.closeProject(activeId))`,
+  );
+  assert.ok(
+    await waitFor(
+      () =>
+        workbench.evaluate(
+          `document.getElementById("workspace-name").textContent === "workspace" &&
+           document.querySelector(".tab.active")?.textContent.includes("calc.py")`,
+        ),
+      15000,
+    ),
+  );
 });

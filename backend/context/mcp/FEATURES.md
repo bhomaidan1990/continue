@@ -3,7 +3,7 @@
 Feature coverage added on top of the P0.5 adapter (`ADAPTER.md`).
 Everything stays behind `McpServerAdapter`; no SDK types leak to
 consumers, and tool invocation still goes through Continue's existing
-permission path (`core/tools/callTool.ts`) — discovery/refresh grants
+permission path (`backend/tools/callTool.ts`), so discovery/refresh grants
 nothing. Workspace trust, fingerprinting, disabled-server persistence,
 secret resolution, and auth precedence (explicit `apiKey` > OAuth
 token > configured headers) are unchanged.

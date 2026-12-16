@@ -8,6 +8,7 @@
     "shared"
   ],
   "scripts": {
+    "check:boundaries": "node scripts/check-boundaries.mjs",
     "tsc:watch": "concurrently -n gui,core -c cyan,yellow \"npm run tsc:watch:gui\" \"npm run tsc:watch:core\"",
     "tsc:watch:gui": "tsc --project frontend/chat/tsconfig.json --watch --noEmit --pretty",
     "tsc:watch:core": "tsc --project backend/tsconfig.json --watch --noEmit --pretty",

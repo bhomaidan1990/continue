@@ -83,6 +83,8 @@ Requires Node.js **24.24.0** (see `.nvmrc`), npm and Git.
 
 ```bash
 scripts/ci-local.sh
+npm run check:boundaries
+npm run tsc:check --workspaces
 npm run build -w frontend/chat
 cd desktop
 npm run typecheck

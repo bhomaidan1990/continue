@@ -9,18 +9,18 @@ registry.
 Existing subsystems remain the source of truth and keep their loaders,
 executors, and security paths:
 
-| Kind               | Source of truth today                                          |
-| ------------------ | -------------------------------------------------------------- |
-| `skill`            | `core/config/markdown/loadMarkdownSkills.ts` (`Skill`)         |
-| `rule`             | `core/config/markdown/loadMarkdownRules.ts` (`RuleWithSource`) |
-| `recipe`           | `core/recipes/` (`LoadedRecipe`, global-wins shadowing)        |
-| `mcp-server`       | `core/context/mcp/` (`ManagedMcpServer`, trust/fingerprint)    |
-| `tool`             | `core/tools/` (`Tool`, `callTool`, permissions)                |
-| `context-provider` | context providers (`ContextProviderDescription`)               |
+| Kind               | Source of truth today                                             |
+| ------------------ | ----------------------------------------------------------------- |
+| `skill`            | `backend/config/markdown/loadMarkdownSkills.ts` (`Skill`)         |
+| `rule`             | `backend/config/markdown/loadMarkdownRules.ts` (`RuleWithSource`) |
+| `recipe`           | `backend/recipes/` (`LoadedRecipe`, global-wins shadowing)        |
+| `mcp-server`       | `backend/context/mcp/` (`ManagedMcpServer`, trust/fingerprint)    |
+| `tool`             | `backend/tools/` (`Tool`, `callTool`, permissions)                |
+| `context-provider` | context providers (`ContextProviderDescription`)                  |
 
 This module only stores projected `CapabilityDescriptor`s. Registering,
 listing, or winning a collision grants nothing: no trust, no permission,
-no executability. Tool calls still go through `core/tools` authorization;
+no executability. Tool calls still go through `backend/tools` authorization;
 MCP workspace trust/fingerprinting is unchanged.
 
 ## API

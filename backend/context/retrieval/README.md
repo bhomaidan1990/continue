@@ -31,7 +31,7 @@ The benchmark separates ground-truth generation, retrieval snapshots, and metric
 Pin the target repository revision and use a fixed commit range to make the query set stable:
 
 ```bash
-node core/context/retrieval/benchmark/generate-git-cases.mjs \
+node backend/context/retrieval/benchmark/generate-git-cases.mjs \
   --repo . \
   --range <base-sha>..<target-sha> \
   --limit 120 \
@@ -68,7 +68,7 @@ A complete record looks like this:
 Run the evaluator from the repository root:
 
 ```bash
-node core/context/retrieval/benchmark/evaluate.mjs /tmp/retrieval-cases.jsonl 15
+node backend/context/retrieval/benchmark/evaluate.mjs /tmp/retrieval-cases.jsonl 15
 ```
 
 It reports Hit@K, micro Recall@K, and MRR@K overall and by taskType. If paired downstream outcomes are present, it also reports task-success rates for legacy and listwise context. Hit@K is the number of queries with at least one expected path in the first K results; Recall@K is the total number of expected paths found divided by the total number of expected paths; MRR@K averages the reciprocal rank of the first expected path, using zero for misses.
