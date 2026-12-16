@@ -1,4 +1,5 @@
 import { RequestOptions } from "../../../config/yaml-schema";
+import { isAbortError } from "../../../util/isAbortError.js";
 import * as followRedirects from "follow-redirects";
 import { HttpProxyAgent } from "http-proxy-agent";
 import { HttpsProxyAgent } from "https-proxy-agent";
@@ -191,7 +192,9 @@ export async function fetchwithRequestOptions(
       logError(error);
     }
 
-    if (error instanceof Error && error.name === "AbortError") {
+    // DOMException / nested-cause aborts are cancellations too, not
+    // just `instanceof Error` ones.
+    if (isAbortError(error)) {
       // Return a Response object that streamResponse etc can handle
       return new Response(null, {
         status: 499, // Client Closed Request

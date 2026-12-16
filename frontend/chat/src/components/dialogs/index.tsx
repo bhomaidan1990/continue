@@ -1,5 +1,5 @@
 import { XMarkIcon } from "@heroicons/react/24/outline";
-import React, { isValidElement, type JSX } from "react";
+import React, { isValidElement, useEffect, useRef, type JSX } from "react";
 import ReactMarkdown from "react-markdown";
 import styled from "styled-components";
 import {
@@ -41,6 +41,30 @@ const DialogContainer = styled.div`
 `;
 
 const TextDialog = (props: TextDialogProps) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const { showDialog } = props;
+  const onCloseRef = useRef(props.onClose);
+  onCloseRef.current = props.onClose;
+
+  // Escape must close the modal (e.g. Context X-Ray) no matter where focus
+  // is — previously the handler sat on a never-focused cover div, so Escape
+  // typed in the composer behind the modal did nothing.
+  useEffect(() => {
+    if (!showDialog) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onCloseRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    containerRef.current?.focus();
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [showDialog]);
+
   const handleKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === "Escape") {
       props.onClose();
@@ -59,13 +83,27 @@ const TextDialog = (props: TextDialogProps) => {
       tabIndex={-1}
     >
       <DialogContainer
-        className="no-scrollbar max-h-[95%] w-[92%] max-w-[600px] overflow-auto xs:w-[90%] sm:w-[88%] md:w-[80%]"
+        ref={containerRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Dialog"
+        tabIndex={-1}
+        className="no-scrollbar max-h-[95%] w-[92%] max-w-[600px] overflow-auto outline-none xs:w-[90%] sm:w-[88%] md:w-[80%]"
         onClick={(e) => {
           e.stopPropagation();
         }}
       >
-        <CloseButton onClick={props.onClose}>
-          <XMarkIcon className="z-50 h-5 w-5 hover:brightness-125" />
+        <CloseButton
+          type="button"
+          aria-label="Close dialog"
+          title="Close (Esc)"
+          data-testid="dialog-close"
+          onClick={props.onClose}
+        >
+          <XMarkIcon
+            aria-hidden="true"
+            className="z-50 h-5 w-5 hover:brightness-125"
+          />
         </CloseButton>
 
         {typeof props.message === "string" ? (

@@ -468,6 +468,17 @@ export abstract class BaseLLM implements ILLM {
 
         return resp;
       } catch (e: any) {
+        // Cancellation (incl. nested-cause/DOMException aborts) is not
+        // an error: rethrow untouched for the streaming caller, which
+        // ends gracefully. Also avoids e.message derefs on abort shapes.
+        if (isAbortError(e)) {
+          throw e;
+        }
+        if (e && typeof e === "object") {
+          e.message ??= String(e);
+        } else {
+          throw e;
+        }
         Logger.error(e, {
           context: "llm_fetch",
           url: String(input),
@@ -662,6 +673,27 @@ export abstract class BaseLLM implements ILLM {
         undefined,
       );
     } catch (e) {
+      if (isAbortError(e)) {
+        // User cancellation (incl. DOMException / nested-cause aborts
+        // from providers) ends the stream gracefully, not as an error.
+        // Deliberately not `|| signal.aborted`: a real provider/auth/
+        // parse error raised after the signal fired must still surface,
+        // not be returned as a successful partial completion.
+        status = this._logEnd(
+          completionOptions.model,
+          fimLog,
+          completion,
+          undefined,
+          interaction,
+          undefined,
+          e,
+        );
+        return {
+          prompt: fimLog,
+          completion,
+          completionOptions,
+        };
+      }
       Logger.error(e as Error, {
         context: "llm_stream_fim",
         model: completionOptions.model,
@@ -792,6 +824,29 @@ export abstract class BaseLLM implements ILLM {
         undefined,
       );
     } catch (e) {
+      if (isAbortError(e)) {
+        // User cancellation (incl. DOMException / nested-cause aborts
+        // from providers) ends the stream gracefully, not as an error.
+        // Deliberately not `|| signal.aborted`: a real provider/auth/
+        // parse error raised after the signal fired must still surface,
+        // not be returned as a successful partial completion.
+        status = this._logEnd(
+          completionOptions.model,
+          prompt,
+          completion,
+          undefined,
+          interaction,
+          undefined,
+          e,
+        );
+        return {
+          modelTitle: this.title ?? completionOptions.model,
+          modelProvider: this.underlyingProviderName,
+          prompt,
+          completion,
+          completionOptions,
+        };
+      }
       Logger.error(e as Error, {
         context: "llm_stream_complete",
         model: completionOptions.model,
@@ -1285,6 +1340,28 @@ export abstract class BaseLLM implements ILLM {
         usage,
       );
     } catch (e) {
+      if (isAbortError(e)) {
+        // User cancellation (incl. DOMException / nested-cause aborts
+        // from providers) ends the stream gracefully, not as an error.
+        // Deliberately not `|| signal.aborted`: a real provider/auth/
+        // parse error raised after the signal fired must still surface,
+        // not be returned as a successful partial completion.
+        status = this._logEnd(
+          completionOptions.model,
+          prompt,
+          completion.join(""),
+          undefined,
+          interaction,
+          undefined,
+          e,
+        );
+        return {
+          modelTitle: this.title ?? completionOptions.model,
+          modelProvider: this.underlyingProviderName,
+          prompt,
+          completion: completion.join(""),
+        };
+      }
       Logger.error(e as Error, {
         context: "llm_stream_chat",
         model: completionOptions.model,

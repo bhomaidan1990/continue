@@ -475,16 +475,19 @@ class Ollama extends BaseLLM implements ModelInstaller {
       for (let i = 0; i < chunks.length; i++) {
         const chunk = chunks[i];
         if (chunk.trim() !== "") {
+          let text: string;
           try {
             const j = JSON.parse(chunk) as OllamaRawResponse;
             if ("error" in j) {
               throw new Error(j.error);
             }
-            j.response ??= "";
-            yield j.response;
+            text = j.response ?? "";
           } catch (e) {
             throw new Error(`Error parsing Ollama response: ${e} ${chunk}`);
           }
+          // Yield outside the parse try so a consumer abort thrown into
+          // this generator is not masked as a parse error.
+          yield text;
         }
       }
     }
@@ -733,6 +736,11 @@ class Ollama extends BaseLLM implements ModelInstaller {
             } catch (e) {
               throw new Error(`Error parsing Ollama response: ${e} ${chunk}`);
             }
+            // Conversion and yields stay outside the parse try: a
+            // server error from convertChatMessage surfaces verbatim,
+            // and a consumer abort thrown into this generator must not
+            // be masked as a parse error (nor as an empty reply:
+            // throwIfEmpty rethrows aborts).
             {
               for (const msg of convertChatMessage(j)) {
                 if (
@@ -799,15 +807,19 @@ class Ollama extends BaseLLM implements ModelInstaller {
       for (let i = 0; i < chunks.length; i++) {
         const chunk = chunks[i];
         if (chunk.trim() !== "") {
+          let text: string | undefined;
           try {
             const j = JSON.parse(chunk);
             if ("response" in j) {
-              yield j.response;
+              text = j.response;
             } else if ("error" in j) {
               throw new Error(j.error);
             }
           } catch (e) {
             throw new Error(`Error parsing Ollama response: ${e} ${chunk}`);
+          }
+          if (text !== undefined) {
+            yield text;
           }
         }
       }

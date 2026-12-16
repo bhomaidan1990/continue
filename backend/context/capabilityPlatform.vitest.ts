@@ -2,31 +2,51 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { LLMLogger } from "../llm/logger";
 import FileSystemIde from "../util/filesystem";
 import { DEFAULT_CAPABILITY_CONTEXT_TOKEN_BUDGET } from "./capabilityContext";
 import type { McpServerAdapter } from "./mcp/mcpAdapter";
 
-it("selects bounded @capabilities metadata, reads a skill on demand and drops a removed selection", async ({
-  onTestFinished,
-}) => {
-  const home = mkdtempSync(join(tmpdir(), "continue-capabilities-"));
-  onTestFinished(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllEnvs();
-    rmSync(home, { recursive: true, force: true });
-  });
+// The dynamic imports below pull in the whole config-loading graph
+// (doLoadConfig/MCP/tools) and cannot move to module scope because
+// paths.ts captures CONTINUE_GLOBAL_DIR at load time. That import cost
+// (~6s on a loaded machine) is setup, not assertion time, so it runs
+// in beforeAll (10s hook budget) instead of inflating this test's
+// timeout to 30s.
+let home: string;
+let workspace: string;
+let root: string;
+let ide: FileSystemIde;
+let doLoadConfig: typeof import("../config/profile/doLoadConfig").default;
+let MCPManagerSingleton: typeof import("./mcp/MCPManagerSingleton").MCPManagerSingleton;
+let MockLLM: typeof import("../llm/llms/Mock").default;
+let callTool: typeof import("../tools/callTool").callTool;
+
+beforeAll(async () => {
+  home = mkdtempSync(join(tmpdir(), "continue-capabilities-"));
   vi.stubEnv("CONTINUE_GLOBAL_DIR", join(home, ".continue"));
-  const workspace = join(home, "repo");
-  const root = pathToFileURL(workspace).href;
-  const ide = new FileSystemIde(root);
+  workspace = join(home, "repo");
+  root = pathToFileURL(workspace).href;
+  ide = new FileSystemIde(root);
   const exists = ide.fileExists.bind(ide);
   vi.spyOn(ide, "fileExists").mockImplementation(
     async (uri) => uri.startsWith(`${root}/`) && exists(uri),
   );
+  ({ default: doLoadConfig } = await import("../config/profile/doLoadConfig"));
+  ({ MCPManagerSingleton } = await import("./mcp/MCPManagerSingleton"));
+  ({ default: MockLLM } = await import("../llm/llms/Mock"));
+  ({ callTool } = await import("../tools/callTool"));
+});
 
+afterAll(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  rmSync(home, { recursive: true, force: true });
+});
+
+it("selects bounded @capabilities metadata, reads a skill on demand and drops a removed selection", async () => {
   const skillFile = join(workspace, ".agents/skills/review/SKILL.md");
   const recipeFile = join(workspace, ".continue/recipes/release.yaml");
   mkdirSync(dirname(skillFile), { recursive: true });
@@ -42,11 +62,6 @@ it("selects bounded @capabilities metadata, reads a skill on demand and drops a 
   );
   writeFileSync(recipeFile, "name: Release\nprompt: Draft the release notes.");
 
-  const { default: doLoadConfig } =
-    await import("../config/profile/doLoadConfig");
-  const { MCPManagerSingleton } = await import("./mcp/MCPManagerSingleton");
-  const { default: MockLLM } = await import("../llm/llms/Mock");
-  const { callTool } = await import("../tools/callTool");
   const { config, errors } = await doLoadConfig({
     ide,
     llmLogger: new LLMLogger(),

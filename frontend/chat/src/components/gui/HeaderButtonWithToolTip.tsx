@@ -18,6 +18,8 @@ interface HeaderButtonWithToolTipProps {
   hoverBackgroundColor?: string;
   tooltipPlacement?: PlacesType;
   testId?: string;
+  ariaLabel?: string;
+  ariaPressed?: boolean;
 }
 
 const HeaderButtonWithToolTip = React.forwardRef<
@@ -41,6 +43,9 @@ const HeaderButtonWithToolTip = React.forwardRef<
         style={props.style}
         ref={ref}
         tabIndex={props.tabIndex}
+        aria-label={props.ariaLabel}
+        aria-pressed={props.ariaPressed}
+        title={props.ariaLabel}
       >
         {props.children}
       </HeaderButton>

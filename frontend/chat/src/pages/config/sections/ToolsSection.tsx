@@ -14,9 +14,14 @@ import {
   StopCircleIcon,
   UserCircleIcon,
 } from "@heroicons/react/24/outline";
-import { MCPConnectionStatus, MCPServerStatus } from "@continuedev/shared";
+import {
+  ManagedMcpServer,
+  MCPConnectionStatus,
+  MCPServerStatus,
+} from "@continuedev/shared";
 import { BUILT_IN_GROUP_NAME } from "@continuedev/shared/tools/builtIn";
-import { useContext, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import Alert from "../../../components/gui/Alert";
 import { ToolTip } from "../../../components/gui/Tooltip";
 import { useEditBlock } from "../../../components/mainInput/Lump/useEditBlock";
@@ -174,8 +179,11 @@ function MCPServerPreview({
 
     return (
       <div>
-        <div
-          className="mx-2 flex cursor-pointer items-center justify-between rounded hover:bg-gray-50 hover:bg-opacity-5"
+        <button
+          type="button"
+          aria-expanded={!!isExpanded}
+          aria-label={`${isExpanded ? "Collapse" : "Expand"} ${title}`}
+          className="mx-2 flex w-[calc(100%-1rem)] cursor-pointer items-center justify-between rounded border-none bg-transparent text-left text-inherit hover:bg-gray-50 hover:bg-opacity-5"
           onClick={() => toggleSection(sectionKey)}
         >
           <div className="flex items-center gap-3">
@@ -190,7 +198,7 @@ function MCPServerPreview({
               </div>
             </div>
           </div>
-        </div>
+        </button>
 
         {isExpanded && (
           <div className="mx-2 my-2 mb-3">
@@ -423,7 +431,43 @@ export function ToolsSection() {
   );
   const { selectedProfile } = useAuth();
   const ideMessenger = useContext(IdeMessengerContext);
+  const navigate = useNavigate();
   const disableMcp = false;
+
+  // mcpServerStatuses only carries servers core actually started/knows as
+  // runnable; untrusted workspace servers are withheld from it, which made
+  // this page falsely claim "No MCP servers configured". Merge in the MCP
+  // manager list (same source as the MCP tab) so untrusted servers show up
+  // here with a path to trust them.
+  const [managedServers, setManagedServers] = useState<ManagedMcpServer[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const result = await ideMessenger.request("mcp/listServers", {});
+        if (!cancelled && result.status === "success") {
+          setManagedServers(result.content ?? []);
+        }
+      } catch {
+        // Manager unavailable: fall back to statuses only.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [ideMessenger, servers]);
+
+  const untrustedServers = useMemo(() => {
+    const known = new Set(
+      (servers ?? []).flatMap((server) => [server.id, server.name]),
+    );
+    return managedServers.filter(
+      (server) =>
+        (server.trust === "untrusted" || server.status === "untrusted") &&
+        !known.has(server.id) &&
+        !known.has(server.name),
+    );
+  }, [managedServers, servers]);
 
   const duplicateDetection = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -521,17 +565,40 @@ export function ToolsSection() {
                 </span>
               </Alert>
             )}
-            {mergedBlocks.length > 0 ? (
-              mergedBlocks.map(({ block, blockFromYaml }) => (
-                <MCPServerPreview
-                  key={block.name}
-                  server={block}
-                  serverFromYaml={blockFromYaml}
-                  allToolsOff={allToolsOff}
-                  duplicateDetection={duplicateDetection}
-                />
-              ))
-            ) : (
+            {mergedBlocks.map(({ block, blockFromYaml }) => (
+              <MCPServerPreview
+                key={block.name}
+                server={block}
+                serverFromYaml={blockFromYaml}
+                allToolsOff={allToolsOff}
+                duplicateDetection={duplicateDetection}
+              />
+            ))}
+            {untrustedServers.map((server) => (
+              <Card key={server.id}>
+                <div
+                  className="flex flex-wrap items-center gap-3"
+                  data-testid={`tools-untrusted-mcp-${server.name}`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <h3 className="my-0 text-sm font-medium">{server.name}</h3>
+                    <p className="my-0 text-xs text-description">
+                      Not trusted — not started. This workspace MCP server will
+                      not run, and its tools will not appear here, until you
+                      review and trust it.
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    aria-label={`Review and trust ${server.name} in MCP servers`}
+                    onClick={() => navigate("/config?tab=mcp")}
+                  >
+                    Review & trust
+                  </Button>
+                </div>
+              </Card>
+            ))}
+            {mergedBlocks.length === 0 && untrustedServers.length === 0 && (
               <Card>
                 <EmptyState message="No MCP servers configured. Click the + button to add your first server." />
               </Card>

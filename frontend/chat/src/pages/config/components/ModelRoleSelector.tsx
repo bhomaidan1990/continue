@@ -1,13 +1,10 @@
-import {
-  CheckIcon,
-  ChevronUpDownIcon,
-  CubeIcon,
-} from "@heroicons/react/24/outline";
+import { CheckIcon, ChevronUpDownIcon } from "@heroicons/react/24/outline";
 import { ModelDescription } from "@continuedev/shared";
 import { LLMConfigurationStatuses } from "@continuedev/shared/llm/constants";
 import { MouseEvent, ReactNode, useContext } from "react";
 import { defaultBorderRadius } from "../../../components";
 import InfoHover from "../../../components/InfoHover";
+import { ModelLocationBadge } from "../../../components/modelSelection/ModelLocationBadge";
 import {
   Listbox,
   ListboxButton,
@@ -143,7 +140,10 @@ const ModelRoleSelector = ({
                         >
                           <div className="flex w-full items-center justify-between gap-2">
                             <div className="flex min-w-0 flex-1 items-center gap-2">
-                              <CubeIcon className="h-3 w-3 flex-shrink-0" />
+                              <ModelLocationBadge
+                                provider={option.provider}
+                                apiBase={option.apiBase}
+                              />
                               <span
                                 className="line-clamp-1 truncate"
                                 style={{ fontSize: fontSize(-1) }}

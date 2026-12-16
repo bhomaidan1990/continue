@@ -1,6 +1,6 @@
 import { Readable } from "stream";
 import { describe, expect, it, test } from "vitest";
-import { parseDataLine, streamSse } from "./stream.js";
+import { parseDataLine, streamResponse, streamSse } from "./stream.js";
 
 function createMockResponse(sseLines: string[]): Response {
   // Create a Readable stream that emits the SSE lines
@@ -60,6 +60,62 @@ describe("streamSse", () => {
 
     const iterator = streamSse(response)[Symbol.asyncIterator]();
     await expect(iterator.next()).rejects.toThrow(/Malformed JSON/);
+  });
+});
+
+describe("streamResponse abort handling", () => {
+  const erroringResponse = (error: unknown): Response =>
+    ({
+      status: 200,
+      body: new ReadableStream({
+        pull(controller) {
+          // Enqueue on first pull, error on the next: erroring in
+          // start() would discard the queued chunk.
+          if ((this as any).sent) {
+            controller.error(error);
+          } else {
+            (this as any).sent = true;
+            controller.enqueue(new TextEncoder().encode("partial"));
+          }
+        },
+      }),
+      text: async () => "",
+    }) as unknown as Response;
+
+  const collect = async (response: Response) => {
+    const chunks: string[] = [];
+    for await (const chunk of streamResponse(response)) {
+      chunks.push(chunk);
+    }
+    return chunks;
+  };
+
+  it("ends gracefully on a DOMException AbortError mid-stream", async () => {
+    await expect(
+      collect(
+        erroringResponse(
+          new DOMException("The operation was aborted", "AbortError"),
+        ),
+      ),
+    ).resolves.toEqual(["partial"]);
+  });
+
+  it("ends gracefully when the abort is nested in cause", async () => {
+    await expect(
+      collect(
+        erroringResponse(
+          new TypeError("fetch failed", {
+            cause: new DOMException("aborted", "AbortError"),
+          }),
+        ),
+      ),
+    ).resolves.toEqual(["partial"]);
+  });
+
+  it("still throws non-abort stream errors", async () => {
+    await expect(
+      collect(erroringResponse(new Error("socket hang up"))),
+    ).rejects.toThrow("socket hang up");
   });
 });
 

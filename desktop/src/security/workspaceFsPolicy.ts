@@ -17,7 +17,15 @@
  *   inside an explicitly registered read-only root (the legitimate
  *   `~/.continue` config/rules/skills root; see defaultContinueReadRoots).
  *   Symlinks/junctions pointing outside are therefore denied; symlinks
- *   whose target stays inside are allowed.
+ *   whose target stays inside are allowed. A registered read-only root
+ *   that does not exist yet (an optional dir such as `~/.agents/skills`)
+ *   canonicalizes via its nearest existing ancestor instead of being
+ *   dropped: probing it or a path under it is then an authorized
+ *   read/list that fails with ENOENT in the caller, not a policy denial
+ *   spamming the audit log on every config load. Writes/deletes and
+ *   sensitive paths under it are still denied, and paths outside every
+ *   registered root are still denied and audited whether or not they
+ *   exist — there is no pre-policy existence probe.
  * - Sensitive paths (`.env*`, key material, `.git/`, cloud/SSH credential
  *   dirs, …) are denied even inside an allowed root, checked on both the
  *   requested path and the canonical path, case-insensitively.
@@ -82,7 +90,10 @@ export interface WorkspaceFsPolicyOptions {
   /**
    * Extra roots allowed for `read`/`list` only (plain paths or `file:`
    * URIs). Writes/deletes there are denied. Sensitive paths inside them
-   * are still denied (e.g. `~/.continue/.env`).
+   * are still denied (e.g. `~/.continue/.env`). A root that does not
+   * exist yet is kept (canonicalized via its nearest existing ancestor)
+   * so optional dirs can be probed without a denial per probe; the
+   * caller's I/O then reports the absence (ENOENT).
    */
   readOnlyRoots?: string[];
   /**
@@ -285,7 +296,13 @@ export function lexicalContainmentReason(
 interface RegisteredRoot {
   /** Lexically resolved root as registered. */
   lexical: string;
-  /** Realpath of the root, or null when it does not exist (yet). */
+  /**
+   * Realpath of the root. For a read-only root that does not exist yet
+   * (or is a dangling symlink), the canonicalized would-be location
+   * (nearest existing ancestor + remainder). Null only when even that
+   * cannot be resolved (e.g. a missing Windows drive), or for a missing
+   * workspace root, which denies everything.
+   */
   canonical: string | null;
   readOnly: boolean;
 }
@@ -344,9 +361,21 @@ export function createWorkspaceFsPolicy(
       normalizeSegment(segment, platform),
     ),
   );
+  // Default sink dedupes identical denials: a walker/indexer probing
+  // the same denied path per file otherwise floods the log with the
+  // same line. A custom onDeny (durable audit) still sees every event.
+  const loggedDenials = new Set<string>();
   const onDeny =
     options.onDeny ??
     ((event: WorkspaceFsPolicyAuditEvent) => {
+      const key = `${event.intent}|${event.reason}|${event.pathHash}`;
+      if (loggedDenials.has(key)) {
+        return;
+      }
+      if (loggedDenials.size >= 512) {
+        loggedDenials.clear();
+      }
+      loggedDenials.add(key);
       console.warn(
         `[workspaceFsPolicy] denied intent=${event.intent} ` +
           `reason=${JSON.stringify(event.reason)} pathHash=${event.pathHash}`,
@@ -359,7 +388,24 @@ export function createWorkspaceFsPolicy(
     try {
       canonical = realpathSync(lexical);
     } catch {
-      canonical = null;
+      // A missing read-only root is an optional dir (e.g.
+      // ~/.agents/skills): keep it registered at its would-be canonical
+      // location so probes under it authorize as read/list and then fail
+      // ENOENT in the caller, instead of being dropped here and denied
+      // (and audit-logged) as "outside every registered root" on every
+      // config load. This grants nothing that exists: any path that
+      // does exist under it makes the root itself exist, so it is then
+      // judged by its realpath as before; a dangling-symlink root
+      // canonicalizes to the link's own location, so its (missing)
+      // target is never followed. The workspace root gets no such
+      // fallback — a missing workspace still denies everything.
+      if (readOnly) {
+        try {
+          canonical = canonicalize(lexical);
+        } catch {
+          canonical = null;
+        }
+      }
     }
     return { lexical, canonical, readOnly };
   }
