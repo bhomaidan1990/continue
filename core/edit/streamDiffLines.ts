@@ -120,7 +120,14 @@ export async function* streamDiffLines(
                   (msg) => msg.role === "user" || msg.role === "tool",
                 ) as UserChatMessage | ToolResultChatMessage | undefined),
           baseSystemMessage: llm.baseChatSystemMessage,
-          contextItems: [],
+          contextItems: options.fileUri
+            ? [
+                {
+                  uri: { type: "file", value: options.fileUri },
+                  content: prefix + highlighted + suffix,
+                },
+              ]
+            : [],
         }).systemMessage
       : undefined;
 

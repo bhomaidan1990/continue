@@ -72,6 +72,7 @@ import { getDiffFn, GitDiffCache } from "./autocomplete/snippets/gitDiffCache";
 import { stringifyMcpPrompt } from "./commands/slash/mcpSlashCommand";
 import { createNewAssistantFile } from "./config/createNewAssistantFile";
 import {
+  affectsConfig,
   isColocatedRulesFile,
   isContinueAgentConfigFile,
   isContinueConfigRelatedUri,
@@ -189,18 +190,6 @@ export class Core {
 
       MCPManagerSingleton.getInstance().onConnectionsRefreshed = () => {
         void this.configHandler.reloadConfig("MCP Connections refreshed");
-
-        // Refresh @mention dropdown submenu items for MCP providers
-        const mcpManager = MCPManagerSingleton.getInstance();
-        const mcpProviderNames = Array.from(
-          mcpManager.getAdapters().keys(),
-        ).map((mcpId) => `mcp-${mcpId}`);
-
-        if (mcpProviderNames.length > 0) {
-          this.messenger.send("refreshSubmenuItems", {
-            providers: mcpProviderNames,
-          });
-        }
       };
 
       this.codeBaseIndexer = new CodebaseIndexer(
@@ -230,9 +219,17 @@ export class Core {
           // update additional submenu context providers registered via VSCode API
           const additionalProviders =
             this.configHandler.getAdditionalSubmenuContextProviders();
-          if (additionalProviders.length > 0) {
+          const providers = [
+            ...additionalProviders,
+            ...(result.config?.contextProviders
+              .map((provider) => provider.description.title)
+              .filter(
+                (title) => title === "capabilities" || title.startsWith("mcp-"),
+              ) ?? []),
+          ];
+          if (providers.length > 0) {
             this.messenger.send("refreshSubmenuItems", {
-              providers: additionalProviders,
+              providers,
             });
           }
         })();
@@ -592,6 +589,9 @@ export class Core {
         if (fileExists) {
           await this.ide.removeFile(filepath);
           walkDirCache.invalidate();
+          if (isColocatedRulesFile(filepath)) {
+            await CodebaseRulesCache.getInstance().remove(this.ide, filepath);
+          }
           await this.configHandler.reloadConfig(
             "Rule file deleted (config/deleteRule message)",
           );
@@ -1099,19 +1099,18 @@ export class Core {
       const nonColocatedRuleUris = data.uris.filter(
         (uri) => !isColocatedRulesFile(uri),
       );
-      if (colocatedRulesUris) {
+      if (colocatedRulesUris.length) {
         const rulesCache = CodebaseRulesCache.getInstance();
-        void Promise.all(
+        await Promise.all(
           colocatedRulesUris.map((uri) => rulesCache.update(this.ide, uri)),
-        ).then(() => {
-          void this.configHandler.reloadConfig("Codebase rule file created");
-        });
+        );
+        await this.configHandler.reloadConfig("Codebase rule file created");
       }
 
       // If it's a local config being created, we want to reload all configs so it shows up in the list
       if (nonColocatedRuleUris.some(isContinueAgentConfigFile)) {
         await this.configHandler.refreshAll("Local config file created");
-      } else if (nonColocatedRuleUris.some(isContinueConfigRelatedUri)) {
+      } else if (nonColocatedRuleUris.some(affectsConfig)) {
         await this.configHandler.reloadConfig(
           ".continue config-related file created",
         );
@@ -1131,19 +1130,18 @@ export class Core {
         (uri) => !isColocatedRulesFile(uri),
       );
 
-      if (colocatedRulesUris) {
+      if (colocatedRulesUris.length) {
         const rulesCache = CodebaseRulesCache.getInstance();
-        void Promise.all(
-          colocatedRulesUris.map((uri) => rulesCache.remove(uri)),
-        ).then(() => {
-          void this.configHandler.reloadConfig("Codebase rule file deleted");
-        });
+        await Promise.all(
+          colocatedRulesUris.map((uri) => rulesCache.remove(this.ide, uri)),
+        );
+        await this.configHandler.reloadConfig("Codebase rule file deleted");
       }
 
       // If it's a local config being deleted, we want to reload all configs so it disappears from the list
       if (nonColocatedRuleUris.some(isContinueAgentConfigFile)) {
         await this.configHandler.refreshAll("Local config file deleted");
-      } else if (nonColocatedRuleUris.some(isContinueConfigRelatedUri)) {
+      } else if (nonColocatedRuleUris.some(affectsConfig)) {
         await this.configHandler.reloadConfig(
           ".continue config-related file deleted",
         );
@@ -1563,13 +1561,12 @@ export class Core {
         if (isColocatedRulesFile(uri)) {
           try {
             const codebaseRulesCache = CodebaseRulesCache.getInstance();
-            void codebaseRulesCache.update(this.ide, uri).then(() => {
-              void this.configHandler.reloadConfig("Codebase rule update");
-            });
+            await codebaseRulesCache.update(this.ide, uri);
+            await this.configHandler.reloadConfig("Codebase rule update");
           } catch (e) {
             Logger.error(`Failed to update codebase rule: ${e}`);
           }
-        } else if (isContinueConfigRelatedUri(uri)) {
+        } else if (affectsConfig(uri)) {
           await this.configHandler.reloadConfig(
             "Local config-related file updated",
           );

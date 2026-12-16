@@ -108,6 +108,7 @@ const customTool: Tool = {
   displayTitle: "Custom search",
   readonly: true,
   group: "Custom",
+  defaultToolPolicy: "disabled",
 };
 
 const mcpTool: Tool = {
@@ -228,13 +229,26 @@ describe("CapabilityContextProvider", () => {
 
     expect(byTitle.has("skill: review")).toBe(true);
     expect(byTitle.has("recipe: Deploy")).toBe(true);
-    expect(byTitle.has("rule: Nested instructions")).toBe(true);
+    expect(byTitle.get("rule: Nested instructions")?.metadata).toMatchObject({
+      kind: "rule",
+      name: "Nested instructions",
+    });
     expect(byTitle.has("tool: read_file")).toBe(true);
-    expect(byTitle.has("tool: custom_search")).toBe(true);
-    expect(byTitle.has("tool: mcp_server_list")).toBe(true);
-    expect(
-      items.find((item) => item.title === "tool: mcp_server_list")?.id,
-    ).toBe("tool:mcp-server:stable-server-id%2Flist");
+    expect(byTitle.get("tool: custom_search")?.metadata).toMatchObject({
+      kind: "tool",
+      name: "custom_search",
+      group: "Custom",
+      disabledByDefault: true,
+    });
+    expect(byTitle.get("tool: mcp_server_list")).toMatchObject({
+      id: "tool:mcp-server:stable-server-id%2Flist",
+      metadata: {
+        kind: "tool",
+        name: "mcp_server_list",
+        group: "Mutable server display name",
+        disabledByDefault: false,
+      },
+    });
     expect(byTitle.has("mcp-server: stable-server-id")).toBe(true);
     expect(byTitle.has("context-provider: files")).toBe(true);
     expect(byTitle.has("context-provider: mcp-stable-server-id")).toBe(true);

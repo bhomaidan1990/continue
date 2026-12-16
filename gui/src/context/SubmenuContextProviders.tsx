@@ -143,6 +143,11 @@ export const SubmenuContextProvidersProvider = ({
   const ideMessenger = useContext(IdeMessengerContext);
   const submenuContextProviders = useAppSelector(selectSubmenuContextProviders);
   const lastProviders = useRef(submenuContextProviders);
+  const toolSettings = useAppSelector((state) => state.ui.toolSettings);
+  const toolGroupSettings = useAppSelector(
+    (state) => state.ui.toolGroupSettings,
+  );
+  const ruleSettings = useAppSelector((state) => state.ui.ruleSettings);
   const disableIndexing = useAppSelector(
     (store) => store.config.config.disableIndexing,
   );
@@ -319,6 +324,24 @@ export const SubmenuContextProvidersProvider = ({
       limit: number = MAX_LENGTH,
     ): ContextSubmenuItemWithProvider[] => {
       try {
+        const isVisible = ({
+          providerTitle,
+          metadata,
+        }: ContextSubmenuItemWithProvider) => {
+          if (providerTitle !== "capabilities") return true;
+          if (metadata.kind === "rule")
+            return (
+              (ruleSettings[metadata.ruleFile ?? metadata.name] ??
+                ruleSettings[metadata.name]) !== "off"
+            );
+          if (metadata.kind !== "tool") return true;
+          const policy = toolSettings[metadata.name];
+          return (
+            toolGroupSettings[metadata.group] !== "exclude" &&
+            (policy ? policy !== "disabled" : !metadata.disabledByDefault)
+          );
+        };
+
         // 1. Search using minisearch
         let searchResults: (SearchResult & ContextSubmenuItemWithProvider)[] =
           [];
@@ -351,6 +374,10 @@ export const SubmenuContextProvidersProvider = ({
                 };
               });
           }
+        }
+
+        if (!providerTitle || providerTitle === "capabilities") {
+          searchResults = searchResults.filter(isVisible);
         }
 
         // 2. Enhanced sorting for file provider
@@ -404,8 +431,11 @@ export const SubmenuContextProvidersProvider = ({
 
         // 3. Add fallback results if no search results
         if (searchResults.length === 0) {
+          const items = providerTitle
+            ? (fallbackResults[providerTitle] ?? [])
+            : [];
           const fallbackItems = (
-            providerTitle ? (fallbackResults[providerTitle] ?? []) : []
+            providerTitle === "capabilities" ? items.filter(isVisible) : items
           )
             .slice(0, limit)
             .map((result) => {
@@ -458,6 +488,9 @@ export const SubmenuContextProvidersProvider = ({
     [
       fallbackResults,
       minisearches,
+      toolSettings,
+      toolGroupSettings,
+      ruleSettings,
       calculateFileSortPriority,
       calculateMatchQuality,
     ],
@@ -499,14 +532,9 @@ export const SubmenuContextProvidersProvider = ({
                 },
               );
 
-              // IMPORTANT - the controller only prevents invalid loading state
-              // But does not cancel using data from the request
-              // Could uncomment this to truly cancel the request
-              // if (controller.signal.aborted) {
-              //   return console.debug(
-              //     `${description.title} provider loading aborted`,
-              //   );
-              // }
+              if (controller.signal.aborted) {
+                return;
+              }
 
               if (result.status === "error") {
                 throw new Error(result.error);
@@ -524,7 +552,13 @@ export const SubmenuContextProvidersProvider = ({
               const minisearch = new MiniSearch<ContextSubmenuItemWithProvider>(
                 {
                   fields: ["title", "description"],
-                  storeFields: ["id", "title", "description", "providerTitle"],
+                  storeFields: [
+                    "id",
+                    "title",
+                    "description",
+                    "providerTitle",
+                    ...(providerTitle === "capabilities" ? ["metadata"] : []),
+                  ],
                   tokenize: (text) =>
                     deduplicateArray(
                       MiniSearch.getDefault("tokenize")(text).concat(

@@ -13,6 +13,23 @@ import { localPathToUri } from "../util/pathToUri";
 import { getUriPathBasename, joinPathsToUri } from "../util/uri";
 import { SYSTEM_PROMPT_DOT_FILE } from "./getWorkspaceContinueRuleDotFiles";
 import { SUPPORTED_AGENT_FILES } from "../llm/rules/constants";
+
+export function isCapabilityFile(uri: string): boolean {
+  return (
+    isColocatedRulesFile(uri) ||
+    uri.endsWith("/.mcp.json") ||
+    uri.endsWith("/.cursor/mcp.json") ||
+    /\/\.(?:continue|agents|claude)\/skills\/.+\/SKILL\.md$/.test(uri) ||
+    /\/\.continue\/(?:recipes|mcpServers|rules)\/.+\.(?:ya?ml|json|md)$/.test(
+      uri,
+    )
+  );
+}
+
+export function affectsConfig(uri: string): boolean {
+  return isContinueConfigRelatedUri(uri) || isCapabilityFile(uri);
+}
+
 export function isContinueConfigRelatedUri(uri: string): boolean {
   return (
     uri.endsWith(".continuerc.json") ||

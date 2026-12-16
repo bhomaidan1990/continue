@@ -284,6 +284,16 @@ class CapabilityContextProvider extends BaseContextProvider {
         .join(" · "),
       metadata: {
         kind: descriptor.kind,
+        name: descriptor.name,
+        ...(descriptor.kind === "rule" &&
+          descriptor.scope.type === "directory" && {
+            ruleFile: descriptor.provenance.location,
+          }),
+        ...(descriptor.kind === "tool" && {
+          group: descriptor.metadata?.group,
+          disabledByDefault:
+            descriptor.metadata?.defaultToolPolicy === "disabled",
+        }),
         source: descriptor.provenance.source,
         scope: descriptor.scope,
         effective,

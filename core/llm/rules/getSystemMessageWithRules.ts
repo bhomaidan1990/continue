@@ -166,12 +166,9 @@ const isFileInDirectory = (
 
 /** Depth of a rule's scope for ancestor-to-descendant ordering. */
 const ruleScopeDepth = (rule: RuleWithSource): number => {
-  const scope =
-    rule.scopeDirectory ??
-    (rule.sourceFile && !isRootLevelRule(rule)
-      ? rule.sourceFile.substring(0, rule.sourceFile.lastIndexOf("/"))
-      : undefined);
-  return scope ? normalizePathSegments(scope).length : -1;
+  return rule.scopeDirectory
+    ? normalizePathSegments(rule.scopeDirectory).length
+    : -1;
 };
 
 /**
@@ -214,7 +211,16 @@ const checkGlobsAndRegex = ({
   fileContents: Record<string, string>;
 }) => {
   const matchingFiles = rule.globs
-    ? filePaths.filter((filePath) => matchesGlobs(filePath, rule.globs))
+    ? filePaths.filter((filePath) => {
+        if (rule.scopeWorkspaceDirectory && isAbsolutePath(filePath)) {
+          const root = normalizePathSegments(rule.scopeWorkspaceDirectory);
+          const relativePath = normalizePathSegments(filePath)
+            .slice(root.length)
+            .join("/");
+          return matchesGlobs(relativePath, rule.globs);
+        }
+        return matchesGlobs(filePath, rule.globs);
+      })
     : filePaths;
 
   // If no files match the globs, don't apply the rule
@@ -253,7 +259,10 @@ export const shouldApplyRule = (
   rulePolicies: RulePolicies = {},
   fileContents: Record<string, string> = {},
 ): boolean => {
-  const policy = rulePolicies[rule.name || ""];
+  const policy =
+    (rule.scopeDirectory && rule.sourceFile
+      ? rulePolicies[rule.sourceFile]
+      : undefined) ?? rulePolicies[rule.name || ""];
 
   // Never apply if policy is "off". Runtime policy/security always wins
   // over instruction-file content.
@@ -346,7 +355,7 @@ export const shouldApplyRule = (
 export const getApplicableRules = (
   userMessage: UserChatMessage | ToolResultChatMessage | undefined,
   rules: RuleWithSource[],
-  contextItems: ContextItemWithId[],
+  contextItems: Pick<ContextItemWithId, "uri" | "content">[],
   rulePolicies: RulePolicies = {},
 ): RuleWithSource[] => {
   // Get file paths from message and context for rule matching
@@ -361,6 +370,14 @@ export const getApplicableRules = (
 
   // Combine file paths from both sources
   const allFilePaths = [...filePathsFromMessage, ...filePathsFromContextItems];
+  const targets = filePathsFromContextItems.length
+    ? filePathsFromContextItems
+    : filePathsFromMessage;
+  const roots = new Set(
+    rules.map((rule) => rule.scopeWorkspaceDirectory).filter(Boolean),
+  );
+  const scopedFilePaths =
+    roots.size > 1 ? targets.filter(isAbsolutePath) : targets;
 
   // Create a map of file paths to their contents for pattern matching
   const fileContents: Record<string, string> = {};
@@ -389,25 +406,24 @@ export const getApplicableRules = (
   // Apply shouldApplyRule to all rules - this will handle global rules, rule policies,
   // and path matching in a consistent way
   const applicableRules = rules.filter((rule) =>
-    shouldApplyRule(rule, allFilePaths, rulePolicies, fileContents),
+    shouldApplyRule(
+      rule,
+      rule.scopeDirectory ? scopedFilePaths : allFilePaths,
+      rulePolicies,
+      fileContents,
+    ),
   );
 
   // Deterministic ancestor-to-descendant order: unscoped/global rules
   // first, then shallower scopes before deeper scopes, so descendant
   // instructions are read last (most specific wins on conflict).
-  return applicableRules
-    .map((rule, index) => ({ rule, index }))
-    .sort((a, b) => {
-      const depthDiff = ruleScopeDepth(a.rule) - ruleScopeDepth(b.rule);
-      if (depthDiff !== 0) {
-        return depthDiff;
-      }
-      const fileDiff = (a.rule.sourceFile ?? "").localeCompare(
-        b.rule.sourceFile ?? "",
-      );
-      return fileDiff !== 0 ? fileDiff : a.index - b.index;
-    })
-    .map(({ rule }) => rule);
+  return applicableRules.sort((a, b) => {
+    const depthDiff = ruleScopeDepth(a) - ruleScopeDepth(b);
+    if (depthDiff !== 0 || !a.scopeDirectory) {
+      return depthDiff;
+    }
+    return (a.sourceFile ?? "").localeCompare(b.sourceFile ?? "");
+  });
 };
 
 export function getRuleId(rule: RuleMetadata): string {
@@ -424,7 +440,7 @@ export const getSystemMessageWithRules = ({
   baseSystemMessage?: string;
   userMessage: UserChatMessage | ToolResultChatMessage | undefined;
   availableRules: RuleWithSource[];
-  contextItems: ContextItemWithId[];
+  contextItems: Pick<ContextItemWithId, "uri" | "content">[];
   rulePolicies?: RulePolicies;
 }): {
   systemMessage: string;

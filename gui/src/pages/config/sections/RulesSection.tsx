@@ -39,7 +39,7 @@ import {
   DEFAULT_RULE_SETTING,
   setDialogMessage,
   setShowDialog,
-  toggleRuleSetting,
+  setRuleSetting,
 } from "../../../redux/slices/uiSlice";
 import { fontSize } from "../../../util";
 import { ConfigHeader } from "../components/ConfigHeader";
@@ -135,17 +135,21 @@ interface RuleCardProps {
 const RuleCard: React.FC<RuleCardProps> = ({ rule }) => {
   const dispatch = useAppDispatch();
   const ideMessenger = useContext(IdeMessengerContext);
+  const key =
+    rule.scopeDirectory && rule.sourceFile ? rule.sourceFile : rule.name;
   const policy = useAppSelector((state) =>
-    rule.name
-      ? state.ui.ruleSettings[rule.name] || DEFAULT_RULE_SETTING
+    key && rule.name
+      ? (state.ui.ruleSettings[key] ??
+        state.ui.ruleSettings[rule.name] ??
+        DEFAULT_RULE_SETTING)
       : undefined,
   );
 
   const isDisabled = policy === "off";
   const openRule = useOpenRule();
   const handleTogglePolicy = () => {
-    if (rule.name) {
-      dispatch(toggleRuleSetting(rule.name));
+    if (key) {
+      dispatch(setRuleSetting({ key, policy: isDisabled ? "on" : "off" }));
     }
   };
 
