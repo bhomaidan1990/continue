@@ -4,6 +4,7 @@
   "workspaces": [
     "core",
     "frontend/chat",
+    "frontend/editor",
     "shared"
   ],
   "scripts": {

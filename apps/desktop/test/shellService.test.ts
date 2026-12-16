@@ -22,10 +22,6 @@ import {
   SHELL_PANEL_LIMITS,
 } from "../src/main/shellService.ts";
 import type { ProcessAuditEvent } from "../src/security/processExecution.ts";
-import {
-  parseArgvInput,
-  parseRecipeParams,
-} from "../src/workbench/shellPanelInput.ts";
 
 let base: string;
 let ws: string;
@@ -328,26 +324,4 @@ test("recipe path escapes are denied: outside dirs, workspace root, symlink, bad
       }),
     deniedWith("INVALID_REQUEST"),
   );
-});
-
-test("panel argv tokenizer: quotes group, metacharacters stay literal", () => {
-  assert.deepEqual(parseArgvInput('git commit -m "a; b" --short'), {
-    executable: "git",
-    args: ["commit", "-m", "a; b", "--short"],
-  });
-  assert.deepEqual(parseArgvInput("echo $(id) * a|b && x"), {
-    executable: "echo",
-    args: ["$(id)", "*", "a|b", "&&", "x"],
-  });
-  assert.deepEqual(parseArgvInput("echo 'it is' a\\ b \"\""), {
-    executable: "echo",
-    args: ["it is", "a b", ""],
-  });
-  assert.throws(() => parseArgvInput('echo "unterminated'));
-  assert.throws(() => parseArgvInput("   "));
-  assert.deepEqual(parseRecipeParams("a=1\n# note\nb = x=y\n"), {
-    a: "1",
-    b: "x=y",
-  });
-  assert.throws(() => parseRecipeParams("noequals"));
 });

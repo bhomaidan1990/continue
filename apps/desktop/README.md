@@ -37,7 +37,7 @@ The app manages `~/.continue/config.yaml` only when it created it: the file then
 
 - **Main process** (`src/main/main.ts`): owns the window, the open folders, the settings (`settings.json` in the app's user data folder) and the managed `config.yaml`, and routes messages.
 - **Engine** (`out/engine.cjs`): the Continue core bundled with esbuild, one process per open folder. Main spawns it with `ELECTRON_RUN_AS_NODE=1`. They exchange JSON lines terminated by `\r\n` over stdio. The engine answers the GUI's IDE requests (`ReverseMessageIde`) and handles `applyToFile`, `acceptDiff` and `rejectDiff`.
-- **Workbench** (`src/workbench`): the main window with the folder tabs, the welcome screen, the explorer, the Monaco editor, the diff review bar, the model servers dialog and the command palette. File icons come from `icons.ts`. Preload: `workbench-preload.cjs`.
+- **Workbench** (`frontend/editor`): the main window with the folder tabs, the welcome screen, the explorer, the Monaco editor, the diff review bar, the model servers dialog and the command palette. File icons come from `icons.ts`. Preload: `workbench-preload.cjs`.
 - **Chat GUI** (`frontend/chat/dist`, copied to `out/gui`): one `WebContentsView` per open folder, placed over the workbench's chat slot. Only the active folder's view is visible, and it is hidden while a dialog is open. Preload: `preload.cjs`. The dark theme CSS from `src/main/theme.ts` is injected on load.
 
 All views use `contextIsolation` and the Chromium sandbox. The preloads only use `electron` APIs.
@@ -121,5 +121,5 @@ Codebase indexing in the app needs a model with the `embed` role in `config.yaml
 
 ## Dependency notes
 
-- `dompurify` is overridden to `^3.5.1`. `monaco-editor` 0.58 pins `3.4.17`, which `npm audit` reports as vulnerable.
+- In the root workspace, `dompurify` is overridden to `^3.5.1`. `monaco-editor` 0.58 pins `3.4.17`, which `npm audit` reports as vulnerable.
 - `node-domexception` is replaced by the local shim in `core/vendor/node-domexception`, which re-exports the native `DOMException`.

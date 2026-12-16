@@ -1,11 +1,14 @@
 import { copyFileSync, cpSync, existsSync, mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import esbuild from "esbuild";
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
-const guiDist = join(appDir, "..", "..", "frontend", "chat", "dist");
+const frontendDir = join(appDir, "..", "..", "frontend");
+const editorDir = join(frontendDir, "editor");
+const guiDist = join(frontendDir, "chat", "dist");
 const outDir = join(appDir, "out");
 
 if (!existsSync(join(guiDist, "index.html"))) {
@@ -36,15 +39,9 @@ const workbenchOut = join(outDir, "workbench");
 mkdirSync(workbenchOut, { recursive: true });
 await esbuild.build({
   entryPoints: {
-    workbench: join(appDir, "src", "workbench", "workbench.ts"),
-    "editor.worker": join(
-      appDir,
-      "node_modules",
-      "monaco-editor",
-      "esm",
-      "vs",
-      "editor",
-      "editor.worker.js",
+    workbench: join(editorDir, "workbench.ts"),
+    "editor.worker": createRequire(join(editorDir, "package.json")).resolve(
+      "monaco-editor/editor/editor.worker.js",
     ),
   },
   outdir: workbenchOut,
@@ -56,14 +53,8 @@ await esbuild.build({
   minify: true,
   logLevel: "warning",
 });
-copyFileSync(
-  join(appDir, "src", "workbench", "index.html"),
-  join(workbenchOut, "index.html"),
-);
-copyFileSync(
-  join(appDir, "src", "workbench", "icon.svg"),
-  join(workbenchOut, "icon.svg"),
-);
+copyFileSync(join(editorDir, "index.html"), join(workbenchOut, "index.html"));
+copyFileSync(join(editorDir, "icon.svg"), join(workbenchOut, "icon.svg"));
 copyFileSync(join(appDir, "resources", "icon.png"), join(outDir, "icon.png"));
 
 cpSync(guiDist, join(outDir, "gui"), { recursive: true });

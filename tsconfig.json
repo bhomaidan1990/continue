@@ -12,6 +12,9 @@
       "path": "./frontend/chat"
     },
     {
+      "path": "./frontend/editor"
+    },
+    {
       "path": "./apps/desktop"
     }
   ]
