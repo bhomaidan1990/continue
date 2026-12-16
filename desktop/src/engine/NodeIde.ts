@@ -23,6 +23,7 @@ import {
 import {
   deleteAuthorized,
   listAuthorized,
+  readAuthorizedBytes,
   readAuthorizedText,
   statAuthorized,
   writeAuthorizedText,
@@ -236,6 +237,30 @@ export class NodeIde extends FileSystemIde {
       );
     }
     return getOrCreateInstallationId(userDataDir);
+  }
+
+  async readImageFile(fileUri: string): Promise<string> {
+    // Same FS policy + outside-workspace approval as readFile; bytes
+    // capped (vision context budget) and type sniffed by magic bytes,
+    // never by extension alone.
+    const bytes = await this.withReadApproval(fileUri, () =>
+      readAuthorizedBytes(this.fsPolicy, fileUri, 10 * 1024 * 1024),
+    );
+    const mime = bytes
+      .subarray(0, 8)
+      .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+      ? "image/png"
+      : bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
+        ? "image/jpeg"
+        : bytes.subarray(0, 6).toString("ascii").startsWith("GIF8")
+          ? "image/gif"
+          : bytes.subarray(0, 4).toString("ascii") === "RIFF" &&
+              bytes.subarray(8, 12).toString("ascii") === "WEBP"
+            ? "image/webp"
+            : undefined;
+    if (!mime)
+      throw new Error("Not a supported image file (PNG, JPEG, GIF or WebP).");
+    return `data:${mime};base64,${bytes.toString("base64")}`;
   }
 
   async readRangeInFile(fileUri: string, range: Range): Promise<string> {

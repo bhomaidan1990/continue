@@ -121,6 +121,25 @@ export async function readAuthorizedText(
   }
 }
 
+export async function readAuthorizedBytes(
+  policy: WorkspaceFsPolicy,
+  target: string,
+  maxBytes: number,
+): Promise<Buffer> {
+  const handle = await openAuthorizedFile(policy, target);
+  try {
+    const { size } = await handle.stat();
+    if (size > maxBytes) {
+      throw new WorkspaceFsPolicyError(
+        `file is ${size} bytes, over the ${maxBytes}-byte limit`,
+      );
+    }
+    return await handle.readFile();
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
+}
+
 export async function statAuthorized(
   policy: WorkspaceFsPolicy,
   target: string,

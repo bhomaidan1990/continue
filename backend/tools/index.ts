@@ -64,6 +64,9 @@ export const getConfigDependentToolDefinitions = async (
   if (params.ide.captureScreenshot) {
     tools.push(toolDefinitions.takeScreenshotTool);
   }
+  if (params.ide.readImageFile) {
+    tools.push(toolDefinitions.readImageTool);
+  }
 
   // missing support for remote os calls: https://github.com/microsoft/vscode/issues/252269
   if (!isRemote) {

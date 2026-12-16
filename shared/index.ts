@@ -933,6 +933,9 @@ export interface IDE {
 
   captureScreenshot?(): Promise<Screenshot[]>;
 
+  /** Read an image file as a data URL (vision models). */
+  readImageFile?(fileUri: string): Promise<string>;
+
   getGitRootPath(dir: string): Promise<string | undefined>;
 
   listDir(dir: string): Promise<[string, FileType][]>;
