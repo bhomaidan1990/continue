@@ -97,7 +97,7 @@ export function discoverMcpServers(
   connections: ReadonlyMap<
     string,
     McpConnectionLike
-  > = MCPManagerSingleton.getInstance().connections,
+  > = MCPManagerSingleton.getInstance().getAdapters(),
 ): CapabilityDescriptor[] {
   return [...connections.entries()].map(([id, connection]) => ({
     id: makeCapabilityId("mcp-server", "mcp-server", id),

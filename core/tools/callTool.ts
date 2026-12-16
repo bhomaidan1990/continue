@@ -1,4 +1,3 @@
-import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { ContextItem, McpUiState, Tool, ToolCall, ToolExtras } from "..";
 import { MCPManagerSingleton } from "../context/mcp/MCPManagerSingleton";
 import { ContinueError, ContinueErrorReason } from "../util/errors";
@@ -108,14 +107,10 @@ async function callToolFromUri(
         args,
         extras.tool?.function?.parameters,
       );
-      const response = await client.client.callTool(
-        {
-          name: toolName,
-          arguments: coercedArgs,
-        },
-        CallToolResultSchema,
-        { timeout: client.options.timeout },
-      );
+      // Through the MCP adapter (mcpAdapter.ts): same request,
+      // result-schema validation, and configured timeout as the raw
+      // SDK call this replaced. Authorization above is unchanged.
+      const response = await client.callTool(toolName, coercedArgs);
 
       if (response.isError === true) {
         throw new Error(JSON.stringify(response.content));
@@ -133,7 +128,7 @@ async function callToolFromUri(
             for (const c of resource.contents) {
               if ("text" in c && typeof c.text === "string") {
                 mcpUiState = {
-                  content: c,
+                  content: { ...c, text: c.text },
                 };
               }
             }

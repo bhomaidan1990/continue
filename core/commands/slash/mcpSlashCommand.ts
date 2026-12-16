@@ -1,24 +1,6 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { McpPromptResult } from "../../context/mcp/mcpAdapter";
 
-import { SlashCommandWithSource } from "../../index.js";
-
-export function constructMcpSlashCommand(
-  client: Client,
-  name: string,
-  description?: string,
-  args?: string[],
-): SlashCommandWithSource {
-  return {
-    name,
-    description: description ?? "MCP Prompt",
-    source: "mcp-prompt",
-    params: {},
-  };
-}
-
-export function stringifyMcpPrompt(
-  prompt: Awaited<ReturnType<typeof Client.prototype.getPrompt>>,
-): string {
+export function stringifyMcpPrompt(prompt: McpPromptResult): string {
   const { messages } = prompt;
   let stringified = "";
   for (const message of messages) {
