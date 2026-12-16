@@ -93,4 +93,4 @@ jobs:
         working-directory: backend
         run: |
           npm test -- config/yaml-schema
-          npm run vitest -- llm/openai-adapters tools/terminalSecurity
+          npm run vitest -- llm/openai-adapters llm/abortHandling.vitest.ts util/isAbortError.vitest.ts indexing/CodebaseIndexer.noEmbed.vitest.ts tools/terminalSecurity

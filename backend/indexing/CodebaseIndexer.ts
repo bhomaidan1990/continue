@@ -13,6 +13,7 @@ import type { IMessenger } from "../protocol/messenger";
 import { extractMinimalStackTraceInfo } from "../util/extractMinimalStackTraceInfo.js";
 import { Logger } from "../util/Logger.js";
 import { getIndexSqlitePath, getLanceDbPath } from "../util/paths.js";
+import { DEFAULT_MAX_CHUNK_SIZE } from "@continuedev/shared/llm/constants";
 import {
   findUriInDirs,
   getUriPathBasename,
@@ -44,6 +45,18 @@ import {
   RefreshIndexResults,
 } from "./types.js";
 import { walkDirAsync } from "./walkDir.js";
+
+/**
+ * Guidance shown when no embeddings model is configured. Only the
+ * vector (embeddings) index needs an embed model: chunk, full-text
+ * search and code-snippet indexes still build, and retrieval already
+ * degrades to FTS-only without one. Indexing must therefore stay
+ * enabled in this state, with this as a warning — not `disabled`.
+ */
+export const NO_EMBEDDINGS_MODEL_MESSAGE =
+  "Vector indexing skipped: no embeddings model configured. " +
+  "Chunk, full-text search and code-snippet indexing still run; " +
+  "add a model with the embed role to enable semantic @codebase search.";
 
 export class PauseToken {
   constructor(private _paused: boolean) {}
@@ -237,10 +250,9 @@ export class CodebaseIndexer {
       return [];
     }
 
+    // No embed model only gates the embeddings index below; chunk/FTS/
+    // code-snippet indexes do not need one and must still build.
     const embeddingsModel = config.selectedModelByRole.embed;
-    if (!embeddingsModel) {
-      return [];
-    }
 
     const ideSettings = await this.ide.getIdeSettings();
     if (!ideSettings) {
@@ -270,11 +282,14 @@ export class CodebaseIndexer {
         new ChunkCodebaseIndex(
           this.ide.readFile.bind(this.ide),
           continueServerClient,
-          embeddingsModel.maxEmbeddingChunkSize,
+          embeddingsModel?.maxEmbeddingChunkSize ?? DEFAULT_MAX_CHUNK_SIZE,
         ),
       codeSnippets: async () => new CodeSnippetsCodebaseIndex(this.ide),
       fullTextSearch: async () => new FullTextSearchCodebaseIndex(),
       embeddings: async () => {
+        if (!embeddingsModel) {
+          return null;
+        }
         const lanceDbIndex = await LanceDbIndex.create(
           embeddingsModel,
           this.ide.readFile.bind(this.ide),
@@ -285,8 +300,15 @@ export class CodebaseIndexer {
     };
 
     const indexes: CodebaseIndex[] = [];
+    // Dependency order, not provider-declaration order: FTS reads the
+    // `chunks` table the chunk index creates, so chunk must run first
+    // (providers declare ["embeddings", "fullTextSearch", "chunk"],
+    // which on a fresh DB made FTS fail with "no such table: chunks").
+    const orderedIndexTypes = (
+      ["chunk", "codeSnippets", "fullTextSearch", "embeddings"] as const
+    ).filter((indexType) => indexTypesToBuild.has(indexType));
     // not parallelizing to avoid race conditions in sqlite
-    for (const indexType of indexTypesToBuild) {
+    for (const indexType of orderedIndexTypes) {
       if (indexType && indexType in indexTypeToIndexerMapping) {
         const index = await indexTypeToIndexerMapping[indexType]();
         if (index) {
@@ -465,13 +487,19 @@ export class CodebaseIndexer {
         status: "disabled",
       };
       return;
-    } else {
-      yield {
-        progress,
-        desc: "Starting indexing",
-        status: "loading",
-      };
     }
+    // Without an embed model only vector indexing is degraded; chunk/
+    // FTS/code-snippet indexing still runs, so carry the guidance as a
+    // warning through to the final status instead of disabling indexing.
+    const initialWarnings = config.selectedModelByRole.embed
+      ? []
+      : [NO_EMBEDDINGS_MODEL_MESSAGE];
+    yield {
+      progress,
+      desc: "Starting indexing",
+      status: "loading",
+      warnings: initialWarnings.length ? initialWarnings : undefined,
+    };
 
     // Wait until Git Extension has loaded to report progress
     // so we don't appear stuck at 0% while waiting
@@ -483,7 +511,7 @@ export class CodebaseIndexer {
       status: "loading",
     };
     const beginTime = Date.now();
-    let collectedWarnings: string[] = [];
+    let collectedWarnings: string[] = [...initialWarnings];
 
     for (const directory of dirs) {
       // Branch metadata is captured before walking and re-checked after
@@ -570,9 +598,12 @@ export class CodebaseIndexer {
             }
           }
 
-          // Collect warnings from indexFiles
+          // Collect warnings from indexFiles, keeping any initial
+          // warnings (e.g. no embed model) they do not repeat.
           if (updateDesc.warnings && updateDesc.warnings.length > 0) {
-            collectedWarnings = [...updateDesc.warnings];
+            collectedWarnings = [
+              ...new Set([...collectedWarnings, ...updateDesc.warnings]),
+            ];
           }
 
           progress = updateDesc.progress;
@@ -785,8 +816,12 @@ export class CodebaseIndexer {
               const friendlyName = this.getUserFriendlyIndexName(
                 codebaseIndex.artifactId,
               );
-              warnings.push(`${friendlyName}: ${warningMsg}`);
-              console.warn(`${friendlyName}: ${warningMsg}`, err);
+              // Same failure repeats per batch (50 files): report once.
+              const warning = `${friendlyName}: ${warningMsg}`;
+              if (!warnings.includes(warning)) {
+                warnings.push(warning);
+                console.warn(warning, err);
+              }
 
               // Complete this batch and continue with next
               completedOps +=
@@ -819,11 +854,14 @@ export class CodebaseIndexer {
         const friendlyName = this.getUserFriendlyIndexName(
           codebaseIndex.artifactId,
         );
-        warnings.push(`${friendlyName}: ${errorMsg}`);
-        console.warn(
-          `Warning during ${codebaseIndex.artifactId} planning:`,
-          err,
-        );
+        const warning = `${friendlyName}: ${errorMsg}`;
+        if (!warnings.includes(warning)) {
+          warnings.push(warning);
+          console.warn(
+            `Warning during ${codebaseIndex.artifactId} planning:`,
+            err,
+          );
+        }
         completedIndexCount += 1;
         progress = completedIndexCount * (1 / indexesToBuild.length);
       }
@@ -1114,7 +1152,11 @@ export class CodebaseIndexer {
         this.paused = true;
       }
 
-      const needsReindex = !this.isIndexingConfigSame(this.config, newConfig);
+      // First config always indexes: with no embed model on either side
+      // embedModelsAreEqual(undefined, undefined) is true, which would
+      // otherwise skip the initial chunk/FTS/code-snippet build entirely.
+      const needsReindex =
+        !this.config || !this.isIndexingConfigSame(this.config, newConfig);
 
       this.config = newConfig; // IMPORTANT - need to set up top, other methods below use this without passing it in
 
@@ -1124,12 +1166,10 @@ export class CodebaseIndexer {
         return;
       }
 
-      // Skip codebase indexing if not supported
-      // No warning message here because would show on ANY config update
-      if (!this.config.selectedModelByRole.embed) {
-        return;
-      }
-
+      // No embed model does not skip indexing: chunk/FTS/code-snippet
+      // indexes still build (refreshDirs reports the vector guidance as
+      // a warning), and adding/removing an embed model reindexes via
+      // needsReindex above.
       if (needsReindex) {
         const dirs = await this.ide.getWorkspaceDirs();
         void this.refreshCodebaseIndex(dirs);

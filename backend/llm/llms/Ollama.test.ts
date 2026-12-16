@@ -219,4 +219,47 @@ describe("Ollama", () => {
       expect(result[1].role).toBe("tool");
     });
   });
+
+  describe("_streamChat abort handling", () => {
+    it("ends gracefully when the stream aborts with a nested-cause DOMException", async () => {
+      const ollama: any = createOllama();
+      ollama.apiBase = "http://localhost:11434/";
+      ollama.modelInfoPromise = Promise.resolve();
+      const line =
+        JSON.stringify({
+          model: "test-model",
+          created_at: "",
+          done: false,
+          message: { role: "assistant", content: "partial" },
+        }) + "\n";
+      ollama.fetch = jest.fn(async () => ({
+        status: 200,
+        body: new ReadableStream({
+          pull(controller) {
+            if ((this as any).sent) {
+              controller.error(
+                new TypeError("fetch failed", {
+                  cause: new DOMException("aborted", "AbortError"),
+                }),
+              );
+            } else {
+              (this as any).sent = true;
+              controller.enqueue(new TextEncoder().encode(line));
+            }
+          },
+        }),
+        text: async () => "",
+      }));
+
+      const messages: ChatMessage[] = [];
+      for await (const msg of ollama._streamChat(
+        [{ role: "user", content: "hi" }],
+        new AbortController().signal,
+        {},
+      )) {
+        messages.push(msg);
+      }
+      expect(messages).toEqual([{ role: "assistant", content: "partial" }]);
+    });
+  });
 });

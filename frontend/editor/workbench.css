@@ -112,6 +112,18 @@ code {
 }
 
 /* Terminal / recipe panel (3E): bottom row, argv by default. */
+.welcome-hint {
+  margin: -22px 0 22px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.welcome-hint.attention {
+  color: var(--warning);
+}
+#workspace-nav button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
 #app.panel-open:not(.home) {
   grid-template-rows: var(--topbar-height) minmax(0, 1fr) min(34vh, 300px);
   grid-template-areas:
@@ -1556,7 +1568,8 @@ details:not(.model-group)[open] > summary {
 .local .model-where {
   color: var(--success);
 }
-.ssh .model-where {
+.ssh .model-where,
+.remote .model-where {
   color: var(--warning);
 }
 .cloud .model-where {
@@ -1565,8 +1578,28 @@ details:not(.model-group)[open] > summary {
 .model-row.local svg {
   stroke: var(--success);
 }
-.model-row.ssh svg {
+.model-row.ssh svg,
+.model-row.remote svg {
   stroke: var(--warning);
+}
+.model-badge {
+  align-self: flex-start;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.model-badge.local {
+  color: var(--success);
+}
+.model-badge.ssh,
+.model-badge.remote {
+  color: var(--warning);
+}
+.model-badge.cloud {
+  color: var(--link);
 }
 .model-row.cloud svg {
   stroke: var(--link);
@@ -1818,7 +1851,8 @@ details:not(.model-group)[open] > summary {
   background: var(--badge-local-bg);
   color: var(--success);
 }
-.server-badge.ssh {
+.server-badge.ssh,
+.server-badge.remote {
   background: var(--badge-ssh-bg);
   color: var(--warning);
 }

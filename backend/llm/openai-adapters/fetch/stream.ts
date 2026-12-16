@@ -1,3 +1,5 @@
+import { isAbortError } from "../../../util/isAbortError.js";
+
 export async function* toAsyncIterable(
   nodeReadable: NodeJS.ReadableStream,
 ): AsyncGenerator<Uint8Array> {
@@ -47,10 +49,15 @@ export async function* streamResponse(
       }
     }
   } catch (e) {
+    // Client-side cancellation is graceful, however it is wrapped:
+    // DOMException (not an Error in every runtime), plain serialized
+    // objects, and fetch/stream errors nesting the abort in `cause`
+    // all escaped the old `instanceof Error` + name check and crashed
+    // the caller (seen with Ollama streaming).
+    if (isAbortError(e)) {
+      return;
+    }
     if (e instanceof Error) {
-      if (e.name.startsWith("AbortError")) {
-        return; // In case of client-side cancellation, just return
-      }
       if (e.message.toLowerCase().includes("premature close")) {
         // Premature close can happen for various reasons, including:
         // - Malformed chunks of data received from the server
@@ -157,13 +164,16 @@ export async function* streamJSON(response: Response): AsyncGenerator<any> {
     let position;
     while ((position = buffer.indexOf("\n")) >= 0) {
       const line = buffer.slice(0, position);
+      let data: any;
       try {
-        const data = JSON.parse(line);
-        yield data;
+        data = JSON.parse(line);
       } catch (e) {
         throw new Error(`Malformed JSON sent from server: ${line}`);
       }
       buffer = buffer.slice(position + 1);
+      // Yield outside the parse try: an abort thrown into the generator
+      // by the consumer must not be masked as malformed JSON.
+      yield data;
     }
   }
 }

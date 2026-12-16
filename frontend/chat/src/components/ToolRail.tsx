@@ -80,9 +80,30 @@ function RailButton({
         type="button"
         data-testid={testId}
         aria-pressed={enabled}
-        aria-disabled={unavailable}
+        // Unavailable (e.g. Screen on a text-only model) stays focusable with
+        // aria-disabled instead of native disabled, so keyboard users can
+        // still reach it and hear why; activation is a no-op below.
+        aria-disabled={unavailable || undefined}
+        data-unavailable={unavailable || undefined}
         aria-label={tooltip}
-        onClick={unavailable ? undefined : onToggle}
+        title={tooltip}
+        onClick={
+          unavailable
+            ? (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+              }
+            : onToggle
+        }
+        onKeyDown={
+          unavailable
+            ? (event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                }
+              }
+            : undefined
+        }
         className={`relative flex h-[52px] w-[54px] flex-col items-center justify-center gap-1 rounded-[10px] border border-solid px-0 transition-colors duration-150 ${
           unavailable
             ? "cursor-not-allowed border-transparent bg-transparent text-description opacity-50"
@@ -245,7 +266,7 @@ export function ToolRail() {
             label={label}
             tooltip={
               unavailable
-                ? `Screen capture needs a model that accepts images. ${model?.title ?? "The selected model"} is text-only: switch to a vision model to use it.`
+                ? `Screen unavailable: screen capture needs a model that accepts images. ${model?.title ?? "The selected model"} is text-only: switch to a vision model to use it.`
                 : `${enabled ? "Disable" : "Enable"} ${tool.displayTitle}`
             }
             icon={icon}

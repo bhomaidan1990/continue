@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { fileURLToPath } from "url";
 import * as URI from "uri-js";
 import * as YAML from "yaml";
 
@@ -28,6 +29,16 @@ export function setConfigFilePermissions(filePath: string): void {
 const CONTINUE_GLOBAL_DIR = (() => {
   const configPath = process.env.CONTINUE_GLOBAL_DIR;
   if (configPath) {
+    // A file:// URI here (tests/tools sometimes pass one) must become a
+    // real path: path.resolve(cwd, "file:///tmp/x") otherwise creates
+    // a literal "<cwd>/file:/tmp/x" artifact tree.
+    if (configPath.startsWith("file://")) {
+      try {
+        return fileURLToPath(configPath);
+      } catch {
+        // fall through to plain-path handling
+      }
+    }
     // Convert relative path to absolute paths based on current working directory
     return path.isAbsolute(configPath)
       ? configPath
@@ -71,7 +82,7 @@ export function getContinueGlobalPath(): string {
   // This is ~/.continue on mac/linux
   const continuePath = CONTINUE_GLOBAL_DIR;
   if (!fs.existsSync(continuePath)) {
-    fs.mkdirSync(continuePath);
+    fs.mkdirSync(continuePath, { recursive: true });
   }
   return continuePath;
 }

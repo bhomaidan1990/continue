@@ -26,6 +26,14 @@ describe("history Page test", () => {
     expect(screen.getByTestId("history-sessions-note")).toBeInTheDocument();
   });
 
+  it("has back and new-chat controls", async () => {
+    await renderWithProviders(<HistoryPage />, {
+      mockIdeMessenger,
+    });
+    expect(screen.getByTestId("history-back")).toBeInTheDocument();
+    expect(screen.getByTestId("history-new-chat")).toBeInTheDocument();
+  });
+
   it("History shows the first item in the list", async () => {
     await renderWithProviders(<HistoryPage />, {
       mockIdeMessenger,

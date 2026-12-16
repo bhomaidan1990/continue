@@ -314,6 +314,13 @@ export function Chat() {
     editorToClearOnSend?: Editor;
   } | null>(null);
   const selectedChatModel = useAppSelector(selectSelectedChatModel);
+  const showDialog = useAppSelector((state) => state.ui.showDialog);
+  // Submissions made while a modal (e.g. Context X-Ray) is open are queued
+  // and flushed concatenated on close, instead of sending invisibly behind
+  // the modal or racing several stream thunks.
+  const modalQueuedSendsRef = useRef<
+    { editorState: JSONContent; modifiers: InputModifiers }[]
+  >([]);
 
   const { widget, highlights } = useFindWidget(
     stepsDivRef,
@@ -322,13 +329,22 @@ export function Chat() {
   );
 
   const sendInput = useCallback(
-    (
+    async (
       editorState: JSONContent,
       modifiers: InputModifiers,
       index?: number,
       editorToClearOnSend?: Editor,
     ) => {
       const stateSnapshot = reduxStore.getState();
+      if (
+        stateSnapshot.ui.showDialog &&
+        index === undefined &&
+        !stateSnapshot.session.isInEdit
+      ) {
+        modalQueuedSendsRef.current.push({ editorState, modifiers });
+        editorToClearOnSend?.commands.clearContent();
+        return;
+      }
       const latestPendingToolCalls = selectPendingToolCalls(stateSnapshot);
       const latestPendingApplyStates = selectDoneApplyStates(stateSnapshot);
       const isCurrentlyInEdit = stateSnapshot.session.isInEdit;
@@ -366,18 +382,17 @@ export function Chat() {
       }
 
       if (isCurrentlyInEdit) {
-        void dispatch(
+        await dispatch(
           streamEditThunk({
             editorState,
             codeToEdit: codeToEditSnapshot,
           }),
         );
       } else {
-        void dispatch(streamResponseThunk({ editorState, modifiers, index }));
-
         if (editorToClearOnSend) {
           editorToClearOnSend.commands.clearContent();
         }
+        await dispatch(streamResponseThunk({ editorState, modifiers, index }));
       }
 
       // Increment localstorage counter for popup
@@ -394,6 +409,24 @@ export function Chat() {
     },
     [dispatch, ideMessenger, reduxStore],
   );
+
+  useEffect(() => {
+    if (showDialog || modalQueuedSendsRef.current.length === 0) {
+      return;
+    }
+    const queued = modalQueuedSendsRef.current;
+    modalQueuedSendsRef.current = [];
+
+    // Keep each submission's modifiers intact. Sending them sequentially
+    // also prevents multiple stream thunks from racing over chat history.
+    void (async () => {
+      for (const entry of queued) {
+        await sendInput(entry.editorState, entry.modifiers);
+      }
+    })().catch((error) => {
+      console.error("Failed to flush queued chat submissions", error);
+    });
+  }, [showDialog, sendInput]);
 
   useEffect(() => {
     if (pendingSend && selectedChatModel) {

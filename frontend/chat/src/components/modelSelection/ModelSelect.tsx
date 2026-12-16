@@ -2,7 +2,6 @@ import {
   ArrowPathIcon,
   ChevronDownIcon,
   Cog6ToothIcon,
-  CubeIcon,
   PlusIcon,
 } from "@heroicons/react/24/outline";
 import { useEffect, useRef, useState } from "react";
@@ -23,6 +22,7 @@ import {
   useFontSize,
 } from "../ui";
 import { Divider } from "../ui/Divider";
+import { ModelLocationBadge } from "./ModelLocationBadge";
 
 interface ModelOptionProps {
   option: Option;
@@ -34,6 +34,8 @@ interface ModelOptionProps {
 interface Option {
   value: string;
   title: string;
+  provider?: string;
+  apiBase?: string;
   /** hasKey only: UI payloads never carry the key value (PR-1.3). */
   hasKey?: boolean;
   sourceFile?: string;
@@ -89,8 +91,11 @@ function ModelOption({
       className={`group ${isSelected ? "bg-list-active text-list-active-foreground" : ""}`}
     >
       <div className="flex w-full items-center justify-between gap-5">
-        <div className="flex items-center gap-2 py-0.5">
-          <CubeIcon className="h-3 w-3 flex-shrink-0" />
+        <div className="flex min-w-0 items-center gap-2 py-0.5">
+          <ModelLocationBadge
+            provider={option.provider}
+            apiBase={option.apiBase}
+          />
           <span className="line-clamp-1">
             {option.title}
             {option.isAutoDetected && (
@@ -165,6 +170,8 @@ function ModelSelect() {
         return {
           value: model.title,
           title: modelSelectTitle(model),
+          provider: model.provider ?? model.underlyingProviderName,
+          apiBase: model.apiBase,
           hasKey: model.hasKey,
           sourceFile: model.sourceFile,
           isAutoDetected: model.isFromAutoDetect,
@@ -256,6 +263,14 @@ function ModelSelect() {
           ref={buttonRef}
           className="h-[18px] gap-1 border-none text-description"
         >
+          {selectedModel && (
+            <ModelLocationBadge
+              provider={
+                selectedModel.provider ?? selectedModel.underlyingProviderName
+              }
+              apiBase={selectedModel.apiBase}
+            />
+          )}
           <span className="line-clamp-1 break-all hover:brightness-110">
             {modelSelectTitle(selectedModel) || "Select model"}
           </span>

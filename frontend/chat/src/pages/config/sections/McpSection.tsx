@@ -666,6 +666,31 @@ export function McpSection() {
                       {server.sourceFile ? ` — ${server.sourceFile}` : ""}
                     </p>
                   </div>
+                  {server.trust === "untrusted" && (
+                    <Button
+                      size="sm"
+                      data-testid={`mcp-trust-${server.name}`}
+                      aria-label={`Trust and start ${server.name}`}
+                      title="Review the definition by expanding, then trust to start this workspace server"
+                      disabled={busy === server.id}
+                      onClick={() => void onSetTrust(server, true)}
+                    >
+                      <ShieldCheckIcon className="mr-1 inline h-3 w-3" />
+                      Trust & start
+                    </Button>
+                  )}
+                  {server.trust === "trusted" && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      data-testid={`mcp-revoke-trust-${server.name}`}
+                      aria-label={`Revoke trust for ${server.name}`}
+                      disabled={busy === server.id}
+                      onClick={() => void onSetTrust(server, false)}
+                    >
+                      Revoke trust
+                    </Button>
+                  )}
                   <Switch
                     isToggled={server.enabled}
                     disabled={
@@ -685,6 +710,9 @@ export function McpSection() {
                     variant="ghost"
                     size="sm"
                     disabled={busy === server.id}
+                    aria-expanded={isExpanded}
+                    aria-label={`${isExpanded ? "Collapse" : "Expand"} ${server.name} details`}
+                    title={`${isExpanded ? "Collapse" : "Expand"} details`}
                     onClick={() =>
                       setExpanded({
                         ...expanded,
@@ -693,6 +721,7 @@ export function McpSection() {
                     }
                   >
                     <ChevronDownIcon
+                      aria-hidden="true"
                       className={`h-4 w-4 transition-transform ${isExpanded ? "rotate-180" : ""}`}
                     />
                   </Button>
@@ -740,26 +769,6 @@ export function McpSection() {
                           }}
                         >
                           Edit
-                        </Button>
-                      )}
-                      {server.trust === "untrusted" && (
-                        <Button
-                          size="sm"
-                          disabled={busy === server.id}
-                          onClick={() => void onSetTrust(server, true)}
-                        >
-                          <ShieldCheckIcon className="mr-1 inline h-3 w-3" />
-                          Trust & start
-                        </Button>
-                      )}
-                      {server.trust === "trusted" && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={busy === server.id}
-                          onClick={() => void onSetTrust(server, false)}
-                        >
-                          Revoke trust
                         </Button>
                       )}
                       {(() => {

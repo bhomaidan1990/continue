@@ -1,3 +1,4 @@
+import { waitFor } from "@testing-library/dom";
 import { act } from "@testing-library/react";
 import { ChatMessage } from "@continuedev/shared";
 import { serializeTool } from "@continuedev/shared/tools";
@@ -98,9 +99,17 @@ describe("Parallel Tool Calls - Basic", () => {
       PARALLEL_TOOL_CALL_RESPONSE,
     );
 
-    // Wait for streaming to complete
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 500));
+    // Wait until both tool calls land instead of sleeping a fixed
+    // 500ms: the sleep was both the flake source (too short on a loaded
+    // machine) and dead time on a fast one.
+    await waitFor(() => {
+      const assistant = store
+        .getState()
+        .session.history.find(
+          (item) =>
+            item.message.role === "assistant" && item.toolCallStates?.length,
+        );
+      expect(assistant?.toolCallStates).toHaveLength(2);
     });
 
     const state = store.getState();
@@ -119,5 +128,9 @@ describe("Parallel Tool Calls - Basic", () => {
     expect(assistantMessage!.toolCallStates).toHaveLength(2);
     expect(assistantMessage!.toolCallStates![0].toolCallId).toBe("tool-call-1");
     expect(assistantMessage!.toolCallStates![1].toolCallId).toBe("tool-call-2");
-  });
+    // 15s, matching EditToolScenarios: a full Chat render plus the
+    // lazy TipTap editor mount alone exceeds the 5s default on a
+    // loaded machine; the assertions themselves are condition-based
+    // (waitFor above), so this bounds setup, not correctness.
+  }, 15_000);
 });
