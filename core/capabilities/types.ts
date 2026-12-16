@@ -122,6 +122,7 @@ export interface CapabilityDescriptor {
    */
   lookupKey?: string;
   description?: string;
+  inputSchema?: Record<string, unknown>;
   tags?: string[];
   provenance: CapabilityProvenance;
   scope: CapabilityScope;

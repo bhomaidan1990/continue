@@ -24,22 +24,22 @@ import {
 import { CapabilityDescriptor, makeCapabilityId } from "./types";
 
 /**
- * Project loaded Skills into descriptors. The existing loader returns a
- * workspace-relative path for workspace skills and an absolute URI for
- * user/global skills, which determines the source. Load errors surface
+ * Project loaded Skills into descriptors. Load errors surface
  * as invalid descriptors with diagnostics instead of being dropped.
  */
 export async function discoverSkills(
   ide: IDE,
 ): Promise<CapabilityDescriptor[]> {
-  const { skills, errors } = await loadMarkdownSkills(ide);
-  const descriptors = skills.map((skill) => {
-    const isWorkspace = !skill.path.includes("://");
-    return skillCapability(skill, {
-      source: isWorkspace ? "workspace" : "user",
-      scope: isWorkspace ? { type: "workspace" } : { type: "global" },
-    });
+  const { skills, errors } = await loadMarkdownSkills(ide, {
+    includeContent: false,
   });
+  const descriptors = skills.map((skill) =>
+    skillCapability(skill, {
+      source: skill.scope ?? "unknown",
+      scope:
+        skill.scope === "user" ? { type: "global" } : { type: "workspace" },
+    }),
+  );
   errors.forEach((error, index) => {
     descriptors.push({
       id: makeCapabilityId("skill", "unknown", `load-error-${index}`),

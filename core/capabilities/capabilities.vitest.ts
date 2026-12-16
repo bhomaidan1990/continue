@@ -306,6 +306,26 @@ describe("collision and precedence", () => {
 });
 
 describe("invalidation", () => {
+  it.each(["invalidate", "replace"] as const)(
+    "%s removes only the winners before the mutation",
+    (operation) => {
+      const registry = new CapabilityRegistry();
+      registry.registerAll([
+        descriptor({ id: "winner", provenance: { source: "user" } }),
+        descriptor(),
+        descriptor({ id: "off", name: "other", status: "disabled" }),
+      ]);
+      const filter = { onlyEffective: true };
+      if (operation === "invalidate") registry.invalidate(filter);
+      else registry.replace(filter, []);
+
+      expect(registry.list().map((entry) => entry.descriptor.id)).toEqual([
+        "off",
+        "skill:workspace:review",
+      ]);
+    },
+  );
+
   it("invalidate drops only matching descriptors and notifies once", () => {
     const registry = new CapabilityRegistry();
     const listener = vi.fn();
@@ -402,6 +422,59 @@ describe("invalidation", () => {
 });
 
 describe("adapters project existing subsystem types", () => {
+  it("reports duplicate inline rules without exposing instructions", () => {
+    const registry = new CapabilityRegistry();
+    const first = ruleCapability({ source: "rules-block", rule: "first" });
+    const second = ruleCapability({ source: "rules-block", rule: "second" });
+    const [, duplicate] = registry.registerAll([first, second]);
+    expect(duplicate.collision?.diagnostic.code).toBe(
+      "capability.duplicate-name",
+    );
+    expect(duplicate.replaced).toBe(false);
+    expect(JSON.stringify(first)).not.toContain("first");
+    expect(registry.register(first).replaced).toBe(true);
+  });
+
+  it("isolates same-name directory rules across siblings and roots", () => {
+    const registry = new CapabilityRegistry();
+    const inline = { source: "rules-block" as const, rule: "instructions" };
+    const scoped = (workspaceRoot: string, path: string) =>
+      ruleCapability({
+        source: "agentFile",
+        sourceFile: `${workspaceRoot}/${path}/AGENTS.md`,
+        scopeDirectory: path,
+        scopeWorkspaceDirectory: workspaceRoot,
+        rule: "instructions",
+      });
+    registry.registerAll([
+      scoped("/one", "api"),
+      scoped("/one", "ui"),
+      scoped("/two", "api"),
+      ruleCapability(inline, { scope: { type: "directory", path: "/one" } }),
+      ruleCapability(inline, { scope: { type: "directory", path: "/two" } }),
+    ]);
+    expect(registry.list({ onlyEffective: true })).toHaveLength(5);
+    expect(registry.collisions()).toEqual([]);
+  });
+
+  it("keeps MCP server and function name boundaries in tool ids", () => {
+    const id = (serverId: string, originalFunctionName: string) =>
+      toolCapability(
+        {
+          type: "function",
+          function: { name: "search", description: "Search" },
+          displayTitle: "Search",
+          readonly: true,
+          group: "mcp",
+          originalFunctionName,
+        },
+        { serverId },
+      ).id;
+    expect(id("a/b", "c")).not.toBe(id("a", "b/c"));
+    expect(id("a/b", "c")).not.toBe(id("a%2Fb", "c"));
+    expect(id("srv", "search")).toBe("tool:mcp-server:srv%2Fsearch");
+  });
+
   it("skill / rule / recipe", () => {
     const skill = skillCapability(
       {
@@ -499,12 +572,19 @@ describe("adapters project existing subsystem types", () => {
   it("tool: builtin vs MCP attribution, model-facing name preserved", () => {
     const builtin = toolCapability({
       type: "function",
-      function: { name: "read_file", description: "Read" },
+      function: {
+        name: "read_file",
+        description: "Read",
+        parameters: { type: "object", required: ["path"] },
+      },
+      defaultToolPolicy: "disabled",
       displayTitle: "Read file",
       readonly: true,
       group: "Built-In",
     });
     expect(builtin.id).toBe("tool:builtin:read_file");
+    expect(builtin.inputSchema).toEqual({ type: "object", required: ["path"] });
+    expect(builtin.metadata?.defaultToolPolicy).toBe("disabled");
 
     const mcp = toolCapability(
       {
