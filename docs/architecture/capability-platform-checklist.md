@@ -28,7 +28,7 @@
 
 | Area                 | Status                                              | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | -------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| P0 overall           | IN PROGRESS                                         | P0.1 audit-only workstream merged via [#58](https://github.com/bhomaidan1990/continue/pull/58), merge commit `fff788e1c8804388a74f501305a40befb24dc91e`. Formatting, Core checks, and Dependency security audit all completed successfully on the reviewed head in run [49658731991](https://github.com/bhomaidan1990/continue/actions/runs/49658731991). The merge was performed before Core checks completed, per explicit project-owner instruction; the subsequent result was PASS. No runtime tests were run because the PR is documentation-only. P0.4 is the sole active stream under owner-directed claim 7751551051 on PR #61. P0.3/#60 was paused by repository-owner reassignment in comment 7751550303; its partial implementation is preserved and its latest CI runs were still in progress when checked. P0.2 and P0.5–P0.8 remain released/TODO or dependency-gated. |
+| P0 overall           | IN PROGRESS                                         | P0.1 audit-only workstream merged via [#58](https://github.com/bhomaidan1990/continue/pull/58), merge commit `fff788e1c8804388a74f501305a40befb24dc91e`. Formatting, Core checks, and Dependency security audit all completed successfully on the reviewed head in run [49658731991](https://github.com/bhomaidan1990/continue/actions/runs/49658731991). The merge was performed before Core checks completed, per explicit project-owner instruction; the subsequent result was PASS. No runtime tests were run because the PR is documentation-only. P0.5/#62 (Muse f69b5a57) and P0.6/#63 (ChatGPT implementation session, claim 7761169115) are active in parallel with separate ownership; P0.6 is limited to independent reconnaissance/test scaffolding until the #62 adapter contract is stable. P0.3/#60 was paused by repository-owner reassignment in comment 7751550303; its partial implementation is preserved and its latest CI runs were still in progress when checked. P0.2 and P0.5–P0.8 remain released/TODO or dependency-gated. |
 | P1 plugins           | NOT STARTED / deferred until P0 contracts stabilize | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | P2 A2A / marketplace | NOT STARTED / deferred                              | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
@@ -152,9 +152,9 @@
 
 ### P0.6 — MCP feature completeness and security regression coverage
 
-- [ ] **NOT STARTED** — Add protocol negotiation and accurate capability advertisement.
+- [ ] **IN PROGRESS** — Add protocol negotiation and accurate capability advertisement.
   - Acceptance: client advertises only features it actually supports.
-- [ ] **NOT STARTED** — Implement only the applicable, verified MCP primitives and transports in scoped changes.
+- [ ] **IN PROGRESS** — Implement only the applicable, verified MCP primitives and transports in scoped changes.
   - Acceptance: each implemented feature has protocol-level tests; unsupported features are not falsely advertised.
 - [ ] **NOT STARTED** — Preserve trust invalidation when server definitions/fingerprints change.
   - Acceptance: changed server configuration requires the intended renewed trust/approval.
@@ -167,11 +167,11 @@
 
 **Evidence / notes**
 
-- PR:
-- Commit:
-- Files:
-- Tests / CI:
-- Notes:
+- PR: [#63](https://github.com/bhomaidan1990/continue/pull/63) — claim [7761169115](https://github.com/bhomaidan1990/continue/pull/63#issuecomment-7761169115).
+- Commit: claim/recon stage; no implementation commit yet.
+- Files: initial scope limited to P0.6 handoff/test inventory; test paths to be confirmed after re-auditing #62.
+- Tests / CI: not run yet.
+- Notes: active in parallel with P0.5. Only independent reconnaissance and test scaffolding may proceed until #62 publishes a stable adapter contract; no adapter-owned files will be edited.
 
 ### P0.7 — Unified tool discovery and context integration
 
@@ -318,7 +318,6 @@ This board is the operational control for parallel work. The detailed acceptance
 | Workstream         |                                            Sole owner PR | Status                 | May start when                  |
 | ------------------ | -------------------------------------------------------: | ---------------------- | ------------------------------- |
 | P0.5 MCP adapter   | [#62](https://github.com/bhomaidan1990/continue/pull/62) | NOT STARTED (released) | Sequentially; partial 1b7db0ede |
-| P0.6 MCP features  | [#63](https://github.com/bhomaidan1990/continue/pull/63) | NOT STARTED (released) | After P0.5                      |
 | P0.7 Tools/context | [#64](https://github.com/bhomaidan1990/continue/pull/64) | NOT STARTED (released) | After P0.2/P0.5/P0.6            |
 | P0.8 Integration   | [#65](https://github.com/bhomaidan1990/continue/pull/65) | NOT STARTED (released) | After P0.3-P0.7                 |
 
@@ -326,6 +325,8 @@ This board is the operational control for parallel work. The detailed acceptance
 
 | Workstream | Sole owner PR | Active scope / files | Blockers / coordination |
 | ---------- | ------------: | -------------------- | ----------------------- |
+| P0.5 MCP adapter | [#62](https://github.com/bhomaidan1990/continue/pull/62) | Muse f69b5a57; adapter boundary and callers/tests per claim 7761000629 | P0.5 sole writer for adapter; coordinate stable contract for #63 |
+| P0.6 MCP features/security | [#63](https://github.com/bhomaidan1990/continue/pull/63) | ChatGPT session; independent protocol/security test inventory and scaffolding per claim 7761169115 | Parallel with #62; behavior changes wait for stable adapter contract |
 
 ### PAUSED — partial work preserved, no active owner
 
@@ -368,10 +369,12 @@ Dependency PRs/commits reviewed:
 
 ### Board update rule
 
-The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: P0.1 is DONE and merged in #58 as `fff788e1c8804388a74f501305a40befb24dc91e`. P0.4 is the sole ACTIVE stream under owner-directed claim 7751551051 on #61. P0.3/#60 is PAUSED with its partial implementation preserved at `ccda690041487a7e7ab950c34faa242bd3bf0f94`; CI was still running when paused. P0.2 is released/TODO pending review; P0.5-P0.8 remain released/TODO or dependency-gated.
+The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: P0.1 is DONE and merged in #58 as `fff788e1c8804388a74f501305a40befb24dc91e`. P0.4/#61 is DONE and merged; P0.5/#62 and P0.6/#63 are ACTIVE in parallel under claims 7761000629 and 7761169115, with #63 respecting the #62 adapter dependency gate. P0.3/#60 is PAUSED with its partial implementation preserved at `ccda690041487a7e7ab950c34faa242bd3bf0f94`; CI was still running when paused. P0.2 is released/TODO pending review; P0.5-P0.8 remain released/TODO or dependency-gated.
 
 | 2026-12-15 | P0.1 audit reviewed and merged; checklist reconciled to DONE. All three required jobs (Formatting, Core checks, Dependency security audit) passed in run 49658731991; Core checks completed after merge. | #58 merge `fff788e1c8804388a74f501305a40befb24dc91e` | ChatGPT master orchestrator |
 
 | 2026-12-15 | Reconciled ownership board after P0.1 merge: P0.3 resumed claim 7751016146 is sole active stream; verified all applicable #60 CI/package jobs green. No second stream started. | #60 head `44b5a15853827b4b3d63a88f594c44624bc01ed2`; #57 checklist | ChatGPT master orchestrator |
 
 | 2026-12-15 | Repository owner reassigned the single active stream from P0.3 to P0.4. Paused #60 without changing its branch; claimed #61 and moved only P0.4 to IN PROGRESS. | #60 comment 7751550303; #61 claim 7751551051; #57 checklist | ChatGPT primary orchestrator |
+
+| 2026-12-16 | Started P0.6 in parallel with active P0.5. Claim 7761169115; independent reconnaissance/test scaffolding only until #62 adapter contract stabilizes. | #63 claim 7761169115 | ChatGPT implementation session |
