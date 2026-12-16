@@ -65,10 +65,10 @@ function ThinkingBlockPeek({
     return (
       <div className="thread-message px-4">
         <div
-          className="rounded-xl border border-solid border-[#7c8cff33] bg-[#171326] px-4 py-3"
+          className="rounded-xl border border-solid border-[#7c8cff33] bg-[#f3eefe] px-4 py-3 dark:bg-[#171326]"
           data-testid="thinking-live-card"
         >
-          <div className="mb-1.5 flex items-center gap-2 text-[13px] text-[#c39bff]">
+          <div className="mb-1.5 flex items-center gap-2 text-[13px] text-[#7a4fd6] dark:text-[#c39bff]">
             <BrainIcon className="h-4 w-4 animate-pulse" />
             Thinking...
           </div>
@@ -77,7 +77,9 @@ function ThinkingBlockPeek({
             data-testid="thinking-live"
           >
             {content.slice(-1200)}
-            <span className="ml-0.5 animate-pulse text-[#c39bff]">▍</span>
+            <span className="ml-0.5 animate-pulse text-[#7a4fd6] dark:text-[#c39bff]">
+              ▍
+            </span>
           </div>
         </div>
       </div>
@@ -101,7 +103,7 @@ function ThinkingBlockPeek({
           >
             <BrainIcon
               data-testid="thinking-brain-icon"
-              className={`h-3.5 w-3.5 flex-shrink-0 text-[#c39bff] ${inProgress ? "animate-pulse" : ""}`}
+              className={`h-3.5 w-3.5 flex-shrink-0 text-[#7a4fd6] dark:text-[#c39bff] ${inProgress ? "animate-pulse" : ""}`}
             />
             {inProgress ? (
               <span>

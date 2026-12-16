@@ -148,7 +148,7 @@ export function ToolCallDiv({
     }
     return (
       <div
-        className="mx-4 divide-y divide-solid divide-vsc-input-border rounded-xl border border-solid border-vsc-input-border bg-[#10131a] px-4"
+        className="mx-4 divide-y divide-solid divide-vsc-input-border rounded-xl border border-solid border-vsc-input-border bg-[#f1f3f8] px-4 dark:bg-[#10131a]"
         data-testid="tool-call-group"
       >
         {visible.map((toolCallState) => (

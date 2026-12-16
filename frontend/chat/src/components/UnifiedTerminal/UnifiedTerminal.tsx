@@ -480,7 +480,7 @@ export function UnifiedTerminalCommand({
           )}
         </div>
         {hasOutput && (
-          <pre className="mt-2 max-h-[320px] overflow-auto whitespace-pre-wrap rounded-lg border border-solid border-vsc-input-border bg-[#0a0c10] p-3 font-mono text-xs leading-5">
+          <pre className="mt-2 max-h-[320px] overflow-auto whitespace-pre-wrap rounded-lg border border-solid border-vsc-input-border bg-[#f1f3f8] p-3 font-mono text-xs leading-5 dark:bg-[#0a0c10]">
             {logText.split("\n").map((line, index) => (
               <div
                 key={index}

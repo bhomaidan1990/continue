@@ -382,6 +382,27 @@ test("workbench variant denies node_modules reads and ~/.continue", () => {
   );
 });
 
+test("a read-only root added after creation is honored", () => {
+  const readOnlyRoots: string[] = [];
+  const growing = createWorkspaceFsPolicy({
+    workspaceRoot: ws,
+    readOnlyRoots,
+    onDeny: () => undefined,
+  });
+  const secret = path.join(outside, "secret.txt");
+  assert.throws(
+    () => growing.authorize(secret, "read"),
+    WorkspaceFsPolicyError,
+  );
+  readOnlyRoots.push(outside);
+  growing.authorize(secret, "read");
+  growing.authorize(outside, "list");
+  assert.throws(
+    () => growing.authorize(secret, "write"),
+    WorkspaceFsPolicyError,
+  );
+});
+
 test("hidden entry names for listings", () => {
   for (const hidden of [
     ".git",

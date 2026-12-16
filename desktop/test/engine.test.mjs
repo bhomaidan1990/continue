@@ -413,7 +413,7 @@ test(
     };
     const titles = await menu();
     assert.ok(titles.includes("skill: agents"));
-    assert.ok(titles.includes("skill: claude"));
+    assert.ok(!titles.includes("skill: claude"));
     const instruction = join(workspace, "src", "AGENTS.md");
     for (const name of ["Initial", "Updated"]) {
       writeFileSync(instruction, `---\nname: ${name}\n---\nRun the tests.`);
@@ -525,14 +525,17 @@ test(
       /calc\.py/,
     );
 
+    for (const dir of [".git", join("node_modules", "pkg")]) {
+      mkdirSync(join(workspace, dir), { recursive: true });
+      writeFileSync(join(workspace, dir, "ignored.py"), "");
+    }
     const [glob] = await client.request(
       "tools/call",
       toolCall("file_glob_search", { pattern: "*.py" }),
     );
-    assert.match(
-      glob.contextItems.map((c) => c.content).join("\n"),
-      /calc\.py/,
-    );
+    const globbed = glob.contextItems.map((c) => c.content).join("\n");
+    assert.match(globbed, /calc\.py/);
+    assert.doesNotMatch(globbed, /ignored\.py/);
 
     const [created] = await client.request(
       "tools/call",

@@ -37,20 +37,19 @@ export function SimpleToolCallUI({
     return contextItems.filter((item) => !item.hidden);
   }, [toolCallState]);
 
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<boolean>();
   const desktop = isDesktopShell();
   const error = getToolCallError(toolCallState);
 
-  const isToggleable =
-    shownContextItems.length > 1 ||
-    shownContextItems.some((item) => item.imageUrl);
+  const hasImages = shownContextItems.some((item) => item.imageUrl);
+  const isToggleable = shownContextItems.length > 1 || hasImages;
   const isSingleItem = shownContextItems.length === 1;
-  const shouldShowContent = isToggleable ? open : false;
+  const shouldShowContent = isToggleable ? (open ?? hasImages) : false;
   const isClickable = isToggleable || isSingleItem;
 
   function handleClick() {
     if (isToggleable) {
-      setOpen((prev) => !prev);
+      setOpen(!shouldShowContent);
     } else if (isSingleItem) {
       openContextItem(shownContextItems[0], ideMessenger);
     }

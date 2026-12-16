@@ -133,6 +133,7 @@ export interface Desktop {
   forgetRecent(path: string): Promise<void>;
   ollamaStatus(url?: string): Promise<{ url: string; models: string[] | null }>;
   settings(): Promise<SettingsInfo>;
+  toggleTheme(): Promise<void>;
   setOllama(url: string): Promise<void>;
   saveProvider(
     provider: unknown,

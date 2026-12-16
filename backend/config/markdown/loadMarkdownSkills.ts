@@ -22,7 +22,7 @@ import {
  *   workspace: .continue/skills, .agents/skills, .claude/skills
  *              (per location, workspace roots in IDE order)
  *   user:      ~/.continue/skills (CONTINUE_GLOBAL_DIR aware),
- *              ~/.agents/skills, ~/.claude/skills
+ *              ~/.agents/skills
  * A skill is a directory containing SKILL.md. Grouping directories between
  * the skills root and the skill directory are tolerated (existing Continue
  * behavior); a SKILL.md nested inside another skill is a supporting
@@ -77,12 +77,10 @@ export function getSkillDiscoveryDirs(
     }
   }
   dirs.push({ uri: continueGlobalSkillsDirUri, scope: "user" });
-  for (const dotDir of [".agents", ".claude"]) {
-    dirs.push({
-      uri: joinPathsToUri(homeDirUri, dotDir, SKILLS_DIR),
-      scope: "user",
-    });
-  }
+  dirs.push({
+    uri: joinPathsToUri(homeDirUri, ".agents", SKILLS_DIR),
+    scope: "user",
+  });
   // Dedupe identical locations (e.g. home dir also a workspace root, or a
   // CONTINUE_GLOBAL_DIR pointing at a workspace .continue directory).
   const seen = new Set<string>();

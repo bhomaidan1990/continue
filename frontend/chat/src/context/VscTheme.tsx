@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { useWebviewListener } from "../hooks/useWebviewListener";
 import { parseHexColor } from "../styles/utils";
 
@@ -168,6 +168,13 @@ export const VscThemeProvider = ({
   const [theme, setTheme] = useState<Record<string, string>>(
     initialVscThemeContext.theme,
   );
+
+  useEffect(() => {
+    const scheme = window.matchMedia("(prefers-color-scheme: light)");
+    const update = () => setTheme(constructTheme(window.fullColorTheme || {}));
+    scheme.addEventListener("change", update);
+    return () => scheme.removeEventListener("change", update);
+  }, []);
 
   useWebviewListener("setTheme", async (data) => {
     window.fullColorTheme = data.theme;

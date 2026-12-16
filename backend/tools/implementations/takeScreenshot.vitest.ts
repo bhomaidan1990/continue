@@ -16,19 +16,33 @@ const visionModel = {
 };
 
 describe("takeScreenshotImpl", () => {
-  it("returns the capture as an image context item", async () => {
-    const capture = vi.fn().mockResolvedValue({
-      dataUrl: "data:image/jpeg;base64,AAA",
-      width: 1568,
-      height: 882,
-    });
+  it("returns one image context item per screen", async () => {
+    const capture = vi.fn().mockResolvedValue([
+      {
+        label: "Screen 1 (primary)",
+        dataUrl: "data:image/jpeg;base64,AAA",
+        width: 1568,
+        height: 882,
+      },
+      {
+        label: "Screen 2",
+        dataUrl: "data:image/jpeg;base64,BBB",
+        width: 882,
+        height: 1568,
+      },
+    ]);
     const items = await takeScreenshotImpl({}, extras(visionModel, capture));
     expect(capture).toHaveBeenCalledOnce();
     expect(items).toEqual([
       expect.objectContaining({
-        name: "Screenshot",
+        name: "Screenshot: Screen 1 (primary)",
         description: "1568x882",
         imageUrl: "data:image/jpeg;base64,AAA",
+      }),
+      expect.objectContaining({
+        name: "Screenshot: Screen 2",
+        description: "882x1568",
+        imageUrl: "data:image/jpeg;base64,BBB",
       }),
     ]);
   });
@@ -57,7 +71,7 @@ describe("takeScreenshotImpl", () => {
     await expect(
       takeScreenshotImpl(
         {},
-        extras(visionModel, async () => null),
+        extras(visionModel, async () => []),
       ),
     ).rejects.toThrow("could not be captured");
   });

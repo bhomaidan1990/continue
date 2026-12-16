@@ -26,6 +26,7 @@ import {
   desktopCapturer,
   dialog,
   ipcMain,
+  nativeTheme,
   safeStorage,
   screen,
   shell,
@@ -68,7 +69,7 @@ import {
   canonicalWorkspacePath,
   type EngineMessage,
 } from "./engineManager";
-import { guiTheme, palette } from "./theme";
+import { guiTheme, palettes } from "./theme";
 import {
   ShellRunManager,
   type ShellRunHandle,
@@ -87,6 +88,7 @@ interface Settings {
   ollamaUrl: string;
   recent: string[];
   providers: Provider[];
+  theme?: "dark" | "light";
   /** Set when config.yaml was hand-edited in Settings > Edit as YAML:
    *  managed regeneration must never overwrite those edits. */
   configHandEdited?: boolean;
@@ -432,24 +434,32 @@ function sendGui(project: Project, msg: Message) {
   }
 }
 
-async function capturePrimaryScreen(maxWidth: number) {
-  const display = screen.getPrimaryDisplay();
-  const scale = Math.min(1, maxWidth / display.size.width);
+async function captureScreens(maxSide: number) {
+  const displays = screen.getAllDisplays();
+  const primaryId = String(screen.getPrimaryDisplay().id);
+  const side = Math.min(
+    maxSide,
+    Math.max(...displays.map((d) => Math.max(d.size.width, d.size.height))),
+  );
   const sources = await desktopCapturer.getSources({
     types: ["screen"],
-    thumbnailSize: {
-      width: Math.round(display.size.width * scale),
-      height: Math.round(display.size.height * scale),
-    },
+    thumbnailSize: { width: side, height: side },
   });
-  const source =
-    sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
-  if (!source || source.thumbnail.isEmpty()) {
-    return null;
-  }
-  const { width, height } = source.thumbnail.getSize();
-  const jpeg = source.thumbnail.toJPEG(80).toString("base64");
-  return { dataUrl: `data:image/jpeg;base64,${jpeg}`, width, height };
+  return sources
+    .filter((source) => !source.thumbnail.isEmpty())
+    .map((source) => {
+      const { width, height } = source.thumbnail.getSize();
+      const jpeg = source.thumbnail.toJPEG(80).toString("base64");
+      return {
+        label:
+          source.display_id === primaryId
+            ? `${source.name} (primary)`
+            : source.name,
+        dataUrl: `data:image/jpeg;base64,${jpeg}`,
+        width,
+        height,
+      };
+    });
 }
 
 function handleEngineMessage(
@@ -459,12 +469,12 @@ function handleEngineMessage(
 ) {
   if (msg.messageType === "captureScreenshot") {
     const generation = project.manager.engineGeneration;
-    void capturePrimaryScreen(
+    void captureScreens(
       Number(process.env.CONTINUE_SCREENSHOT_MAX_WIDTH) || 1568,
     )
       .catch((error: Error) => {
         console.error(`Screen capture failed: ${error.message}`);
-        return null;
+        return [];
       })
       .then((data) => {
         if (project.manager.engineGeneration === generation) {
@@ -607,7 +617,12 @@ function hostHandlers(
   };
 }
 
+function currentPalette() {
+  return palettes[nativeTheme.shouldUseDarkColors ? "dark" : "light"];
+}
+
 function createWindow() {
+  const palette = currentPalette();
   const window = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -674,7 +689,7 @@ function createWindow() {
         sandbox: true,
       },
     });
-    view.setBackgroundColor(palette.background);
+    view.setBackgroundColor(currentPalette().background);
     view.setVisible(false);
     window.contentView.addChildView(view);
     let project: Project;
@@ -1103,6 +1118,22 @@ function createWindow() {
     models: await ollamaModels(url ?? settings.ollamaUrl),
   }));
 
+  ipcMain.handle("theme:toggle", () => {
+    settings.theme = nativeTheme.shouldUseDarkColors ? "light" : "dark";
+    saveSettings();
+    nativeTheme.themeSource = settings.theme;
+    const palette = currentPalette();
+    window.setBackgroundColor(palette.background);
+    if (process.platform !== "darwin") {
+      window.setTitleBarOverlay({
+        color: palette.chrome,
+        symbolColor: palette.menuText,
+      });
+    }
+    for (const project of projects) {
+      project.view.setBackgroundColor(palette.background);
+    }
+  });
   ipcMain.handle("settings:get", () => ({
     ollamaUrl: settings.ollamaUrl,
     managesConfig: managesConfig(),
@@ -1478,7 +1509,7 @@ function showLogsWindow() {
     height: 640,
     title: "Continue Desktop Logs",
     autoHideMenuBar: true,
-    backgroundColor: palette.background,
+    backgroundColor: currentPalette().background,
     webPreferences: { sandbox: true, contextIsolation: true },
   });
   let lastText = "";
@@ -1495,7 +1526,7 @@ function showLogsWindow() {
       .replace(/>/g, "&gt;");
     const html =
       `<!doctype html><meta charset="utf-8"><title>Continue Desktop Logs</title>` +
-      `<body style="margin:0;background:${palette.background};color:${palette.text};` +
+      `<body style="margin:0;background:${currentPalette().background};color:${currentPalette().text};` +
       `font:12px/1.5 ui-monospace,monospace"><pre style="margin:0;padding:12px;` +
       `white-space:pre-wrap;word-break:break-word">${escaped}</pre></body>`;
     // Preserve the reader's scroll position unless they are at the end.
@@ -1534,6 +1565,7 @@ async function main() {
   teeOutputToLogFile();
   await app.whenReady();
   settings = loadSettings();
+  nativeTheme.themeSource = settings.theme ?? "dark";
   secretStore = new SecretStore(
     join(app.getPath("userData"), "secrets.json"),
     safeStorage,

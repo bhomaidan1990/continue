@@ -78,8 +78,8 @@ through Playwright/CDP, against the local Ollama model:
 - **Vision** — screen capture requires approval under Ask First; after
   Allow once the image reached the model and was read correctly. Use
   file context for precise paths.
-- **Web search / URL fetch** — `search_web` (Bing RSS, destination
-  disclosed, bounded time/results) and URL retrieval returned usable
+- **Web search / URL fetch** — `search_web` (Exa's keyless hosted
+  search at mcp.exa.ai, rate-limited without a key) and URL retrieval returned usable
   content; denying a search cancels it. These are not offline features.
 - **Indexing and reranking** — cold-profile indexing with Nomic
   embeddings, codebase retrieval, and a real cross-encoder reranker

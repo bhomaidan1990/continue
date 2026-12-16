@@ -212,7 +212,7 @@ export const DEFAULT_IGNORES = [
   ...DEFAULT_IGNORE_DIRS,
 ];
 
-export const defaultIgnoresGlob = `!{${DEFAULT_IGNORES.join(",")}}`;
+export const defaultIgnoresGlob = `!{${DEFAULT_IGNORES.map((pattern) => pattern.replace(/\/$/, "")).join(",")}}`;
 
 // Create ignore instances
 export const defaultSecurityIgnoreFile = ignore().add(

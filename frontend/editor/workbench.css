@@ -177,6 +177,76 @@ code {
   --tone: #81b9ff;
 }
 
+.theme-toggle .moon {
+  display: none;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f6f7fb;
+    --surface: #ffffff;
+    --raised: #eef0f6;
+    --border: #d9dde7;
+    --border-soft: #e6e9f0;
+    --text: #1b1f2a;
+    --muted: #4f586b;
+    --faint: #687187;
+    --accent: #5b6cf0;
+    --accent-soft: #5b6cf01f;
+    --violet: linear-gradient(115deg, #5f78ff, #8a5cf0);
+    --success: #1f9d63;
+    --warning: #b7791f;
+    --error: #d64545;
+    --shadow: 0 24px 60px -20px #1b1f2a40, 0 0 0 1px #0000000a inset;
+    --chrome: #eceef4;
+    --card: #fbfbfd;
+    --border-strong: #c3c9d6;
+    --text-soft: #2f3646;
+    --menu-text: #4a5163;
+    --link: #4a5ae0;
+    --link-hover: #3646c8;
+    --accent-deep: #7c8cff;
+    --selected: #e3e7f7;
+    --selected-strong: #d9defa;
+    --badge-cloud-bg: #e4e8ff;
+    --badge-ssh-bg: #fbefd9;
+    --badge-local-bg: #dcf3e8;
+    --on-accent: #ffffff;
+    --knob: #ffffff;
+    --scrim: #1b1f2a;
+  }
+  #workspace-nav [data-command="toggle-explorer"] {
+    --tone: #b7791f;
+  }
+  #workspace-nav [data-command="history"] {
+    --tone: #2b7bd6;
+  }
+  #workspace-nav [data-config-tab="recipes"] {
+    --tone: #8f4fd6;
+  }
+  #workspace-nav [data-config-tab="schedules"] {
+    --tone: #d6467a;
+  }
+  #workspace-nav [data-config-tab="tools"] {
+    --tone: #0f8fa8;
+  }
+  #workspace-nav [data-command="toggle-terminal"] {
+    --tone: #1f9d63;
+  }
+  #workspace-nav [data-config-tab="permissions"] {
+    --tone: #d0603a;
+  }
+  #workspace-nav [data-command="toggle-editor"] {
+    --tone: #3a74d0;
+  }
+  .theme-toggle .sun {
+    display: none;
+  }
+  .theme-toggle .moon {
+    display: block;
+  }
+}
+
 @media (max-height: 690px) {
   #workspace-nav button {
     padding: 6px 0;

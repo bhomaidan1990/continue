@@ -33,7 +33,9 @@ function ConfigPage() {
           <button type="button" onClick={() => navigate("/")}>
             {allTabs.find((tab) => tab.id === "back")?.icon} Back to task
           </button>
-          <span className="ml-auto flex text-[#8adfff]">{section?.icon}</span>
+          <span className="ml-auto flex text-[#1d7fb0] dark:text-[#8adfff]">
+            {section?.icon}
+          </span>
           <select
             aria-label="Workspace feature"
             className="min-w-0 rounded-lg border border-solid border-vsc-input-border bg-vsc-background p-2 text-sm text-foreground"

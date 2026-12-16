@@ -158,7 +158,7 @@ export default function ContextXrayDialog() {
           </span>
           <input
             type="number"
-            className="w-16 rounded bg-vsc-input-background px-1 py-0.5 text-right"
+            className="w-16 rounded border border-solid border-vsc-input-border bg-vsc-input-background px-1 py-0.5 text-right text-foreground disabled:opacity-50"
             min={MIN_AUTO_COMPACT_THRESHOLD_PERCENT}
             max={MAX_AUTO_COMPACT_THRESHOLD_PERCENT}
             data-testid="context-xray-threshold"
@@ -185,7 +185,7 @@ export default function ContextXrayDialog() {
           <button
             type="button"
             data-testid="context-xray-compact-now"
-            className="cursor-pointer bg-transparent p-0 underline hover:text-link disabled:cursor-not-allowed disabled:opacity-50"
+            className="cursor-pointer border-none bg-transparent p-0 text-foreground underline hover:text-link disabled:cursor-not-allowed disabled:opacity-50"
             disabled={isCompacting}
             onClick={() => {
               dispatch(setShowDialog(false));
@@ -197,7 +197,7 @@ export default function ContextXrayDialog() {
           <button
             type="button"
             data-testid="context-xray-new-session"
-            className="cursor-pointer bg-transparent p-0 underline hover:text-link"
+            className="cursor-pointer border-none bg-transparent p-0 text-foreground underline hover:text-link"
             onClick={() => {
               dispatch(setShowDialog(false));
               void dispatch(
