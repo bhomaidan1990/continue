@@ -1,3 +1,4 @@
+import type { Desktop } from "@continuedev/shared/editor";
 import { contextBridge, ipcRenderer } from "electron";
 
 const on = (channel: string) => (handler: (value: any) => void) =>
@@ -9,13 +10,12 @@ contextBridge.exposeInMainWorld("desktop", {
   read: (path: string) => ipcRenderer.invoke("fs:read", path),
   write: (path: string, content: string) =>
     ipcRenderer.invoke("fs:write", path, content),
-  layout: (rect: { x: number; y: number; width: number; height: number }) =>
-    ipcRenderer.send("layout", rect),
+  layout: (rect) => ipcRenderer.send("layout", rect),
   setChatVisible: (visible: boolean) =>
     ipcRenderer.send("chat:visible", visible),
   sendToChat: (messageType: string, data: unknown) =>
     ipcRenderer.send("gui:send", messageType, data),
-  settleDiff: (accept: boolean, settle: unknown) =>
+  settleDiff: (accept, settle) =>
     ipcRenderer.send("diff:settle", accept, settle),
   projects: () => ipcRenderer.invoke("projects:state"),
   activate: (id: string | null) => ipcRenderer.invoke("projects:activate", id),
@@ -57,4 +57,4 @@ contextBridge.exposeInMainWorld("desktop", {
   platform: process.platform,
   popupMenu: (label: string, x: number, y: number) =>
     ipcRenderer.send("menu:popup", label, x, y),
-});
+} satisfies Desktop);

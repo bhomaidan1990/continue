@@ -1,135 +1,19 @@
+import type {
+  ApplyState,
+  ChatModel,
+  ChatModels,
+  Desktop,
+  ModelState,
+  PlaintextSecretInfo,
+  ProjectState,
+  ProviderInfo,
+  ShellOutcome,
+} from "@continuedev/shared/editor";
 import * as monaco from "monaco-editor";
 
 import "./workbench.css";
 import { folderIcon } from "./icons";
 import { parseArgvInput, parseRecipeParams } from "./shellPanelInput";
-
-interface Entry {
-  name: string;
-  isDir: boolean;
-}
-
-interface ApplyState {
-  streamId: string;
-  status: string;
-  filepath?: string;
-  fileContent?: string;
-  originalFileContent?: string;
-  /** Durable edit transaction identity (PR-2.1). */
-  txId?: string;
-  workspaceId?: string;
-  engineGeneration?: number;
-  kind?: "create" | "modify";
-  txOutcome?: string;
-}
-
-interface ProjectInfo {
-  id: string;
-  path: string;
-  name: string;
-}
-
-interface ProjectState {
-  activeId: string | null;
-  projects: ProjectInfo[];
-}
-
-interface ProviderInfo {
-  id: string;
-  provider: string;
-  title: string;
-  models: string[];
-  apiBase?: string;
-  hasKey: boolean;
-}
-
-interface PlaintextSecretInfo {
-  id: string;
-  source: string;
-  label: string;
-  secretName: string;
-  secretRef: string;
-  hasKey: boolean;
-  replacesExisting: boolean;
-}
-
-interface SettingsInfo {
-  ollamaUrl: string;
-  managesConfig: boolean;
-  configPath: string;
-  canStoreKeys: boolean;
-  providers: ProviderInfo[];
-}
-
-interface Desktop {
-  info(): Promise<{ path: string; name: string; branch: string }>;
-  list(dir: string): Promise<Entry[]>;
-  read(path: string): Promise<string>;
-  write(path: string, content: string): Promise<void>;
-  layout(rect: { x: number; y: number; width: number; height: number }): void;
-  setChatVisible(visible: boolean): void;
-  sendToChat(messageType: string, data: unknown): void;
-  settleDiff(
-    accept: boolean,
-    settle: {
-      streamId?: string;
-      txId?: string;
-      workspaceId?: string;
-      engineGeneration?: number;
-    },
-  ): void;
-  projects(): Promise<ProjectState>;
-  activate(id: string | null): Promise<void>;
-  closeProject(id: string): Promise<void>;
-  openFolder(): Promise<void>;
-  openRecent(path: string): Promise<void>;
-  recent(): Promise<{ path: string; name: string; exists: boolean }[]>;
-  forgetRecent(path: string): Promise<void>;
-  ollamaStatus(url?: string): Promise<{ url: string; models: string[] | null }>;
-  settings(): Promise<SettingsInfo>;
-  setOllama(url: string): Promise<void>;
-  saveProvider(
-    provider: unknown,
-  ): Promise<{ hasKey: boolean; persisted: boolean; warning?: string }>;
-  removeProvider(id: string): Promise<{ removed: boolean; hasKey: boolean }>;
-  testProvider(id: string): Promise<{ ok: boolean; detail: string }>;
-  showLogs(): Promise<void>;
-  openConfig(): Promise<void>;
-  listPlaintextSecrets(): Promise<PlaintextSecretInfo[]>;
-  migratePlaintextSecret(
-    id: string,
-  ): Promise<{ migrated: string; remaining: PlaintextSecretInfo[] }>;
-  shellRunArgv(request: unknown): Promise<ShellOutcome>;
-  shellRunRawShell(request: unknown): Promise<ShellOutcome>;
-  shellLaunchRecipe(request: unknown): Promise<ShellOutcome>;
-  shellCancel(runId: string): Promise<boolean>;
-  onShellStarted(
-    handler: (started: { runId: string; kind: string }) => void,
-  ): void;
-  onProjects(handler: (state: ProjectState) => void): void;
-  onCommand(handler: (command: string) => void): void;
-  onOpenFile(handler: (path: string) => void): void;
-  onApplyState(handler: (state: ApplyState) => void): void;
-  onModelState(handler: (state: ModelState) => void): void;
-  readConfig(): Promise<{ path: string; text: string }>;
-  writeConfig(text: string): Promise<{ ok: boolean; error?: string }>;
-  platform: string;
-  popupMenu(label: string, x: number, y: number): void;
-}
-
-interface ShellOutcome {
-  runId?: string;
-  kind: string;
-  exitCode?: number | null;
-  signal?: string | null;
-  stdout?: string;
-  stderr?: string;
-  truncated?: { stdout: boolean; stderr: boolean };
-  durationMs?: number;
-  killReason?: "timeout" | "cancelled";
-  error?: string;
-  errorCode?: string;
-}
 
 interface Tab {
   path: string;
@@ -525,18 +409,6 @@ const modelPlaceholders: Record<string, string> = {
 const tree = byId("tree");
 const overlays = ["settings", "palette"].map((id) => byId(id));
 
-interface ChatModels {
-  models: { title: string; provider: string; apiBase?: string }[];
-  selected: string | null;
-}
-
-interface ModelState {
-  roles: Record<string, ChatModels>;
-  autoCompact: { enabled: boolean; thresholdPercent: number };
-  profiles: { id: string; title: string }[];
-  selectedProfileId: string | null;
-}
-
 let modelState: ModelState | undefined;
 
 function renderSettingsState() {
@@ -560,11 +432,7 @@ function renderSettingsState() {
   )) {
     const role = modelState.roles[select.dataset.role!];
     const canOff = ["autocomplete", "embed"].includes(select.dataset.role!);
-    const qualify = (m: {
-      title: string;
-      provider: string;
-      apiBase?: string;
-    }) => {
+    const qualify = (m: ChatModel) => {
       const { kind } = modelLocation(m.provider, m.apiBase, "");
       const where =
         m.provider === "transformers.js"
