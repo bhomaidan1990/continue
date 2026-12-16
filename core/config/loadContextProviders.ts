@@ -4,6 +4,7 @@ import {
 } from "./yaml-schema";
 import { IContextProvider, IdeType } from "..";
 import { contextProviderClassFromName } from "../context/providers";
+import CapabilityContextProvider from "../context/providers/CapabilityContextProvider";
 import CodebaseContextProvider from "../context/providers/CodebaseContextProvider";
 import CurrentFileContextProvider from "../context/providers/CurrentFileContextProvider";
 import DiffContextProvider from "../context/providers/DiffContextProvider";
@@ -73,6 +74,8 @@ export function loadConfigContextProviders(
     new FileContextProvider({}),
     // Retrieve relevant snippets from the opened workspace for every chat turn.
     new CodebaseContextProvider({}),
+    // Capability metadata is opt-in via @capabilities; no tools are invoked.
+    new CapabilityContextProvider({}),
     new CurrentFileContextProvider({}),
     new DiffContextProvider({}),
     new TerminalContextProvider({}),
