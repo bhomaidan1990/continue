@@ -190,11 +190,11 @@
 
 **Evidence / notes**
 
-- PR:
-- Commit:
-- Files:
-- Tests / CI:
-- Notes:
+- PR: [#64](https://github.com/bhomaidan1990/continue/pull/64) — active claim [7761420240](https://github.com/bhomaidan1990/continue/pull/64#issuecomment-7761420240).
+- Commit: none yet; claim and scoped plan only.
+- Files: planned isolated P0.7 context projection/provider files; no implementation changes yet.
+- Tests / CI: none run; implementation has not started.
+- Notes: P0.7 re-claimed by ChatGPT implementation session on 2026-12-16. Consumes #59 metadata contract; MCP-specific integration remains gated on stable #62/#63 interfaces. Discovery remains separate from execution and authorization.
 
 ### P0.8 — End-to-end compatibility, documentation, and regression testing
 
@@ -295,7 +295,7 @@ Do not start until P0 contracts are stable and there is a concrete product need.
 | P0.3 Agent Skills                  | [#60](https://github.com/bhomaidan1990/continue/pull/60) | DONE               | Merged f60c7ffdd; CI all PASS                                                                                                                              |
 | P0.5 MCP adapter                   | [#62](https://github.com/bhomaidan1990/continue/pull/62) | IN PROGRESS        | Claimed 7761000629 (Muse f69b5a57, sole stream, owner-approved 2026-12-16); rebasing partial 1b7db0ede onto devel                                                                                                           |
 | P0.6 MCP features/security         | [#63](https://github.com/bhomaidan1990/continue/pull/63) | IN PROGRESS        | ChatGPT session; claim 7761169115; trust/redaction tests + bounded pagination helper; adapter wiring coordinated with #62                                                                                                                            |
-| P0.7 Tools/context                 | [#64](https://github.com/bhomaidan1990/continue/pull/64) | NOT STARTED        | Released 7750030627; recon only                                                                                                                            |
+| P0.7 Tools/context                 | [#64](https://github.com/bhomaidan1990/continue/pull/64) | IN PROGRESS        | ChatGPT implementation session; claim 7761420240; isolated context integration; MCP work gated on #62/#63                                                                                                                            |
 | P0.8 Integration/release gates     | [#65](https://github.com/bhomaidan1990/continue/pull/65) | NOT STARTED        | Released 7750031678; strategy only                                                                                                                         |
 
 ### Multi-agent checklist rules
@@ -318,7 +318,7 @@ This board is the operational control for parallel work. The detailed acceptance
 | Workstream         |                                            Sole owner PR | Status                 | May start when                  |
 | ------------------ | -------------------------------------------------------: | ---------------------- | ------------------------------- |
 | P0.5 MCP adapter   | [#62](https://github.com/bhomaidan1990/continue/pull/62) | NOT STARTED (released) | Sequentially; partial 1b7db0ede |
-| P0.7 Tools/context | [#64](https://github.com/bhomaidan1990/continue/pull/64) | NOT STARTED (released) | After P0.2/P0.5/P0.6            |
+
 | P0.8 Integration   | [#65](https://github.com/bhomaidan1990/continue/pull/65) | NOT STARTED (released) | After P0.3-P0.7                 |
 
 ### IN PROGRESS
@@ -327,6 +327,7 @@ This board is the operational control for parallel work. The detailed acceptance
 | ---------- | ------------: | -------------------- | ----------------------- |
 | P0.5 MCP adapter | [#62](https://github.com/bhomaidan1990/continue/pull/62) | Muse f69b5a57; adapter boundary and callers/tests per claim 7761000629 | P0.5 sole writer for adapter; coordinate stable contract for #63 |
 | P0.6 MCP features/security | [#63](https://github.com/bhomaidan1990/continue/pull/63) | ChatGPT session; trust/redaction regressions and SDK-independent pagination helper/tests (commits `d64853c`, `eee633f`, `41d8809`) | Parallel with #62; helper awaits P0.5 adapter wiring; no shared files edited |
+| P0.7 Tools/context | [#64](https://github.com/bhomaidan1990/continue/pull/64) | ChatGPT session; claim 7761420240; planned isolated context projection/provider and tests | Consume #59 as-is; MCP-specific integration waits for stable #62/#63 interfaces |
 
 ### PAUSED — partial work preserved, no active owner
 
@@ -369,7 +370,7 @@ Dependency PRs/commits reviewed:
 
 ### Board update rule
 
-The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: P0.1 is DONE and merged in #58 as `fff788e1c8804388a74f501305a40befb24dc91e`. P0.4/#61 is DONE and merged; P0.5/#62 and P0.6/#63 are ACTIVE in parallel under claims 7761000629 and 7761169115, with #63 respecting the #62 adapter dependency gate. P0.3/#60 is PAUSED with its partial implementation preserved at `ccda690041487a7e7ab950c34faa242bd3bf0f94`; CI was still running when paused. P0.2 is released/TODO pending review; P0.5-P0.8 remain released/TODO or dependency-gated.
+The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: P0.1/#58, P0.2/#59, P0.3/#60, and P0.4/#61 are DONE and merged. P0.5/#62, P0.6/#63, and P0.7/#64 are ACTIVE in parallel under claims 7761000629, 7761169115, and 7761420240 respectively. P0.6 respects the #62 adapter dependency gate; P0.7 consumes #59's metadata contract and defers MCP-specific integration until #62/#63 interfaces stabilize. P0.8/#65 remains TODO.
 
 | 2026-12-15 | P0.1 audit reviewed and merged; checklist reconciled to DONE. All three required jobs (Formatting, Core checks, Dependency security audit) passed in run 49658731991; Core checks completed after merge. | #58 merge `fff788e1c8804388a74f501305a40befb24dc91e` | ChatGPT master orchestrator |
 
@@ -378,3 +379,5 @@ The primary orchestrator updates this board and the detailed checkboxes together
 | 2026-12-15 | Repository owner reassigned the single active stream from P0.3 to P0.4. Paused #60 without changing its branch; claimed #61 and moved only P0.4 to IN PROGRESS. | #60 comment 7751550303; #61 claim 7751551051; #57 checklist | ChatGPT primary orchestrator |
 
 | 2026-12-16 | Started P0.6 in parallel with active P0.5. Claim 7761169115; independent reconnaissance/test scaffolding only until #62 adapter contract stabilizes. | #63 claim 7761169115 | ChatGPT implementation session |
+
+| 2026-12-16 | Re-claimed P0.7 in parallel with P0.5/P0.6; implementation plan limits changes to isolated context integration and tests, consuming #59 and deferring MCP-specific work until #62/#63 stabilize. | #64 claim 7761420240 | ChatGPT implementation session |
