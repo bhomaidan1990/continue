@@ -176,7 +176,7 @@
 ### P0.7 — Unified tool discovery and context integration
 
 - [x] **DONE** — Integrate built-in/config-dependent and connected MCP tool/server/resource snapshot metadata through P0.2/P0.5 public surfaces.
-  - Acceptance: stable identities and consistent metadata for connected tools/servers/resources; complete paginated resource discovery remains dependent on P0.6 (#63).
+  - Acceptance: stable identities and consistent metadata for connected tools/servers/resources; complete paginated resource/resource-template snapshots now flow through the merged P0.6 (#63) provider API.
 - [x] **DONE** — Separate discovery from invocation.
   - Acceptance: discovery does not invoke tools, preprocessors, policy hooks, read resource contents, or bypass authorization.
 - [x] **DONE** — Preserve existing tool names and authorization/execution path.
@@ -191,12 +191,12 @@
 **Evidence / notes**
 
 - PR: [#64](https://github.com/bhomaidan1990/continue/pull/64) — draft; active claim [7761420240](https://github.com/bhomaidan1990/continue/pull/64#issuecomment-7761420240).
-- Branch: `agents/p0-07-tools-context`; single squashed implementation commit: `720194b1d88cd378abe79e3d4abdf06142f5ae5d` (parent `136f14f6043222ce8e26416b0a4bc536f97e947c`).
+- Branch: `agents/p0-07-tools-context`; single squashed implementation commit: `a6cf5e4140338274b73f76fa7e88234b958d2852` (parent `a1aba3ecea8335e734b41b5464317d56e57207f0`; rebased onto current `devel`).
 - Files: `core/context/capabilityContext.ts`, `core/context/capabilityContext.vitest.ts`, `core/context/providers/CapabilityContextProvider.ts`, `core/context/providers/CapabilityContextProvider.vitest.ts`, `core/context/providers/index.ts`, `core/config/loadContextProviders.ts`, `core/config/loadContextProviders.vitest.ts`, and `.github/workflows/pr-checks.yaml`.
 - Tests: focused Vitest coverage for P0.2 discovery integration, Skills/rules/Recipe/context-provider aggregation, built-in/custom/MCP tools, connected/disconnected MCP server/resource filtering, stable MCP identity, no resource reads/tool invocation, deterministic ordering, provenance/credential redaction, tokenizer budgets, default provider registration, and re-discovery.
 - Local tests: not run; this session has no local repository checkout/runtime. Do not claim local validation.
-- CI: run [49737999419](https://github.com/bhomaidan1990/continue/actions/runs/49737999419) is running on the single squashed commit. Dependency security audit passed; formatting and Core checks are still in progress. Desktop packaging is also running separately. Update this after final results.
-- Dependencies: P0.2 (#59) merged; P0.5 (#62) merged and publishes `McpServerAdapter` / `mcpTransportKind`; P0.6 (#63) remains open/draft. Current connected MCP snapshots are integrated through the stable P0.5/P0.2 surface. The adapter exposes first-page snapshots only; complete pagination-aware resource/resource-template discovery and additional trust regression coverage remain dependent on #63. No P0.5/P0.6-owned files were changed.
+- CI: final-head runs [49739339699](https://github.com/bhomaidan1990/continue/actions/runs/49739339699) (Core checks/formatting/dependency audit) and [49739339705](https://github.com/bhomaidan1990/continue/actions/runs/49739339705) (desktop/package checks) are queued/running after rebase onto current `devel`; no final-head pass is claimed yet.
+- Dependencies: P0.2 (#59), P0.5 (#62), and P0.6 (#63) are merged. P0.7 consumes the merged paginated MCP resource/resource-template snapshot through the existing `MCPContextProvider` API and stable manager/adapter surfaces. No P0.5/P0.6-owned files were changed.
 
 ### P0.8 — End-to-end compatibility, documentation, and regression testing
 
@@ -372,7 +372,7 @@ Dependency PRs/commits reviewed:
 
 ### Board update rule
 
-The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: P0.1/#58, P0.2/#59, P0.3/#60, P0.4/#61, and P0.5/#62 are DONE and merged. P0.6/#63 and P0.7/#64 are ACTIVE in parallel under claims 7761169115 and 7761420240 respectively. P0.6 owns MCP protocol feature wiring on the merged #62 adapter; P0.7 consumes #59 descriptors and stable public MCP manager/context-provider surfaces without editing #62/#63 files. P0.8/#65 remains TODO.
+The primary orchestrator updates this board and the detailed checkboxes together. Each agent may propose a patch only for its own row and mapped checklist section. The orchestrator reconciles and applies status transitions after checking the child PR diff and evidence. Current state: P0.1/#58, P0.2/#59, P0.3/#60, P0.4/#61, P0.5/#62, and P0.6/#63 are DONE and merged. P0.7/#64 is ACTIVE under claim 7761420240, consuming the merged P0.2/P0.5/P0.6 public surfaces without editing their implementation files. P0.8/#65 remains TODO.
 
 | 2026-12-15 | P0.1 audit reviewed and merged; checklist reconciled to DONE. All three required jobs (Formatting, Core checks, Dependency security audit) passed in run 49658731991; Core checks completed after merge. | #58 merge `fff788e1c8804388a74f501305a40befb24dc91e` | ChatGPT master orchestrator |
 
