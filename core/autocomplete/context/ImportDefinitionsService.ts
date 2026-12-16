@@ -5,7 +5,7 @@ import {
   getParserForFile,
   getQueryForFile,
 } from "../../util/treeSitter";
-import { findUriInDirs } from "../../util/uri";
+import { findUriInDirs } from "@continuedev/shared/util/uri";
 
 interface FileInfo {
   imports: { [key: string]: RangeInFileWithContents[] };

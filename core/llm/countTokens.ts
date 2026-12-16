@@ -13,13 +13,13 @@ import {
   chatMessageIsEmpty,
   isUserOrToolMsg,
   messageHasToolCallId,
-} from "./messages.js";
+} from "@continuedev/shared/llm/messages";
 
-import { summarizeOldToolOutputs } from "../util/compactionPolicy.js";
-import { renderChatMessage } from "../util/messageContent.js";
+import { summarizeOldToolOutputs } from "@continuedev/shared/util/compactionPolicy";
+import { renderChatMessage } from "@continuedev/shared/util/messageContent";
 import { computeContextTokenBreakdown } from "./contextAccounting.js";
 import { AsyncEncoder, LlamaAsyncEncoder } from "./asyncEncoder.js";
-import { DEFAULT_PRUNING_LENGTH } from "./constants.js";
+import { DEFAULT_PRUNING_LENGTH } from "@continuedev/shared/llm/constants";
 import { getAdjustedTokenCountFromModel } from "./getAdjustedTokenCount.js";
 import llamaTokenizer from "./llamaTokenizer.js";
 interface Encoding {

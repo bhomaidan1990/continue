@@ -4,16 +4,16 @@ import * as path from "path";
 import type { FileType, IDE } from "..";
 import { getContinueGlobalPath } from "../util/paths";
 import { localPathOrUriToPath } from "../util/pathToUri";
-import { joinPathsToUri } from "../util/uri";
+import { joinPathsToUri } from "@continuedev/shared/util/uri";
 import { parseRecipe, RecipeParseError, serializeRecipe } from "./parseRecipe";
-import { slugifyRecipeName } from "./renderRecipe";
+import { slugifyRecipeName } from "@continuedev/shared/recipes/renderRecipe";
 import {
   LoadedRecipe,
   Recipe,
   RecipeListResult,
   RecipeLoadError,
   RecipeSource,
-} from "./types";
+} from "@continuedev/shared/recipes/types";
 
 /**
  * Recipe discovery: ~/.continue/recipes/*.yaml (global, user-owned) and

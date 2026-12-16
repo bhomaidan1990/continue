@@ -4,7 +4,7 @@ import {
   applyAuditGate,
   auditRequiredBeforeExecution,
   resolveAutonomySettings,
-} from "./autonomyPolicy";
+} from "@continuedev/shared/tools/permissions/autonomyPolicy";
 
 describe("autonomy audit gate (deny paths)", () => {
   it("auto-approval requires a successful durable audit append", () => {

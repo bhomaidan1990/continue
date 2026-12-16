@@ -13,7 +13,7 @@ import {
   RunTrigger,
   Schedule,
   ScheduleRun,
-} from "./types";
+} from "@continuedev/shared/scheduler/types";
 
 /**
  * A headless run executor: prompt in, text out. Injected so the scheduler

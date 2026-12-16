@@ -2,7 +2,10 @@ import generateRepoMap from "../../util/generateRepoMap";
 import { resolveInputPath } from "../../util/pathResolver";
 
 import { ToolImpl } from ".";
-import { ContinueError, ContinueErrorReason } from "../../util/errors";
+import {
+  ContinueError,
+  ContinueErrorReason,
+} from "@continuedev/shared/util/errors";
 import { getStringArg } from "../parseArgs";
 
 export const viewSubdirectoryImpl: ToolImpl = async (args: any, extras) => {

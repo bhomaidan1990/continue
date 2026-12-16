@@ -1,7 +1,10 @@
 import { ConfigValidationError, markdownToRule } from "../yaml-schema";
 import { IDE, RuleWithSource } from "../..";
-import { PROMPTS_DIR_NAME, RULES_DIR_NAME } from "../../promptFiles";
-import { joinPathsToUri } from "../../util/uri";
+import {
+  PROMPTS_DIR_NAME,
+  RULES_DIR_NAME,
+} from "@continuedev/shared/promptFiles";
+import { joinPathsToUri } from "@continuedev/shared/util/uri";
 import { getAllDotContinueDefinitionFiles } from "../loadLocalAssistants";
 
 import { SUPPORTED_AGENT_FILES } from "../../llm/rules/constants";

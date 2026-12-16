@@ -2,7 +2,7 @@ import ignore, { Ignore } from "ignore";
 
 import type { FileType, IDE } from "..";
 
-import { joinPathsToUri } from "../util/uri";
+import { joinPathsToUri } from "@continuedev/shared/util/uri";
 import { getGlobalContinueIgArray } from "./continueignore";
 import { defaultIgnoreFileAndDir, gitIgArrayFromFile } from "./ignore";
 

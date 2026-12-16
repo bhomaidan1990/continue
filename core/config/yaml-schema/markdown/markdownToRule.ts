@@ -3,7 +3,7 @@ import {
   PackageIdentifier,
   packageIdentifierToDisplayName,
 } from "../browser.js";
-import { RuleObject } from "../schemas/index.js";
+import { RuleObject } from "@continuedev/shared/config/yaml-schema/schemas/index";
 
 export interface RuleFrontmatter {
   globs?: RuleObject["globs"];

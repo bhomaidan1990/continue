@@ -4,8 +4,8 @@ import { ApplyState, ApplyToFilePayload, IDE } from "core";
 import { Core } from "core/core";
 import { ApplyAbortManager } from "core/edit/applyAbortManager";
 import { applyCodeBlock } from "core/edit/lazy/applyCodeBlock";
-import { inferResolvedUriFromRelativePath } from "core/util/ideUtils";
-import { getUriPathBasename } from "core/util/uri";
+import { inferResolvedUriFromRelativePath } from "@continuedev/shared/util/ideUtils";
+import { getUriPathBasename } from "@continuedev/shared/util/uri";
 
 import {
   EditTransactionService,

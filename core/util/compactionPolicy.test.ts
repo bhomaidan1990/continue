@@ -5,7 +5,7 @@ import {
   shouldAutoCompact,
   summarizeOldToolOutputs,
   summarizeToolOutputText,
-} from "./compactionPolicy.js";
+} from "@continuedev/shared/util/compactionPolicy";
 
 describe("resolveAutoCompactSettings", () => {
   it("defaults to enabled at 80%", () => {

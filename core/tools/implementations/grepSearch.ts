@@ -1,6 +1,9 @@
 import { ToolImpl } from ".";
 import { ContextItem } from "../..";
-import { ContinueError, ContinueErrorReason } from "../../util/errors";
+import {
+  ContinueError,
+  ContinueErrorReason,
+} from "@continuedev/shared/util/errors";
 import { formatGrepSearchResults } from "../../util/grepSearch";
 import { prepareQueryForRipgrep } from "../../util/regexValidator";
 import { getStringArg } from "../parseArgs";

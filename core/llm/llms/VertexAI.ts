@@ -2,7 +2,10 @@ import { AuthClient, GoogleAuth, JWT, auth } from "google-auth-library";
 
 import { streamResponse, streamSse } from "../openai-adapters/fetch";
 import { ChatMessage, CompletionOptions, LLMOptions } from "../../index.js";
-import { renderChatMessage, stripImages } from "../../util/messageContent.js";
+import {
+  renderChatMessage,
+  stripImages,
+} from "@continuedev/shared/util/messageContent";
 import { BaseLLM } from "../index.js";
 
 import { LlmApiRequestType } from "../openaiTypeConverters.js";

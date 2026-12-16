@@ -9,7 +9,7 @@ import { walkDirs } from "../../indexing/walkDir.js";
 import {
   getShortestUniqueRelativeUriPaths,
   getUriPathBasename,
-} from "../../util/uri.js";
+} from "@continuedev/shared/util/uri";
 import { BaseContextProvider } from "../index.js";
 import { retrieveContextItemsFromEmbeddings } from "../retrieval/retrieval.js";
 

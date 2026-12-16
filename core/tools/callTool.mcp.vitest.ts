@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MCPManagerSingleton } from "../context/mcp/MCPManagerSingleton";
-import { callMcpToolTool } from "./definitions/callMcpTool";
+import { callMcpToolTool } from "@continuedev/shared/tools/definitions/callMcpTool";
 import { callTool, encodeMCPToolUri } from "./callTool";
 
 describe("call_mcp_tool", () => {

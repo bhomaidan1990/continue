@@ -2,8 +2,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import * as path from "path";
 import untildify from "untildify";
 import { IDE } from "..";
-import { resolveRelativePathInDir } from "./ideUtils";
-import { findUriInDirs } from "./uri";
+import { resolveRelativePathInDir } from "@continuedev/shared/util/ideUtils";
+import { findUriInDirs } from "@continuedev/shared/util/uri";
 
 export interface ResolvedPath {
   uri: string;

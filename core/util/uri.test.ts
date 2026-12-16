@@ -9,7 +9,7 @@ import {
   joinPathsToUri,
   getShortestUniqueRelativeUriPaths,
   getLastNPathParts,
-} from "./uri";
+} from "@continuedev/shared/util/uri";
 
 describe("uri utils", () => {
   describe("pathToUriPathSegment", () => {

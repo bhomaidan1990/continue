@@ -4,7 +4,7 @@ import * as path from "node:path";
 
 import { getContinueGlobalPath } from "../util/paths";
 
-import { nextCronRun, parseCron } from "./cron";
+import { nextCronRun, parseCron } from "@continuedev/shared/scheduler/cron";
 import {
   CreateScheduleInput,
   DEFAULT_RUN_TIMEOUT_MS,
@@ -15,7 +15,7 @@ import {
   ScheduleRun,
   SchedulerAuditEntry,
   SchedulerState,
-} from "./types";
+} from "@continuedev/shared/scheduler/types";
 
 /**
  * JSON-file store at ~/.continue/scheduler.json (override with

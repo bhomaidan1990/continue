@@ -1,5 +1,5 @@
 import { DiffLine } from "..";
-import { NEXT_EDIT_MODELS } from "../llm/constants";
+import { NEXT_EDIT_MODELS } from "@continuedev/shared/llm/constants";
 
 export function isNextEditTest(): boolean {
   const enabled = process.env.NEXT_EDIT_TEST_ENABLED;

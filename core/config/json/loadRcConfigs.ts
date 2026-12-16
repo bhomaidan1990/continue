@@ -1,6 +1,6 @@
 import * as JSONC from "comment-json";
 import { ContinueRcJson, FileType, IDE } from "../..";
-import { joinPathsToUri } from "../../util/uri";
+import { joinPathsToUri } from "@continuedev/shared/util/uri";
 
 export async function getWorkspaceRcConfigs(
   ide: IDE,

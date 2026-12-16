@@ -12,7 +12,7 @@ import {
 import { walkDirCache } from "../../indexing/walkDir";
 import { getContinueGlobalPath } from "../../util/paths";
 import { localPathToUri } from "../../util/pathToUri";
-import { joinPathsToUri } from "../../util/uri";
+import { joinPathsToUri } from "@continuedev/shared/util/uri";
 import { MCPManagerSingleton } from "./MCPManagerSingleton";
 import {
   isMcpServerDisabled,
@@ -31,7 +31,7 @@ import {
   normalizeMcpServerInput,
   unmaskMcpRecord,
   unmaskMcpValue,
-} from "./mcpServerInput";
+} from "@continuedev/shared/context/mcp/mcpServerInput";
 import {
   getMcpTrustDiff,
   getMcpTrustState,

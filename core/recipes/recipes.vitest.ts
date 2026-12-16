@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { parseRecipe, RecipeParseError, serializeRecipe } from "./parseRecipe";
-import { buildRecipeLaunchPlan, parseRecipeArgString } from "./renderRecipe";
+import {
+  buildRecipeLaunchPlan,
+  parseRecipeArgString,
+} from "@continuedev/shared/recipes/renderRecipe";
 import { sessionToRecipe } from "./sessionToRecipe";
-import { LoadedRecipe } from "./types";
+import { LoadedRecipe } from "@continuedev/shared/recipes/types";
 
 const VALID = `
 name: review

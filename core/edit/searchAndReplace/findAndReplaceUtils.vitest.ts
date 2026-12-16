@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ContinueErrorReason } from "../../util/errors";
-import { trimEmptyLines, validateSingleEdit } from "./findAndReplaceUtils";
+import { ContinueErrorReason } from "@continuedev/shared/util/errors";
+import {
+  trimEmptyLines,
+  validateSingleEdit,
+} from "@continuedev/shared/edit/searchAndReplace/findAndReplaceUtils";
 
 describe("validateSingleEdit", () => {
   describe("valid inputs", () => {

@@ -1,5 +1,8 @@
 import { ToolImpl } from ".";
-import { ContinueError, ContinueErrorReason } from "../../util/errors";
+import {
+  ContinueError,
+  ContinueErrorReason,
+} from "@continuedev/shared/util/errors";
 import { getStringArg } from "../parseArgs";
 
 export const requestRuleImpl: ToolImpl = async (args, extras) => {

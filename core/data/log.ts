@@ -14,7 +14,7 @@ import { ZodObject } from "zod";
 import { Core } from "../core.js";
 import { ContinueConfig, IdeInfo, IdeSettings } from "../index.js";
 import { getDevDataFilePath } from "../util/paths.js";
-import { joinPathsToUri } from "../util/uri.js";
+import { joinPathsToUri } from "@continuedev/shared/util/uri";
 
 const DEFAULT_DEV_DATA_LEVEL: DataLogLevel = "all";
 export const LOCAL_DEV_DATA_VERSION = "0.2.0";

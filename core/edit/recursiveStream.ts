@@ -5,10 +5,10 @@ import {
   PromptLog,
   type StreamDiffLinesType,
 } from "..";
-import { DEFAULT_MAX_TOKENS } from "../llm/constants";
+import { DEFAULT_MAX_TOKENS } from "@continuedev/shared/llm/constants";
 import { countTokens } from "../llm/countTokens";
-import { renderChatMessage } from "../util/messageContent";
-import { APPLY_UNIQUE_TOKEN } from "./constants.js";
+import { renderChatMessage } from "@continuedev/shared/util/messageContent";
+import { APPLY_UNIQUE_TOKEN } from "@continuedev/shared/edit/constants";
 
 const INFINITE_STREAM_SAFETY = 0.9;
 

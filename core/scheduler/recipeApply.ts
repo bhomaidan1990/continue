@@ -2,8 +2,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { parseRecipe } from "../recipes/parseRecipe";
-import { buildRecipeLaunchPlan } from "../recipes/renderRecipe";
-import type { RecipeMode } from "../recipes/types";
+import { buildRecipeLaunchPlan } from "@continuedev/shared/recipes/renderRecipe";
+import type { RecipeMode } from "@continuedev/shared/recipes/types";
 
 import { readRecipePrompt, substituteParams } from "./recipePrompt";
 

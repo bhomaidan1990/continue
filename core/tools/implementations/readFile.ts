@@ -1,11 +1,14 @@
 import { resolveInputPath } from "../../util/pathResolver";
-import { getUriPathBasename } from "../../util/uri";
+import { getUriPathBasename } from "@continuedev/shared/util/uri";
 
 import { ToolImpl } from ".";
 import { throwIfFileIsSecurityConcern } from "../../indexing/ignore";
 import { getStringArg } from "../parseArgs";
 import { throwIfFileExceedsHalfOfContext } from "./readFileLimit";
-import { ContinueError, ContinueErrorReason } from "../../util/errors";
+import {
+  ContinueError,
+  ContinueErrorReason,
+} from "@continuedev/shared/util/errors";
 
 export const readFileImpl: ToolImpl = async (args, extras) => {
   const filepath = getStringArg(args, "filepath");

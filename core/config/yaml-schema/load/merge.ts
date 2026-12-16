@@ -1,5 +1,8 @@
 import { BLOCK_TYPES, RequestOptions } from "../browser.js";
-import { AssistantUnrolled, ConfigYaml } from "../schemas/index.js";
+import {
+  AssistantUnrolled,
+  ConfigYaml,
+} from "@continuedev/shared/config/yaml-schema/schemas/index";
 import { BlockDuplicationDetector } from "./blockDuplicationDetector.js";
 
 export function mergePackages(

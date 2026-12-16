@@ -5,7 +5,7 @@ import path from "path";
 
 import { languageForFilepath } from "../autocomplete/constants/AutocompleteLanguageInfo.js";
 import { ChatMessage, IDE } from "../index.js";
-import { renderChatMessage } from "../util/messageContent.js";
+import { renderChatMessage } from "@continuedev/shared/util/messageContent";
 import { getContinueGlobalPath } from "../util/paths.js";
 
 // If useful elsewhere, helper funcs should move to core/util/index.ts or similar

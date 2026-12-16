@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { BuiltInToolNames } from "./builtIn";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { getConfigDependentToolDefinitions } from "./index";
 
 test("searchWeb tool is always available", async () => {

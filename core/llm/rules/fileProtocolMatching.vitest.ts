@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RuleWithSource } from "../..";
-import { shouldApplyRule } from "./getSystemMessageWithRules";
+import { shouldApplyRule } from "@continuedev/shared/llm/rules/getSystemMessageWithRules";
 
 describe("File Path Protocol Matching", () => {
   // Test rule with a file:// protocol in the path - simulating what happens in VSCode

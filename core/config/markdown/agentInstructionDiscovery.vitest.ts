@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ChatMessage, FileType, IDE } from "../..";
 import { streamDiffLines } from "../../edit/streamDiffLines";
 import { walkDirCache } from "../../indexing/walkDir";
-import { getSystemMessageWithRules } from "../../llm/rules/getSystemMessageWithRules";
+import { getSystemMessageWithRules } from "@continuedev/shared/llm/rules/getSystemMessageWithRules";
 import { testLLM } from "../../test/fixtures";
 import { CodebaseRulesCache, loadCodebaseRules } from "./loadCodebaseRules";
 import { loadMarkdownRules } from "./loadMarkdownRules";

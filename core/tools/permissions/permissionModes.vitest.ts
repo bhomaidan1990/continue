@@ -9,7 +9,7 @@ import {
   redactArgSummary,
   sanitizePermissionMode,
   validatePermissionRule,
-} from "./permissionModes";
+} from "@continuedev/shared/tools/permissions/permissionModes";
 
 const base = (over: Partial<PermissionInput>): PermissionInput => ({
   mode: "smart",

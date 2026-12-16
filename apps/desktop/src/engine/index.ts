@@ -49,7 +49,7 @@ async function startEngine(workspaceDir: string) {
     { workspaceIdForPath },
   ] = await Promise.all([
     import("core/core"),
-    import("core/protocol/messenger/reverseMessageIde"),
+    import("@continuedev/shared/protocol/messenger/reverseMessageIde"),
     import("./applyEdits"),
     import("./IpcMessenger"),
     import("./NodeIde"),

@@ -1,6 +1,9 @@
 import ignore from "ignore";
 import type { FileType, IDE } from "../";
-import { findUriInDirs, getUriPathBasename } from "../util/uri";
+import {
+  findUriInDirs,
+  getUriPathBasename,
+} from "@continuedev/shared/util/uri";
 import { getGlobalContinueIgArray } from "./continueignore";
 import { defaultIgnoreFileAndDir } from "./ignore";
 import { getIgnoreContext } from "./walkDir";

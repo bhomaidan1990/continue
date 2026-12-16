@@ -15,13 +15,13 @@ import { openedFilesLruCache } from "../../../autocomplete/util/openedFilesLruCa
 import { chunkDocument } from "../../../indexing/chunk/chunk";
 import { FullTextSearchCodebaseIndex } from "../../../indexing/FullTextSearchCodebaseIndex";
 import { LanceDbIndex } from "../../../indexing/LanceDbIndex";
-import { BuiltInToolNames } from "../../../tools/builtIn";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { callBuiltInTool } from "../../../tools/callTool";
-import { globSearchTool } from "../../../tools/definitions/globSearch";
-import { grepSearchTool } from "../../../tools/definitions/grepSearch";
+import { globSearchTool } from "@continuedev/shared/tools/definitions/globSearch";
+import { grepSearchTool } from "@continuedev/shared/tools/definitions/grepSearch";
 import { lsTool } from "../../../tools/definitions/ls";
 import { readFileTool } from "../../../tools/definitions/readFile";
-import { viewRepoMapTool } from "../../../tools/definitions/viewRepoMap";
+import { viewRepoMapTool } from "@continuedev/shared/tools/definitions/viewRepoMap";
 import { viewSubdirectoryTool } from "../../../tools/definitions/viewSubdirectory";
 
 const DEFAULT_CHUNK_SIZE = 384;

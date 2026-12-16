@@ -7,7 +7,7 @@ import {
   JSONModelDescription,
   LLMOptions,
 } from "../..";
-import { renderTemplatedString } from "../../util/handlebars/renderTemplatedString";
+import { renderTemplatedString } from "@continuedev/shared/util/handlebars/renderTemplatedString";
 import { BaseLLM } from "../index";
 import Anthropic from "./Anthropic";
 import Asksage from "./Asksage";

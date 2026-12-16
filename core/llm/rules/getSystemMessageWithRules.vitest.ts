@@ -8,8 +8,8 @@ import {
 import {
   getApplicableRules,
   shouldApplyRule,
-} from "./getSystemMessageWithRules";
-import { RulePolicies } from "./types";
+} from "@continuedev/shared/llm/rules/getSystemMessageWithRules";
+import { RulePolicies } from "@continuedev/shared/llm/rules/types";
 
 describe("Rule colocation glob matching", () => {
   // This test file demonstrates the expected behavior after our fix

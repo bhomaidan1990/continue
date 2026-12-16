@@ -1,5 +1,5 @@
 import { ChatMessage, ModelCapability, TemplateType } from "../index.js";
-import { NEXT_EDIT_MODELS } from "./constants.js";
+import { NEXT_EDIT_MODELS } from "@continuedev/shared/llm/constants";
 
 import {
   anthropicTemplateMessages,

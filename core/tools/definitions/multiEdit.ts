@@ -1,8 +1,8 @@
 import { multiEditTool as metadata } from "@continuedev/shared/tools/definitions/multiEdit";
 import type { Tool } from "../..";
-import { validateMultiEdit } from "../../edit/searchAndReplace/multiEditValidation";
-import { executeMultiFindAndReplace } from "../../edit/searchAndReplace/performReplace";
-import { validateSearchAndReplaceFilepath } from "../../edit/searchAndReplace/validateArgs";
+import { validateMultiEdit } from "@continuedev/shared/edit/searchAndReplace/multiEditValidation";
+import { executeMultiFindAndReplace } from "@continuedev/shared/edit/searchAndReplace/performReplace";
+import { validateSearchAndReplaceFilepath } from "@continuedev/shared/edit/searchAndReplace/validateArgs";
 
 export type {
   EditOperation,

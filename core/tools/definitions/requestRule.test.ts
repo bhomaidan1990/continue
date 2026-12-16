@@ -1,5 +1,5 @@
 import { RuleWithSource } from "../..";
-import { getRequestRuleDescription } from "./requestRule";
+import { getRequestRuleDescription } from "@continuedev/shared/tools/definitions/requestRule";
 
 describe("getRequestRuleDescription", () => {
   it("should return no rules message when no agent-requested rules exist", () => {

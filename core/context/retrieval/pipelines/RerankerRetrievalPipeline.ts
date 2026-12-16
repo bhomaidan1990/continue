@@ -1,7 +1,7 @@
 import { Chunk } from "../../..";
 import { RETRIEVAL_PARAMS } from "../../../util/parameters";
 
-import { findUriInDirs } from "../../../util/uri";
+import { findUriInDirs } from "@continuedev/shared/util/uri";
 import { requestFilesFromRepoMap } from "../repoMapRequest";
 import { deduplicateChunks } from "../util";
 

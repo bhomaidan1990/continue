@@ -39,7 +39,7 @@ import {
   MCPServerStatus,
   MCPTool,
 } from "../..";
-import { resolveRelativePathInDir } from "../../util/ideUtils";
+import { resolveRelativePathInDir } from "@continuedev/shared/util/ideUtils";
 import { getEnvPathFromUserShell } from "../../util/shellPath";
 import { getOauthToken } from "./MCPOauth";
 import {

@@ -1,10 +1,13 @@
 import { ILLM, LLMFullCompletionOptions } from "..";
 
-import { removeCodeBlocksAndTrim, removeQuotesAndEscapes } from ".";
+import {
+  removeCodeBlocksAndTrim,
+  removeQuotesAndEscapes,
+} from "@continuedev/shared/util";
 
 import type { FromCoreProtocol, ToCoreProtocol } from "../protocol";
 import type { IMessenger } from "../protocol/messenger";
-import { renderChatMessage } from "./messageContent";
+import { renderChatMessage } from "@continuedev/shared/util/messageContent";
 import { convertFromUnifiedHistory } from "./messageConversion";
 
 /**

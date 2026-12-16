@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findSearchMatch } from "./findSearchMatch";
+import { findSearchMatch } from "@continuedev/shared/edit/searchAndReplace/findSearchMatch";
 
 describe("findSearchMatch", () => {
   describe("Empty search content", () => {

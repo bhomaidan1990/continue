@@ -9,7 +9,7 @@ import * as JSONC from "comment-json";
 import dotenv from "dotenv";
 
 import { IdeType, SerializedContinueConfig } from "../";
-import { defaultConfig } from "../config/default";
+import { defaultConfig } from "@continuedev/shared/config/default";
 import Types from "../config/types";
 import { assertSafeSessionId, resolveWithinRoot } from "./globalPathGuard";
 

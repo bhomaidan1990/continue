@@ -1,6 +1,6 @@
 import * as YAML from "yaml";
 
-import { getLastNPathParts } from "../util/uri";
+import { getLastNPathParts } from "@continuedev/shared/util/uri";
 
 export function parsePromptFile(path: string, content: string) {
   let [preambleRaw, prompt] = content.split("\n---\n");

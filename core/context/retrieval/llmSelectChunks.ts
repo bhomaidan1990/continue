@@ -1,7 +1,7 @@
 import { Chunk, ILLM } from "../..";
 
 import { Logger } from "../../util/Logger";
-import { renderChatMessage } from "../../util/messageContent";
+import { renderChatMessage } from "@continuedev/shared/util/messageContent";
 import { RETRIEVAL_PARAMS } from "../../util/parameters";
 
 import { deduplicateChunks } from "./util";

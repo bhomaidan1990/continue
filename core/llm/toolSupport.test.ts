@@ -1,5 +1,8 @@
 // core/llm/toolSupport.test.ts
-import { PROVIDER_TOOL_SUPPORT, isRecommendedAgentModel } from "./toolSupport";
+import {
+  PROVIDER_TOOL_SUPPORT,
+  isRecommendedAgentModel,
+} from "@continuedev/shared/llm/toolSupport";
 
 describe("PROVIDER_TOOL_SUPPORT", () => {
   describe("anthropic", () => {

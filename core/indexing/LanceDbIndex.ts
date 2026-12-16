@@ -13,7 +13,7 @@ import {
   IndexingProgressUpdate,
 } from "../index";
 import { getLanceDbPath, migrate } from "../util/paths";
-import { getUriPathBasename } from "../util/uri";
+import { getUriPathBasename } from "@continuedev/shared/util/uri";
 
 import { basicChunker } from "./chunk/basic.js";
 import { chunkDocument, shouldChunk } from "./chunk/chunk.js";

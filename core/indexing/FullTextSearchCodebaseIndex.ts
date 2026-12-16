@@ -1,6 +1,6 @@
 import { BranchAndDir, Chunk, IndexTag, IndexingProgressUpdate } from "../";
 import { RETRIEVAL_PARAMS } from "../util/parameters";
-import { getUriPathBasename } from "../util/uri";
+import { getUriPathBasename } from "@continuedev/shared/util/uri";
 
 import { ChunkCodebaseIndex } from "./chunk/ChunkCodebaseIndex";
 import { DatabaseConnection, SqliteDb } from "./refreshIndex";

@@ -1,5 +1,5 @@
 import { IDE } from "../../index";
-import { findUriInDirs } from "../../util/uri";
+import { findUriInDirs } from "@continuedev/shared/util/uri";
 import { ContextRetrievalService } from "../context/ContextRetrievalService";
 import { GetLspDefinitionsFunction } from "../types";
 import { HelperVars } from "../util/HelperVars";

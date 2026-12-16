@@ -19,10 +19,10 @@ import {
 } from "../autocomplete/filtering/streamTransforms/lineStream";
 import { streamDiff } from "../diff/streamDiff";
 import { streamLines } from "../diff/util";
-import { getSystemMessageWithRules } from "../llm/rules/getSystemMessageWithRules";
+import { getSystemMessageWithRules } from "@continuedev/shared/llm/rules/getSystemMessageWithRules";
 import { gptEditPrompt } from "../llm/templates/edit";
 import { defaultApplyPrompt } from "../llm/templates/edit/gpt";
-import { findLast } from "../util/findLast";
+import { findLast } from "@continuedev/shared/util/findLast";
 
 import { recursiveStream } from "./recursiveStream";
 

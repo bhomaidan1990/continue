@@ -14,9 +14,9 @@ import type {
   Skill,
   Tool,
 } from "..";
-import { slugifyRecipeName } from "../recipes/renderRecipe";
-import type { LoadedRecipe } from "../recipes/types";
-import { BUILT_IN_GROUP_NAME } from "../tools/builtIn";
+import { slugifyRecipeName } from "@continuedev/shared/recipes/renderRecipe";
+import type { LoadedRecipe } from "@continuedev/shared/recipes/types";
+import { BUILT_IN_GROUP_NAME } from "@continuedev/shared/tools/builtIn";
 import {
   CapabilityDescriptor,
   CapabilityScope,

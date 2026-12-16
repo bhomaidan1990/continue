@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Tool, ToolOverride } from "..";
-import { applyToolOverrides } from "./applyToolOverrides";
+import { applyToolOverrides } from "@continuedev/shared/tools/applyToolOverrides";
 
 const mockTool = (name: string, description: string): Tool => ({
   type: "function",

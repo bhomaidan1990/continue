@@ -7,7 +7,7 @@ import {
   UserChatMessage,
 } from "../..";
 
-import { getApplicableRules } from "../../llm/rules/getSystemMessageWithRules";
+import { getApplicableRules } from "@continuedev/shared/llm/rules/getSystemMessageWithRules";
 
 describe("Rule Colocation Application", () => {
   // Create a set of rules in different directories

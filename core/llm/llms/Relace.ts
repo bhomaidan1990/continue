@@ -1,5 +1,5 @@
 import { LLMOptions } from "../..";
-import { LLMConfigurationStatuses } from "../constants";
+import { LLMConfigurationStatuses } from "@continuedev/shared/llm/constants";
 import { LlmApiRequestType } from "../openaiTypeConverters";
 
 import OpenAI from "./OpenAI";

@@ -1,7 +1,7 @@
 import ReplicateClient from "replicate";
 
 import { ChatMessage, CompletionOptions, LLMOptions } from "../../index.js";
-import { renderChatMessage } from "../../util/messageContent.js";
+import { renderChatMessage } from "@continuedev/shared/util/messageContent";
 import { BaseLLM } from "../index.js";
 
 class Replicate extends BaseLLM {

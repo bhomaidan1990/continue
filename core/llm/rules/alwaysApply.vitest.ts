@@ -5,7 +5,7 @@ import {
   RuleWithSource,
   UserChatMessage,
 } from "../..";
-import { getApplicableRules } from "./getSystemMessageWithRules";
+import { getApplicableRules } from "@continuedev/shared/llm/rules/getSystemMessageWithRules";
 
 describe("alwaysApply Behavior", () => {
   // Common test fixtures

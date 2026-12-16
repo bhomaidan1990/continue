@@ -1,4 +1,4 @@
-import { dedent } from "../../../util";
+import { dedent } from "@continuedev/shared/util";
 
 import { AutocompleteFileringTestInput } from "./util";
 

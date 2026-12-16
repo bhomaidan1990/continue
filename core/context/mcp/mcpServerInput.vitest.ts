@@ -11,7 +11,7 @@ import {
   parseMcpServerJsonPaste,
   unmaskMcpRecord,
   unmaskMcpValue,
-} from "./mcpServerInput";
+} from "@continuedev/shared/context/mcp/mcpServerInput";
 
 describe("normalizeMcpServerInput", () => {
   it("accepts a stdio server and normalizes ${VAR} env refs to secret refs", () => {

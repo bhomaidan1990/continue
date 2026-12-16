@@ -1,5 +1,5 @@
 import { PromptTemplateFunction } from "../../..";
-import { dedent } from "../../../util";
+import { dedent } from "@continuedev/shared/util";
 
 const codestralInsertionEditPrompt: PromptTemplateFunction = (_, otherData) => {
   return dedent`

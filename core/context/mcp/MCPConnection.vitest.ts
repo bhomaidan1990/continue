@@ -5,7 +5,7 @@ import {
   InternalStdioMcpOptions,
   InternalWebsocketMcpOptions,
 } from "../..";
-import * as ideUtils from "../../util/ideUtils";
+import * as ideUtils from "@continuedev/shared/util/ideUtils";
 import MCPConnection from "./MCPConnection";
 
 // Mock the shell path utility

@@ -24,7 +24,7 @@ import { recipeSlashCommand } from "../../commands/slash/recipeSlashCommand";
 import { initSlashCommand } from "../../promptFiles/initPrompt";
 import { getConfigDependentToolDefinitions } from "../../tools";
 import { encodeMCPToolUri } from "../../tools/callTool";
-import { getMCPToolName } from "../../tools/mcpToolName";
+import { getMCPToolName } from "@continuedev/shared/tools/mcpToolName";
 import { GlobalContext } from "../../util/GlobalContext";
 import { getConfigJsonPath, getConfigYamlPath } from "../../util/paths";
 import { localPathOrUriToPath } from "../../util/pathToUri";

@@ -8,7 +8,7 @@ import {
   findUriInDirs,
   getUriPathBasename,
   joinPathsToUri,
-} from "../../util/uri";
+} from "@continuedev/shared/util/uri";
 
 /**
  * Agent Skills compatibility (https://agentskills.io/specification),

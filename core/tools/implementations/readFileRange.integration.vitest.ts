@@ -3,11 +3,11 @@ import { ToolExtras } from "../..";
 import { MAX_CHAR_POSITION, readFileRangeImpl } from "./readFileRange";
 
 // Mock the dependencies
-vi.mock("../../util/ideUtils", () => ({
+vi.mock("@continuedev/shared/util/ideUtils", () => ({
   resolveRelativePathInDir: vi.fn(),
 }));
 
-vi.mock("../../util/uri", () => ({
+vi.mock("@continuedev/shared/util/uri", () => ({
   getUriPathBasename: vi.fn(),
 }));
 
@@ -16,8 +16,9 @@ vi.mock("./readFileLimit", () => ({
 }));
 
 test("readFileRangeImpl handles out-of-bounds ranges gracefully", async () => {
-  const { resolveRelativePathInDir } = await import("../../util/ideUtils");
-  const { getUriPathBasename } = await import("../../util/uri");
+  const { resolveRelativePathInDir } =
+    await import("@continuedev/shared/util/ideUtils");
+  const { getUriPathBasename } = await import("@continuedev/shared/util/uri");
   const { throwIfFileExceedsHalfOfContext } = await import("./readFileLimit");
 
   // Mock the utility functions
@@ -159,8 +160,9 @@ test("readFileRangeImpl validates line number constraints", async () => {
 });
 
 test("readFileRangeImpl handles normal ranges correctly", async () => {
-  const { resolveRelativePathInDir } = await import("../../util/ideUtils");
-  const { getUriPathBasename } = await import("../../util/uri");
+  const { resolveRelativePathInDir } =
+    await import("@continuedev/shared/util/ideUtils");
+  const { getUriPathBasename } = await import("@continuedev/shared/util/uri");
   const { throwIfFileExceedsHalfOfContext } = await import("./readFileLimit");
 
   vi.mocked(resolveRelativePathInDir).mockResolvedValue("file:///test.txt");

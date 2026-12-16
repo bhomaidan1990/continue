@@ -1,6 +1,9 @@
 import { ILLM } from "../..";
 import { countTokensAsync } from "../../llm/countTokens";
-import { ContinueError, ContinueErrorReason } from "../../util/errors";
+import {
+  ContinueError,
+  ContinueErrorReason,
+} from "@continuedev/shared/util/errors";
 
 export async function throwIfFileExceedsHalfOfContext(
   filepath: string,

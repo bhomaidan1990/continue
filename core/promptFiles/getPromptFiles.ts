@@ -4,11 +4,11 @@ import {
   DEFAULT_PROMPTS_FOLDER_V2,
   DEFAULT_RULES_FOLDER,
   RULES_DIR_NAME,
-} from ".";
+} from "@continuedev/shared/promptFiles";
 import { IDE } from "..";
 import { walkDir } from "../indexing/walkDir";
 import { getContinueGlobalPath, readAllGlobalPromptFiles } from "../util/paths";
-import { joinPathsToUri } from "../util/uri";
+import { joinPathsToUri } from "@continuedev/shared/util/uri";
 
 export async function getPromptFilesFromDir(
   ide: IDE,

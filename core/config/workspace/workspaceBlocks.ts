@@ -9,7 +9,7 @@ import * as YAML from "yaml";
 import { IDE } from "../..";
 import { getContinueGlobalPath } from "../../util/paths";
 import { localPathToUri } from "../../util/pathToUri";
-import { joinPathsToUri } from "../../util/uri";
+import { joinPathsToUri } from "@continuedev/shared/util/uri";
 
 const BLOCK_TYPE_CONFIG: Record<
   BlockType,

@@ -1,6 +1,6 @@
 import { HelperVars } from "../../autocomplete/util/HelperVars.js";
-import { NEXT_EDIT_MODELS } from "../../llm/constants.js";
-import { getUriPathBasename } from "../../util/uri.js";
+import { NEXT_EDIT_MODELS } from "@continuedev/shared/llm/constants";
+import { getUriPathBasename } from "@continuedev/shared/util/uri";
 import { MERCURY_SYSTEM_PROMPT, UNIQUE_TOKEN } from "../constants.js";
 import {
   currentFileContentBlock,

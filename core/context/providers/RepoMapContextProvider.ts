@@ -11,7 +11,7 @@ import generateRepoMap from "../../util/generateRepoMap";
 import {
   getShortestUniqueRelativeUriPaths,
   getUriPathBasename,
-} from "../../util/uri";
+} from "@continuedev/shared/util/uri";
 
 const ENTIRE_PROJECT_ITEM: ContextSubmenuItem = {
   id: "entire-codebase",

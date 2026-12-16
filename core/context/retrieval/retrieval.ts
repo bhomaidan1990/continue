@@ -1,5 +1,5 @@
 import { ContextItem, ContextProviderExtras } from "../../";
-import { getUriDescription } from "../../util/uri";
+import { getUriDescription } from "@continuedev/shared/util/uri";
 import { INSTRUCTIONS_BASE_ITEM } from "../providers/utils";
 
 import { resolveBranchTags } from "./branchTags";

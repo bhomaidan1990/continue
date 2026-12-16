@@ -1,5 +1,5 @@
 import { RULE_FILE_EXTENSION, sanitizeRuleName } from "../yaml-schema";
-import { joinPathsToUri } from "../../util/uri";
+import { joinPathsToUri } from "@continuedev/shared/util/uri";
 
 function createRelativeRuleFilePathParts(ruleName: string): string[] {
   const safeRuleName = sanitizeRuleName(ruleName);

@@ -82,7 +82,7 @@ import {
   setupLocalConfig,
   setupProviderConfig,
   setupQuickstartConfig,
-} from "./config/onboarding";
+} from "@continuedev/shared/config/onboarding";
 import {
   createNewGlobalRuleFile,
   createNewWorkspaceBlockFile,
@@ -111,7 +111,10 @@ import { NextEditProvider } from "./nextEdit/NextEditProvider";
 import type { FromCoreProtocol, ToCoreProtocol } from "./protocol";
 import { OnboardingModes } from "./protocol/core";
 import type { IMessenger, Message } from "./protocol/messenger";
-import { ContinueError, ContinueErrorReason } from "./util/errors";
+import {
+  ContinueError,
+  ContinueErrorReason,
+} from "@continuedev/shared/util/errors";
 import { shareSession } from "./util/historyUtils";
 import { Logger } from "./util/Logger.js";
 

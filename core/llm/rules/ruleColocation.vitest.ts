@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RuleWithSource } from "../..";
-import { shouldApplyRule } from "./getSystemMessageWithRules";
+import { shouldApplyRule } from "@continuedev/shared/llm/rules/getSystemMessageWithRules";
 
 describe("Rule colocation - glob pattern matching", () => {
   // Test rules with different glob patterns and locations

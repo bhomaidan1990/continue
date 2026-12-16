@@ -1,5 +1,5 @@
 import { IDE } from "..";
-import { joinPathsToUri } from "../util/uri";
+import { joinPathsToUri } from "@continuedev/shared/util/uri";
 
 const DEFAULT_ASSISTANT_FILE = `# This is an example configuration file
 # To learn more, see the full config.yaml reference: https://docs.continue.dev/reference

@@ -1,5 +1,5 @@
 import { ChatMessage, CompletionOptions, CustomLLM } from "../../index.js";
-import { renderChatMessage } from "../../util/messageContent.js";
+import { renderChatMessage } from "@continuedev/shared/util/messageContent";
 import { BaseLLM } from "../index.js";
 
 class CustomLLMClass extends BaseLLM {

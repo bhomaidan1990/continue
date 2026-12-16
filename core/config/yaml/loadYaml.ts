@@ -26,14 +26,14 @@ import { MCPManagerSingleton } from "../../context/mcp/MCPManagerSingleton";
 import TransformersJsEmbeddingsProvider from "../../llm/llms/TransformersJsEmbeddingsProvider";
 import { getAllPromptFiles } from "../../promptFiles/getPromptFiles";
 import { GlobalContext } from "../../util/GlobalContext";
-import { modifyAnyConfigWithSharedConfig } from "../sharedConfig";
+import { modifyAnyConfigWithSharedConfig } from "@continuedev/shared/config/sharedConfig";
 
 import { convertPromptBlockToSlashCommand } from "../../commands/slash/promptBlockSlashCommand";
 import { slashCommandFromPromptFile } from "../../commands/slash/promptFileSlashCommand";
 import { loadJsonMcpConfigs } from "../../context/mcp/json/loadJsonMcpConfigs";
 import { filterUntrustedWorkspaceServers } from "../../context/mcp/workspaceTrust";
 import { getBaseToolDefinitions } from "../../tools";
-import { getCleanUriPath } from "../../util/uri";
+import { getCleanUriPath } from "@continuedev/shared/util/uri";
 import { loadConfigContextProviders } from "../loadContextProviders";
 import { getAllDotContinueDefinitionFiles } from "../loadLocalAssistants";
 import { unrollLocalYamlBlocks } from "./loadLocalYamlBlocks";

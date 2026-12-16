@@ -6,7 +6,7 @@ import { testConfigHandler } from "../test/fixtures";
 import { TEST_DIR } from "../test/testDir";
 import { getConfigTsPath } from "../util/paths";
 
-import { defaultConfig } from "./default";
+import { defaultConfig } from "@continuedev/shared/config/default";
 
 describe.skip("Test the ConfigHandler and E2E config loading", () => {
   test("should show only local profile", () => {

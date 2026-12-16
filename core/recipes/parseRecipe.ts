@@ -1,6 +1,6 @@
 import * as YAML from "yaml";
 
-import { slugifyRecipeName } from "./renderRecipe";
+import { slugifyRecipeName } from "@continuedev/shared/recipes/renderRecipe";
 import {
   Recipe,
   RecipeContextProviderRef,
@@ -8,7 +8,7 @@ import {
   RecipeParam,
   RecipeParamType,
   SubrecipeRef,
-} from "./types";
+} from "@continuedev/shared/recipes/types";
 
 /**
  * Recipe YAML schema parsing/validation.

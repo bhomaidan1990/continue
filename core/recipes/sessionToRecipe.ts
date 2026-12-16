@@ -1,5 +1,5 @@
-import { slugifyRecipeName } from "./renderRecipe";
-import { Recipe, RecipeMode } from "./types";
+import { slugifyRecipeName } from "@continuedev/shared/recipes/renderRecipe";
+import { Recipe, RecipeMode } from "@continuedev/shared/recipes/types";
 import type { SessionLike } from "@continuedev/shared/contracts/history";
 
 /**

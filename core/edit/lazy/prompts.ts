@@ -1,5 +1,5 @@
 import { ChatMessage } from "../..";
-import { dedent } from "../../util";
+import { dedent } from "@continuedev/shared/util";
 
 export const UNCHANGED_CODE = "UNCHANGED CODE";
 

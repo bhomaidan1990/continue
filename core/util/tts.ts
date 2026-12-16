@@ -1,7 +1,7 @@
 import { exec, ChildProcess } from "child_process";
 import os from "node:os";
 
-import { removeCodeBlocksAndTrim } from ".";
+import { removeCodeBlocksAndTrim } from "@continuedev/shared/util";
 
 import type { IMessenger } from "../protocol/messenger";
 import type { FromCoreProtocol, ToCoreProtocol } from "../protocol";

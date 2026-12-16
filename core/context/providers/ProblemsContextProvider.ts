@@ -4,7 +4,7 @@ import {
   ContextProviderExtras,
 } from "../../index.js";
 import { isSecurityConcern } from "../../indexing/ignore.js";
-import { getUriDescription } from "../../util/uri.js";
+import { getUriDescription } from "@continuedev/shared/util/uri";
 import { BaseContextProvider } from "../index.js";
 
 class ProblemsContextProvider extends BaseContextProvider {

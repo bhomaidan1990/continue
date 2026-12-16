@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SystemMessageToolCodeblocksFramework } from ".";
-import { detectToolCallStart } from "../detectToolCallStart";
+import { SystemMessageToolCodeblocksFramework } from "@continuedev/shared/tools/systemMessageTools/toolCodeblocks";
+import { detectToolCallStart } from "@continuedev/shared/tools/systemMessageTools/detectToolCallStart";
 
 describe("detectToolCallStart", () => {
   let framework = new SystemMessageToolCodeblocksFramework();

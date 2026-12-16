@@ -3,7 +3,11 @@ import {
   convertJsonMcpConfigToYamlMcpConfig,
   convertYamlMcpConfigToJsonMcpConfig,
 } from "./convertJson.js";
-import type { HttpMcpServer, SseMcpServer, StdioMcpServer } from "./index.js";
+import type {
+  HttpMcpServer,
+  SseMcpServer,
+  StdioMcpServer,
+} from "@continuedev/shared/config/yaml-schema/schemas/mcp/index";
 import {
   claudeDesktopLikeConfigFileSchema,
   mcpServersJsonSchema,

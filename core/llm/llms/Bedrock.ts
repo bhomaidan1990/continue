@@ -20,10 +20,13 @@ import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
 import type { CompletionOptions } from "../../index.js";
 import { ChatMessage, Chunk, LLMOptions, MessageContent } from "../../index.js";
 import { safeParseToolCallArgs } from "../../tools/parseArgs.js";
-import { renderChatMessage, stripImages } from "../../util/messageContent.js";
+import {
+  renderChatMessage,
+  stripImages,
+} from "@continuedev/shared/util/messageContent";
 import { parseDataUrl } from "../../util/url.js";
 import { BaseLLM } from "../index.js";
-import { PROVIDER_TOOL_SUPPORT } from "../toolSupport.js";
+import { PROVIDER_TOOL_SUPPORT } from "@continuedev/shared/llm/toolSupport";
 import { getSecureID } from "../utils/getSecureID.js";
 
 interface ModelConfig {

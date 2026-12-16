@@ -4,10 +4,10 @@ import {
   TOOL_INSTRUCTIONS_TAG,
   addSystemMessageToolsToSystemMessage,
   generateToolsSystemMessage,
-} from "../buildToolsSystemMessage";
+} from "@continuedev/shared/tools/systemMessageTools/buildToolsSystemMessage";
 
-import { SystemMessageToolCodeblocksFramework } from ".";
-import { closeTag } from "../systemToolUtils";
+import { SystemMessageToolCodeblocksFramework } from "@continuedev/shared/tools/systemMessageTools/toolCodeblocks";
+import { closeTag } from "@continuedev/shared/tools/systemMessageTools/systemToolUtils";
 
 const SHARED_TOOL_FIELDS = {
   displayTitle: "DUD",

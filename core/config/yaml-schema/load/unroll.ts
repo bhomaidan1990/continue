@@ -25,11 +25,17 @@ import {
   blockSchema,
   ConfigYaml,
   Rule,
-} from "../schemas/index.js";
-import { ConfigResult, ConfigValidationError } from "../validation.js";
+} from "@continuedev/shared/config/yaml-schema/schemas/index";
+import {
+  ConfigResult,
+  ConfigValidationError,
+} from "@continuedev/shared/config/yaml-schema/validation";
 import { BlockDuplicationDetector } from "./blockDuplicationDetector.js";
 import { packageIdentifierToShorthandSlug } from "./clientRender.js";
-import { BlockType, getBlockType } from "./getBlockType.js";
+import {
+  BlockType,
+  getBlockType,
+} from "@continuedev/shared/config/yaml-schema/load/getBlockType";
 
 export { parseConfigYaml };
 

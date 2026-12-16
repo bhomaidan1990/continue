@@ -11,7 +11,7 @@ import {
   ModelInstaller,
   ThinkingChatMessage,
 } from "../../index.js";
-import { renderChatMessage } from "../../util/messageContent.js";
+import { renderChatMessage } from "@continuedev/shared/util/messageContent";
 import { getRemoteModelInfo } from "../../util/ollamaHelper.js";
 import { extractBase64FromDataUrl } from "../../util/url.js";
 import { BaseLLM } from "../index.js";

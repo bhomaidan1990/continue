@@ -1,4 +1,4 @@
-import { RuleObject } from "../schemas/index.js";
+import { RuleObject } from "@continuedev/shared/config/yaml-schema/schemas/index";
 
 export enum RuleType {
   Always = "Always",

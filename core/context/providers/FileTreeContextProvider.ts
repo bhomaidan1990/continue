@@ -4,7 +4,10 @@ import {
   ContextProviderExtras,
 } from "../../index.js";
 import { walkDir } from "../../indexing/walkDir.js";
-import { findUriInDirs, getUriPathBasename } from "../../util/uri.js";
+import {
+  findUriInDirs,
+  getUriPathBasename,
+} from "@continuedev/shared/util/uri";
 import { BaseContextProvider } from "../index.js";
 
 interface Directory {

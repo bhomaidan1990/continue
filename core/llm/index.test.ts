@@ -3,7 +3,7 @@ import { ChatMessage, LLMOptions } from "..";
 import { allModelProviders } from "./llm-info";
 import { LlmInfo } from "./llm-info/types";
 import { BaseLLM } from ".";
-import { DEFAULT_CONTEXT_LENGTH } from "./constants";
+import { DEFAULT_CONTEXT_LENGTH } from "@continuedev/shared/llm/constants";
 import { LLMClasses } from "./llms";
 import { LLMLogger } from "./logger";
 

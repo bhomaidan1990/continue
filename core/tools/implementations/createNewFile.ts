@@ -1,10 +1,16 @@
-import { inferResolvedUriFromRelativePath } from "../../util/ideUtils";
+import { inferResolvedUriFromRelativePath } from "@continuedev/shared/util/ideUtils";
 
 import { ToolImpl } from ".";
 import { throwIfFileIsSecurityConcern } from "../../indexing/ignore";
-import { getCleanUriPath, getUriPathBasename } from "../../util/uri";
+import {
+  getCleanUriPath,
+  getUriPathBasename,
+} from "@continuedev/shared/util/uri";
 import { getStringArg } from "../parseArgs";
-import { ContinueError, ContinueErrorReason } from "../../util/errors";
+import {
+  ContinueError,
+  ContinueErrorReason,
+} from "@continuedev/shared/util/errors";
 
 export const createNewFileImpl: ToolImpl = async (args, extras) => {
   const filepath = getStringArg(args, "filepath");

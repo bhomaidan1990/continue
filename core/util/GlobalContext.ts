@@ -11,7 +11,7 @@ import {
   salvageSharedConfig,
   sharedConfigSchema,
   SharedConfigSchema,
-} from "../config/sharedConfig";
+} from "@continuedev/shared/config/sharedConfig";
 
 import { getGlobalContextFilePath } from "./paths";
 import type { GlobalContextModelSelections } from "@continuedev/shared/contracts/profile";

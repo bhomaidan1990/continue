@@ -1,8 +1,8 @@
 import { Chunk, ContinueConfig, IDE, ILLM } from "../..";
 import { getModelByRole } from "../../config/util";
 import generateRepoMap from "../../util/generateRepoMap";
-import { resolveRelativePathInDir } from "../../util/ideUtils";
-import { renderChatMessage } from "../../util/messageContent";
+import { resolveRelativePathInDir } from "@continuedev/shared/util/ideUtils";
+import { renderChatMessage } from "@continuedev/shared/util/messageContent";
 
 const SUPPORTED_MODEL_TITLE_FAMILIES = [
   "claude-3",

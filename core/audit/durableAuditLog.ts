@@ -32,7 +32,7 @@ import {
   PERMISSION_REASONS,
   TOOL_RISKS,
   redactAuditSummary,
-} from "../tools/permissions/permissionModes";
+} from "@continuedev/shared/tools/permissions/permissionModes";
 import { getAuditLogPath } from "../util/paths.js";
 import type {
   AuditAppendInput,

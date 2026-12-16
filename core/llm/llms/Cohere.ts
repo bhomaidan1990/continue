@@ -5,9 +5,12 @@ import {
   CompletionOptions,
   LLMOptions,
 } from "../../index.js";
-import { renderChatMessage, stripImages } from "../../util/messageContent.js";
+import {
+  renderChatMessage,
+  stripImages,
+} from "@continuedev/shared/util/messageContent";
 import { BaseLLM } from "../index.js";
-import { DEFAULT_REASONING_TOKENS } from "../constants.js";
+import { DEFAULT_REASONING_TOKENS } from "@continuedev/shared/llm/constants";
 
 class Cohere extends BaseLLM {
   static providerName = "cohere";

@@ -12,12 +12,12 @@ import {
   validateUnattendedRecipe,
 } from "../../scheduler/recipeApply";
 import { requestApproval } from "../../tools/implementations/delegate";
-import { applyAuditGate } from "../../tools/permissions/autonomyPolicy";
+import { applyAuditGate } from "@continuedev/shared/tools/permissions/autonomyPolicy";
 import {
   decidePermission,
   makeAuditEntry,
   outcomeForPolicy,
-} from "../../tools/permissions/permissionModes";
+} from "@continuedev/shared/tools/permissions/permissionModes";
 import { loadJsonMcpConfigs } from "./json/loadJsonMcpConfigs";
 import { isMcpServerDisabled } from "./mcpDisabledStore";
 import { setMcpServerTrust } from "./mcpManager";

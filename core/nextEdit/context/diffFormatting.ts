@@ -1,5 +1,5 @@
 import { createPatch } from "diff";
-import { getUriPathBasename } from "../../util/uri";
+import { getUriPathBasename } from "@continuedev/shared/util/uri";
 
 export enum DiffFormatType {
   Unified = "unified",

@@ -1,5 +1,5 @@
 import { parse } from "shell-quote";
-import { ToolPolicy } from "./types.js";
+import { ToolPolicy } from "@continuedev/shared/tools/terminalSecurity";
 
 /**
  * Token types from shell-quote

@@ -14,7 +14,7 @@ import * as path from "path";
 
 import { BaseSessionMetadata, Session } from "../index.js";
 
-import { renderChatMessage } from "./messageContent.js";
+import { renderChatMessage } from "@continuedev/shared/util/messageContent";
 import { makeSnippet, SessionSearchResult } from "./sessionSearchExport.js";
 
 export const SESSION_INDEX_VERSION = 1;

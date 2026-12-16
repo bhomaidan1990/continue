@@ -12,7 +12,7 @@ import {
   getShortestUniqueRelativeUriPaths,
   getUriDescription,
   getUriPathBasename,
-} from "../../util/uri";
+} from "@continuedev/shared/util/uri";
 
 const MAX_SUBMENU_ITEMS = 10_000;
 

@@ -1,4 +1,4 @@
-import { findSearchMatches } from "./findSearchMatch";
+import { findSearchMatches } from "@continuedev/shared/edit/searchAndReplace/findSearchMatch";
 
 describe("findSearchMatches", () => {
   describe("exact match strategy", () => {

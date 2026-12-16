@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RuleWithSource, UserChatMessage } from "../..";
-import { getApplicableRules } from "./getSystemMessageWithRules";
+import { getApplicableRules } from "@continuedev/shared/llm/rules/getSystemMessageWithRules";
 
 describe("Implicit global rules application", () => {
   // Create a rule with no alwaysApply and no globs - should behave like a global rule

@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import type { Usage } from "../..";
 
-import { calculateRequestCost, CostBreakdown } from "./calculateRequestCost";
+import {
+  calculateRequestCost,
+  CostBreakdown,
+} from "@continuedev/shared/llm/utils/calculateRequestCost";
 
 interface TestCase {
   provider: string;

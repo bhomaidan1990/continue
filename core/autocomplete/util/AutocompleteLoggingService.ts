@@ -1,7 +1,7 @@
 import { DataLogger } from "../../data/log";
 import { COUNT_COMPLETION_REJECTED_AFTER } from "../../util/parameters";
 
-import { getUriFileExtension } from "../../util/uri";
+import { getUriFileExtension } from "@continuedev/shared/util/uri";
 
 import { AutocompleteOutcome } from "./types";
 

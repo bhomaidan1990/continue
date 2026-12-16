@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ContextItemId, ContextItemWithId, RuleWithSource } from "../..";
-import { getApplicableRules } from "./getSystemMessageWithRules";
+import { getApplicableRules } from "@continuedev/shared/llm/rules/getSystemMessageWithRules";
 
 const ctx = (value: string): ContextItemWithId => ({
   id: { providerTitle: "file", itemId: value } as ContextItemId,

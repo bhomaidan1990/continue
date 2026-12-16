@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
-import { AssistantUnrolled } from "../schemas/index.js";
+import { AssistantUnrolled } from "@continuedev/shared/config/yaml-schema/schemas/index";
 import { mergeUnrolledAssistants } from "./merge.js";
 
 describe("mergeUnrolledAssistants", () => {

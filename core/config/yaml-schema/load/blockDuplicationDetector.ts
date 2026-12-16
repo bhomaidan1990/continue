@@ -1,4 +1,7 @@
-import { BLOCK_TYPES, BlockType } from "./getBlockType.js";
+import {
+  BLOCK_TYPES,
+  BlockType,
+} from "@continuedev/shared/config/yaml-schema/load/getBlockType";
 
 export class BlockDuplicationDetector {
   private records: Map<string, Set<string>>;

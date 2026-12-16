@@ -1,7 +1,7 @@
 import { DiffLine, ILLM } from "../..";
 import { generateLines } from "../../diff/util";
 import { supportedLanguages } from "../../util/treeSitter";
-import { getUriFileExtension } from "../../util/uri";
+import { getUriFileExtension } from "@continuedev/shared/util/uri";
 import { deterministicApplyLazyEdit } from "./deterministic";
 import { streamLazyApply } from "./streamLazyApply";
 import { applyUnifiedDiff, isUnifiedDiffFormat } from "./unifiedDiffApply";

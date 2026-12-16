@@ -3,7 +3,7 @@ import {
   renderChatMessage,
   renderContextItems,
   normalizeToMessageParts,
-} from "./messageContent.js";
+} from "@continuedev/shared/util/messageContent";
 import {
   ChatMessage,
   ContextItem,

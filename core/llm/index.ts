@@ -35,7 +35,7 @@ import { isAbortError } from "../util/isAbortError.js";
 import { isLemonadeInstalled } from "../util/lemonadeHelper.js";
 import { Logger } from "../util/Logger.js";
 import mergeJson from "../util/merge.js";
-import { renderChatMessage } from "../util/messageContent.js";
+import { renderChatMessage } from "@continuedev/shared/util/messageContent";
 import { isOllamaInstalled } from "../util/ollamaHelper.js";
 import { withExponentialBackoff } from "../util/withExponentialBackoff.js";
 
@@ -52,7 +52,7 @@ import {
   DEFAULT_MAX_CHUNK_SIZE,
   DEFAULT_MAX_TOKENS,
   LLMConfigurationStatuses,
-} from "./constants.js";
+} from "@continuedev/shared/llm/constants";
 import {
   compileChatMessages,
   countTokens,
@@ -66,7 +66,7 @@ import {
   toCompleteBody,
   toFimBody,
 } from "./openaiTypeConverters.js";
-import { applyToolOverrides } from "../tools/applyToolOverrides.js";
+import { applyToolOverrides } from "@continuedev/shared/tools/applyToolOverrides";
 
 export class LLMError extends Error {
   constructor(

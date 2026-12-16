@@ -2,7 +2,7 @@ import { FQSN, PlatformClient, SecretResult, SecretType } from "../yaml-schema";
 import * as dotenv from "dotenv";
 import { IDE } from "../..";
 import { getContinueDotEnv } from "../../util/paths";
-import { joinPathsToUri } from "../../util/uri";
+import { joinPathsToUri } from "@continuedev/shared/util/uri";
 
 export class LocalPlatformClient implements PlatformClient {
   constructor(private readonly ide: IDE) {}

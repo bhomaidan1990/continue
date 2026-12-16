@@ -5,7 +5,7 @@
 
 import { ChatHistoryItem, ILLM, ToolResultChatMessage } from "..";
 import { HistoryManager } from "./history";
-import { stripImages } from "./messageContent";
+import { stripImages } from "@continuedev/shared/util/messageContent";
 
 export interface CompactionParams {
   sessionId: string;

@@ -1,8 +1,11 @@
 import { ContextItem, McpUiState, Tool, ToolCall, ToolExtras } from "..";
 import { MCPManagerSingleton } from "../context/mcp/MCPManagerSingleton";
-import { ContinueError, ContinueErrorReason } from "../util/errors";
+import {
+  ContinueError,
+  ContinueErrorReason,
+} from "@continuedev/shared/util/errors";
 import { canParseUrl } from "../util/url";
-import { BuiltInToolNames } from "./builtIn";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { searchMcpToolsImpl } from "./implementations/searchMcpTools";
 
 import { codebaseToolImpl } from "./implementations/codebaseTool";

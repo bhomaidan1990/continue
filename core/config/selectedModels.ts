@@ -1,7 +1,7 @@
 import { ModelRole } from "./yaml-schema";
 
 import { ContinueConfig, ILLM } from "..";
-import { LLMConfigurationStatuses } from "../llm/constants";
+import { LLMConfigurationStatuses } from "@continuedev/shared/llm/constants";
 import {
   GlobalContext,
   GlobalContextModelSelections,

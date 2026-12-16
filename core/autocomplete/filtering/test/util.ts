@@ -1,7 +1,7 @@
 import { expect } from "vitest";
 import MockLLM from "../../../llm/llms/Mock";
 import { testConfigHandler, testIde } from "../../../test/fixtures";
-import { joinPathsToUri } from "../../../util/uri";
+import { joinPathsToUri } from "@continuedev/shared/util/uri";
 import { CompletionProvider } from "../../CompletionProvider";
 import { AutocompleteInput } from "../../util/types";
 

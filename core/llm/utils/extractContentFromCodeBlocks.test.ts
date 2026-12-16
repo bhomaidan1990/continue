@@ -1,4 +1,4 @@
-import { extractContentFromCodeBlock } from "./extractContentFromCodeBlocks";
+import { extractContentFromCodeBlock } from "@continuedev/shared/llm/utils/extractContentFromCodeBlocks";
 
 describe("extractContentFromCodeBlock", () => {
   it("should extract content from code block with language and filepath", () => {

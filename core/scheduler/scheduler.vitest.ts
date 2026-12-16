@@ -5,7 +5,12 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { runSchedulerCli } from "./cli";
-import { describeCron, isValidCron, nextCronRun, parseCron } from "./cron";
+import {
+  describeCron,
+  isValidCron,
+  nextCronRun,
+  parseCron,
+} from "@continuedev/shared/scheduler/cron";
 import { readRecipePrompt, resolvePrompt } from "./recipePrompt";
 import { createMockExecutor } from "./runner";
 import { Scheduler } from "./scheduler";

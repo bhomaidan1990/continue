@@ -5,7 +5,10 @@ import {
   RULES_MARKDOWN_FILENAME,
   SUPPORTED_AGENT_FILES,
 } from "../../llm/rules/constants";
-import { findUriInDirs, getUriPathBasename } from "../../util/uri";
+import {
+  findUriInDirs,
+  getUriPathBasename,
+} from "@continuedev/shared/util/uri";
 
 const isAgentFile = (uri: string): boolean =>
   SUPPORTED_AGENT_FILES.includes(getUriPathBasename(uri));

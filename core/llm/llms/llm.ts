@@ -1,5 +1,5 @@
 import { Chunk } from "../../index.js";
-import { getUriPathBasename } from "../../util/uri.js";
+import { getUriPathBasename } from "@continuedev/shared/util/uri";
 import { BaseLLM } from "../index.js";
 
 const RERANK_PROMPT = (

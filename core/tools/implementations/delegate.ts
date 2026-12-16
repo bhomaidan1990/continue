@@ -15,12 +15,15 @@ import {
   ToolExtras,
 } from "../..";
 import { killTerminalProcess } from "../../util/processTerminalStates";
-import { BuiltInToolNames, CLIENT_TOOLS_IMPLS } from "../builtIn";
+import {
+  BuiltInToolNames,
+  CLIENT_TOOLS_IMPLS,
+} from "@continuedev/shared/tools/builtIn";
 import { getDurableAuditLog } from "../../audit/durableAuditLog";
 import {
   classifyToolRisk,
   redactArgSummary,
-} from "../permissions/permissionModes";
+} from "@continuedev/shared/tools/permissions/permissionModes";
 import { safeParseToolCallArgs } from "../parseArgs";
 import { ToolImpl } from ".";
 

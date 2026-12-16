@@ -5,7 +5,10 @@ import {
   resolveSkillResourceUri,
   skillResourceRelativePaths,
 } from "../../config/markdown/loadMarkdownSkills";
-import { ContinueError, ContinueErrorReason } from "../../util/errors";
+import {
+  ContinueError,
+  ContinueErrorReason,
+} from "@continuedev/shared/util/errors";
 import { getOptionalStringArg, getStringArg } from "../parseArgs";
 
 export const readSkillImpl: ToolImpl = async (args, extras) => {

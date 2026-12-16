@@ -1,7 +1,11 @@
-import { nextCronRun } from "./cron";
+import { nextCronRun } from "@continuedev/shared/scheduler/cron";
 import { executeHeadlessRun, RunExecutor, scheduleToRunInput } from "./runner";
 import { SchedulerStore } from "./store";
-import { RunTrigger, Schedule, ScheduleRun } from "./types";
+import {
+  RunTrigger,
+  Schedule,
+  ScheduleRun,
+} from "@continuedev/shared/scheduler/types";
 
 /**
  * In-process scheduler. Fires only while the host process (desktop app /

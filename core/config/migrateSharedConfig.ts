@@ -6,10 +6,10 @@
 /* eslint-disable max-statements */
 
 import { IDE } from "..";
-import { deduplicateArray } from "../util";
+import { deduplicateArray } from "@continuedev/shared/util";
 import { GlobalContext } from "../util/GlobalContext";
 import { resolveSerializedConfig } from "./load";
-import { SharedConfigSchema } from "./sharedConfig";
+import { SharedConfigSchema } from "@continuedev/shared/config/sharedConfig";
 
 /*
   This migration function eliminates deprecated values from the json file

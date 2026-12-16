@@ -1,6 +1,6 @@
 import { ConfigJson } from "./legacyConfigTypes.js";
-import { ConfigYaml } from "./schemas/index.js";
-import { ModelRole } from "./schemas/models.js";
+import { ConfigYaml } from "@continuedev/shared/config/yaml-schema/schemas/index";
+import { ModelRole } from "@continuedev/shared/config/yaml-schema/schemas/models";
 
 type ModelYaml = NonNullable<ConfigYaml["models"]>[number];
 type ContextYaml = NonNullable<ConfigYaml["context"]>[number];

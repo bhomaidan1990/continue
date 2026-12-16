@@ -3,7 +3,7 @@
 // Reimplemented in TypeScript for Continue; no goose branding.
 import { BaseSessionMetadata, Session } from "../index.js";
 
-import { renderChatMessage } from "./messageContent.js";
+import { renderChatMessage } from "@continuedev/shared/util/messageContent";
 import type {
   SessionSearchResult,
   SessionExportFormat,

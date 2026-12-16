@@ -1,5 +1,5 @@
 import { ChatMessage } from "../../index.js";
-import { renderChatMessage } from "../../util/messageContent.js";
+import { renderChatMessage } from "@continuedev/shared/util/messageContent";
 
 function templateFactory(
   systemMessage: (msg: ChatMessage) => string,

@@ -5,14 +5,14 @@ import { AutocompleteLanguageInfo } from "../constants/AutocompleteLanguageInfo"
 import { HelperVars } from "../util/HelperVars";
 
 import { ILLM } from "../../index.js";
-import { DEFAULT_MAX_TOKENS } from "../../llm/constants.js";
+import { DEFAULT_MAX_TOKENS } from "@continuedev/shared/llm/constants";
 import {
   countTokens,
   getTokenCountingBufferSafety,
   pruneLinesFromBottom,
   pruneLinesFromTop,
 } from "../../llm/countTokens";
-import { getUriPathBasename } from "../../util/uri";
+import { getUriPathBasename } from "@continuedev/shared/util/uri";
 import { SnippetPayload } from "../snippets";
 import { AutocompleteSnippet } from "../snippets/types";
 import {
