@@ -1,6 +1,9 @@
 import {
   OAuthClientProvider,
   auth,
+  discoverOAuthServerInfo,
+  refreshAuthorization,
+  selectResourceURL,
 } from "@modelcontextprotocol/sdk/client/auth.js";
 import {
   OAuthClientInformationFull,
@@ -186,6 +189,13 @@ class MCPConnectionOauthProvider implements OAuthClientProvider {
 
   saveTokens(tokens: OAuthTokens) {
     this._updateOauthStorage("tokens", tokens);
+    // Stamp save time so connect can tell whether the access token
+    // has expired (expires_in is relative) and refresh it (P0.6).
+    this._updateOauthStorage("tokensObtainedAt", Date.now());
+  }
+
+  tokensObtainedAt(): number | undefined {
+    return this._getOauthStorage("tokensObtainedAt");
   }
 
   codeVerifier(): string | Promise<string> {
@@ -230,10 +240,106 @@ class MCPConnectionOauthProvider implements OAuthClientProvider {
   }
 }
 
-export async function getOauthToken(mcpServerUrl: string, ide: IDE) {
+/** Refresh this many ms before the access token actually expires. */
+const OAUTH_REFRESH_SKEW_MS = 60_000;
+/** Bound on the discovery + refresh round trips at connect time. */
+const OAUTH_REFRESH_TIMEOUT_MS = 15_000;
+
+/**
+ * Whether stored tokens should be refreshed before use. Known expiry
+ * (save timestamp + expires_in) refreshes once inside the skew
+ * window. Legacy tokens saved before timestamps existed have unknown
+ * expiry: refresh once so a timestamp gets stamped, after which the
+ * known-expiry rule applies. Tokens without a refresh token, or
+ * without expires_in, are used as-is (previous behavior).
+ */
+export function oauthTokensNeedRefresh(
+  tokens: OAuthTokens | undefined,
+  tokensObtainedAt: number | undefined,
+  now: number = Date.now(),
+): boolean {
+  if (!tokens?.refresh_token || tokens.expires_in === undefined) {
+    return false;
+  }
+  if (tokensObtainedAt === undefined) {
+    return true;
+  }
+  const expiresAt = tokensObtainedAt + tokens.expires_in * 1000;
+  return now >= expiresAt - OAUTH_REFRESH_SKEW_MS;
+}
+
+/**
+ * Stored access token for a server, refreshing first when expired
+ * (P0.6). Refresh is non-interactive only: discovery +
+ * refreshAuthorization, never the browser redirect flow — a failed
+ * refresh falls back to the stored token so connect surfaces the
+ * usual 401 / re-auth state instead of surprising the user with a
+ * browser window. Token values are never logged.
+ *
+ * Callers pass `refreshExpired: false` when the token would not be
+ * sent anyway (explicit apiKey outranks OAuth; see MCPConnection).
+ */
+export async function getOauthToken(
+  mcpServerUrl: string,
+  ide: IDE,
+  options: { refreshExpired?: boolean } = {},
+) {
   const authProvider = new MCPConnectionOauthProvider(mcpServerUrl, ide);
   const tokens = await authProvider.tokens();
-  return tokens?.access_token;
+  if (
+    options.refreshExpired === false ||
+    !oauthTokensNeedRefresh(tokens, authProvider.tokensObtainedAt())
+  ) {
+    return tokens?.access_token;
+  }
+  try {
+    // One shared deadline for discovery + refresh, not per request.
+    const deadline = AbortSignal.timeout(OAUTH_REFRESH_TIMEOUT_MS);
+    const fetchFn = (input: string | URL, init?: RequestInit) =>
+      fetch(input, { ...init, signal: deadline });
+    const {
+      authorizationServerUrl,
+      authorizationServerMetadata,
+      resourceMetadata,
+    } = await discoverOAuthServerInfo(mcpServerUrl, { fetchFn });
+    // Never post a refresh token to a different authorization server
+    // than the one that issued it (mirrors the SDK auth() guard).
+    const issuer = String(authorizationServerUrl);
+    if (tokens!.issuer !== undefined && tokens!.issuer !== issuer) {
+      return tokens?.access_token;
+    }
+    const clientInformation = await authProvider.clientInformation();
+    if (
+      !clientInformation ||
+      (clientInformation.issuer !== undefined &&
+        clientInformation.issuer !== issuer)
+    ) {
+      return tokens?.access_token;
+    }
+    const selectedResource = await selectResourceURL(
+      mcpServerUrl,
+      authProvider,
+      resourceMetadata,
+    );
+    const resource =
+      selectedResource && resourceMetadata
+        ? resourceMetadata.resource
+        : selectedResource;
+    const newTokens = await refreshAuthorization(authorizationServerUrl, {
+      metadata: authorizationServerMetadata,
+      clientInformation,
+      refreshToken: tokens!.refresh_token!,
+      resource,
+      fetchFn,
+    });
+    authProvider.saveTokens({ ...newTokens, issuer });
+    return newTokens.access_token;
+  } catch {
+    // Refresh failed (revoked, discovery down, timeout): fall back to
+    // the stored token; connect will 401 and mark the server as a
+    // protected resource needing re-auth, exactly as before P0.6.
+    return tokens?.access_token;
+  }
 }
 
 /**

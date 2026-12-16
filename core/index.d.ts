@@ -1579,6 +1579,16 @@ export type MCPServerStatus = InternalMcpOptions & {
   sourceFile?: string;
   /** Tail of the stdio server's stderr from the last connection attempt. */
   lastStderr?: string;
+  /**
+   * Negotiated server identity from the MCP `initialize` handshake
+   * (server-reported name/version, length-capped; selected protocol
+   * version). Display/diagnostics only; contains no secrets.
+   */
+  serverInfo?: {
+    name: string;
+    version: string;
+    protocolVersion?: string;
+  };
 };
 
 /** Where an MCP server definition was loaded from (MCP manager GUI). */

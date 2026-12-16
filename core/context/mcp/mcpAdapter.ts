@@ -33,12 +33,14 @@ import type {
  *   resolution happens inside the implementation at connect time and
  *   resolved values never appear in `getStatus()`.
  *
- * Behavior is exactly the pre-adapter behavior: primitives are listed
- * once at connect time (first page only, no cursor handling yet) and
- * cached on the connection; there are no notification handlers, and
- * no client capabilities are advertised (see below). Adding protocol
- * features is #63's scope and must extend this interface deliberately
- * rather than reaching for the SDK client.
+ * P0.6 (#63) extended this contract deliberately: cursor pagination
+ * for every list operation, `list_changed` refresh of the cached
+ * lists, `resources/updated` tracking, progress + cancellation for
+ * in-flight tool calls, negotiated server/protocol metadata, and
+ * OAuth refresh of expired stored tokens. Still no client
+ * capabilities are advertised (see below): roots, sampling, and
+ * elicitation have no complete secure handler/consent path yet, and
+ * `logging/setLevel` is deferred — see `FEATURES.md` in this folder.
  */
 
 /** Identity sent in the MCP `initialize` handshake. Unchanged. */
@@ -51,8 +53,10 @@ export const MCP_CLIENT_INFO = {
  * Client capabilities advertised during negotiation: none.
  *
  * Continue implements no sampling, roots, elicitation, or other
- * client-side handlers, so it must not advertise them. #63 may only
- * add an entry here together with the handler that implements it.
+ * client-side handlers, so it must not advertise them (P0.6 kept this
+ * deliberately: no complete secure handler + user-consent path exists
+ * for them yet). Add an entry here only together with the handler
+ * that implements it.
  */
 export const MCP_ADVERTISED_CLIENT_CAPABILITIES: Readonly<
   Record<string, never>
@@ -126,12 +130,51 @@ export interface McpReadResourceResult {
 }
 
 /**
+ * Negotiated server identity from the `initialize` handshake.
+ * `name`/`version` are server-reported (untrusted display strings,
+ * length-capped by the implementation); `protocolVersion` is the
+ * version the server selected. Never carries secrets, headers, or
+ * server instructions.
+ */
+export interface McpServerInfo {
+  name: string;
+  version: string;
+  protocolVersion?: string;
+}
+
+/** One `notifications/progress` update for an in-flight request. */
+export interface McpProgress {
+  progress: number;
+  total?: number;
+  message?: string;
+}
+
+/** Per-call options for `tools/call`. */
+export interface McpCallToolOptions {
+  /**
+   * Cancels the in-flight call: the implementation forwards this to
+   * the SDK, which sends `notifications/cancelled` and rejects the
+   * call with an abort error. Cancellation is best-effort — the
+   * server may already have executed the tool.
+   */
+  signal?: AbortSignal;
+  /** Receives progress notifications the server sends for this call. */
+  onProgress?: (progress: McpProgress) => void;
+}
+
+/** Which cached primitive list a `list_changed` refresh replaced. */
+export type McpListChangeKind = "tools" | "prompts" | "resources";
+
+/**
  * One MCP server connection, as seen by the rest of Continue.
  *
- * `tools`/`prompts`/`resources`/`resourceTemplates` are the snapshot
- * listed at connect time (empty unless `status === "connected"`, and
- * cleared when the server is disabled). They are discovery metadata
- * only: listing never executes anything and never authorizes a call.
+ * `tools`/`prompts`/`resources`/`resourceTemplates` are the cached
+ * lists: fully paginated at connect time and refreshed when the
+ * server sends the corresponding `list_changed` notification (only
+ * when it advertised that capability). Empty unless
+ * `status === "connected"`, and cleared when the server is disabled.
+ * They are discovery metadata only: listing never executes anything
+ * and never authorizes a call.
  */
 export interface McpServerAdapter {
   /** Configured definition, secret templates unresolved. */
@@ -144,6 +187,25 @@ export interface McpServerAdapter {
   readonly prompts: readonly MCPPrompt[];
   readonly resources: readonly MCPResource[];
   readonly resourceTemplates: readonly MCPResourceTemplate[];
+  /** Negotiated server identity; undefined until connected. */
+  readonly serverInfo: McpServerInfo | undefined;
+  /**
+   * URIs the server reported via `resources/updated` since connect
+   * (bounded, most recent last). Continue does not subscribe to
+   * resources, so this only fills for servers that notify anyway;
+   * consumers should treat listed contents as stale.
+   */
+  readonly updatedResourceUris: readonly string[];
+
+  /**
+   * Subscribe to cached-list refreshes driven by `list_changed`
+   * notifications. Returns an unsubscribe function. Listeners are
+   * discovery-only: a refreshed list grants no invocation rights.
+   */
+  onListChanged(listener: (kind: McpListChangeKind) => void): () => void;
+
+  /** Subscribe to `resources/updated` notifications by URI. */
+  onResourceUpdated(listener: (uri: string) => void): () => void;
 
   /** Serializable status snapshot; contains no SDK client object. */
   getStatus(): MCPServerStatus;
@@ -172,6 +234,7 @@ export interface McpServerAdapter {
   callTool(
     name: string,
     args: Record<string, unknown> | undefined,
+    options?: McpCallToolOptions,
   ): Promise<McpToolCallResult>;
 
   /** Fetch `prompts/get` for a discovered prompt. */

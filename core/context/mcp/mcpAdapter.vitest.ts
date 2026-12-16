@@ -128,7 +128,10 @@ describe("mcp adapter contract", () => {
     // it did when callTool.ts invoked the raw client.
     expect(schema).toBeDefined();
     expect(typeof schema.parse).toBe("function");
-    expect(options).toEqual({ timeout: 12345 });
+    // P0.6: a cancellation signal is always forwarded (caller signal
+    // and/or disconnect); timeout semantics are unchanged.
+    expect(options.timeout).toBe(12345);
+    expect(options.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("getPrompt and getResource forward through the adapter", async () => {

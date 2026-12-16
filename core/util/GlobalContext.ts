@@ -52,6 +52,8 @@ export type GlobalContextType = {
     [serverUrl: string]: {
       clientInformation?: OAuthClientInformationFull;
       tokens?: OAuthTokens;
+      /** Epoch ms when `tokens` were saved; drives expiry/refresh (P0.6). */
+      tokensObtainedAt?: number;
       codeVerifier?: string;
     };
   };
