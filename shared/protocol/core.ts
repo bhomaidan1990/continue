@@ -291,10 +291,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
         completionId: string;
         manuallyPassFileContents?: string;
         manuallyPassPrefix?: string;
-        selectedCompletionInfo?: {
-          text: string;
-          range: Range;
-        };
+        selectedCompletionInfo?: AutocompleteInput["selectedCompletionInfo"];
         isUntitledFile: boolean;
         recentlyVisitedRanges: AutocompleteCodeSnippet[];
         recentlyEditedRanges: RecentlyEditedRange[];

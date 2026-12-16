@@ -6,7 +6,6 @@ import type {
   ToolOverrideConfig,
 } from "./config/yaml-schema/browser";
 import type { ToolPolicy } from "./tools/terminalSecurity";
-import type { McpUiResourceMeta } from "@modelcontextprotocol/ext-apps";
 import type { TextResourceContents } from "@modelcontextprotocol/sdk/types.js";
 import type { OnboardingModes } from "./protocol/core";
 import type { LLMConfigurationStatuses } from "./llm/constants";
@@ -511,14 +510,8 @@ export type ToolStatus =
   | "done" // Tool execution completed successfully
   | "canceled"; // Tool call was canceled by user or system
 
-interface McpUiResourceContents extends TextResourceContents {
-  _meta?: {
-    ui?: McpUiResourceMeta;
-  };
-}
-
 export interface McpUiState {
-  content: McpUiResourceContents;
+  content: TextResourceContents;
 }
 
 // Will exist only on "assistant" messages with tool calls

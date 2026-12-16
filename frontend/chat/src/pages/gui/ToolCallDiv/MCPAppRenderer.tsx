@@ -1,5 +1,6 @@
 import {
   McpUiResourceCsp,
+  McpUiResourceMetaSchema,
   McpUiResourcePermissions,
   PostMessageTransport,
 } from "@modelcontextprotocol/ext-apps";
@@ -103,7 +104,11 @@ export function McpAppRenderer({
   const [error, setError] = useState<Error | null>(null);
 
   const html = toolCallState.mcpUiState?.content.text;
-  const uiMeta = toolCallState.mcpUiState?.content._meta?.ui;
+  const metadata = toolCallState.mcpUiState?.content._meta?.ui;
+  const uiMeta = useMemo(
+    () => McpUiResourceMetaSchema.safeParse(metadata ?? {}).data,
+    [metadata],
+  );
   const toolInput = toolCallState.parsedArgs;
   const toolResult = toolCallState.output;
 
@@ -327,7 +332,7 @@ export function McpAppRenderer({
     }
   }, [isInitialized, toolResult]);
 
-  if (!toolCallState.mcpUiState || !html) {
+  if (!toolCallState.mcpUiState || !html || !uiMeta) {
     return null;
   }
 
