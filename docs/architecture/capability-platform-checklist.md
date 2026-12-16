@@ -168,10 +168,10 @@
 **Evidence / notes**
 
 - PR: [#63](https://github.com/bhomaidan1990/continue/pull/63) — claim [7761169115](https://github.com/bhomaidan1990/continue/pull/63#issuecomment-7761169115).
-- Commit: claim/recon stage; no implementation commit yet.
-- Files: initial scope limited to P0.6 handoff/test inventory; test paths to be confirmed after re-auditing #62.
-- Tests / CI: not run yet.
-- Notes: active in parallel with P0.5. Only independent reconnaissance and test scaffolding may proceed until #62 publishes a stable adapter contract; no adapter-owned files will be edited.
+- Commit: `d64853c50aa05f3d6a9495022a89dec4138f9729` (latest P0.6 test commit; initial test commit `903d35429cc04927a8c13035e689e124c61d13f8`).
+- Files: `core/context/mcp/workspaceTrust.security.vitest.ts`.
+- Tests / CI: PR CI run [49732768993](https://github.com/bhomaidan1990/continue/actions/runs/49732768993) was IN PROGRESS at last check and was triggered on prior head `f2bd409`; latest head `d64853c` still requires its own CI result. No local execution claimed.
+- Notes: adds independent workspace-trust regression coverage for endpoint changes, auth-header changes, identity/source-file binding, and absence of plaintext credentials in persisted trust data. Active in parallel with P0.5; no #62-owned files edited. Further protocol behavior remains gated on stable adapter contract.
 
 ### P0.7 — Unified tool discovery and context integration
 
