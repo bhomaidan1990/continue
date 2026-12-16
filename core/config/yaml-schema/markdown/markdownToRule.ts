@@ -25,10 +25,10 @@ export function parseMarkdownRule(content: string): {
   const normalizedContent = content.replace(/\r\n/g, "\n");
 
   // More reliable frontmatter detection
-  const parts = normalizedContent.split(/^---\s*$/m);
+  const parts = normalizedContent.split(/^---[ \t]*$/m);
 
   // If we have at least 3 parts (before ---, frontmatter, after ---), we have frontmatter
-  if (parts.length >= 3) {
+  if (parts.length >= 3 && !parts[0].trim()) {
     const frontmatterStr = parts[1];
     // Join the remaining parts back together (in case there are more --- in the markdown)
     const markdownContent = parts.slice(2).join("---");
@@ -36,6 +36,9 @@ export function parseMarkdownRule(content: string): {
     try {
       // Parse YAML frontmatter
       const frontmatter = YAML.parse(frontmatterStr) || {}; // Handle empty frontmatter
+      if (typeof frontmatter !== "object" || Array.isArray(frontmatter)) {
+        return { frontmatter: {}, markdown: normalizedContent };
+      }
       return { frontmatter, markdown: markdownContent.trim() };
     } catch (e) {
       // Error parsing frontmatter, treat as markdown only
@@ -99,13 +102,17 @@ export function markdownToRule(
   rule: string,
   id: PackageIdentifier,
   relativePathForGlobs?: string,
+  inferGlobs = true,
 ): RuleObject {
   const { frontmatter, markdown } = parseMarkdownRule(rule);
 
   return {
     name: getRuleName(frontmatter, id),
     rule: markdown,
-    globs: getGlobPattern(frontmatter.globs, relativePathForGlobs),
+    globs:
+      frontmatter.globs || inferGlobs
+        ? getGlobPattern(frontmatter.globs, relativePathForGlobs)
+        : undefined,
     regex: frontmatter.regex,
     description: frontmatter.description,
     alwaysApply: frontmatter.alwaysApply,

@@ -2,6 +2,7 @@ import { ToolImpl } from ".";
 import {
   loadMarkdownSkills,
   readSkillResource,
+  resolveSkillResourceUri,
   skillResourceRelativePaths,
 } from "../../config/markdown/loadMarkdownSkills";
 import { ContinueError, ContinueErrorReason } from "../../util/errors";
@@ -10,11 +11,13 @@ import { getOptionalStringArg, getStringArg } from "../parseArgs";
 export const readSkillImpl: ToolImpl = async (args, extras) => {
   const skillName = getStringArg(args, "skillName");
 
-  const { skills } = await loadMarkdownSkills(extras.ide);
+  const { skills } = await loadMarkdownSkills(extras.ide, {
+    includeContent: { skillName },
+  });
 
   const skill = skills.find((s) => s.name === skillName);
 
-  if (!skill) {
+  if (!skill?.directory) {
     const availableSkills = skills.map((s) => s.name).join(", ");
     throw new ContinueError(
       ContinueErrorReason.SkillNotFound,
@@ -23,6 +26,10 @@ export const readSkillImpl: ToolImpl = async (args, extras) => {
   }
 
   const resourcePath = getOptionalStringArg(args, "resourcePath");
+  const uri = {
+    type: "file" as const,
+    value: resolveSkillResourceUri(skill.directory, resourcePath ?? "SKILL.md"),
+  };
   if (resourcePath) {
     // On-demand progressive disclosure through the safe resolver only:
     // traversal/absolute/symlink paths are rejected, content is read
@@ -37,7 +44,7 @@ export const readSkillImpl: ToolImpl = async (args, extras) => {
         name: `Skill: ${skill.name} / ${resourcePath}`,
         description: skill.description,
         content: resourceContent,
-        uri: { type: "file", value: skill.path },
+        uri,
       },
     ];
   }
@@ -65,10 +72,7 @@ Read one on demand by calling this tool again with skillName and resourcePath se
       name: `Skill: ${skill.name}`,
       description: skill.description,
       content,
-      uri: {
-        type: "file",
-        value: skill.path,
-      },
+      uri,
     },
   ];
 };

@@ -40,7 +40,9 @@ export class MCPManagerSingleton {
         }
         // Tools from this server must disappear from the config right
         // away, not only after the next unrelated reload.
-        this.onConnectionsRefreshed?.();
+        if (this.connections.get(serverId) === conn) {
+          this.onConnectionsRefreshed?.();
+        }
       }
     }
   }
@@ -54,6 +56,14 @@ export class MCPManagerSingleton {
       return this.connections.get(id)!;
     } else {
       const connection = new MCPConnection(options, extras);
+      connection.onListChanged(() => {
+        if (
+          this.connections.get(id) === connection &&
+          connection.status === "connected"
+        ) {
+          this.onConnectionsRefreshed?.();
+        }
+      });
       this.connections.set(id, connection);
       return connection;
     }
@@ -78,6 +88,8 @@ export class MCPManagerSingleton {
   }
 
   async shutdown() {
+    this.abortController.abort();
+    this.abortController = new AbortController();
     const connections = Array.from(this.connections.values());
     this.connections.clear();
     await Promise.allSettled(
@@ -120,7 +132,7 @@ export class MCPManagerSingleton {
         }
       } else {
         refresh = true;
-        this.connections.set(server.id, new MCPConnection(server, extras));
+        this.createConnection(server.id, server, extras);
       }
     });
 
@@ -133,11 +145,6 @@ export class MCPManagerSingleton {
         void connection.disconnect(true).catch((error) => {
           console.error(`Error disabling MCP server ${id}`, error);
         });
-        connection.status = "disabled";
-        connection.tools = [];
-        connection.prompts = [];
-        connection.resources = [];
-        connection.resourceTemplates = [];
       } else if (!disabled.has(id) && connection.status === "disabled") {
         connection.status = "not-connected";
         refresh = true;
@@ -197,29 +204,35 @@ export class MCPManagerSingleton {
     if (!connection) {
       throw new Error(`MCP Connection ${serverId} not found`);
     }
-    await connection.connectClient(true, this.abortController.signal);
-    if (this.onConnectionsRefreshed) {
-      this.onConnectionsRefreshed();
+    const { signal } = this.abortController;
+    await connection.connectClient(true, signal);
+    if (
+      !signal.aborted &&
+      !connection.abortController.signal.aborted &&
+      this.connections.get(serverId) === connection
+    ) {
+      this.onConnectionsRefreshed?.();
     }
   }
 
   async refreshConnections(force: boolean) {
     this.abortController.abort();
     this.abortController = new AbortController();
+    const { signal } = this.abortController;
     await Promise.race([
       new Promise((resolve) => {
-        this.abortController.signal.addEventListener("abort", () => {
+        signal.addEventListener("abort", () => {
           resolve(undefined);
         });
       }),
       (async () => {
         await Promise.all(
           Array.from(this.connections.values()).map(async (connection) => {
-            await connection.connectClient(force, this.abortController.signal);
+            await connection.connectClient(force, signal);
           }),
         );
-        if (this.onConnectionsRefreshed) {
-          this.onConnectionsRefreshed();
+        if (!signal.aborted) {
+          this.onConnectionsRefreshed?.();
         }
       })(),
     ]);

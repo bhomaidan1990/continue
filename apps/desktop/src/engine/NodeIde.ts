@@ -1,7 +1,16 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { rgPath } from "@vscode/ripgrep";
-import type { FileStatsMap, FileType, IdeInfo, Range, Screenshot } from "core";
+import type {
+  FileStatsMap,
+  FileType,
+  IdeInfo,
+  Range,
+  Screenshot,
+  SkillFs,
+} from "core";
 import { defaultIgnoresGlob } from "core/indexing/ignore";
 import FileSystemIde from "core/util/filesystem";
 
@@ -70,15 +79,30 @@ export class NodeIde extends FileSystemIde {
    * unchecked path remains reachable through this class.
    */
   private readonly fsPolicy: WorkspaceFsPolicy;
+  readonly userSkillFs: SkillFs;
 
   captureScreenshot?: () => Promise<Screenshot | null>;
 
   constructor(private readonly workspaceUri: string) {
     super(workspaceUri);
+    const readOnlyRoots = defaultContinueReadRoots();
     this.fsPolicy = createWorkspaceFsPolicy({
       workspaceRoot: workspaceUri,
-      readOnlyRoots: defaultContinueReadRoots(),
+      readOnlyRoots,
     });
+    const skillPolicy = createWorkspaceFsPolicy({
+      workspaceRoot: workspaceUri,
+      readOnlyRoots: [
+        ...readOnlyRoots,
+        join(homedir(), ".agents", "skills"),
+        join(homedir(), ".claude", "skills"),
+      ],
+    });
+    this.userSkillFs = {
+      listDir: (dir) => this.listDirWithPolicy(skillPolicy, dir),
+      readFile: (uri) => readAuthorizedText(skillPolicy, uri),
+      fileExists: (uri) => this.fileExistsWithPolicy(skillPolicy, uri),
+    };
   }
 
   async readFile(fileUri: string): Promise<string> {
@@ -106,10 +130,14 @@ export class NodeIde extends FileSystemIde {
     await deleteAuthorized(this.fsPolicy, fileUri);
   }
 
-  async listDir(dir: string): Promise<[string, FileType][]> {
-    const entries = await listAuthorized(this.fsPolicy, dir);
+  listDir(dir: string): Promise<[string, FileType][]> {
+    return this.listDirWithPolicy(this.fsPolicy, dir);
+  }
+
+  private async listDirWithPolicy(policy: WorkspaceFsPolicy, dir: string) {
+    const entries = await listAuthorized(policy, dir);
     return entries
-      .filter((entry) => !this.fsPolicy.isHiddenEntryName(entry.name))
+      .filter((entry) => !policy.isHiddenEntryName(entry.name))
       .map((entry): [string, FileType] => [
         entry.name,
         entry.isDirectory()
@@ -120,9 +148,16 @@ export class NodeIde extends FileSystemIde {
       ]);
   }
 
-  async fileExists(fileUri: string): Promise<boolean> {
+  fileExists(fileUri: string): Promise<boolean> {
+    return this.fileExistsWithPolicy(this.fsPolicy, fileUri);
+  }
+
+  private async fileExistsWithPolicy(
+    policy: WorkspaceFsPolicy,
+    fileUri: string,
+  ) {
     try {
-      await statAuthorized(this.fsPolicy, fileUri);
+      await statAuthorized(policy, fileUri);
       return true;
     } catch {
       // Denied and missing are indistinguishable to callers on purpose.

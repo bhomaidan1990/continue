@@ -1,6 +1,6 @@
 import { ConfigValidationError, markdownToRule } from "../yaml-schema";
 import { IDE, RuleWithSource } from "../..";
-import { walkDirs } from "../../indexing/walkDir";
+import { walkDirCache, walkDirs } from "../../indexing/walkDir";
 import {
   RULES_MARKDOWN_FILENAME,
   SUPPORTED_AGENT_FILES,
@@ -17,6 +17,46 @@ const agentFilePrecedence = (uri: string): number =>
 const parentDirUri = (uri: string): string =>
   uri.substring(0, uri.lastIndexOf("/"));
 
+async function readCodebaseRule(
+  ide: IDE,
+  uri: string,
+  workspaceDirs: string[],
+): Promise<RuleWithSource | undefined> {
+  const { relativePathOrBasename, foundInDir } = findUriInDirs(
+    uri,
+    workspaceDirs,
+  );
+  if (!foundInDir) {
+    console.warn(
+      `Failed to load codebase rule ${uri}: URI not found in workspace dirs`,
+    );
+    return;
+  }
+  const agent = isAgentFile(uri);
+  const relativeDir = parentDirUri(relativePathOrBasename);
+  const inContinue = uri.includes("/.continue/");
+  if (agent && (!relativeDir || inContinue)) {
+    return;
+  }
+  const rule = markdownToRule(
+    await ide.readFile(uri),
+    { uriType: "file", fileUri: uri },
+    relativeDir || undefined,
+    !agent,
+  );
+  return {
+    ...rule,
+    source: agent ? "agentFile" : "colocated-markdown",
+    sourceFile: uri,
+    ...(agent && { alwaysApply: false }),
+    ...(!inContinue && {
+      scopeDirectory: parentDirUri(uri),
+      scopeWorkspaceDirectory: foundInDir,
+      ...(workspaceDirs.length > 1 && { scopeRequiresAbsolutePath: true }),
+    }),
+  };
+}
+
 export class CodebaseRulesCache {
   private static instance: CodebaseRulesCache | null = null;
   private constructor() {}
@@ -30,31 +70,18 @@ export class CodebaseRulesCache {
   rules: RuleWithSource[] = [];
   errors: ConfigValidationError[] = [];
   async refresh(ide: IDE) {
+    walkDirCache.invalidate();
     const { rules, errors } = await loadCodebaseRules(ide);
     this.rules = rules;
     this.errors = errors;
   }
   async update(ide: IDE, uri: string) {
-    const content = await ide.readFile(uri);
-    const workspaceDirs = await ide.getWorkspaceDirs();
-    const { relativePathOrBasename, foundInDir } = findUriInDirs(
-      uri,
-      workspaceDirs,
-    );
-    if (!foundInDir) {
-      console.warn(
-        `Failed to load codebase rule ${uri}: URI not found in workspace`,
-      );
+    const rule = await readCodebaseRule(ide, uri, await ide.getWorkspaceDirs());
+    if (!rule) {
+      this.rules = this.rules.filter((r) => r.sourceFile !== uri);
+      return;
     }
-    const agent = isAgentFile(uri);
-    if (agent) {
-      // Root agent files are owned by loadMarkdownRules; nested ones are
-      // scoped here. Respect per-directory filename precedence on update.
-      const isRoot = !relativePathOrBasename.includes("/");
-      if (isRoot || !foundInDir) {
-        this.remove(uri);
-        return;
-      }
+    if (rule.source === "agentFile") {
       const dir = parentDirUri(uri);
       const higherPrecedenceExists = this.rules.some(
         (r) =>
@@ -64,7 +91,6 @@ export class CodebaseRulesCache {
           agentFilePrecedence(r.sourceFile) < agentFilePrecedence(uri),
       );
       if (higherPrecedenceExists) {
-        this.remove(uri);
         return;
       }
       // This file supersedes lower-precedence agent files in its directory.
@@ -78,44 +104,20 @@ export class CodebaseRulesCache {
           ),
       );
     }
-    const rule = markdownToRule(
-      content,
-      {
-        uriType: "file",
-        fileUri: uri,
-      },
-      relativePathOrBasename,
-    );
-    const ruleWithSource: RuleWithSource = agent
-      ? {
-          ...rule,
-          source: "agentFile",
-          sourceFile: uri,
-          alwaysApply: false,
-          scopeDirectory: parentDirUri(uri),
-          scopeWorkspaceDirectory: foundInDir ?? undefined,
-        }
-      : {
-          ...rule,
-          source: "colocated-markdown",
-          sourceFile: uri,
-          // .continue/rules.md stays global; other colocated rules are
-          // scoped to their directory subtree.
-          ...(uri.includes("/.continue/")
-            ? {}
-            : {
-                scopeDirectory: parentDirUri(uri),
-                scopeWorkspaceDirectory: foundInDir ?? undefined,
-              }),
-        };
     const matchIdx = this.rules.findIndex((r) => r.sourceFile === uri);
     if (matchIdx === -1) {
-      this.rules.push(ruleWithSource);
+      this.rules.push(rule);
     } else {
-      this.rules[matchIdx] = ruleWithSource;
+      this.rules[matchIdx] = rule;
     }
   }
-  remove(uri: string) {
+  async remove(ide: IDE, uri: string) {
+    if (
+      this.rules.some((r) => r.source === "agentFile" && r.sourceFile === uri)
+    ) {
+      await this.refresh(ide);
+      return;
+    }
     this.rules = this.rules.filter((r) => r.sourceFile !== uri);
   }
 }
@@ -171,58 +173,10 @@ export async function loadCodebaseRules(ide: IDE): Promise<{
 
     for (const filePath of filesToLoad) {
       try {
-        const { relativePathOrBasename, foundInDir, uri } = findUriInDirs(
-          filePath,
-          workspaceDirs,
-        );
-        if (!foundInDir) {
-          console.warn(
-            `Failed to load codebase rule ${uri}: URI not found in workspace dirs`,
-          );
-          continue;
+        const rule = await readCodebaseRule(ide, filePath, workspaceDirs);
+        if (rule) {
+          rules.push(rule);
         }
-        const agent = isAgentFile(filePath);
-        const isRoot = !relativePathOrBasename.includes("/");
-        if (agent && isRoot) {
-          continue; // Root agent file: loadMarkdownRules owns it.
-        }
-        const content = await ide.readFile(filePath);
-        const lastSlashIndex = relativePathOrBasename.lastIndexOf("/");
-        const parentDir =
-          lastSlashIndex === -1
-            ? ""
-            : relativePathOrBasename.substring(0, lastSlashIndex);
-        const rule = markdownToRule(
-          content,
-          {
-            uriType: "file",
-            fileUri: uri,
-          },
-          parentDir,
-        );
-
-        rules.push(
-          agent
-            ? {
-                ...rule,
-                source: "agentFile",
-                sourceFile: filePath,
-                alwaysApply: false,
-                scopeDirectory: parentDirUri(filePath),
-                scopeWorkspaceDirectory: foundInDir,
-              }
-            : {
-                ...rule,
-                source: "colocated-markdown",
-                sourceFile: filePath,
-                ...(filePath.includes("/.continue/")
-                  ? {}
-                  : {
-                      scopeDirectory: parentDirUri(filePath),
-                      scopeWorkspaceDirectory: foundInDir,
-                    }),
-              },
-        );
       } catch (e) {
         errors.push({
           fatal: false,

@@ -214,20 +214,11 @@ export const uiSlice = createSlice({
     addRule: (state, action: PayloadAction<RuleWithSource>) => {
       state.ruleSettings[action.payload.name!] = DEFAULT_RULE_SETTING;
     },
-    toggleRuleSetting: (state, action: PayloadAction<string>) => {
-      const setting = state.ruleSettings[action.payload];
-
-      switch (setting) {
-        case "on":
-          state.ruleSettings[action.payload] = "off";
-          break;
-        case "off":
-          state.ruleSettings[action.payload] = "on";
-          break;
-        default:
-          state.ruleSettings[action.payload] = DEFAULT_RULE_SETTING;
-          break;
-      }
+    setRuleSetting: (
+      state,
+      action: PayloadAction<{ key: string; policy: RulePolicy }>,
+    ) => {
+      state.ruleSettings[action.payload.key] = action.payload.policy;
     },
     toggleHistoryPanel: (state) => {
       state.isHistoryOpen = !state.isHistoryOpen;
@@ -308,7 +299,7 @@ export const {
   toggleToolGroupSetting,
   addTool,
   addRule,
-  toggleRuleSetting,
+  setRuleSetting,
   setTTSActive,
   toggleHistoryPanel,
   setReasoningSetting,

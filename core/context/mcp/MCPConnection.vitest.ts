@@ -289,8 +289,11 @@ describe("MCPConnection", () => {
         .mockResolvedValue({
           resources: [{ name: "test-resource", uri: "test-uri" }],
         });
+      vi.spyOn(Client.prototype, "listResourceTemplates").mockResolvedValue({
+        resourceTemplates: [],
+      });
       const mockListTools = vi
-        .spyOn(Client.prototype, "listTools")
+        .spyOn(Client.prototype, "request")
         .mockResolvedValue({
           tools: [
             {

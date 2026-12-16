@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { FileType, IDE } from "../..";
 import { readSkillImpl } from "../../tools/implementations/readSkill";
@@ -94,6 +94,32 @@ describe("loadMarkdownSkills discovery", () => {
     expect(skills[0].content).toContain("Do the thing.");
   });
 
+  it("uses the dedicated filesystem only for user skills and their resources", async () => {
+    const workspace = `${WS}/.agents/skills/local`;
+    const user = `${HOME}/.claude/skills/personal`;
+    const ide = {
+      ...makeIde({
+        [`${workspace}/SKILL.md`]: validSkill("local"),
+        [`${workspace}/guide.md`]: "workspace guide",
+      }),
+      userSkillFs: makeIde({
+        [`${HOME}/.agents/skills/shared/SKILL.md`]: validSkill("shared"),
+        [`${user}/SKILL.md`]: validSkill("personal"),
+        [`${user}/guide.md`]: "user guide",
+      }),
+    };
+    const { skills, errors } = await loadMarkdownSkills(ide, OPTIONS);
+    expect(errors).toEqual([]);
+    expect(skills.map((s) => s.name)).toEqual(["local", "shared", "personal"]);
+    await expect(readSkillResource(ide, skills[0], "guide.md")).resolves.toBe(
+      "workspace guide",
+    );
+    await expect(readSkillResource(ide, skills[2], "guide.md")).resolves.toBe(
+      "user guide",
+    );
+    await expect(ide.fileExists(`${user}/guide.md`)).resolves.toBe(false);
+  });
+
   it("orders discovery dirs deterministically and dedupes identical roots", () => {
     const dirs = getSkillDiscoveryDirs(
       [WS, HOME],
@@ -118,6 +144,23 @@ describe("loadMarkdownSkills discovery", () => {
     const { skills, errors } = await loadMarkdownSkills(ide, OPTIONS);
     expect(errors).toEqual([]);
     expect(skills.map((s) => s.name)).toEqual(["nested-skill"]);
+  });
+
+  it("reports a misplaced root SKILL.md and still discovers child skills", async () => {
+    const root = `${WS}/.continue/skills`;
+    const ide = makeIde({
+      [`${root}/SKILL.md`]: validSkill("skills"),
+      [`${root}/child/SKILL.md`]: validSkill("child"),
+    });
+    const { skills, errors } = await loadMarkdownSkills(ide, {
+      ...OPTIONS,
+      includeContent: false,
+    });
+    expect(skills.map((s) => s.name)).toEqual(["child"]);
+    expect(errors).toEqual([
+      { fatal: false, message: expect.stringContaining(`${root}/SKILL.md`) },
+    ]);
+    expect(errors[0].message).toContain("<name>/SKILL.md");
   });
 
   it("resolves duplicates deterministically: workspace .continue wins, rest reported", async () => {
@@ -359,24 +402,39 @@ describe("readSkill tool progressive disclosure", () => {
   };
 
   it("lists relative resources, reads on demand, never executes scripts", async () => {
-    const ide = makeIde(files);
+    const other = `${WS}/.agents/skills/other`;
+    const ide = makeIde({
+      ...files,
+      [`${other}/SKILL.md`]: validSkill("other"),
+      [`${other}/references/guide.md`]: "unrelated",
+    });
     const { skills } = await loadMarkdownSkills(ide, OPTIONS);
     expect(skillResourceRelativePaths(skills[0])).toEqual([
       "references/guide.md",
       "scripts/run.sh",
     ]);
 
+    const listDir = vi.spyOn(ide, "listDir");
     const extras = { ide } as never;
     const [main] = await readSkillImpl({ skillName: "tool-skill" }, extras);
+    expect(main.uri).toEqual({
+      type: "file",
+      value: `${WS}/.continue/skills/tool-skill/SKILL.md`,
+    });
     expect(main.content).toContain("references/guide.md");
     expect(main.content).not.toContain(`${WS}/.continue/skills`);
     expect(main.content).toContain("not a permission grant");
 
     const [guide] = await readSkillImpl(
-      { skillName: "tool-skill", resourcePath: "references/guide.md" },
+      { skillName: "tool-skill", resourcePath: "./references/guide.md" },
       extras,
     );
     expect(guide.content).toBe("guide-body");
+    expect(guide.uri).toEqual({
+      type: "file",
+      value: `${WS}/.continue/skills/tool-skill/references/guide.md`,
+    });
+    expect(listDir).not.toHaveBeenCalledWith(`${other}/references`);
 
     const [script] = await readSkillImpl(
       { skillName: "tool-skill", resourcePath: "scripts/run.sh" },

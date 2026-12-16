@@ -14,6 +14,7 @@ import {
   CANCELLED_TOOL_CALL_MESSAGE,
   NO_TOOL_CALL_OUTPUT_MESSAGE,
 } from "core/tools/constants";
+import { SystemMessageToolCodeblocksFramework } from "core/tools/systemMessageTools/toolCodeblocks";
 import { renderChatMessage } from "core/util/messageContent";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { constructMessages } from "./constructMessages";
@@ -51,6 +52,15 @@ vi.mock("core/llm/rules/getSystemMessageWithRules", async (importOriginal) => {
       contextItems: ContextItemWithId[];
       rulePolicies?: Record<string, any>;
     }) => {
+      if (availableRules.some((rule) => rule.scopeDirectory)) {
+        return original.getSystemMessageWithRules({
+          baseSystemMessage,
+          availableRules,
+          userMessage,
+          contextItems,
+          rulePolicies,
+        });
+      }
       // Filter rules based on our mock logic
       const appliedRules = availableRules.filter((rule) => {
         if (rule.rule === LAST_MESSAGE_RULE.rule) {
@@ -110,6 +120,68 @@ describe("constructMessages", () => {
     // Reset mock history before each test
     mockHistory = [];
   });
+
+  test.each(["native", "system"])(
+    "keeps scoped user and tool URIs across %s tool continuations",
+    (mode) => {
+      const rules: RuleWithSource[] = ["a/src", "a/lib", "b/src", "b/lib"].map(
+        (dir) => ({
+          source: "agentFile",
+          rule: dir,
+          scopeDirectory: `file:///${dir}`,
+          scopeWorkspaceDirectory: `file:///${dir.split("/")[0]}`,
+          sourceFile: `file:///${dir}/AGENTS.md`,
+        }),
+      );
+      const file = (dir: string): ContextItemWithId => ({
+        ...createContextItem(
+          dir,
+          `\`\`\`ts ${dir.split("/")[1]}/index.ts\nx\n\`\`\``,
+        ),
+        uri: { type: "file", value: `file:///${dir}/index.ts` },
+      });
+      mockHistory = [
+        {
+          message: { role: "user", content: "previous" },
+          contextItems: [file("b/src")],
+        },
+        {
+          message: { role: "user", content: "edit" },
+          contextItems: [file("a/src")],
+        },
+      ];
+      const prompt = () =>
+        constructMessages(
+          mockHistory,
+          undefined,
+          rules,
+          {},
+          mode === "system"
+            ? new SystemMessageToolCodeblocksFramework()
+            : undefined,
+        ).messages[0].content;
+      expect(prompt()).toBe("a/src");
+      const toolCall: ToolCall = {
+        id: "read",
+        type: "function",
+        function: { name: "read_file", arguments: "{}" },
+      };
+      mockHistory.push({
+        message: { role: "assistant", content: "", toolCalls: [toolCall] },
+        contextItems: [],
+        toolCallStates: [
+          {
+            toolCall,
+            toolCallId: toolCall.id,
+            status: "done",
+            parsedArgs: {},
+            output: [file("a/lib")],
+          },
+        ],
+      });
+      expect(prompt()).toBe("a/lib\n\na/src");
+    },
+  );
 
   test("should ignore empty, tool, and system messages that go in", () => {
     // Setup history with various message types including ones to be ignored

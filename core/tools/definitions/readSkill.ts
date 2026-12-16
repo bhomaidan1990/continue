@@ -5,9 +5,10 @@ import { BUILT_IN_GROUP_NAME, BuiltInToolNames } from "../builtIn";
 export const readSkillTool: GetTool = async (params) => {
   // Progressive disclosure: advertise name/description only; full
   // instructions and resources load on demand in readSkillImpl.
-  const { skills } = await loadMarkdownSkills(params.ide, {
+  const { skills, errors } = await loadMarkdownSkills(params.ide, {
     includeContent: false,
   });
+  params.configErrors?.push(...errors);
   return {
     type: "function",
     displayTitle: "Read Skill",
