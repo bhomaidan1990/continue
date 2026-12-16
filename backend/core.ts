@@ -1041,6 +1041,9 @@ export class Core {
       const rows = await DevDataSqliteDb.getTokensPerModel();
       return rows;
     });
+    on("stats/getProviderUsage", async (msg) => {
+      return DevDataSqliteDb.getProviderUsage();
+    });
 
     on("index/forceReIndex", async ({ data }) => {
       const { config } = await this.configHandler.loadConfig();

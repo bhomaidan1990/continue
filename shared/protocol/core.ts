@@ -21,6 +21,7 @@ import type {
   UpdateCustomProviderModelInput,
   UpdateCustomProviderModelResult,
 } from "../contracts/customProvider";
+import type { ProviderModelUsage } from "../contracts/providerUsage";
 import type { SharedConfigSchema } from "../config/sharedConfig";
 import type {
   GlobalContextModelSelections,
@@ -356,6 +357,9 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     undefined,
     { model: string; promptTokens: number; generatedTokens: number }[],
   ];
+  // Providers dashboard: per provider/model totals, request counts,
+  // last-used, and a 14-day daily series from tokens_generated.
+  "stats/getProviderUsage": [undefined, ProviderModelUsage[]];
   "tts/kill": [undefined, void];
 
   // Codebase indexing

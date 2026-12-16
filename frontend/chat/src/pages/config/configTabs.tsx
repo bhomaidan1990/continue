@@ -1,6 +1,7 @@
 import {
   ArrowLeftIcon,
   BookmarkIcon,
+  ChartBarIcon,
   CircleStackIcon,
   ClockIcon,
   Cog6ToothIcon,
@@ -23,6 +24,7 @@ import { McpSection } from "./sections/McpSection";
 import { MemorySection } from "./sections/MemorySection";
 import { ModelsSection } from "./sections/ModelsSection";
 import { PermissionsSection } from "./sections/PermissionsSection";
+import { ProvidersSection } from "./sections/providers/ProvidersSection";
 import { RulesSection } from "./sections/RulesSection";
 import { ToolsSection } from "./sections/ToolsSection";
 import { UserSettingsSection } from "./sections/UserSettingsSection";
@@ -67,6 +69,16 @@ export const topTabSections: TabSection[] = [
           </ConfigSection>
         ),
         icon: <CubeIcon className="h-3 w-3 flex-shrink-0 xs:h-4 xs:w-4" />,
+      },
+      {
+        id: "providers",
+        label: "Providers",
+        component: (
+          <ConfigSection>
+            <ProvidersSection />
+          </ConfigSection>
+        ),
+        icon: <ChartBarIcon className="h-3 w-3 flex-shrink-0 xs:h-4 xs:w-4" />,
       },
       {
         id: "rules",
