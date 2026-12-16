@@ -151,3 +151,39 @@ test("list and delete inside work; delete outside denied", async () => {
     WorkspaceFsPolicyError,
   );
 });
+
+test("stat of missing registered read-only root is ENOENT, not a policy denial", async () => {
+  // fileExists probes (e.g. ~/.agents/skills on config load) rely on
+  // this: absent optional root -> plain ENOENT the caller maps to
+  // false, with no denial/audit entry; an existing path outside every
+  // root is still a policy denial.
+  const missingRoot = path.join(base, "agents", "skills");
+  const denials: unknown[] = [];
+  const optional = createWorkspaceFsPolicy({
+    workspaceRoot: ws,
+    readOnlyRoots: [missingRoot],
+    onDeny: (event) => denials.push(event),
+  });
+  await assert.rejects(
+    statAuthorized(optional, missingRoot),
+    (error: unknown) => {
+      assert.ok(!(error instanceof WorkspaceFsPolicyError));
+      assert.equal((error as NodeJS.ErrnoException).code, "ENOENT");
+      return true;
+    },
+  );
+  await assert.rejects(
+    listAuthorized(optional, missingRoot),
+    (error: unknown) => {
+      assert.ok(!(error instanceof WorkspaceFsPolicyError));
+      assert.equal((error as NodeJS.ErrnoException).code, "ENOENT");
+      return true;
+    },
+  );
+  assert.equal(denials.length, 0);
+  await assert.rejects(
+    statAuthorized(optional, path.join(outside, "secret.txt")),
+    WorkspaceFsPolicyError,
+  );
+  assert.equal(denials.length, 1);
+});

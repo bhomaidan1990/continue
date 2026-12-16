@@ -403,6 +403,104 @@ test("a read-only root added after creation is honored", () => {
   );
 });
 
+test("missing registered read-only root probes authorize without a denial", () => {
+  // Regression: ~/.agents/skills is registered read-only for skill
+  // discovery but often does not exist. It used to canonicalize to null,
+  // be filtered out, and every existence probe was denied + audit-logged
+  // as "outside every registered root" on each config load.
+  const missingRoot = path.join(base, "agents", "skills");
+  const events: WorkspaceFsPolicyAuditEvent[] = [];
+  const optional = createWorkspaceFsPolicy({
+    workspaceRoot: ws,
+    readOnlyRoots: [missingRoot],
+    onDeny: (event) => events.push(event),
+  });
+  // The root itself and paths under it authorize for read/list; the
+  // caller's I/O then reports ENOENT (see safeFs tests), so fileExists
+  // returns false with no denial/audit entry.
+  optional.authorize(missingRoot, "read");
+  optional.authorize(missingRoot, "list");
+  optional.authorize(path.join(missingRoot, "some-skill", "SKILL.md"), "read");
+  optional.authorize(
+    pathToFileURL(path.join(missingRoot, "some-skill")).href,
+    "list",
+  );
+  assert.equal(events.length, 0);
+  // Writes/deletes and sensitive paths under the missing root are still
+  // denied and audited, exactly as under an existing read-only root.
+  for (const [target, intent] of [
+    [path.join(missingRoot, "x.md"), "write"],
+    [missingRoot, "delete"],
+    [path.join(missingRoot, ".env"), "read"],
+    [path.join(missingRoot, ".ssh", "id_rsa"), "read"],
+    // Traversal out of the missing root to an existing outside file.
+    [path.join(missingRoot, "..", "..", "outside", "secret.txt"), "read"],
+  ] as const) {
+    assert.throws(
+      () => optional.authorize(target, intent),
+      WorkspaceFsPolicyError,
+      `${intent} ${target}`,
+    );
+  }
+  assert.equal(events.length, 5);
+});
+
+test("existing and missing paths outside every root are both denied and audited", () => {
+  // No pre-policy existence probe: the policy must not distinguish
+  // existing from missing outside paths, and both stay audit-visible.
+  const events: WorkspaceFsPolicyAuditEvent[] = [];
+  const strict = createWorkspaceFsPolicy({
+    workspaceRoot: ws,
+    readOnlyRoots: [path.join(base, "agents", "skills")],
+    onDeny: (event) => events.push(event),
+  });
+  for (const target of [
+    path.join(outside, "secret.txt"), // exists
+    path.join(outside, "does-not-exist.txt"), // missing
+    path.join(base, ".ssh", "id_rsa"), // missing, sensitive, unregistered
+  ]) {
+    assert.throws(
+      () => strict.authorize(target, "read"),
+      WorkspaceFsPolicyError,
+      target,
+    );
+  }
+  assert.equal(events.length, 3);
+  assert.ok(events.every((event) => event.intent === "read"));
+});
+
+test("dangling-symlink read-only root reads as absent, target not followed", () => {
+  if (process.platform === "win32") return;
+  const dangling = path.join(base, "dangling-skills");
+  symlinkSync(path.join(base, "no-such-target"), dangling);
+  const events: WorkspaceFsPolicyAuditEvent[] = [];
+  const optional = createWorkspaceFsPolicy({
+    workspaceRoot: ws,
+    readOnlyRoots: [dangling],
+    onDeny: (event) => events.push(event),
+  });
+  // Authorizes at the link's own location (never the missing target);
+  // stat/open then fails, so existence probes return false. The boolean
+  // probe API cannot distinguish this from a plain missing dir.
+  const authorized = optional.authorize(dangling, "read");
+  assert.ok(authorized.endsWith(`${path.sep}dangling-skills`));
+  assert.ok(!authorized.includes("no-such-target"));
+  assert.equal(events.length, 0);
+});
+
+test("malformed file: URI is a policy denial, not a raw throw", () => {
+  const events: WorkspaceFsPolicyAuditEvent[] = [];
+  const strict = createWorkspaceFsPolicy({
+    workspaceRoot: ws,
+    onDeny: (event) => events.push(event),
+  });
+  assert.throws(
+    () => strict.authorize("file://remote-host/etc/passwd", "read"),
+    WorkspaceFsPolicyError,
+  );
+  assert.equal(events.length, 1);
+});
+
 test("hidden entry names for listings", () => {
   for (const hidden of [
     ".git",
