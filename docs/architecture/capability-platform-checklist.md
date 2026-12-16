@@ -131,24 +131,24 @@
 
 ### P0.5 — MCP compatibility audit and incremental adapter modernization
 
-- [ ] **NOT STARTED** — Audit current MCP client, configuration, transports, SDK usage, and protocol negotiation.
+- [ ] **IN PROGRESS** — Audit current MCP client, configuration, transports, SDK usage, and protocol negotiation.
   - Acceptance: supported and unsupported primitives/transports are recorded with source/test references.
-- [ ] **NOT STARTED** — Introduce or clarify a narrow adapter around the existing MCP implementation.
+- [ ] **IN PROGRESS** — Introduce or clarify a narrow adapter around the existing MCP implementation.
   - Acceptance: current implementation remains behind the adapter; behavior is unchanged by the adapter-only step.
-- [ ] **NOT STARTED** — Preserve fingerprinting, workspace trust, disabled-server state, OAuth, secret resolution, and lifecycle behavior.
+- [ ] **IN PROGRESS** — Preserve fingerprinting, workspace trust, disabled-server state, OAuth, secret resolution, and lifecycle behavior.
   - Acceptance: existing trust/auth regression tests pass; no security control is removed or weakened.
-- [ ] **NOT STARTED** — Evaluate SDK v2 migration separately from feature work.
+- [ ] **IN PROGRESS** — Evaluate SDK v2 migration separately from feature work.
   - Acceptance: written compatibility/risk decision exists; no speculative migration or unrelated dependency upgrade.
-- [ ] **NOT STARTED** — Verify backward compatibility for supported MCP configuration formats.
+- [ ] **IN PROGRESS** — Verify backward compatibility for supported MCP configuration formats.
   - Acceptance: existing configurations load with documented behavior.
 
 **Evidence / notes**
 
-- PR:
-- Commit:
-- Files:
-- Tests / CI:
-- Notes:
+- PR: [#62](https://github.com/bhomaidan1990/continue/pull/62) — claimed 7761000629, sole stream.
+- Commit: partial 1b7db0ede being rebased onto devel 22ddeccbf.
+- Files: core/context/mcp/{mcpAdapter.ts,ADAPTER.md,MCPConnection.ts,MCPManagerSingleton.ts} + callers/tests.
+- Tests / CI: pending rebase/review.
+- Notes: merge+COMPLETE only if critical review + CI pass.
 
 ### P0.6 — MCP feature completeness and security regression coverage
 
@@ -293,7 +293,7 @@ Do not start until P0 contracts are stable and there is a concrete product need.
 | P0.1 Audit                         | [#58](https://github.com/bhomaidan1990/continue/pull/58) | DONE               | Merged as `fff788e1c8804388a74f501305a40befb24dc91e`; formatting/security audit passed; Core checks were still running at merge by explicit owner decision |
 | P0.2 Capability metadata/discovery | [#59](https://github.com/bhomaidan1990/continue/pull/59) | DONE               | Merged 6929a80b7; CI all PASS                                                                                                                              |
 | P0.3 Agent Skills                  | [#60](https://github.com/bhomaidan1990/continue/pull/60) | DONE               | Merged f60c7ffdd; CI all PASS                                                                                                                              |
-| P0.5 MCP adapter                   | [#62](https://github.com/bhomaidan1990/continue/pull/62) | NOT STARTED        | Released 7750028273; partial 1b7db0ede preserved                                                                                                           |
+| P0.5 MCP adapter                   | [#62](https://github.com/bhomaidan1990/continue/pull/62) | IN PROGRESS        | Claimed 7761000629 (Muse f69b5a57, sole stream, owner-approved 2026-12-16); rebasing partial 1b7db0ede onto devel                                                                                                           |
 | P0.6 MCP features/security         | [#63](https://github.com/bhomaidan1990/continue/pull/63) | NOT STARTED        | Released 7750029480; recon only                                                                                                                            |
 | P0.7 Tools/context                 | [#64](https://github.com/bhomaidan1990/continue/pull/64) | NOT STARTED        | Released 7750030627; recon only                                                                                                                            |
 | P0.8 Integration/release gates     | [#65](https://github.com/bhomaidan1990/continue/pull/65) | NOT STARTED        | Released 7750031678; strategy only                                                                                                                         |
