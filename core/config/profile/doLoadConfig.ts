@@ -198,11 +198,9 @@ export default async function doLoadConfig(options: {
   const mcpManager = MCPManagerSingleton.getInstance();
   const mcpServerStatuses = mcpManager.getStatuses();
 
-  const serializableStatuses = mcpServerStatuses.map((server) => {
-    const { client, ...rest } = server;
-    return rest;
-  });
-  newConfig.mcpServerStatuses = serializableStatuses;
+  // Statuses are plain serializable snapshots; the adapter boundary
+  // keeps the SDK client out of them (see mcpAdapter.ts).
+  newConfig.mcpServerStatuses = mcpServerStatuses;
 
   for (const server of mcpServerStatuses) {
     server.errors.forEach((error) => {

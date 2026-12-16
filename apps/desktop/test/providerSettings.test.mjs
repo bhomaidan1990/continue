@@ -253,3 +253,72 @@ test("no keychain: edit rotation is session-only with warning, no plaintext anyw
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("duplicate default Ollama is not emitted twice; key is trimmed", () => {
+  const { dir, store } = tempStore(true);
+  try {
+    const added = saveProviderSettings(
+      [],
+      {
+        provider: "ollama",
+        title: "Ollama",
+        models: [],
+        apiBase: "http://localhost:11434",
+        apiKey: `  ${DUMMY}\n`,
+      },
+      store,
+      () => "ollama01",
+    );
+    const yaml = managedConfigYaml(
+      added.providers,
+      store,
+      "Continue Desktop",
+      "http://localhost:11434",
+    );
+    assert.equal(yaml.match(/AUTODETECT/g).length, 1);
+    assert.match(yaml, /apiKey: \$\{\{ secrets\./);
+    assert.ok(!yaml.includes(DUMMY));
+    const name = providerSecretName(added.provider);
+    assert.equal(store.get(name), DUMMY);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("remote http endpoints and credential URLs are denied", () => {
+  const { dir, store } = tempStore(true);
+  try {
+    assert.throws(
+      () =>
+        saveProviderSettings(
+          [],
+          {
+            provider: "openai",
+            title: "x",
+            models: ["m"],
+            apiBase: "http://api.example.com/v1",
+          },
+          store,
+          () => "http0001",
+        ),
+      /https/,
+    );
+    assert.throws(
+      () =>
+        saveProviderSettings(
+          [],
+          {
+            provider: "openai",
+            title: "x",
+            models: ["m"],
+            apiBase: "https://user:pass@api.example.com/v1",
+          },
+          store,
+          () => "cred0001",
+        ),
+      /credentials/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

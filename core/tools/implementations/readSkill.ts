@@ -1,7 +1,11 @@
 import { ToolImpl } from ".";
-import { loadMarkdownSkills } from "../../config/markdown/loadMarkdownSkills";
+import {
+  loadMarkdownSkills,
+  readSkillResource,
+  skillResourceRelativePaths,
+} from "../../config/markdown/loadMarkdownSkills";
 import { ContinueError, ContinueErrorReason } from "../../util/errors";
-import { getStringArg } from "../parseArgs";
+import { getOptionalStringArg, getStringArg } from "../parseArgs";
 
 export const readSkillImpl: ToolImpl = async (args, extras) => {
   const skillName = getStringArg(args, "skillName");
@@ -18,15 +22,42 @@ export const readSkillImpl: ToolImpl = async (args, extras) => {
     );
   }
 
+  const resourcePath = getOptionalStringArg(args, "resourcePath");
+  if (resourcePath) {
+    // On-demand progressive disclosure through the safe resolver only:
+    // traversal/absolute/symlink paths are rejected, content is read
+    // (never executed, even for scripts/), and no permission is granted.
+    const resourceContent = await readSkillResource(
+      extras.ide,
+      skill,
+      resourcePath,
+    );
+    return [
+      {
+        name: `Skill: ${skill.name} / ${resourcePath}`,
+        description: skill.description,
+        content: resourceContent,
+        uri: { type: "file", value: skill.path },
+      },
+    ];
+  }
+
   let content = skill.content;
 
-  if (skill.files.length > 0) {
-    content += `\n
-## Supporting files
-Skill directory:
-${skill.files.join("\n")}
+  if (skill.allowedTools) {
+    // Declarative Agent Skills metadata only: it grants no permissions and
+    // every tool call remains subject to existing authorization.
+    content += `\n\nDeclared allowed-tools (informational only, not a permission grant): ${skill.allowedTools}`;
+  }
 
-Use the read file tool to access these files as needed.`;
+  const resources = skillResourceRelativePaths(skill);
+  if (resources.length > 0) {
+    content += `
+
+## Supporting files
+${resources.join("\n")}
+
+Read one on demand by calling this tool again with skillName and resourcePath set to a path above. Scripts are read as text only and are never executed.`;
   }
 
   return [

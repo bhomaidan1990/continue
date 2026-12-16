@@ -5,7 +5,11 @@ import {
   openContextItem,
 } from "../../../components/mainInput/belowMainInput/ContextItemsPeek";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
+import { CheckIcon } from "@heroicons/react/24/outline";
+import { isDesktopShell } from "../../../util";
+import Spinner from "../../../components/gui/Spinner";
 import { ToggleWithIcon } from "./ToggleWithIcon";
+import { ToolCallMeta } from "./ToolCallMeta";
 import { ToolCallStatusMessage } from "./ToolCallStatusMessage";
 import { ToolTruncateHistoryIcon } from "./ToolTruncateHistoryIcon";
 import {
@@ -34,6 +38,7 @@ export function SimpleToolCallUI({
   }, [toolCallState]);
 
   const [open, setOpen] = useState(false);
+  const desktop = isDesktopShell();
   const error = getToolCallError(toolCallState);
 
   const isToggleable =
@@ -58,28 +63,42 @@ export function SimpleToolCallUI({
     >
       <div className="flex min-w-0 flex-row items-center justify-between gap-2">
         <div
-          className={`flex min-w-0 flex-row items-center justify-between gap-1.5 text-xs text-description transition-colors duration-200 ease-in-out ${
+          className={`flex min-w-0 flex-row items-center gap-2 text-[13px] text-foreground transition-colors duration-200 ease-in-out ${
             isClickable ? "cursor-pointer hover:brightness-125" : ""
           }`}
           onClick={isClickable ? handleClick : undefined}
           data-testid="context-items-peek"
         >
-          <ToggleWithIcon
-            icon={Icon}
-            isToggleable={isToggleable}
-            open={shouldShowContent}
-            isClickable={isSingleItem}
-          />
+          {desktop && toolCallState.status === "done" ? (
+            <CheckIcon
+              className="h-4 w-4 flex-shrink-0 text-success"
+              aria-hidden="true"
+            />
+          ) : desktop && toolCallState.status === "calling" ? (
+            <span className="flex h-4 w-4 flex-shrink-0 items-center justify-center">
+              <Spinner />
+            </span>
+          ) : (
+            <ToggleWithIcon
+              icon={Icon}
+              isToggleable={isToggleable}
+              open={shouldShowContent}
+              isClickable={isSingleItem}
+            />
+          )}
           <ToolCallStatusMessage tool={tool} toolCallState={toolCallState} />
         </div>
 
         <div className="flex flex-shrink-0 items-center gap-1.5">
-          {!!toolCallState.output?.length && (
+          <ToolCallMeta toolCallState={toolCallState} />
+          {!desktop && !!toolCallState.output?.length && (
             <ToolTruncateHistoryIcon historyIndex={historyIndex} />
           )}
-          <div className="h-3.5 w-3.5" data-testid="tool-call-status">
-            {getStatusIcon(toolCallState.status)}
-          </div>
+          {!desktop && (
+            <div className="h-3.5 w-3.5" data-testid="tool-call-status">
+              {getStatusIcon(toolCallState.status)}
+            </div>
+          )}
         </div>
       </div>
       {error && <div className="tool-call-error">{error}</div>}

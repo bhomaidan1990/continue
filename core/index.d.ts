@@ -554,6 +554,8 @@ interface ToolCallState {
   output?: ContextItem[];
   tool?: Tool;
   mcpUiState?: McpUiState;
+  startedAt?: number;
+  endedAt?: number;
 }
 
 interface Reasoning {
@@ -1577,6 +1579,16 @@ export type MCPServerStatus = InternalMcpOptions & {
   sourceFile?: string;
   /** Tail of the stdio server's stderr from the last connection attempt. */
   lastStderr?: string;
+  /**
+   * Negotiated server identity from the MCP `initialize` handshake
+   * (server-reported name/version, length-capped; selected protocol
+   * version). Display/diagnostics only; contains no secrets.
+   */
+  serverInfo?: {
+    name: string;
+    version: string;
+    protocolVersion?: string;
+  };
 };
 
 /** Where an MCP server definition was loaded from (MCP manager GUI). */
@@ -2165,6 +2177,14 @@ export interface RuleMetadata {
   sourceFile?: string;
   alwaysApply?: boolean;
   invokable?: boolean;
+  /**
+   * Directory (URI or path) this rule is scoped to, e.g. the directory
+   * containing an AGENTS.md. Scoped rules only apply to target files inside
+   * this directory subtree; sibling directories never match.
+   */
+  scopeDirectory?: string;
+  /** Workspace root URI containing scopeDirectory, for multi-root isolation. */
+  scopeWorkspaceDirectory?: string;
 }
 export interface RuleWithSource extends RuleMetadata {
   rule: string;
@@ -2177,6 +2197,22 @@ export interface Skill {
   content: string;
   files: string[];
   license?: string;
+  /** Agent Skills optional frontmatter: environment requirements. */
+  compatibility?: string;
+  /** Agent Skills optional frontmatter: arbitrary string metadata. */
+  metadata?: Record<string, string>;
+  /**
+   * Agent Skills experimental `allowed-tools`, preserved declaratively.
+   * It grants no permissions; existing tool authorization remains
+   * authoritative.
+   */
+  allowedTools?: string;
+  /** Full raw SKILL.md frontmatter, including unknown fields. */
+  frontmatter?: Record<string, unknown>;
+  /** Where the skill was discovered. */
+  scope?: "workspace" | "user";
+  /** URI of the skill directory containing SKILL.md. */
+  directory?: string;
 }
 
 export interface CompleteOnboardingPayload {

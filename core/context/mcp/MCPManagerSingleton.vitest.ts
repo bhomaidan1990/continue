@@ -9,7 +9,7 @@ class TestMCPConnection extends MCPConnection {
     super(options);
 
     // Override with test implementations
-    this.client = {
+    (this as any).client = {
       close: async () => {},
       connect: async () => {},
       getServerCapabilities: () => ({}),
@@ -110,7 +110,7 @@ describe("MCPManagerSingleton", () => {
         testOptions,
       ) as TestMCPConnection;
       const abortSpy = vi.spyOn(connection.abortController, "abort");
-      const closeSpy = vi.spyOn(connection.client, "close");
+      const closeSpy = vi.spyOn((connection as any).client, "close");
 
       // Remove it by setting empty server list
       manager.setConnections([], false);
@@ -223,7 +223,10 @@ describe("MCPManagerSingleton", () => {
 
       const statuses = manager.getStatuses();
       expect(statuses).toHaveLength(1);
-      expect(statuses[0]).toEqual({ ...mockStatus, client: connection.client });
+      // Statuses are serializable snapshots: no SDK client leaks
+      // through the adapter boundary (mcpAdapter.ts).
+      expect(statuses[0]).toEqual(mockStatus);
+      expect(statuses[0]).not.toHaveProperty("client");
     });
   });
 });

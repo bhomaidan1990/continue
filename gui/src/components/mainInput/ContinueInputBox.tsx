@@ -9,6 +9,7 @@ import { lazy, memo, Suspense, useMemo } from "react";
 import { defaultBorderRadius, vscBackground } from "..";
 import { useAppSelector } from "../../redux/hooks";
 import { selectSlashCommandComboBoxInputs } from "../../redux/selectors";
+import { isDesktopShell } from "../../util";
 import { ContextItemsPeek } from "./belowMainInput/ContextItemsPeek";
 import { RulesPeek } from "./belowMainInput/RulesPeek";
 import { GradientBorder } from "./GradientBorder";
@@ -33,6 +34,7 @@ interface ContinueInputBoxProps {
   appliedRules?: RuleMetadata[];
   hidden?: boolean;
   inputId: string; // used to keep track of things per input in redux
+  bubble?: boolean;
 }
 
 const EDIT_DISALLOWED_CONTEXT_PROVIDERS = [
@@ -92,7 +94,12 @@ function ContinueInputBox(props: ContinueInputBoxProps) {
   }, [availableContextProviders, isInEdit]);
 
   const historyKey = isInEdit ? "edit" : "chat";
-  const placeholder = isInEdit ? "Edit selected code" : undefined;
+  const desktopMainInput = isDesktopShell() && props.isMainInput && !isInEdit;
+  const placeholder = isInEdit
+    ? "Edit selected code"
+    : desktopMainInput
+      ? "Ask anything about this folder. @ to point at a file, / for commands"
+      : undefined;
 
   const toolbarOptions: ToolbarOptions = useMemo(() => {
     if (isInEdit) {
@@ -105,9 +112,12 @@ function ContinueInputBox(props: ContinueInputBoxProps) {
           editModeState.applyState.status === "done" ? "Retry" : "Edit",
       } as ToolbarOptions;
     }
+    if (desktopMainInput) {
+      return { hideSelectModel: true } as ToolbarOptions;
+    }
     // Stable empty object to avoid re-renders from identity changes
     return {} as ToolbarOptions;
-  }, [isInEdit, editModeState.applyState.status]);
+  }, [isInEdit, editModeState.applyState.status, desktopMainInput]);
 
   const { appliedRules = [], contextItems = [] } = props;
 
@@ -126,6 +136,7 @@ function ContinueInputBox(props: ContinueInputBoxProps) {
               : vscBackground
           }
           borderRadius={defaultBorderRadius}
+          className={props.bubble ? "user-bubble-shape" : undefined}
         >
           <Suspense fallback={<div className="min-h-12" />}>
             <TipTapEditor

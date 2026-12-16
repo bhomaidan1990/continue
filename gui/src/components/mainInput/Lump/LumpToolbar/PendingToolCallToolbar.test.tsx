@@ -12,7 +12,10 @@ import {
   getEmptyRootState,
 } from "../../../../util/test/mockStore";
 import { MainEditorProvider } from "../../TipTapEditor";
-import { PendingToolCallToolbar } from "./PendingToolCallToolbar";
+import {
+  PendingToolCallToolbar,
+  ToolCallApprovalButtons,
+} from "./PendingToolCallToolbar";
 
 vi.mock("../../../../redux/thunks/callToolById", () => ({
   callToolById: vi.fn((args) => ({ type: "test/callToolById", payload: args })),
@@ -131,6 +134,36 @@ describe("PendingToolCallToolbar", () => {
     });
     fireEvent.click(await screen.findByTestId("always-allow-call-1"));
     expect(state().ui.permissionRules[0].argPattern).toBe("npm test");
+  });
+
+  it("renders Deny / Allow once inline on desktop", () => {
+    (window as { isDesktopShell?: boolean }).isDesktopShell = true;
+    try {
+      const empty = getEmptyRootState();
+      const { mockIdeMessenger, ...store } = createMockStore({
+        session: {
+          ...empty.session,
+          history: pendingCall(BuiltInToolNames.TakeScreenshot, {}),
+        },
+      });
+      const toolCall = pendingCall(BuiltInToolNames.TakeScreenshot, {})[1]
+        .toolCallStates![0];
+      render(
+        <Provider store={store}>
+          <IdeMessengerContext.Provider value={mockIdeMessenger}>
+            <MainEditorProvider>
+              <ToolCallApprovalButtons toolCall={toolCall} />
+            </MainEditorProvider>
+          </IdeMessengerContext.Provider>
+        </Provider>,
+      );
+      expect(screen.getByText("Deny")).toBeTruthy();
+      expect(screen.getByText("Allow once")).toBeTruthy();
+      fireEvent.click(screen.getByTestId("accept-tool-call-button-call-1"));
+      expect(callToolById).toHaveBeenCalledWith({ toolCallId: "call-1" });
+    } finally {
+      delete (window as { isDesktopShell?: boolean }).isDesktopShell;
+    }
   });
 
   it("has no remember options for MCP wrapper calls", () => {

@@ -98,8 +98,12 @@ export const handleApplyStateUpdate = createAsyncThunk<
               );
             }
 
-            if (accepted) {
-              if (toolCallState.status !== "errored") {
+            // Rejecting a diff is a tool rejection: honour the same
+            // continue-after-rejection setting as cancelToolCall.
+            const continueAfterRejection =
+              getState().config.config.ui?.continueAfterToolRejection;
+            if (accepted || continueAfterRejection) {
+              if (accepted && toolCallState.status !== "errored") {
                 dispatch(
                   acceptToolCall({
                     toolCallId: applyState.toolCallId,
@@ -144,7 +148,9 @@ export const handleApplyStateUpdate = createAsyncThunk<
                     contextItems: [
                       {
                         name: "Edit Failed",
-                        content: `Failed to edit ${applyState.filepath}. To continue working with the file, read it again to see the most up-to-date contents`,
+                        content: accepted
+                          ? `Failed to edit ${applyState.filepath}. To continue working with the file, read it again to see the most up-to-date contents`
+                          : `The user rejected the edit to ${applyState.filepath}; the file was not changed.`,
                         description: "",
                         hidden: true,
                       },

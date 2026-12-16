@@ -3,7 +3,11 @@ import { loadMarkdownSkills } from "../../config/markdown/loadMarkdownSkills";
 import { BUILT_IN_GROUP_NAME, BuiltInToolNames } from "../builtIn";
 
 export const readSkillTool: GetTool = async (params) => {
-  const { skills } = await loadMarkdownSkills(params.ide);
+  // Progressive disclosure: advertise name/description only; full
+  // instructions and resources load on demand in readSkillImpl.
+  const { skills } = await loadMarkdownSkills(params.ide, {
+    includeContent: false,
+  });
   return {
     type: "function",
     displayTitle: "Read Skill",
@@ -26,6 +30,11 @@ ${skills.map((skill) => `\nname: ${skill.name}\ndescription: ${skill.description
             type: "string",
             description:
               "The name of the skill to read. This should match the name from the available skills.",
+          },
+          resourcePath: {
+            type: "string",
+            description:
+              "Optional skill-relative supporting file path (as listed when reading the skill without it). Read as text only; scripts are never executed.",
           },
         },
       },

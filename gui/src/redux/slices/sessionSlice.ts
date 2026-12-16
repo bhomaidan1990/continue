@@ -871,6 +871,12 @@ export const sessionSlice = createSlice({
         applyState.fileContent = payload.fileContent ?? applyState.fileContent;
         applyState.originalFileContent =
           payload.originalFileContent ?? applyState.originalFileContent;
+        applyState.toolCallId = payload.toolCallId ?? applyState.toolCallId;
+        applyState.txId = payload.txId ?? applyState.txId;
+        applyState.txStatus = payload.txStatus ?? applyState.txStatus;
+        applyState.txOutcome = payload.txOutcome ?? applyState.txOutcome;
+        applyState.kind = payload.kind ?? applyState.kind;
+        applyState.restored = payload.restored ?? applyState.restored;
       }
 
       if (payload.status === "done") {
@@ -962,6 +968,7 @@ export const sessionSlice = createSlice({
       );
       if (toolCallState) {
         toolCallState.status = "canceled";
+        toolCallState.endedAt = Date.now();
       }
     },
     errorToolCall: (
@@ -977,6 +984,7 @@ export const sessionSlice = createSlice({
       );
       if (toolCallState) {
         toolCallState.status = "errored";
+        toolCallState.endedAt = Date.now();
         if (action.payload.output) {
           toolCallState.output = action.payload.output;
         }
@@ -994,6 +1002,7 @@ export const sessionSlice = createSlice({
       );
       if (toolCallState) {
         toolCallState.status = "done";
+        toolCallState.endedAt = Date.now();
       }
     },
     setToolCallCalling: (
@@ -1008,6 +1017,7 @@ export const sessionSlice = createSlice({
       );
       if (toolCallState) {
         toolCallState.status = "calling";
+        toolCallState.startedAt = Date.now();
       }
     },
     setMode: (state, action: PayloadAction<MessageModes>) => {

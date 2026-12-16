@@ -2,11 +2,19 @@ import fs from "node:fs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { GlobalContext } from "../../util/GlobalContext";
 import { getGlobalContextFilePath } from "../../util/paths";
-import { getOauthToken, performAuth, removeMCPAuth } from "./MCPOauth";
+import {
+  getOauthToken,
+  oauthTokensNeedRefresh,
+  performAuth,
+  removeMCPAuth,
+} from "./MCPOauth";
 
 // Mock the MCP SDK auth module
 vi.mock("@modelcontextprotocol/sdk/client/auth.js", () => ({
   auth: vi.fn(),
+  discoverOAuthServerInfo: vi.fn(),
+  refreshAuthorization: vi.fn(),
+  selectResourceURL: vi.fn().mockResolvedValue(undefined),
 }));
 
 // Mock the MCPManagerSingleton to avoid circular imports
@@ -295,6 +303,159 @@ describe("MCPOauth", () => {
 
       // Should still attempt auth with empty URL
       expect(mockAuth).toHaveBeenCalled();
+    });
+  });
+  describe("OAuth refresh of expired tokens (P0.6)", () => {
+    const url = "https://test-server.com";
+    const expiredStorage = {
+      [url]: {
+        tokens: {
+          access_token: "old-access-token",
+          token_type: "Bearer",
+          expires_in: 3600,
+          refresh_token: "refresh-token-1",
+        },
+        tokensObtainedAt: Date.now() - 2 * 3600 * 1000,
+        clientInformation: { client_id: "client-1" },
+      },
+    };
+
+    async function sdkMocks() {
+      const sdk = await import("@modelcontextprotocol/sdk/client/auth.js");
+      return {
+        discover: vi.mocked((sdk as any).discoverOAuthServerInfo),
+        refresh: vi.mocked((sdk as any).refreshAuthorization),
+      };
+    }
+
+    test("oauthTokensNeedRefresh: expiry, skew, legacy, and no-refresh cases", () => {
+      const now = 1_000_000_000_000;
+      const base = {
+        access_token: "a",
+        token_type: "Bearer",
+        expires_in: 3600,
+        refresh_token: "r",
+      };
+      // Fresh token: no refresh.
+      expect(oauthTokensNeedRefresh(base, now, now)).toBe(false);
+      // Inside the 60s skew window: refresh.
+      expect(oauthTokensNeedRefresh(base, now - 3590 * 1000, now)).toBe(true);
+      // Legacy token without a save timestamp: refresh once.
+      expect(oauthTokensNeedRefresh(base, undefined, now)).toBe(true);
+      // No refresh token / no expiry: used as-is.
+      expect(
+        oauthTokensNeedRefresh(
+          { ...base, refresh_token: undefined },
+          undefined,
+          now,
+        ),
+      ).toBe(false);
+      expect(
+        oauthTokensNeedRefresh(
+          { ...base, expires_in: undefined },
+          undefined,
+          now,
+        ),
+      ).toBe(false);
+      expect(oauthTokensNeedRefresh(undefined, undefined, now)).toBe(false);
+    });
+
+    test("refreshes an expired token, persists it, and stamps save time", async () => {
+      const { discover, refresh } = await sdkMocks();
+      discover.mockResolvedValue({
+        authorizationServerUrl: "https://auth.example.com",
+        authorizationServerMetadata: undefined,
+        resourceMetadata: undefined,
+      });
+      refresh.mockResolvedValue({
+        access_token: "new-access-token",
+        token_type: "Bearer",
+        expires_in: 3600,
+        refresh_token: "refresh-token-2",
+      });
+      const globalContext = new GlobalContext();
+      globalContext.update("mcpOauthStorage", expiredStorage as any);
+
+      await expect(getOauthToken(url, mockIde)).resolves.toBe(
+        "new-access-token",
+      );
+      expect(refresh).toHaveBeenCalledWith(
+        "https://auth.example.com",
+        expect.objectContaining({ refreshToken: "refresh-token-1" }),
+      );
+      const stored = globalContext.get("mcpOauthStorage")?.[url];
+      expect(stored?.tokens?.access_token).toBe("new-access-token");
+      expect(stored?.tokens?.refresh_token).toBe("refresh-token-2");
+      expect(stored?.tokensObtainedAt).toBeGreaterThan(Date.now() - 60_000);
+    });
+
+    test("does not refresh a still-valid token", async () => {
+      const { discover, refresh } = await sdkMocks();
+      const globalContext = new GlobalContext();
+      globalContext.update("mcpOauthStorage", {
+        [url]: {
+          ...expiredStorage[url],
+          tokensObtainedAt: Date.now(),
+        },
+      } as any);
+
+      await expect(getOauthToken(url, mockIde)).resolves.toBe(
+        "old-access-token",
+      );
+      expect(discover).not.toHaveBeenCalled();
+      expect(refresh).not.toHaveBeenCalled();
+    });
+
+    test("refreshExpired: false skips refresh (explicit apiKey wins)", async () => {
+      const { discover, refresh } = await sdkMocks();
+      const globalContext = new GlobalContext();
+      globalContext.update("mcpOauthStorage", expiredStorage as any);
+
+      await expect(
+        getOauthToken(url, mockIde, { refreshExpired: false }),
+      ).resolves.toBe("old-access-token");
+      expect(discover).not.toHaveBeenCalled();
+      expect(refresh).not.toHaveBeenCalled();
+    });
+
+    test("failed refresh falls back to the stored token without throwing", async () => {
+      const { discover, refresh } = await sdkMocks();
+      discover.mockResolvedValue({
+        authorizationServerUrl: "https://auth.example.com",
+        authorizationServerMetadata: undefined,
+        resourceMetadata: undefined,
+      });
+      refresh.mockRejectedValue(new Error("invalid_grant"));
+      const globalContext = new GlobalContext();
+      globalContext.update("mcpOauthStorage", expiredStorage as any);
+
+      await expect(getOauthToken(url, mockIde)).resolves.toBe(
+        "old-access-token",
+      );
+    });
+
+    test("never posts a refresh token to a different authorization server", async () => {
+      const { discover, refresh } = await sdkMocks();
+      discover.mockResolvedValue({
+        authorizationServerUrl: "https://other-auth.example.com",
+        authorizationServerMetadata: undefined,
+        resourceMetadata: undefined,
+      });
+      const globalContext = new GlobalContext();
+      globalContext.update("mcpOauthStorage", {
+        [url]: {
+          ...expiredStorage[url],
+          tokens: {
+            ...expiredStorage[url].tokens,
+            issuer: "https://auth.example.com",
+          },
+        },
+      } as any);
+
+      await expect(getOauthToken(url, mockIde)).resolves.toBe(
+        "old-access-token",
+      );
+      expect(refresh).not.toHaveBeenCalled();
     });
   });
 });

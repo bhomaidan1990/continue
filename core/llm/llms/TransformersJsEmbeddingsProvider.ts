@@ -19,6 +19,9 @@ class EmbeddingsPipeline {
 
       env.allowLocalModels = true;
       env.allowRemoteModels = false;
+      // Local-only model: the FS cache can never legitimately hit, and
+      // its default path points inside app.asar in the packaged app.
+      env.useFSCache = false;
       env.localModelPath = path.join(
         typeof __dirname === "undefined"
           ? // @ts-ignore

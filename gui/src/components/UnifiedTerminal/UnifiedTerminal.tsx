@@ -2,11 +2,16 @@ import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import Anser, { AnserJsonEntry } from "anser";
 import { ToolCallState } from "core";
 import { escapeCarriageReturn } from "escape-carriage";
-import { type JSX, useMemo, useState } from "react";
+import { type JSX, useContext, useMemo, useState } from "react";
 import styled, { keyframes } from "styled-components";
+import { IdeMessengerContext } from "../../context/IdeMessenger";
+import { ToolCallMeta } from "../../pages/gui/ToolCallDiv/ToolCallMeta";
 import { useAppDispatch } from "../../redux/hooks";
+import { cancelToolCall } from "../../redux/slices/sessionSlice";
 import { moveTerminalProcessToBackground } from "../../redux/thunks/moveTerminalProcessToBackground";
-import { getFontSize } from "../../util";
+import { getFontSize, isDesktopShell } from "../../util";
+import Spinner from "../gui/Spinner";
+import { CheckIcon } from "@heroicons/react/24/outline";
 import { CopyButton } from "../StyledMarkdownPreview/StepContainerPreToolbar/CopyButton";
 import { RunInTerminalButton } from "../StyledMarkdownPreview/StepContainerPreToolbar/RunInTerminalButton";
 import { ButtonContent, SpoilerButton } from "../ui/SpoilerButton";
@@ -397,6 +402,21 @@ export function UnifiedTerminalCommand({
     statusType = "background";
   }
 
+  const ideMessenger = useContext(IdeMessengerContext);
+  const handleStop = async () => {
+    if (toolCallId) {
+      try {
+        await ideMessenger.request("process/killTerminalProcess", {
+          toolCallId,
+        });
+      } catch (error) {
+        console.error(`Failed to kill terminal process ${toolCallId}:`, error);
+      } finally {
+        dispatch(cancelToolCall({ toolCallId }));
+      }
+    }
+  };
+
   const handleMoveToBackground = () => {
     if (toolCallId) {
       void dispatch(
@@ -415,6 +435,82 @@ export function UnifiedTerminalCommand({
     }
     return content;
   }, [command, output, hasOutput]);
+
+  if (isDesktopShell()) {
+    // Design page 2: the inset keeps the first lines (e.g. npm warn)
+    // and the last lines (e.g. "added N packages"), with the middle
+    // behind "Show full log" — a plain tail would hide the warning.
+    const allLines = processedTerminalContent.fullContent.split("\n");
+    const logText = outputExpanded
+      ? processedTerminalContent.fullContent
+      : processedTerminalContent.isLimited
+        ? [...allLines.slice(0, 2), "…", ...allLines.slice(-displayLines)].join(
+            "\n",
+          )
+        : processedTerminalContent.limitedContent;
+    return (
+      <div data-testid="terminal-container" className="py-1">
+        <div className="flex min-w-0 items-center gap-2 text-[13px]">
+          {isRunning || toolCallState?.status === "generated" ? (
+            <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+              <Spinner />
+            </span>
+          ) : statusType === "failed" ? (
+            <span className="shrink-0 text-error">✕</span>
+          ) : (
+            <CheckIcon
+              className="h-4 w-4 shrink-0 text-success"
+              aria-hidden="true"
+            />
+          )}
+          <span className="min-w-0 flex-1 truncate">
+            {isRunning ? "Running " : ""}
+            <span className="font-mono">{command}</span>
+          </span>
+          {toolCallState && <ToolCallMeta toolCallState={toolCallState} />}
+          {isRunning && toolCallId && (
+            <button
+              type="button"
+              onClick={() => void handleStop()}
+              className="shrink-0 cursor-pointer rounded-lg border border-solid border-[#f26d6d55] bg-transparent px-2.5 py-0.5 text-xs text-error hover:brightness-125"
+              data-testid="terminal-stop"
+            >
+              Stop
+            </button>
+          )}
+        </div>
+        {hasOutput && (
+          <pre className="mt-2 max-h-[320px] overflow-auto whitespace-pre-wrap rounded-lg border border-solid border-vsc-input-border bg-[#0a0c10] p-3 font-mono text-xs leading-5">
+            {logText.split("\n").map((line, index) => (
+              <div
+                key={index}
+                className={
+                  /\b(warn|warning|deprecated)\b/i.test(line)
+                    ? "text-warning"
+                    : /^(added|success|done|✓)/i.test(line.trim())
+                      ? "text-success"
+                      : line.startsWith(">")
+                        ? "text-description"
+                        : undefined
+                }
+              >
+                <AnsiRenderer linkify>{line || " "}</AnsiRenderer>
+              </div>
+            ))}
+          </pre>
+        )}
+        {processedTerminalContent.isLimited && (
+          <button
+            type="button"
+            onClick={() => setOutputExpanded(!outputExpanded)}
+            className="mt-1.5 cursor-pointer border-none bg-transparent p-0 text-xs text-link underline"
+          >
+            {outputExpanded ? "Show less" : "Show full log"}
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <StyledTerminalContainer
@@ -517,6 +613,21 @@ export function UnifiedTerminalCommand({
           >
             <StatusIcon status={statusType} />
             {isRunning ? "Running" : statusMessage}
+            {toolCallState && (
+              <span className="ml-2">
+                <ToolCallMeta toolCallState={toolCallState} />
+              </span>
+            )}
+            {isRunning && toolCallId && (
+              <button
+                type="button"
+                onClick={() => void handleStop()}
+                className="ml-auto cursor-pointer rounded border border-solid border-error bg-transparent px-2 py-0.5 text-2xs text-error hover:brightness-125"
+                data-testid="terminal-stop"
+              >
+                Stop
+              </button>
+            )}
             {isRunning && toolCallId && (
               <a
                 href="#"

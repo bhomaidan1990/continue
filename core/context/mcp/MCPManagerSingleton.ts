@@ -1,7 +1,6 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-
 import { InternalMcpOptions, MCPServerStatus } from "../..";
 import MCPConnection, { MCPExtras } from "./MCPConnection";
+import { McpPromptResult, McpServerAdapter } from "./mcpAdapter";
 import {
   readDisabledMcpServers,
   setMcpServerDisabled,
@@ -60,8 +59,22 @@ export class MCPManagerSingleton {
     }
   }
 
-  getConnection(id: string) {
+  /**
+   * Consumers outside core/context/mcp/ see only the narrow adapter
+   * contract (mcpAdapter.ts), never the SDK client.
+   */
+  getConnection(id: string): McpServerAdapter | undefined {
     return this.connections.get(id);
+  }
+
+  /**
+   * All connections as adapters, keyed by server id. This is the
+   * discovery entry point for code outside core/context/mcp/ (e.g.
+   * P0.2 capability discovery); the raw `connections` map stays an
+   * implementation detail of this directory.
+   */
+  getAdapters(): ReadonlyMap<string, McpServerAdapter> {
+    return this.connections;
   }
 
   async shutdown() {
@@ -212,11 +225,10 @@ export class MCPManagerSingleton {
     ]);
   }
 
-  getStatuses(): (MCPServerStatus & { client: Client })[] {
-    return Array.from(this.connections.values()).map((connection) => ({
-      ...connection.getStatus(),
-      client: connection.client,
-    }));
+  getStatuses(): MCPServerStatus[] {
+    return Array.from(this.connections.values()).map((connection) =>
+      connection.getStatus(),
+    );
   }
 
   setStatus(serverId: string, status: MCPServerStatus["status"]) {
@@ -227,16 +239,13 @@ export class MCPManagerSingleton {
     serverName: string,
     promptName: string,
     args: Record<string, string> = {},
-  ) {
+  ): Promise<McpPromptResult> {
     const connection = this.connections.get(serverName);
     if (!connection) {
       throw new Error(
         `Error getting prompt: MCP Connection ${serverName} not found`,
       );
     }
-    return await connection.client.getPrompt({
-      name: promptName,
-      arguments: args,
-    });
+    return await connection.getPrompt(promptName, args);
   }
 }

@@ -443,7 +443,7 @@ export class EngineManager {
           CONTINUE_ENGINE_GENERATION: String(generation),
           CONTINUE_WORKSPACE_ID: this.opts.workspaceId,
         },
-        stdio: ["pipe", "pipe", "inherit"],
+        stdio: ["pipe", "pipe", "pipe"],
         // Own process group on POSIX so tree-kill reaches MCP servers
         // and other grandchildren (ADR-02). Windows uses taskkill /T.
         detached: process.platform !== "win32",
@@ -454,6 +454,7 @@ export class EngineManager {
     }
     this.child = child;
     child.stdin?.on("error", () => undefined); // EPIPE on dead engine
+    child.stderr?.on("data", (chunk: Buffer) => process.stderr.write(chunk));
     child.on("error", () => {
       // Spawn failure surfaces via exit as well; handled there.
     });

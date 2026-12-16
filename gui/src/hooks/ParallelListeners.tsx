@@ -1,9 +1,21 @@
+import { createSelector } from "@reduxjs/toolkit";
+import {
+  SharedConfigSchema,
+  modifyAnyConfigWithSharedConfig,
+} from "core/config/sharedConfig";
+import { ModelRole } from "core/config/yaml-schema/browser";
+import { resolveAutoCompactSettings } from "core/util/compactionPolicy";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { IdeMessengerContext } from "../context/IdeMessenger";
 
 import { FromCoreProtocol } from "core/protocol";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
-import { setConfigLoading, setConfigResult } from "../redux/slices/configSlice";
+import { RootState } from "../redux/store";
+import {
+  setConfigLoading,
+  setConfigResult,
+  updateConfig,
+} from "../redux/slices/configSlice";
 import { setLastNonEditSessionEmpty } from "../redux/slices/editState";
 import { updateIndexingStatus } from "../redux/slices/indexingSlice";
 import {
@@ -21,7 +33,9 @@ import {
 import { setTTSActive } from "../redux/slices/uiSlice";
 
 import { modelSupportsReasoning } from "core/llm/autodetect";
+import { selectSelectedProfile } from "../redux/slices/profilesSlice";
 import { cancelStream } from "../redux/thunks/cancelStream";
+import { updateSelectedModelByRole } from "../redux/thunks/updateSelectedModelByRole";
 import { handleApplyStateUpdate } from "../redux/thunks/handleApplyStateUpdate";
 import { loadSession, refreshSessionMetadata } from "../redux/thunks/session";
 import { updateFileSymbolsFromHistory } from "../redux/thunks/updateFileSymbols";
@@ -29,10 +43,50 @@ import {
   setDocumentStylesFromLocalStorage,
   setDocumentStylesFromTheme,
 } from "../styles/theme";
-import { isJetBrains } from "../util";
+import { isDesktopShell, isJetBrains } from "../util";
 import { setLocalStorage } from "../util/localStorage";
 import { migrateLocalStorage } from "../util/migrateLocalStorage";
 import { useWebviewListener } from "./useWebviewListener";
+
+const desktopRoles = [
+  "chat",
+  "edit",
+  "apply",
+  "autocomplete",
+  "embed",
+] as const;
+
+const selectDesktopModelState = createSelector(
+  [
+    (store: RootState) => store.config.config.modelsByRole,
+    (store: RootState) => store.config.config.selectedModelByRole,
+    (store: RootState) => store.config.config.experimental,
+    (store: RootState) => store.profiles.profiles,
+    (store: RootState) => store.profiles.selectedProfileId,
+  ],
+  (
+    modelsByRole,
+    selectedModelByRole,
+    experimental,
+    profiles,
+    selectedProfileId,
+  ) => ({
+    roles: Object.fromEntries(
+      desktopRoles.map((role) => [
+        role,
+        {
+          models: (modelsByRole[role] ?? []).map(
+            ({ title, provider, apiBase }) => ({ title, provider, apiBase }),
+          ),
+          selected: selectedModelByRole[role]?.title ?? null,
+        },
+      ]),
+    ),
+    autoCompact: resolveAutoCompactSettings(experimental),
+    profiles: (profiles ?? []).map(({ id, title }) => ({ id, title })),
+    selectedProfileId,
+  }),
+);
 
 function ParallelListeners() {
   const dispatch = useAppDispatch();
@@ -46,6 +100,9 @@ function ParallelListeners() {
     (store) => store.ui.reasoningSettings,
   );
   const hasDoneInitialConfigLoad = useRef(false);
+  const selectedProfile = useAppSelector(selectSelectedProfile);
+  const desktopModelState = useAppSelector(selectDesktopModelState);
+  const config = useAppSelector((store) => store.config.config);
 
   // Load symbols for chat on any session change
   const sessionId = useAppSelector((state) => state.session.id);
@@ -257,6 +314,62 @@ function ParallelListeners() {
   useEffect(() => {
     migrateLocalStorage(dispatch);
   }, []);
+
+  useEffect(() => {
+    if (isDesktopShell()) {
+      ideMessenger.post("desktop/modelState", desktopModelState);
+    }
+  }, [desktopModelState]);
+
+  useWebviewListener(
+    "desktop/selectModel",
+    async ({ role, title }) => {
+      await dispatch(
+        updateSelectedModelByRole({
+          selectedProfile,
+          role: role as ModelRole,
+          modelTitle: title,
+        }),
+      );
+    },
+    [selectedProfile],
+  );
+
+  useWebviewListener(
+    "desktop/selectProfile",
+    async ({ id }) => {
+      dispatch(setSelectedProfile(id));
+      ideMessenger.post("didChangeSelectedProfile", { id });
+    },
+    [],
+  );
+
+  useWebviewListener(
+    "desktop/updateSharedConfig",
+    async (sharedConfig) => {
+      dispatch(
+        updateConfig(
+          modifyAnyConfigWithSharedConfig(
+            config,
+            sharedConfig as SharedConfigSchema,
+          ),
+        ),
+      );
+      ideMessenger.post(
+        "config/updateSharedConfig",
+        sharedConfig as SharedConfigSchema,
+      );
+    },
+    [config],
+  );
+
+  useWebviewListener(
+    "desktop/newConfig",
+    async () => {
+      ideMessenger.post("config/newAssistantFile", undefined);
+    },
+    [],
+  );
 
   return <></>;
 }
