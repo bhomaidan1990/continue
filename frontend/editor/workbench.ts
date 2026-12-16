@@ -14,6 +14,7 @@ import * as monaco from "monaco-editor";
 
 import "./workbench.css";
 import { fileIcon, folderIcon } from "./icons";
+import { sidebarModelLocation } from "./modelLocation";
 import { parseArgvInput, parseRecipeParams } from "./shellPanelInput";
 
 interface Tab {
@@ -107,10 +108,12 @@ let diffEditor: monaco.editor.IStandaloneDiffEditor | undefined;
 
 function syncChatBounds() {
   for (const button of document.querySelectorAll(
-    "#workspace-nav [aria-controls]",
+    "[data-command][aria-controls]",
   )) {
     const panel = byId(button.getAttribute("aria-controls")!);
-    button.setAttribute("aria-expanded", String(panel.checkVisibility()));
+    const expanded = panel ? panel.checkVisibility() : false;
+    button.setAttribute("aria-expanded", String(expanded));
+    button.setAttribute("aria-pressed", String(expanded));
   }
   const rect = byId("chat-slot").getBoundingClientRect();
   desktop.layout({
@@ -702,6 +705,8 @@ const modelIcons = {
   local:
     '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
   ssh: '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 9l2 2-2 2M11 13h4M8 20h8M12 16v4"/></svg>',
+  remote:
+    '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>',
   cloud:
     '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18z"/></svg>',
 };
@@ -711,33 +716,14 @@ function modelLocation(
   apiBase: string | undefined,
   ollamaUrl: string,
   providers: ProviderInfo[] = [],
-): { kind: keyof typeof modelIcons; where: string } {
-  let url: URL;
-  try {
-    url = new URL(apiBase || (provider === "ollama" ? ollamaUrl : ""));
-  } catch {
-    return {
-      kind: "cloud",
-      where: `Cloud · ${providerLabels[provider] ?? provider}`,
-    };
-  }
-  const local = ["localhost", "127.0.0.1", "::1", "[::1]"].includes(
-    url.hostname,
+) {
+  return sidebarModelLocation(
+    provider,
+    apiBase,
+    ollamaUrl,
+    providerLabels,
+    providers,
   );
-  if (provider !== "ollama") {
-    return local
-      ? { kind: "local", where: `Local · port ${url.port || "80"}` }
-      : {
-          kind: "cloud",
-          where: `Cloud · ${providerLabels[provider] ?? provider}`,
-        };
-  }
-  const port = url.port || (url.protocol === "https:" ? "443" : "80");
-  const tunnel = providers.find((p) => p.ssh && p.apiBase === url.origin);
-  if (tunnel) return { kind: "ssh", where: `SSH · ${tunnel.title} · :${port}` };
-  return local
-    ? { kind: "local", where: `Local · port ${port}` }
-    : { kind: "cloud", where: `Remote · ${url.host}` };
 }
 
 async function renderChatModels(state: ChatModels) {
@@ -757,7 +743,7 @@ async function renderChatModels(state: ChatModels) {
     ),
   );
   for (const model of state.models) {
-    const { kind, where } = modelLocation(
+    const { kind, where, badge } = modelLocation(
       model.provider,
       model.apiBase,
       ollamaUrl,
@@ -787,6 +773,9 @@ async function renderChatModels(state: ChatModels) {
     }
     const text = element("span", "model-text");
     text.append(element("span", "", model.title.replace(/ \(SSH: .+\)$/, "")));
+    // Per-row location badge, matching the chat picker: the group
+    // heading alone disappears when groups are collapsed/scrolled.
+    text.append(element("span", `model-badge ${kind}`, badge));
     row.append(text);
     row.title = `${model.title} (${where})`;
     row.onclick = () =>
@@ -1158,7 +1147,8 @@ async function renderProviders() {
           {
             local: "Local",
             ssh: "SSH",
-            cloud: provider.provider === "ollama" ? "Remote" : "Cloud",
+            remote: "Remote",
+            cloud: "Cloud",
           }[kind],
         ),
         text,
@@ -1562,11 +1552,35 @@ const SHELL_HINTS: Record<string, { placeholder: string; hint: string }> = {
   },
 };
 
+function showTerminalNeedsProjectHint() {
+  const hint = document.getElementById("welcome-terminal-hint");
+  if (hint) {
+    hint.textContent =
+      "Terminal needs an open folder: open one first, then use the Terminal rail button or Ctrl ` to run commands in that workspace.";
+    hint.classList.add("attention");
+  }
+  byId<HTMLButtonElement>("welcome-open")?.focus();
+}
+
 function toggleTerminal(force?: boolean) {
+  if (!activeProjectId && force !== false) {
+    // Visible-but-gated: never a silent no-op. The panel is confined to a
+    // workspace cwd in main, so without a project we explain instead of
+    // pretending to open (and keep aria-expanded/pressed false).
+    showTerminalNeedsProjectHint();
+    syncChatBounds();
+    return;
+  }
   const panel = byId<HTMLElement>("shell-panel");
   const open = force ?? Boolean(panel.hidden);
   panel.hidden = !open;
   app.classList.toggle("panel-open", open);
+  for (const button of document.querySelectorAll(
+    '[data-command="toggle-terminal"]',
+  )) {
+    button.setAttribute("aria-expanded", String(open));
+    button.setAttribute("aria-pressed", String(open));
+  }
   syncChatBounds();
   if (open) {
     byId<HTMLInputElement>("shell-input").focus();
@@ -1725,13 +1739,13 @@ async function commandsFor(): Promise<Command[]> {
           })),
           { label: "Toggle Explorer", hint: "Ctrl B", run: toggleExplorer },
           { label: "Toggle Editor", hint: "Ctrl E", run: toggleEditor },
-          {
-            label: "Toggle Terminal",
-            hint: "Ctrl `",
-            run: () => toggleTerminal(),
-          },
         ]
       : []),
+    {
+      label: "Toggle Terminal",
+      hint: inProject ? "Ctrl `" : "Open a folder first",
+      run: () => toggleTerminal(),
+    },
     { label: "Model Servers", hint: "Ctrl ,", run: openSettings },
     { label: "Show Logs", run: () => void desktop.showLogs() },
     { label: "Home", run: () => desktop.activate(null) },
@@ -1828,7 +1842,7 @@ function runShortcut(command: string) {
       chatCommand("navigateTo", { path: "/history", toggle: true }),
     "toggle-explorer": () => inProject && toggleExplorer(),
     "toggle-editor": () => inProject && toggleEditor(),
-    "toggle-terminal": () => inProject && toggleTerminal(),
+    "toggle-terminal": () => toggleTerminal(),
   };
   void actions[command]?.();
 }

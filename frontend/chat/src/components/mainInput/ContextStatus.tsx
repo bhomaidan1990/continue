@@ -79,12 +79,13 @@ const ContextStatus = ({ showLabel = false }: { showLabel?: boolean }) => {
                 {`Oldest messages are being removed.`}
               </span>
             )}
-            <span
-              className="inline-block cursor-pointer underline hover:text-link"
+            <button
+              type="button"
+              className="inline-block cursor-pointer border-none bg-transparent p-0 text-left text-inherit underline hover:text-link"
               onClick={openXray}
             >
               Open Context X-Ray
-            </span>
+            </button>
           </div>
         }
       >

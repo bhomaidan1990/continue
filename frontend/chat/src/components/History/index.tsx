@@ -207,20 +207,26 @@ export function History() {
           className="flex-1 rounded-md border border-none bg-vsc-input-background py-1 pl-2 pr-8 text-sm text-vsc-foreground outline-none focus:outline-none"
           ref={searchInputRef}
           placeholder="Search past sessions (titles and messages)"
+          aria-label="Search past sessions"
           type="text"
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
         />
         {searchTerm && (
-          <XMarkIcon
-            className="duration-50 absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 transform cursor-pointer rounded-full p-0.5 text-vsc-foreground transition-colors hover:bg-vsc-background"
+          <button
+            type="button"
+            aria-label="Clear history search"
+            title="Clear search"
+            className="duration-50 absolute right-3 top-1/2 flex h-5 w-5 -translate-y-1/2 transform cursor-pointer items-center justify-center rounded-full border-none bg-transparent p-0.5 text-vsc-foreground transition-colors hover:bg-vsc-background"
             onClick={() => {
               setSearchTerm("");
               if (searchInputRef.current) {
                 searchInputRef.current.focus();
               }
             }}
-          />
+          >
+            <XMarkIcon aria-hidden="true" className="h-4 w-4" />
+          </button>
         )}
       </div>
 

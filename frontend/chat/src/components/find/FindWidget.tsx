@@ -226,6 +226,7 @@ export const useFindWidget = (
           setCurrentValue(e.target.value);
         }}
         placeholder="Search..."
+        aria-label="Search in conversation"
       />
       <p className="hidden min-w-12 whitespace-nowrap px-1 text-center text-xs xs:block">
         {matches.length === 0
@@ -235,6 +236,7 @@ export const useFindWidget = (
       <div className="hidden flex-row gap-0.5 sm:flex">
         <HeaderButtonWithToolTip
           tooltipPlacement="top-end"
+          ariaLabel="Previous match"
           text={"Previous Match"}
           onClick={(e) => {
             e.stopPropagation();
@@ -247,6 +249,7 @@ export const useFindWidget = (
         </HeaderButtonWithToolTip>
         <HeaderButtonWithToolTip
           tooltipPlacement="top-end"
+          ariaLabel="Next match"
           text={"Next Match"}
           onClick={(e) => {
             e.stopPropagation();
@@ -261,6 +264,13 @@ export const useFindWidget = (
       <HeaderButtonWithToolTip
         disabled={disabled}
         inverted={caseSensitive}
+        ariaPressed={caseSensitive}
+        ariaLabel={
+          caseSensitive
+            ? "Case sensitive search on. Turn off case sensitivity"
+            : "Case sensitive search off. Turn on case sensitivity"
+        }
+        testId="find-case-sensitive"
         tooltipPlacement="top-end"
         text={
           caseSensitive
@@ -278,10 +288,12 @@ export const useFindWidget = (
       {/* TODO - add useRegex functionality */}
       <HeaderButton
         inverted={false}
+        aria-label="Close find"
+        title="Close find (Esc)"
         onClick={() => setOpen(false)}
         className="focus:ring"
       >
-        <XMarkIcon className="h-4 w-4" />
+        <XMarkIcon aria-hidden="true" className="h-4 w-4" />
       </HeaderButton>
     </div>
   );

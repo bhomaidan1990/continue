@@ -86,7 +86,26 @@
               </svg>
               Model Servers
             </button>
+            <button
+              class="button secondary large"
+              data-command="toggle-terminal"
+              aria-controls="shell-panel"
+              aria-expanded="false"
+              aria-pressed="false"
+              aria-describedby="welcome-terminal-hint"
+              title="Terminal needs an open folder"
+            >
+              <svg aria-hidden="true" viewBox="0 0 16 16">
+                <rect x="1.5" y="2.5" width="13" height="11" rx="2" />
+                <path d="m4 6 2.5 2L4 10m4 0h4" />
+              </svg>
+              Terminal
+            </button>
           </div>
+          <p id="welcome-terminal-hint" class="welcome-hint" role="status">
+            Terminal runs in a workspace: open a folder first, then use the
+            Terminal rail button or Ctrl `.
+          </p>
           <div class="welcome-grid">
             <div class="card">
               <h2>Recent workspaces</h2>
@@ -104,6 +123,8 @@
         <button
           data-command="toggle-explorer"
           aria-controls="explorer"
+          aria-expanded="true"
+          aria-pressed="true"
           title="Toggle files (Ctrl B)"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -151,6 +172,8 @@
         <button
           data-command="toggle-terminal"
           aria-controls="shell-panel"
+          aria-expanded="false"
+          aria-pressed="false"
           title="Toggle terminal (Ctrl `)"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -177,6 +200,8 @@
         <button
           data-command="toggle-editor"
           aria-controls="editor-pane"
+          aria-expanded="false"
+          aria-pressed="false"
           title="Toggle editor (Ctrl E)"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -235,7 +260,12 @@
           <button data-command="history">
             Resume a session <kbd>Ctrl H</kbd>
           </button>
-          <button data-command="toggle-terminal">
+          <button
+            data-command="toggle-terminal"
+            aria-controls="shell-panel"
+            aria-expanded="false"
+            aria-pressed="false"
+          >
             Open terminal <kbd>Ctrl `</kbd>
           </button>
         </div>
@@ -284,6 +314,7 @@
             id="shell-close"
             class="icon-button small"
             title="Close terminal"
+            aria-label="Close terminal"
           >
             <svg aria-hidden="true" viewBox="0 0 16 16">
               <path d="M4 4l8 8M12 4l-8 8" />

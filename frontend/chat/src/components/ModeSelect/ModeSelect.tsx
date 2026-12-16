@@ -61,11 +61,16 @@ export function ModeSelect() {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [cycleMode]);
 
+  const modeLabel =
+    mode === "chat" ? "Chat" : mode === "agent" ? "Agent" : "Plan";
+
   return (
     <Listbox value={mode} onChange={selectMode}>
       <div className="relative">
         <ListboxButton
           data-testid="mode-select-button"
+          aria-label={`Mode: ${modeLabel}. Change mode`}
+          aria-haspopup="listbox"
           className={
             isDesktopShell()
               ? "gap-1.5 rounded-full border border-solid border-vsc-input-border bg-transparent px-3 py-1 text-[13px] text-foreground transition-colors duration-200 hover:brightness-110"
@@ -73,8 +78,8 @@ export function ModeSelect() {
           }
         >
           {!isDesktopShell() && <ModeIcon mode={mode} />}
-          <span className="hidden sm:block">
-            {mode === "chat" ? "Chat" : mode === "agent" ? "Agent" : "Plan"}
+          <span className="hidden sm:block" aria-hidden="true">
+            {modeLabel}
           </span>
           <ChevronDownIcon
             className="h-2 w-2 flex-shrink-0"
@@ -82,7 +87,10 @@ export function ModeSelect() {
           />
         </ListboxButton>
         <ListboxOptions className="min-w-32 max-w-48">
-          <ListboxOption value="chat">
+          <ListboxOption
+            value="chat"
+            aria-label="Chat mode: all tools disabled"
+          >
             <div className="flex flex-row items-center gap-1.5">
               <ModeIcon mode="chat" />
               <span className="">Chat</span>
@@ -105,7 +113,11 @@ export function ModeSelect() {
             </div>
             {mode === "chat" && <CheckIcon className="ml-auto h-3 w-3" />}
           </ListboxOption>
-          <ListboxOption value="plan" className={"gap-1"}>
+          <ListboxOption
+            value="plan"
+            className={"gap-1"}
+            aria-label="Plan mode: read-only workspace research"
+          >
             <div className="flex flex-row items-center gap-1.5">
               <ModeIcon mode="plan" />
               <span className="">Plan</span>
@@ -123,7 +135,11 @@ export function ModeSelect() {
             />
           </ListboxOption>
 
-          <ListboxOption value="agent" className={"gap-1"}>
+          <ListboxOption
+            value="agent"
+            className={"gap-1"}
+            aria-label="Agent mode: all tools available"
+          >
             <div className="flex flex-row items-center gap-1.5">
               <ModeIcon mode="agent" />
               <span className="">Agent</span>
