@@ -109,7 +109,8 @@ export type PermissionReason =
   | "audit-unavailable"
   | "subagent-approved"
   | "subagent-denied"
-  | "subagent-cancelled";
+  | "subagent-cancelled"
+  | "web-search";
 
 export const PERMISSION_REASONS: readonly PermissionReason[] = [
   "base-disabled",
@@ -134,6 +135,7 @@ export const PERMISSION_REASONS: readonly PermissionReason[] = [
   "subagent-approved",
   "subagent-denied",
   "subagent-cancelled",
+  "web-search",
 ];
 
 export interface PermissionDecision {

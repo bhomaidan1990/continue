@@ -1,0 +1,261 @@
+import { describe, expect, test, vi } from "vitest";
+
+import {
+  ddgsChildEnv,
+  fetchWebSearchResults,
+  parseDdgsEngines,
+  parseDdgsTextOutput,
+  resolveWebSearchConfig,
+  WebSearchAuditEntry,
+} from "./webSearch";
+
+const noFetch = vi.fn(async () => {
+  throw new Error("fetch must not be called for DDGS");
+}) as any;
+
+function ddgsJson(rows: { title: string; href: string; body: string }[]) {
+  return { stdout: JSON.stringify(rows), stderr: "" };
+}
+
+describe("web search config (opt-in, caps)", () => {
+  test("defaults to Exa; DDGS only on explicit opt-in", () => {
+    expect(resolveWebSearchConfig(5, { env: {} }).provider).toBe("exa");
+    expect(
+      resolveWebSearchConfig(5, {
+        env: { CONTINUE_WEB_SEARCH_PROVIDER: "ddgs" },
+      }).provider,
+    ).toBe("ddgs");
+    // Explicit params beat env.
+    expect(
+      resolveWebSearchConfig(5, {
+        searchProvider: "exa",
+        env: { CONTINUE_WEB_SEARCH_PROVIDER: "ddgs" },
+      }).provider,
+    ).toBe("exa");
+  });
+
+  test("unknown provider/engine/command fail closed, no silent fallback", () => {
+    expect(() =>
+      resolveWebSearchConfig(5, { searchProvider: "bing", env: {} }),
+    ).toThrow(/Unknown web search provider/);
+    expect(() => parseDdgsEngines("annasarchive")).toThrow(
+      /Unknown DDGS engine/,
+    );
+    expect(() => parseDdgsEngines("all")).toThrow(/Unknown DDGS engine/);
+    expect(() =>
+      resolveWebSearchConfig(5, { command: "ddgs mcp", env: {} }),
+    ).toThrow(/Invalid DDGS command/);
+  });
+
+  test("timeout and result caps are clamped", () => {
+    const c = resolveWebSearchConfig(50, {
+      timeoutMs: 999_999,
+      env: {},
+    });
+    expect(c.maxResults).toBe(10);
+    expect(c.timeoutMs).toBe(30_000);
+    expect(resolveWebSearchConfig(0, { timeoutMs: 1, env: {} }).timeoutMs).toBe(
+      1_000,
+    );
+  });
+
+  test("engines dedupe, cap at 4, default duckduckgo+brave", () => {
+    expect(parseDdgsEngines(undefined)).toEqual(["duckduckgo", "brave"]);
+    expect(parseDdgsEngines("Brave, brave, mojeek")).toEqual([
+      "brave",
+      "mojeek",
+    ]);
+    expect(() =>
+      parseDdgsEngines("brave,mojeek,yahoo,yandex,wikipedia"),
+    ).toThrow(/at most 4/);
+  });
+
+  test("child env is an allowlist: secrets never reach ddgs", () => {
+    const env = ddgsChildEnv({
+      PATH: "/usr/bin",
+      https_proxy: "http://proxy:3128",
+      OPENAI_API_KEY: "sk-secret",
+      CONTINUE_DDGS_COMMAND: "/opt/ddgs",
+    });
+    expect(env).toEqual({ PATH: "/usr/bin", https_proxy: "http://proxy:3128" });
+  });
+});
+
+describe("DDGS adapter (text only, no books)", () => {
+  test("spawns only the text subcommand, merges/dedupes/caps, audits without raw query", async () => {
+    const calls: { command: string; args: string[] }[] = [];
+    const audits: WebSearchAuditEntry[] = [];
+    const runner = vi.fn(async (command: string, args: string[]) => {
+      calls.push({ command, args });
+      const engine = args[args.indexOf("-b") + 1];
+      return ddgsJson([
+        {
+          title: `${engine} hit`,
+          href: "https://example.com/shared",
+          body: "shared",
+        },
+        {
+          title: `${engine} only`,
+          href: `https://example.com/${engine}`,
+          body: "x".repeat(5_000),
+        },
+      ]);
+    });
+    const results = await fetchWebSearchResults(
+      "secret query text",
+      2,
+      noFetch,
+      {
+        searchProvider: "ddgs",
+        engines: ["duckduckgo", "brave"],
+        env: { PATH: "/usr/bin", OPENAI_API_KEY: "sk-secret" },
+        runner: runner as any,
+        auditSink: (e) => audits.push(e),
+      },
+    );
+
+    expect(calls).toHaveLength(2);
+    for (const call of calls) {
+      expect(call.command).toBe("ddgs");
+      expect(call.args[0]).toBe("text");
+      expect(call.args).not.toContain("books");
+      expect(call.args).not.toContain("mcp");
+      expect(call.args).toContain("json");
+    }
+    // Deduped shared URL, capped at 2, snippet capped.
+    expect(results).toHaveLength(2);
+    expect(results[1].content.length).toBeLessThan(2_200);
+    expect(audits).toHaveLength(1);
+    expect(audits[0].argSummary).toContain("provider=ddgs");
+    expect(audits[0].argSummary).toContain("engines=duckduckgo,brave");
+    expect(JSON.stringify(audits[0])).not.toContain("secret query");
+    expect(audits[0].reason).toBe("web-search");
+  });
+
+  test("partial engine failure returns results plus a warning item", async () => {
+    const runner = vi.fn(async (_c: string, args: string[]) => {
+      if (args.includes("brave")) {
+        return { stdout: "DDGSException: rate limited", stderr: "" };
+      }
+      return ddgsJson([
+        { title: "ok", href: "https://example.com/a", body: "b" },
+      ]);
+    });
+    const results = await fetchWebSearchResults("q", 5, noFetch, {
+      searchProvider: "ddgs",
+      env: {},
+      runner: runner as any,
+      auditSink: () => {},
+    });
+    expect(results[0].description).toBe("https://example.com/a");
+    expect(results.at(-1)?.name).toBe("Web search warning");
+    expect(results.at(-1)?.content).toContain("brave");
+  });
+
+  test("missing ddgs CLI gives install hint, not bundled-Python promise", async () => {
+    const runner = vi.fn(async () => {
+      throw Object.assign(new Error("spawn ddgs ENOENT"), { code: "ENOENT" });
+    });
+    await expect(
+      fetchWebSearchResults("q", 5, noFetch, {
+        searchProvider: "ddgs",
+        engines: ["brave"],
+        env: {},
+        runner: runner as any,
+        auditSink: () => {},
+      }),
+    ).rejects.toThrow(/pip install -U ddgs/);
+  });
+
+  test("timeout kill is reported per engine", async () => {
+    const runner = vi.fn(async () => {
+      throw Object.assign(new Error("killed"), { killed: true });
+    });
+    await expect(
+      fetchWebSearchResults("q", 5, noFetch, {
+        searchProvider: "ddgs",
+        engines: ["brave"],
+        timeoutMs: 5_000,
+        env: {},
+        runner: runner as any,
+        auditSink: () => {},
+      }),
+    ).rejects.toThrow(/timed out after 5000ms/);
+  });
+
+  test("parse rejects non-http hrefs and DDGSException stdout", () => {
+    expect(
+      parseDdgsTextOutput(
+        JSON.stringify([
+          { title: "x", href: "file:///etc/passwd", body: "" },
+          { title: "y", href: "https://example.com", body: "b" },
+        ]),
+      ),
+    ).toHaveLength(1);
+    expect(() => parseDdgsTextOutput("DDGSException: nope")).toThrow(
+      /DDGSException/,
+    );
+  });
+});
+
+describe("Exa stays available (default), hardened", () => {
+  function exaFetch(status: number, body: string) {
+    return vi.fn(async (_url: any, init: any) => {
+      expect(init.signal).toBeInstanceOf(AbortSignal);
+      return { ok: status < 400, status, text: async () => body };
+    }) as any;
+  }
+
+  test("success: deduped and capped", async () => {
+    const payload = JSON.stringify({
+      result: {
+        content: [
+          {
+            text: [
+              "Title: A\nURL: https://example.com/a\nbody",
+              "Title: A2\nURL: https://example.com/a\nbody",
+              "Title: B\nURL: https://example.com/b\nbody",
+            ].join("\n"),
+          },
+        ],
+      },
+    });
+    const audits: WebSearchAuditEntry[] = [];
+    const results = await fetchWebSearchResults(
+      "q",
+      1,
+      exaFetch(200, `data: ${payload}`),
+      { env: {}, auditSink: (e) => audits.push(e) },
+    );
+    expect(results).toHaveLength(1);
+    expect(audits[0].argSummary).toContain("provider=exa");
+  });
+
+  test("403/429 are actionable, not silent empty results", async () => {
+    await expect(
+      fetchWebSearchResults("q", 5, exaFetch(403, "forbidden"), {
+        env: {},
+        auditSink: () => {},
+      }),
+    ).rejects.toThrow(/direct IPv4/);
+    await expect(
+      fetchWebSearchResults("q", 5, exaFetch(429, "slow down"), {
+        env: {},
+        auditSink: () => {},
+      }),
+    ).rejects.toThrow(/rate limit/);
+  });
+
+  test("audit failure blocks the search before dispatch (fail closed)", async () => {
+    const fetchFn = vi.fn() as any;
+    await expect(
+      fetchWebSearchResults("q", 5, fetchFn, {
+        env: {},
+        auditSink: () => {
+          throw new Error("log corrupt");
+        },
+      }),
+    ).rejects.toThrow(/audit log unavailable/);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
