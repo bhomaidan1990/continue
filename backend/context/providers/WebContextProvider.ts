@@ -5,65 +5,34 @@ import {
   ContextProviderExtras,
   FetchFunction,
 } from "../..";
+import {
+  EXA_ENDPOINT,
+  fetchWebSearchResults,
+  WebSearchOptions,
+} from "./webSearch";
 
+/**
+ * Backwards-compatible entry point used by the search_web tool.
+ * Provider selection: Exa by default; DDGS only on explicit opt-in
+ * (options here, @web params, or CONTINUE_WEB_SEARCH_PROVIDER=ddgs).
+ * See webSearch.ts and docs/web-search.md.
+ */
 export const fetchSearchResults = async (
   query: string,
   n: number,
   fetchFn: FetchFunction,
-): Promise<ContextItem[]> => {
-  const resp = await fetchFn(WebContextProvider.ENDPOINT, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json, text/event-stream",
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: {
-        name: "web_search_exa",
-        arguments: { query, objective: query, numResults: n },
-      },
-    }),
-  });
-
-  const text: string = await resp.text();
-  if (!resp.ok) {
-    throw new Error(`Failed to fetch web context: ${resp.status} ${text}`);
-  }
-  const payload = text
-    .split("\n")
-    .filter((line) => line.startsWith("data:"))
-    .map((line) => line.slice("data:".length))
-    .pop();
-  const message = JSON.parse(payload ?? text);
-  const results: string = (message.result?.content ?? [])
-    .map((part: { text?: string }) => part.text ?? "")
-    .join("\n");
-  if (message.error || message.result?.isError) {
-    throw new Error(
-      `Failed to fetch web context: ${message.error?.message ?? results}`,
-    );
-  }
-  return results
-    .split(/\n(?=Title: )/)
-    .filter((result) => result.trim())
-    .map((result) => ({
-      name: result.match(/^Title: (.*)$/m)?.[1] ?? "Web result",
-      description: result.match(/^URL: (.*)$/m)?.[1] ?? "",
-      content: result.trim(),
-    }));
-};
+  options: WebSearchOptions = {},
+): Promise<ContextItem[]> => fetchWebSearchResults(query, n, fetchFn, options);
 
 export default class WebContextProvider extends BaseContextProvider {
-  public static ENDPOINT = new URL("https://mcp.exa.ai/mcp");
+  public static ENDPOINT = EXA_ENDPOINT;
   private static DEFAULT_N = 6;
 
   static description: ContextProviderDescription = {
     title: "web",
     displayTitle: "Web",
-    description: "Search the web",
+    description:
+      "Search the web (Exa by default; opt-in DDGS sends queries to the selected engines via your installed ddgs CLI)",
     type: "normal",
     renderInlineAs: "",
   };
@@ -76,6 +45,15 @@ export default class WebContextProvider extends BaseContextProvider {
       extras.fullInput,
       this.options.n ?? WebContextProvider.DEFAULT_N,
       extras.fetch,
+      {
+        searchProvider: this.options.searchProvider,
+        engines: this.options.engines,
+        command: this.options.command,
+        timeoutMs: this.options.timeoutMs,
+        maxResults: this.options.maxResults,
+        region: this.options.region,
+        safesearch: this.options.safesearch,
+      },
     );
   }
 }
