@@ -2,7 +2,16 @@ import { ModelConfig } from "../yaml-schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ContinueConfig, ILLMLogger } from "../..";
+import { rectifySelectedModelsFromGlobalContext } from "../selectedModels";
 import { llmsFromModelConfig } from "./models";
+
+const selections = vi.hoisted(() => ({ get: vi.fn(), update: vi.fn() }));
+vi.mock("../../util/GlobalContext", () => ({
+  GlobalContext: class {
+    get = selections.get;
+    update = selections.update;
+  },
+}));
 
 // Mock the LLM classes
 vi.mock("../../llm/llms", () => ({
@@ -370,6 +379,49 @@ describe("llmsFromModelConfig requestOptions merging", () => {
       Accept: "application/json", // from model (overrides config)
       "X-Model-Specific": "true", // from model
     });
+  });
+
+  it("keeps the SSH choice across port changes without selecting a cloud model while offline", async () => {
+    const discover = (port: number) =>
+      llmsFromModelConfig({
+        model: {
+          name: "SSH: GPU",
+          provider: "ollama",
+          model: "AUTODETECT",
+          apiBase: `http://127.0.0.1:${port}`,
+        },
+        uniqueId: "test-id",
+        llmLogger: mockLLMLogger,
+        config: mockConfig,
+      });
+    const [remote] = await discover(11435);
+    expect(remote.title).toBe("magistral:latest (SSH: GPU)");
+    selections.get.mockReturnValue({ desktop: { chat: remote.title } });
+    const [cloud] = await llmsFromModelConfig({
+      model: { name: "Cloud", provider: "openai", model: "gpt-4" },
+      uniqueId: "test-id",
+      llmLogger: mockLLMLogger,
+      config: mockConfig,
+    });
+    mockConfig.modelsByRole.chat = [cloud];
+    mockConfig.modelsByRole.edit = [cloud];
+    const offline = rectifySelectedModelsFromGlobalContext(
+      mockConfig,
+      "desktop",
+    );
+    expect(offline.selectedModelByRole.chat).toBeNull();
+    expect(selections.update).toHaveBeenCalledWith(
+      "selectedModelsByProfileId",
+      {
+        desktop: expect.objectContaining({ chat: remote.title, edit: "Cloud" }),
+      },
+    );
+    const [reconnected] = await discover(51435);
+    mockConfig.modelsByRole.chat.push(reconnected);
+    expect(
+      rectifySelectedModelsFromGlobalContext(mockConfig, "desktop")
+        .selectedModelByRole.chat,
+    ).toBe(reconnected);
   });
 
   it("takes tool and image support of autodetected Ollama models from Ollama", async () => {

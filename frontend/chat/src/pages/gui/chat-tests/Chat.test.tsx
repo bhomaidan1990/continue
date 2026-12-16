@@ -1,4 +1,5 @@
-import { act } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { vi } from "vitest";
 import { addAndSelectMockLlm } from "../../../util/test/config";
 import { renderWithProviders } from "../../../util/test/render";
 import {
@@ -11,6 +12,27 @@ import { Chat } from "../Chat";
 test("should render input box", async () => {
   await renderWithProviders(<Chat />);
   await getElementByTestId("continue-input-box-main-editor-input");
+});
+
+test("desktop task views keep the same composer mounted", async () => {
+  vi.stubGlobal("isDesktopShell", true);
+  try {
+    await renderWithProviders(<Chat />);
+    const composer = screen.getByTestId("continue-input-box-main-editor-input");
+    expect(screen.queryByTestId("changes-panel")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    expect(screen.getByTestId("changes-panel")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Context" }));
+    expect(screen.getByText("Context X-Ray")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Agents" }));
+    expect(screen.getByText(/No delegated tasks yet/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Task" }));
+    expect(screen.getByTestId("continue-input-box-main-editor-input")).toBe(
+      composer,
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 test("should be able to toggle modes", async () => {

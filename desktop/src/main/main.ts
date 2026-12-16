@@ -38,6 +38,7 @@ import {
   writeAuthorizedText,
 } from "../security/safeFs.ts";
 import { createWorkspaceFsPolicy } from "../security/workspaceFsPolicy";
+import { loopbackPort, sshEndpoint, watchOllamaSsh } from "./ollamaSsh";
 import {
   SecretStore,
   applyPlaintextMigration,
@@ -139,6 +140,47 @@ function loadSettings(): Settings {
 
 let settings: Settings;
 let secretStore: SecretStore;
+const tunnels = new Map<string, ReturnType<typeof watchOllamaSsh>>();
+
+function currentProviders() {
+  return settings.providers.map((provider) => {
+    if (!provider.ssh) return provider;
+    const sshStatus = tunnels.get(provider.id)?.status;
+    const apiBase =
+      sshStatus?.state === "connected" && sshStatus.port
+        ? sshEndpoint(sshStatus.port)
+        : undefined;
+    return { ...provider, apiBase, sshStatus };
+  });
+}
+
+function reservedPorts(exceptId?: string) {
+  const ports = new Set([11434, loopbackPort(settings.ollamaUrl) ?? 11434]);
+  for (const provider of settings.providers) {
+    if (provider.id === exceptId) continue;
+    const port =
+      tunnels.get(provider.id)?.status.port ??
+      provider.ssh?.localPort ??
+      loopbackPort(provider.apiBase);
+    if (port) ports.add(port);
+  }
+  return ports;
+}
+
+function checkSshPort(base: string, exceptId?: string) {
+  const port = loopbackPort(base);
+  if (
+    port &&
+    settings.providers.some(
+      (p) =>
+        p.id !== exceptId &&
+        p.ssh &&
+        (tunnels.get(p.id)?.status.port ?? p.ssh.localPort) === port,
+    )
+  ) {
+    throw new Error(`Port ${port} is assigned to SSH.`);
+  }
+}
 
 function saveSettings() {
   mkdirSync(dirname(settingsPath()), { recursive: true });
@@ -232,7 +274,7 @@ function writeManagedConfig() {
   writeFileSync(
     configPath(),
     managedConfigYaml(
-      settings.providers,
+      currentProviders(),
       secretStore,
       managedConfigName,
       settings.ollamaUrl,
@@ -710,6 +752,56 @@ function createWindow() {
     );
   };
 
+  function refreshSshModels() {
+    if (!managesConfig()) return;
+    writeManagedConfig();
+    for (const project of projects) {
+      sendEngine(project, {
+        messageType: "config/refreshProfiles",
+        messageId: randomUUID(),
+        data: { reason: "Ollama SSH connection changed" },
+      });
+    }
+  }
+
+  function stopSsh(id: string) {
+    const tunnel = tunnels.get(id);
+    if (!tunnel) return;
+    const closed = tunnel.stop();
+    tunnels.delete(id);
+    if (tunnel.status.state === "connected") refreshSshModels();
+    return closed;
+  }
+
+  function connectSsh(provider: Provider) {
+    if (!provider.ssh) return;
+    let online = false;
+    const tunnel = watchOllamaSsh(
+      provider.ssh,
+      reservedPorts(provider.id),
+      ollamaModels,
+      (status) => {
+        if (online || status.state === "connected") refreshSshModels();
+        online = status.state === "connected";
+        if (!window.isDestroyed()) window.webContents.send("ssh:status");
+      },
+    );
+    tunnels.set(provider.id, tunnel);
+  }
+
+  ipcMain.handle(
+    "settings:ssh",
+    async (event, id: string, connected: boolean) => {
+      if (event.sender !== window.webContents || typeof connected !== "boolean")
+        throw new Error("Invalid SSH request");
+      const provider = settings.providers.find((p) => p.id === id);
+      if (provider?.ssh?.mode !== "managed")
+        throw new Error("Managed SSH connection not found");
+      await stopSsh(id);
+      if (connected) connectSsh(provider);
+    },
+  );
+
   const projectFor = (sender: Electron.WebContents) =>
     projects.find((p) => p.view.webContents === sender);
 
@@ -1017,16 +1109,27 @@ function createWindow() {
     configPath: configPath(),
     canStoreKeys: secretStore.canPersist,
     // hasKey only in UI payloads: no value, no secretRef.
-    providers: toUiProviders(settings.providers, secretStore),
+    providers: toUiProviders(currentProviders(), secretStore),
   }));
   ipcMain.handle("settings:setOllama", (_event, url: string) => {
-    settings.ollamaUrl = normalizeUrl(new URL(normalizeUrl(url)).href);
+    const base = normalizeUrl(new URL(normalizeUrl(url)).href);
+    checkSshPort(base);
+    settings.ollamaUrl = base;
     saveSettings();
     return restartEngines();
   });
   ipcMain.handle(
     "settings:saveProvider",
-    (_event, input: SaveProviderInput) => {
+    async (event, input: SaveProviderInput) => {
+      if (event.sender !== window.webContents)
+        throw new Error("Invalid settings request");
+      if (input.apiBase) checkSshPort(normalizeUrl(input.apiBase), input.id);
+      const local = input.ssh?.localPort;
+      if (local && reservedPorts(input.id).has(local)) {
+        throw new Error(
+          `Local port ${local} is reserved. Choose a different port.`,
+        );
+      }
       // Add or edit (3A): edit keeps the id/secret name, a new key
       // rotates, blank keeps, clearKey deletes. Deny paths throw and
       // change nothing; the result is hasKey-only.
@@ -1036,9 +1139,16 @@ function createWindow() {
         secretStore,
         () => randomUUID().slice(0, 8),
       );
+      const closed = stopSsh(result.provider.id);
       settings.providers = result.providers;
       saveSettings();
-      void restartEngines();
+      if (result.provider.ssh) {
+        await closed;
+        if (result.provider.ssh.mode === "existing" || input.connect !== false)
+          connectSsh(result.provider);
+      } else {
+        void restartEngines();
+      }
       return {
         hasKey: result.hasKey,
         persisted: result.persisted,
@@ -1046,11 +1156,16 @@ function createWindow() {
       };
     },
   );
-  ipcMain.handle("settings:removeProvider", async (_event, id: string) => {
+  ipcMain.handle("settings:removeProvider", async (event, id: string) => {
+    if (event.sender !== window.webContents)
+      throw new Error("Invalid settings request");
+    const ssh = settings.providers.find((p) => p.id === id)?.ssh;
+    const closed = stopSsh(id);
     const result = removeProviderSettings(settings.providers, id, secretStore);
     settings.providers = result.providers;
     saveSettings();
-    await restartEngines();
+    if (ssh) await closed;
+    else await restartEngines();
     return { removed: result.removed, hasKey: result.hasKey };
   });
   // Explicit per-item migration of legacy plaintext (.env / preset
@@ -1141,6 +1256,14 @@ function createWindow() {
       return { ok: false, detail: "Server not found" };
     }
     if (provider.provider === "ollama") {
+      if (provider.ssh) {
+        return (
+          tunnels.get(provider.id)?.test() ?? {
+            ok: false,
+            detail: "Disconnected",
+          }
+        );
+      }
       const models = await ollamaModels(provider.apiBase ?? settings.ollamaUrl);
       return models
         ? { ok: true, detail: `Connected · ${models.length} models` }
@@ -1262,7 +1385,16 @@ function createWindow() {
     },
   );
 
+  for (const provider of settings.providers) {
+    if (provider.ssh?.mode === "existing" || provider.ssh?.autoConnect === true)
+      connectSsh(provider);
+  }
   window.on("closed", () => {
+    if (tunnels.size) {
+      for (const tunnel of tunnels.values()) tunnel.stop();
+      tunnels.clear();
+      writeManagedConfig();
+    }
     // Tree cleanup for every engine; before-quit awaits the same
     // registry stop, so this is belt-and-braces for window-only close.
     shellRuns.cancelAll();

@@ -51,7 +51,7 @@ function Stats({ file }: { file: PendingFileChanges }) {
  * In-chat "Edited N files" card (desktop design): per-file mono rows with
  * +N/-N and accept/reject squares; review happens in the Changes panel.
  */
-export function EditedFilesCard() {
+export function EditedFilesCard({ onReview }: { onReview: () => void }) {
   const applyStates = useAppSelector(
     (state) => state.session.codeBlockApplyStates.states,
   );
@@ -82,9 +82,13 @@ export function EditedFilesCard() {
           Edited {files.length} {files.length === 1 ? "file" : "files"}
         </span>
         <span className="flex-1" />
-        <span className="text-xs text-description">
-          Review in the Changes panel
-        </span>
+        <button
+          type="button"
+          onClick={onReview}
+          className="cursor-pointer border-0 bg-transparent text-xs text-link hover:underline"
+        >
+          Review changes
+        </button>
       </div>
       {files.map((file) => {
         const reviewable = getReviewableApplyStates(file.applyStates);
@@ -231,7 +235,7 @@ export function ChangesPanel({
       <aside
         aria-label="Changes"
         data-testid="changes-panel"
-        className="flex w-[min(380px,30%)] min-w-0 shrink-0 flex-col border-0 border-l border-solid border-vsc-input-border"
+        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"
       >
         <div className="flex flex-wrap items-center gap-2 border-0 border-b border-solid border-vsc-input-border px-3.5 py-2.5">
           <span className="text-sm font-semibold">Changes</span>

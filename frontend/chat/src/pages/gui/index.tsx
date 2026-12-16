@@ -5,7 +5,6 @@ const History = lazy(() =>
     default: module.History,
   })),
 );
-import { ChangesPanel } from "../../components/ChangesPanel/ChangesPanel";
 import { ToolRail } from "../../components/ToolRail";
 import { useAppSelector } from "../../redux/hooks";
 import { isDesktopShell } from "../../util";
@@ -29,8 +28,7 @@ export default function GUI() {
       >
         <Chat />
       </main>
-      <ToolRail />
-      {isDesktopShell() && <ChangesPanel variant="aside" />}
+      {!isDesktopShell() && <ToolRail />}
     </div>
   );
 }

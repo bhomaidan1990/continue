@@ -32,6 +32,9 @@ contextBridge.exposeInMainWorld("desktop", {
   removeProvider: (id: string) =>
     ipcRenderer.invoke("settings:removeProvider", id),
   testProvider: (id: string) => ipcRenderer.invoke("settings:testProvider", id),
+  setSshConnected: (id, connected) =>
+    ipcRenderer.invoke("settings:ssh", id, connected),
+  onSshStatus: on("ssh:status"),
   openConfig: () => ipcRenderer.invoke("settings:openConfig"),
   showLogs: () => ipcRenderer.invoke("logs:show"),
   listPlaintextSecrets: () => ipcRenderer.invoke("secrets:listPlaintext"),

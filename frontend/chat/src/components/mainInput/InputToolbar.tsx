@@ -1,4 +1,8 @@
-import { AtSymbolIcon, PhotoIcon } from "@heroicons/react/24/outline";
+import {
+  AtSymbolIcon,
+  FolderOpenIcon,
+  PhotoIcon,
+} from "@heroicons/react/24/outline";
 import { ArrowUpIcon, StopIcon } from "@heroicons/react/24/solid";
 import { InputModifiers } from "@continuedev/shared";
 import { modelSupportsImages } from "@continuedev/shared/llm/modelCapabilities";
@@ -98,18 +102,14 @@ function InputToolbar(props: InputToolbarProps) {
               </HoverItem>
             </ToolTip>
           )}
-          {!desktopMainInput && !props.toolbarOptions?.hideSelectModel && (
+          {!props.toolbarOptions?.hideSelectModel && (
             <ToolTip place="top" content="Select Model">
               <HoverItem className="!p-0">
                 <ModelSelect />
               </HoverItem>
             </ToolTip>
           )}
-          <div
-            className={`-mb-1 items-center text-description transition-colors duration-200 ${
-              desktopMainInput ? "hidden" : "hidden xs:flex"
-            }`}
-          >
+          <div className="-mb-1 hidden items-center text-description transition-colors duration-200 xs:flex">
             {props.toolbarOptions?.hideImageUpload ||
               (supportsImages && (
                 <>
@@ -157,16 +157,7 @@ function InputToolbar(props: InputToolbarProps) {
             fontSize: tinyFont,
           }}
         >
-          {desktopMainInput && workspaceName && (
-            <span
-              data-testid="input-scope"
-              title="The agent can read the whole workspace folder"
-            >
-              <span aria-hidden="true">▱ </span>
-              {workspaceName}/ · whole folder
-            </span>
-          )}
-          {!isInEdit && <ContextStatus showLabel={desktopMainInput} />}
+          {!isInEdit && !desktopMainInput && <ContextStatus />}
           {!desktopMainInput &&
             useCurrentFileAsContext &&
             !props.toolbarOptions?.hideUseCodebase &&
@@ -276,6 +267,25 @@ function InputToolbar(props: InputToolbarProps) {
           )}
         </div>
       </div>
+      {desktopMainInput && !props.hidden && (
+        <div className="mt-2 flex min-w-0 items-center gap-2 text-xs text-description">
+          {workspaceName && (
+            <span
+              data-testid="input-scope"
+              className="flex min-w-0 flex-1 items-center gap-1"
+              title={`The agent can read the whole workspace folder: ${workspaceName}`}
+            >
+              <FolderOpenIcon
+                className="h-4 w-4 shrink-0 text-[#ffc764]"
+                aria-hidden="true"
+              />
+              <span className="truncate">{workspaceName}/</span>
+              <span className="shrink-0"> · whole folder</span>
+            </span>
+          )}
+          <ContextStatus showLabel />
+        </div>
+      )}
     </>
   );
 }

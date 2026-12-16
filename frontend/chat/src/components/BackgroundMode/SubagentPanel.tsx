@@ -48,7 +48,7 @@ const STATUS_LABEL: Record<SubagentEvent["status"], string> = {
  * the parent would auto-approve; Manual mode shows Approve/Reject here;
  * disabled/plan-mode/non-active tools are denied. Never more permissive.
  */
-export function SubagentPanel() {
+export function SubagentPanel({ expanded }: { expanded?: boolean }) {
   const ideMessenger = useContext(IdeMessengerContext);
   const store = useStore<RootState>();
   const [cards, setCards] = useState<SubagentCard[]>([]);
@@ -225,7 +225,12 @@ export function SubagentPanel() {
   };
 
   if (cards.length === 0 && pending.length === 0) {
-    return null;
+    return expanded ? (
+      <p className="mx-auto max-w-xs px-4 py-8 text-center text-sm text-description">
+        No delegated tasks yet. Ask the agent to split independent work between
+        subagents.
+      </p>
+    ) : null;
   }
   const running = cards.filter(
     (c) =>
@@ -281,21 +286,23 @@ export function SubagentPanel() {
           </div>
         </div>
       ))}
-      {cards.map((card) => (
-        <details
-          key={card.id}
-          className="my-1 rounded border px-2 py-1 text-xs"
-          data-testid="subagent-card"
-        >
-          <summary className="cursor-pointer">
-            {card.title}
-            {card.model ? ` (${card.model})` : ""} — {STATUS_LABEL[card.status]}
-          </summary>
-          <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
-            {card.lines.join("\n")}
-          </pre>
-        </details>
-      ))}
+      {expanded !== false &&
+        cards.map((card) => (
+          <details
+            key={card.id}
+            className="my-1 rounded border px-2 py-1 text-xs"
+            data-testid="subagent-card"
+          >
+            <summary className="cursor-pointer">
+              {card.title}
+              {card.model ? ` (${card.model})` : ""} ·{" "}
+              {STATUS_LABEL[card.status]}
+            </summary>
+            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
+              {card.lines.join("\n")}
+            </pre>
+          </details>
+        ))}
     </div>
   );
 }

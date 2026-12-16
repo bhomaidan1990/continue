@@ -8,11 +8,12 @@ import type {
   ProjectState,
   ProviderInfo,
   ShellOutcome,
+  SshConnection,
 } from "@continuedev/shared/editor";
 import * as monaco from "monaco-editor";
 
 import "./workbench.css";
-import { folderIcon } from "./icons";
+import { fileIcon, folderIcon } from "./icons";
 import { parseArgvInput, parseRecipeParams } from "./shellPanelInput";
 
 interface Tab {
@@ -80,6 +81,12 @@ let editor: monaco.editor.IStandaloneCodeEditor | undefined;
 let diffEditor: monaco.editor.IStandaloneDiffEditor | undefined;
 
 function syncChatBounds() {
+  for (const button of document.querySelectorAll(
+    "#workspace-nav [aria-controls]",
+  )) {
+    const panel = byId(button.getAttribute("aria-controls")!);
+    button.setAttribute("aria-expanded", String(panel.checkVisibility()));
+  }
   const rect = byId("chat-slot").getBoundingClientRect();
   desktop.layout({
     x: Math.round(rect.x),
@@ -134,14 +141,17 @@ function renderTabs() {
       const name = document.createElement("span");
       name.className = "name";
       name.textContent = tab.path.split("/").pop()!;
+      const icon = element("span", "icon");
+      icon.innerHTML = fileIcon(name.textContent);
       const close = document.createElement("button");
       close.className = "close";
+      close.setAttribute("aria-label", `Close ${name.textContent}`);
       close.textContent = "×";
       close.onclick = (event) => {
         event.stopPropagation();
         closeTab(tab);
       };
-      el.append(name, close);
+      el.append(icon, name, close);
       el.onclick = () => activate(tab);
       return el;
     }),
@@ -273,10 +283,11 @@ function renderReview() {
     ),
     modified: monaco.editor.createModel(state.fileContent ?? "", language),
   });
+  byId("review-file").title = path;
   byId("review-file").textContent =
     path +
     (state.kind === "create" ? " (new file)" : "") +
-    (reviewQueue.length > 1 ? ` — ${reviewQueue.length} pending` : "");
+    (reviewQueue.length > 1 ? ` · ${reviewQueue.length} pending` : "");
   byId("review-stats").replaceChildren();
   diffEditor.onDidUpdateDiff(() =>
     renderStats(diffEditor?.getLineChanges() ?? []),
@@ -351,7 +362,12 @@ async function renderDir(dir: string, container: HTMLElement, depth: number) {
       const label = document.createElement("span");
       label.className = "label";
       label.textContent = entry.name;
-      node.append(twisty, label);
+      const icon = element("span", "icon");
+      icon.innerHTML = entry.isDir
+        ? folderIcon(entry.name, false)
+        : fileIcon(entry.name);
+      node.append(twisty, icon, label);
+      node.title = entry.name;
       wrapper.append(node);
       if (entry.isDir) {
         const children = document.createElement("div");
@@ -359,6 +375,7 @@ async function renderDir(dir: string, container: HTMLElement, depth: number) {
         wrapper.append(children);
         node.onclick = async () => {
           const opening = Boolean(children.hidden);
+          icon.innerHTML = folderIcon(entry.name, opening);
           node.classList.toggle("open", opening);
           node.setAttribute("aria-expanded", String(opening));
           children.hidden = !opening;
@@ -433,24 +450,27 @@ function renderSettingsState() {
     const role = modelState.roles[select.dataset.role!];
     const canOff = ["autocomplete", "embed"].includes(select.dataset.role!);
     const qualify = (m: ChatModel) => {
+      if (m.title.includes(" (SSH: ")) return m.title;
       const { kind } = modelLocation(m.provider, m.apiBase, "");
       const where =
         m.provider === "transformers.js"
           ? "built in"
           : kind === "local"
             ? "local"
-            : kind === "ssh"
-              ? "ssh"
-              : (providerLabels[m.provider] ?? m.provider).toLowerCase();
+            : (providerLabels[m.provider] ?? m.provider).toLowerCase();
       return `${m.title.replace(/ \([^)]*\)$/, "")} · ${where}`;
     };
     select.replaceChildren(
-      ...(canOff
+      ...(canOff || (!role?.selected && role?.models.length)
         ? [
-            Object.assign(element("option", "", "Off"), {
-              value: "",
-              selected: !role?.selected,
-            }),
+            Object.assign(
+              element("option", "", canOff ? "Off" : "Choose a model"),
+              {
+                value: "",
+                selected: !role?.selected,
+                disabled: !canOff,
+              },
+            ),
           ]
         : []),
       ...(role?.models.length
@@ -496,11 +516,7 @@ async function renderOllamaRow() {
   const state = element("span", `server-status ${online ? "" : "off"}`);
   state.append(
     element("span", "dot"),
-    element(
-      "span",
-      "",
-      online ? (kind === "local" ? "Connected" : "Tunnel up") : "Offline",
-    ),
+    element("span", "", online ? "Connected" : "Offline"),
   );
   const test = element("button", "button secondary small", "Test");
   test.onclick = () => void renderOllamaRow();
@@ -512,8 +528,8 @@ async function renderOllamaRow() {
   row.replaceChildren(
     element(
       "span",
-      `server-badge ${kind === "local" ? "local" : "ssh"}`,
-      kind === "local" ? "Local" : "SSH",
+      `server-badge ${kind}`,
+      kind === "local" ? "Local" : "Remote",
     ),
     text,
     state,
@@ -617,25 +633,14 @@ function wireSettingsPage() {
     });
   byId("server-add").onclick = () => {
     const add = byId<HTMLDetailsElement>("provider-add");
-    if (!editingProvider) {
-      const kind = byId<HTMLSelectElement>("provider-kind");
-      kind.value = "ollama";
-      kind.dispatchEvent(new Event("change"));
-    }
+    resetProviderForm();
     add.open = true;
     add.scrollIntoView({ block: "nearest" });
   };
   for (const button of document.querySelectorAll<HTMLButtonElement>(
-    "#settings-nav button",
+    "#settings-nav [data-section]",
   )) {
     button.onclick = () => {
-      if (button.dataset.configTab) {
-        closeOverlays();
-        desktop.sendToChat("navigateTo", {
-          path: `/config?tab=${button.dataset.configTab}`,
-        });
-        return;
-      }
       void showYaml(false);
       for (const other of document.querySelectorAll("#settings-nav button")) {
         other.removeAttribute("aria-current");
@@ -680,10 +685,11 @@ function modelLocation(
   provider: string,
   apiBase: string | undefined,
   ollamaUrl: string,
+  providers: ProviderInfo[] = [],
 ): { kind: keyof typeof modelIcons; where: string } {
   let url: URL;
   try {
-    url = new URL(apiBase || ollamaUrl);
+    url = new URL(apiBase || (provider === "ollama" ? ollamaUrl : ""));
   } catch {
     return {
       kind: "cloud",
@@ -701,17 +707,16 @@ function modelLocation(
           where: `Cloud · ${providerLabels[provider] ?? provider}`,
         };
   }
-  const port = url.port || "11434";
-  if (!local) {
-    return { kind: "ssh", where: `SSH ${url.hostname} → :${port}` };
-  }
-  return port === "11434"
+  const port = url.port || (url.protocol === "https:" ? "443" : "80");
+  const tunnel = providers.find((p) => p.ssh && p.apiBase === url.origin);
+  if (tunnel) return { kind: "ssh", where: `SSH · ${tunnel.title} · :${port}` };
+  return local
     ? { kind: "local", where: `Local · port ${port}` }
-    : { kind: "ssh", where: `SSH tunnel → :${port}` };
+    : { kind: "cloud", where: `Remote · ${url.host}` };
 }
 
 async function renderChatModels(state: ChatModels) {
-  const { ollamaUrl } = await desktop.settings();
+  const { ollamaUrl, providers } = await desktop.settings();
   const rows = byId("model-rows");
   if (!state.models.length) {
     rows.replaceChildren(
@@ -719,32 +724,54 @@ async function renderChatModels(state: ChatModels) {
     );
     return;
   }
-  rows.replaceChildren(
-    ...state.models.map((model) => {
-      const { kind, where } = modelLocation(
-        model.provider,
-        model.apiBase,
-        ollamaUrl,
-      );
-      const row = element("button", `model-row ${kind}`);
-      row.type = "button";
-      row.setAttribute("aria-pressed", String(model.title === state.selected));
-      row.innerHTML = modelIcons[kind];
-      const text = element("span", "model-text");
-      text.append(
-        element("span", "", model.title),
-        element("span", "model-where", where),
-      );
-      row.append(text);
-      row.title = `${model.title} (${where})`;
-      row.onclick = () =>
-        desktop.sendToChat("desktop/selectModel", {
-          role: "chat",
-          title: model.title,
-        });
-      return row;
-    }),
+  const groups = new Map<string, HTMLDetailsElement>();
+  const collapsed = new Set(
+    Array.from(
+      rows.querySelectorAll<HTMLDetailsElement>("details:not([open])"),
+      (group) => group.dataset.connection,
+    ),
   );
+  for (const model of state.models) {
+    const { kind, where } = modelLocation(
+      model.provider,
+      model.apiBase,
+      ollamaUrl,
+      providers,
+    );
+    let group = groups.get(where);
+    if (!group) {
+      group = element("details", `model-group ${kind}`);
+      group.dataset.connection = where;
+      group.open = !collapsed.has(where);
+      group.append(element("summary", "model-where", where));
+      groups.set(where, group);
+    }
+    const row = element("button", `model-row ${kind}`);
+    row.type = "button";
+    row.setAttribute("aria-pressed", String(model.title === state.selected));
+    if (
+      Object.hasOwn(providerLabels, model.provider) &&
+      model.provider !== "openai-compatible"
+    ) {
+      const logo = element("img", "provider-logo");
+      logo.alt = "";
+      logo.src = `../gui/logos/${model.provider}.png`;
+      row.append(logo);
+    } else {
+      row.innerHTML = modelIcons[kind];
+    }
+    const text = element("span", "model-text");
+    text.append(element("span", "", model.title.replace(/ \(SSH: .+\)$/, "")));
+    row.append(text);
+    row.title = `${model.title} (${where})`;
+    row.onclick = () =>
+      desktop.sendToChat("desktop/selectModel", {
+        role: "chat",
+        title: model.title,
+      });
+    group.append(row);
+  }
+  rows.replaceChildren(...groups.values());
 }
 
 function element<K extends keyof HTMLElementTagNameMap>(
@@ -898,20 +925,20 @@ async function switchProject(state: ProjectState) {
   // Reviews belong to the previous project; main replays the new
   // active project's pending transactions on activate (PR-2.1).
   reviewQueue = [];
-  review = undefined;
-  reviewBar.hidden = true;
   const restored = activeProjectId
     ? projectTabs.get(activeProjectId)
     : undefined;
   tabs = restored?.tabs ?? [];
   activeTab = restored?.activeTab;
   app.classList.toggle("home", !activeProjectId);
+  if (!activeTab) {
+    editor?.setModel(null);
+  }
+  renderReview();
   if (!activeProjectId) {
     workspacePath = "";
     document.title = "Continue";
     tree.replaceChildren();
-    editor?.setModel(null);
-    renderTabs();
     await Promise.all([renderRecent(), refreshOllama()]);
     return;
   }
@@ -922,13 +949,7 @@ async function switchProject(state: ProjectState) {
   const branch = byId("branch");
   branch.hidden = !info.branch;
   branch.textContent = info.branch;
-  if (activeTab) {
-    activate(activeTab);
-  } else {
-    editor?.setModel(null);
-  }
-  setEditorVisible(tabs.length > 0);
-  renderTabs();
+  setEditorVisible(true);
   await renderDir(".", tree, 0);
   syncChatBounds();
 }
@@ -941,19 +962,40 @@ let editingProvider: ProviderInfo | null = null;
 function resetProviderForm() {
   editingProvider = null;
   byId<HTMLFormElement>("provider-form").reset();
+  byId("provider-error").textContent = "";
   byId("provider-add-summary").textContent = "Connect a provider";
   byId("provider-submit").textContent = "Connect";
   byId<HTMLInputElement>("provider-key").placeholder = "sk-...";
   byId<HTMLInputElement>("provider-key").disabled = false;
   byId("provider-clear-key-label").hidden = true;
-  byId("provider-cancel-edit").hidden = true;
+  const kind = byId<HTMLSelectElement>("provider-kind");
+  kind.value = "ollama";
+  kind.dispatchEvent(new Event("change"));
 }
 
 function startEditProvider(provider: ProviderInfo) {
+  resetProviderForm();
   editingProvider = provider;
   const kind = byId<HTMLSelectElement>("provider-kind");
-  kind.value =
-    provider.apiBase && provider.provider === "openai"
+  const ssh = provider.ssh;
+  if (ssh) {
+    byId<HTMLInputElement>("ssh-name").value = provider.title;
+    byId<HTMLSelectElement>("ssh-mode").value = ssh.mode;
+    byId<HTMLInputElement>("ssh-local").value = String(ssh.localPort ?? "");
+    if (ssh.mode === "managed") {
+      byId<HTMLInputElement>("ssh-host").value = ssh.host;
+      byId<HTMLInputElement>("ssh-user").value = ssh.user ?? "";
+      byId<HTMLInputElement>("ssh-port").value = String(ssh.sshPort ?? "");
+      byId<HTMLInputElement>("ssh-remote").value = String(ssh.remotePort);
+      byId<HTMLSelectElement>("ssh-port-mode").value = ssh.localPort
+        ? "manual"
+        : "auto";
+      byId<HTMLInputElement>("ssh-startup").checked = ssh.autoConnect;
+    }
+  }
+  kind.value = ssh
+    ? "ssh"
+    : provider.apiBase && provider.provider === "openai"
       ? "openai-compatible"
       : provider.provider;
   kind.dispatchEvent(new Event("change"));
@@ -967,9 +1009,8 @@ function startEditProvider(provider: ProviderInfo) {
   byId<HTMLInputElement>("provider-clear-key").checked = false;
   byId("provider-clear-key-label").hidden = !provider.hasKey;
   byId("provider-add-summary").textContent = `Edit ${provider.title}`;
-  byId("provider-submit").textContent = "Save changes";
-  byId("provider-cancel-edit").hidden = false;
   byId<HTMLDetailsElement>("provider-add").open = true;
+  byId("provider-add").scrollIntoView({ block: "nearest" });
 }
 
 async function renderProviders() {
@@ -977,17 +1018,20 @@ async function renderProviders() {
   const list = byId("provider-list");
   list.replaceChildren(
     ...info.providers.map((provider) => {
-      const row = element("div", "provider");
+      const { ssh, sshStatus } = provider;
+      const row = element("div", ssh ? "provider ssh-server" : "provider");
       const text = element("div", "provider-text");
       text.append(
         element(
           "span",
           "provider-name",
-          providerLabels[
-            provider.apiBase && provider.provider === "openai"
-              ? "openai-compatible"
-              : provider.provider
-          ] ?? provider.title,
+          ssh
+            ? provider.title
+            : (providerLabels[
+                provider.apiBase && provider.provider === "openai"
+                  ? "openai-compatible"
+                  : provider.provider
+              ] ?? provider.title),
         ),
         element("span", "muted", provider.models.join(", ")),
       );
@@ -995,12 +1039,13 @@ async function renderProviders() {
       const edit = element("button", "button secondary small", "Edit");
       edit.onclick = () => startEditProvider(provider);
       const test = element("button", "button secondary small", "Test");
-      const remove = element("button", "button secondary small", "Disconnect");
+      const remove = element("button", "button secondary small", "Remove");
       remove.onclick = async () => {
         // Removing deletes the stored key from the keychain (main).
         await desktop.removeProvider(provider.id);
         if (editingProvider?.id === provider.id) {
           resetProviderForm();
+          byId<HTMLDetailsElement>("provider-add").open = false;
         }
         await renderProviders();
       };
@@ -1049,12 +1094,28 @@ async function renderProviders() {
           test.disabled = false;
         }
       };
-      const { kind } = modelLocation(
-        provider.provider,
-        provider.apiBase,
-        info.ollamaUrl,
-      );
-      if (provider.provider === "ollama") {
+      const kind = ssh
+        ? "ssh"
+        : modelLocation(provider.provider, provider.apiBase, info.ollamaUrl)
+            .kind;
+      if (ssh) {
+        const port = sshStatus?.port ?? ssh.localPort;
+        subline.textContent =
+          ssh.mode === "existing"
+            ? `Existing tunnel · 127.0.0.1:${port}`
+            : `Managed · ${ssh.localPort ? "Manual" : "Automatic"}${port ? ` · 127.0.0.1:${port}` : ""} → ${ssh.host}:${ssh.remotePort}`;
+        key.textContent = sshStatus?.detail ?? "Disconnected";
+        status.setAttribute("role", "status");
+        dot.style.background =
+          sshStatus?.state === "connected"
+            ? "var(--success)"
+            : sshStatus?.state === "connecting"
+              ? "var(--warning)"
+              : sshStatus
+                ? "var(--error)"
+                : "var(--faint)";
+        test.disabled = !sshStatus?.port || sshStatus.state === "connecting";
+      } else if (provider.provider === "ollama") {
         void desktop.ollamaStatus(provider.apiBase).then((result) => {
           status.classList.toggle("off", result.models === null);
           dot.style.background =
@@ -1062,21 +1123,38 @@ async function renderProviders() {
           key.textContent =
             result.models === null
               ? "Offline"
-              : `${kind === "local" ? "Connected" : "Tunnel up"} · ${result.models.length} model${result.models.length === 1 ? "" : "s"}`;
+              : `Connected · ${result.models.length} model${result.models.length === 1 ? "" : "s"}`;
         });
       }
       row.append(
         element(
           "span",
           `server-badge ${kind}`,
-          { local: "Local", ssh: "SSH", cloud: "Cloud" }[kind],
+          {
+            local: "Local",
+            ssh: "SSH",
+            cloud: provider.provider === "ollama" ? "Remote" : "Cloud",
+          }[kind],
         ),
         text,
-        status,
-        test,
-        edit,
-        remove,
       );
+      if (!ssh) row.append(status);
+      if (ssh?.mode === "managed") {
+        const running = sshStatus && sshStatus.state !== "failed";
+        const toggle = element(
+          "button",
+          "button secondary small",
+          running ? "Disconnect" : "Connect",
+        );
+        toggle.onclick = async () => {
+          toggle.disabled = true;
+          await desktop.setSshConnected(provider.id, !running);
+          await renderProviders();
+        };
+        row.append(toggle);
+      }
+      row.append(test, edit, remove);
+      if (ssh) row.append(status);
       return row;
     }),
   );
@@ -1111,7 +1189,11 @@ async function renderProviders() {
   await renderPlaintextSecrets();
   byId<HTMLDetailsElement>("provider-add").hidden = !info.managesConfig;
   byId("ollama-row").hidden = info.providers.some(
-    (provider) => provider.provider === "ollama",
+    (provider) =>
+      provider.provider === "ollama" &&
+      !provider.ssh &&
+      provider.apiBase?.toLowerCase() ===
+        info.ollamaUrl.replace(/\/+$/, "").toLowerCase(),
   );
   const addServer = byId<HTMLButtonElement>("server-add");
   addServer.disabled = !info.managesConfig;
@@ -1201,6 +1283,14 @@ async function openSettings(addServer = false) {
   // Chat-dependent controls are dead without an open folder; say so
   // instead of silently dropping the change.
   const chatReady = Boolean(modelState);
+  for (const button of document.querySelectorAll<HTMLButtonElement>(
+    "#settings-nav [data-config-tab]",
+  )) {
+    button.disabled = !activeProjectId;
+    button.title = activeProjectId
+      ? ""
+      : "Open a folder to configure this feature";
+  }
   for (const select of document.querySelectorAll<HTMLSelectElement>(
     ".task-models select, #config-profile",
   )) {
@@ -1210,9 +1300,7 @@ async function openSettings(addServer = false) {
   byId<HTMLButtonElement>("auto-compact").disabled = !chatReady;
   byId<HTMLInputElement>("compact-threshold").disabled = !chatReady;
   if (addServer) {
-    const details = byId<HTMLDetailsElement>("provider-add");
-    details.open = true;
-    details.scrollIntoView({ block: "nearest" });
+    byId("server-add").click();
   }
   void showYaml(false);
   renderSettingsState();
@@ -1234,6 +1322,9 @@ function showOllamaResult(result: { url: string; models: string[] | null }) {
 }
 
 function wireSettings() {
+  desktop.onSshStatus(() => {
+    if (!byId("settings").hidden) void renderProviders();
+  });
   const urlInput = byId<HTMLInputElement>("ollama-url");
   byId("ollama-test").onclick = async () =>
     showOllamaResult(await desktop.ollamaStatus(urlInput.value));
@@ -1241,17 +1332,87 @@ function wireSettings() {
     event.preventDefault();
     const result = await desktop.ollamaStatus(urlInput.value);
     showOllamaResult(result);
-    await desktop.setOllama(urlInput.value);
+    try {
+      await desktop.setOllama(urlInput.value);
+    } catch (error) {
+      byId("ollama-result").className = "result off";
+      byId("ollama-result").textContent = String(error);
+      return;
+    }
     await refreshOllama();
     await renderOllamaRow();
+    await renderProviders();
   };
   const kind = byId<HTMLSelectElement>("provider-kind");
   const base = byId<HTMLInputElement>("provider-base");
   const models = byId<HTMLInputElement>("provider-models");
+  const form = byId<HTMLFormElement>("provider-form");
+  const fields = byId<HTMLFieldSetElement>("ssh-fields");
+  const managed = byId<HTMLFieldSetElement>("ssh-managed");
+  const mode = byId<HTMLSelectElement>("ssh-mode");
+  const portMode = byId<HTMLSelectElement>("ssh-port-mode");
+  const local = byId<HTMLInputElement>("ssh-local");
+  const remote = byId<HTMLInputElement>("ssh-remote");
+  const host = byId<HTMLInputElement>("ssh-host");
+  const sshPort = byId<HTMLInputElement>("ssh-port");
+  const saveOnly = byId<HTMLButtonElement>("ssh-save");
+  const buttons = form.querySelectorAll<HTMLButtonElement>("[data-connection]");
+  const syncSsh = () => {
+    const existing = mode.value === "existing";
+    const auto = !existing && portMode.value === "auto";
+    managed.disabled = managed.hidden = existing;
+    byId("ssh-auth").hidden = existing;
+    local.disabled = byId("ssh-local-label").hidden = auto;
+    saveOnly.hidden = existing || fields.disabled;
+    const localRoute = auto
+      ? "Automatic · free local port"
+      : `127.0.0.1:${local.value || "port"}`;
+    const conflict = !auto && local.valueAsNumber === 11434;
+    local.setCustomValidity(
+      conflict ? "Port 11434 is reserved for local Ollama." : "",
+    );
+    byId("ssh-route").textContent = conflict
+      ? "Port 11434 is reserved for local Ollama. Choose another port."
+      : existing
+        ? `${localRoute} · Start and stop this tunnel yourself.`
+        : `${localRoute} → ${host.value.trim() || "SSH host"}:${remote.value || "port"} · :11434 reserved for local Ollama`;
+  };
+  fields.oninput = syncSsh;
+  saveOnly.onclick = () => form.requestSubmit();
+  const readSsh = (): SshConnection =>
+    mode.value === "existing"
+      ? { mode: "existing", localPort: local.valueAsNumber }
+      : {
+          mode: "managed",
+          host: host.value.trim(),
+          user: byId<HTMLInputElement>("ssh-user").value.trim() || undefined,
+          sshPort: sshPort.value ? sshPort.valueAsNumber : undefined,
+          remotePort: remote.valueAsNumber,
+          localPort: local.disabled ? undefined : local.valueAsNumber,
+          autoConnect: byId<HTMLInputElement>("ssh-startup").checked,
+        };
   const syncKind = () => {
-    models.placeholder = modelPlaceholders[kind.value];
-    const ollama = kind.value === "ollama";
-    base.required = ollama || kind.value === "openai-compatible";
+    const ssh = kind.value === "ssh";
+    const ollama = kind.value === "ollama" || ssh;
+    const connection = ssh ? "ssh" : ollama ? "local" : "cloud";
+    for (const button of buttons) {
+      const selected = button.dataset.connection === connection;
+      button.setAttribute("aria-pressed", String(selected));
+      button.disabled = Boolean(editingProvider) && !selected;
+    }
+    byId("provider-kind-label").hidden = ollama;
+    byId("provider-key-label").hidden = byId("provider-base-label").hidden =
+      ssh;
+    fields.disabled = fields.hidden = !ssh;
+    syncSsh();
+    byId("provider-submit").textContent = ssh
+      ? "Save & connect"
+      : editingProvider
+        ? "Save changes"
+        : "Connect";
+    models.placeholder = modelPlaceholders[ollama ? "ollama" : kind.value];
+    base.required =
+      kind.value === "ollama" || kind.value === "openai-compatible";
     base.placeholder = ollama
       ? "http://localhost:11435"
       : "https://api.example.com/v1";
@@ -1261,11 +1422,30 @@ function wireSettings() {
       ? "optional, comma separated"
       : "comma separated";
   };
+  for (const button of buttons) {
+    const connection = button.dataset.connection as keyof typeof modelIcons;
+    button.insertAdjacentHTML("afterbegin", modelIcons[connection]);
+    button.onclick = () => {
+      if (button.getAttribute("aria-pressed") === "true") return;
+      kind.value =
+        connection === "local"
+          ? "ollama"
+          : connection === "ssh"
+            ? "ssh"
+            : "openai";
+      base.value =
+        models.value =
+        byId<HTMLInputElement>("provider-key").value =
+          "";
+      byId("provider-error").textContent = "";
+      syncKind();
+    };
+  }
   kind.onchange = syncKind;
-  syncKind();
+  resetProviderForm();
   byId("provider-cancel-edit").onclick = () => {
     resetProviderForm();
-    syncKind();
+    byId<HTMLDetailsElement>("provider-add").open = false;
   };
   byId<HTMLInputElement>("provider-clear-key").onchange = (event) => {
     const clear = (event.target as HTMLInputElement).checked;
@@ -1273,19 +1453,28 @@ function wireSettings() {
     keyInput.disabled = clear;
     if (clear) keyInput.value = "";
   };
-  byId<HTMLFormElement>("provider-form").onsubmit = async (event) => {
+  form.onsubmit = async (event) => {
     event.preventDefault();
     const error = byId("provider-error");
     error.textContent = "";
     let saveResult: { warning?: string } = {};
     try {
+      const ssh = kind.value === "ssh" ? readSsh() : undefined;
       saveResult = await desktop.saveProvider({
         ...(editingProvider ? { id: editingProvider.id } : {}),
-        provider: kind.value === "openai-compatible" ? "openai" : kind.value,
-        title: editingProvider?.title ?? providerLabels[kind.value],
+        provider: ssh
+          ? "ollama"
+          : kind.value === "openai-compatible"
+            ? "openai"
+            : kind.value,
+        title: ssh
+          ? byId<HTMLInputElement>("ssh-name").value.trim()
+          : (editingProvider?.title ?? providerLabels[kind.value]),
+        ssh,
+        connect: event.submitter !== null,
         models: models.value.split(","),
-        apiKey: byId<HTMLInputElement>("provider-key").value,
-        apiBase: base.value,
+        apiKey: ssh ? undefined : byId<HTMLInputElement>("provider-key").value,
+        apiBase: ssh ? undefined : base.value,
         clearKey: byId<HTMLInputElement>("provider-clear-key").checked,
       });
     } catch (e) {
@@ -1296,7 +1485,6 @@ function wireSettings() {
       return;
     }
     resetProviderForm();
-    syncKind();
     byId<HTMLDetailsElement>("provider-add").open = false;
     await renderProviders();
     if (saveResult.warning) {
@@ -1321,6 +1509,9 @@ function toggleExplorer() {
 
 function toggleEditor() {
   setEditorVisible(app.classList.contains("no-editor"));
+  if (review && !app.classList.contains("no-editor")) {
+    renderReview();
+  }
 }
 
 /**
@@ -1493,6 +1684,20 @@ async function commandsFor(): Promise<Command[]> {
             run: () =>
               chatCommand("navigateTo", { path: "/history", toggle: true }),
           },
+          ...Object.entries({
+            recipes: "Recipes",
+            schedules: "Schedules",
+            tools: "Tools",
+            mcp: "MCP servers",
+            rules: "Rules",
+            memory: "Memory",
+            indexing: "Context and indexing",
+            permissions: "Permissions",
+          }).map(([tab, label]) => ({
+            label,
+            run: () =>
+              chatCommand("navigateTo", { path: `/config?tab=${tab}` }),
+          })),
           { label: "Toggle Explorer", hint: "Ctrl B", run: toggleExplorer },
           { label: "Toggle Editor", hint: "Ctrl E", run: toggleEditor },
           {
@@ -1544,6 +1749,9 @@ function renderPalette() {
       return item;
     }),
   );
+  byId("palette-list").children[paletteIndex]?.scrollIntoView({
+    block: "nearest",
+  });
   return matches;
 }
 
@@ -1600,6 +1808,20 @@ function runShortcut(command: string) {
 }
 
 async function init() {
+  app.classList.toggle("no-explorer", window.innerWidth < 1100);
+  for (const button of document.querySelectorAll<HTMLButtonElement>(
+    "[data-command]",
+  )) {
+    button.onclick = () => runShortcut(button.dataset.command!);
+  }
+  for (const button of document.querySelectorAll<HTMLButtonElement>(
+    "[data-config-tab]",
+  )) {
+    button.onclick = () =>
+      chatCommand("navigateTo", {
+        path: `/config?tab=${button.dataset.configTab}`,
+      });
+  }
   wireSettings();
   wirePalette();
   wireShellPanel();
