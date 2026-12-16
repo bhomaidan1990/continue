@@ -139,4 +139,35 @@ describe("isAbortError", () => {
   it("returns false for plain object without name", () => {
     expect(isAbortError({ message: "error" })).toBe(false);
   });
+
+  // -- Nested cause (undici/fetch wraps the DOMException abort) --
+
+  it("returns true when cause is a DOMException AbortError", () => {
+    const error = new TypeError("fetch failed", {
+      cause: new DOMException("The operation was aborted", "AbortError"),
+    });
+    expect(isAbortError(error)).toBe(true);
+  });
+
+  it("returns true for a deeply nested abort cause", () => {
+    const error = new Error("outer", {
+      cause: new Error("inner", {
+        cause: Object.assign(new Error("aborted"), { name: "AbortError" }),
+      }),
+    });
+    expect(isAbortError(error)).toBe(true);
+  });
+
+  it("returns false for a non-abort cause chain", () => {
+    const error = new TypeError("fetch failed", {
+      cause: new Error("ECONNREFUSED"),
+    });
+    expect(isAbortError(error)).toBe(false);
+  });
+
+  it("does not hang on a cyclic cause chain", () => {
+    const error: any = new Error("loop");
+    error.cause = error;
+    expect(isAbortError(error)).toBe(false);
+  });
 });

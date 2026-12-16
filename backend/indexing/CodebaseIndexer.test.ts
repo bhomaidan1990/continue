@@ -610,7 +610,11 @@ describe("CodebaseIndexer", () => {
         expect(mockGetWorkspaceDirs).toHaveBeenCalledTimes(0);
       });
 
-      test("should return early when no embed model is configured", async () => {
+      test("should still index when no embed model is configured", async () => {
+        // Chunk/FTS/code-snippet indexes do not need an embed model;
+        // only vector indexing is degraded. Simulate the first config
+        // load, where neither side has an embed model.
+        (testIndexer as any).config = undefined;
         const configResult: ConfigResult<ContinueConfig> = {
           config: {
             contextProviders: [new CodebaseContextProvider({})],
@@ -626,8 +630,11 @@ describe("CodebaseIndexer", () => {
         mockGetWorkspaceDirs.mockClear();
         await testIndexer.testHandleConfigUpdate(configResult);
 
-        expect(mockRefreshCodebaseIndex).toHaveBeenCalledTimes(0);
-        expect(mockGetWorkspaceDirs).toHaveBeenCalledTimes(0);
+        expect(mockGetWorkspaceDirs).toHaveBeenCalledTimes(1);
+        expect(mockRefreshCodebaseIndex).toHaveBeenCalledTimes(1);
+        expect(mockRefreshCodebaseIndex).toHaveBeenCalledWith([
+          "/test/workspace",
+        ]);
       });
 
       test("should call refreshCodebaseIndex when all conditions are met", async () => {
@@ -810,6 +817,39 @@ describe("CodebaseIndexer", () => {
 
         expect(indexes).toHaveLength(1);
         expect(indexes[0].artifactId).toBe("codeSnippets");
+      });
+
+      test("without an embed model builds chunk/FTS/code-snippet but no embeddings index", async () => {
+        mockConfig.selectedModelByRole.embed = undefined;
+        mockConfig.contextProviders = [
+          {
+            description: {
+              dependsOnIndexing: [
+                "embeddings",
+                "fullTextSearch",
+                "chunk",
+                "codeSnippets",
+              ],
+            },
+          },
+        ];
+
+        jest.spyOn(testConfigHandler, "loadConfig").mockResolvedValue({
+          config: mockConfig,
+          errors: [],
+          configLoadInterrupted: false,
+        });
+
+        const indexes = (await (
+          indexer as any
+        ).getIndexesToBuild()) as CodebaseIndex[];
+
+        // Dependency order, embeddings gated out, the rest still built.
+        expect(indexes.map((index) => index.artifactId)).toEqual([
+          "chunks",
+          "codeSnippets",
+          FullTextSearchCodebaseIndex.artifactId,
+        ]);
       });
     });
   });

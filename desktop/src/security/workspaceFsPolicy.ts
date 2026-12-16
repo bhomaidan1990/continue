@@ -344,9 +344,21 @@ export function createWorkspaceFsPolicy(
       normalizeSegment(segment, platform),
     ),
   );
+  // Default sink dedupes identical denials: a walker/indexer probing
+  // the same denied path per file otherwise floods the log with the
+  // same line. A custom onDeny (durable audit) still sees every event.
+  const loggedDenials = new Set<string>();
   const onDeny =
     options.onDeny ??
     ((event: WorkspaceFsPolicyAuditEvent) => {
+      const key = `${event.intent}|${event.reason}|${event.pathHash}`;
+      if (loggedDenials.has(key)) {
+        return;
+      }
+      if (loggedDenials.size >= 512) {
+        loggedDenials.clear();
+      }
+      loggedDenials.add(key);
       console.warn(
         `[workspaceFsPolicy] denied intent=${event.intent} ` +
           `reason=${JSON.stringify(event.reason)} pathHash=${event.pathHash}`,

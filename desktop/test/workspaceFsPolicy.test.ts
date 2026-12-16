@@ -351,6 +351,29 @@ test("file: URI inside allowed, encoded traversal denied", () => {
   );
 });
 
+test("default denial log dedupes identical denials", () => {
+  const logged: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => logged.push(args.join(" "));
+  try {
+    const quiet = createWorkspaceFsPolicy({ workspaceRoot: ws });
+    const secret = path.join(outside, "secret.txt");
+    for (let i = 0; i < 3; i++) {
+      assert.throws(
+        () => quiet.authorize(secret, "read"),
+        WorkspaceFsPolicyError,
+      );
+    }
+    assert.throws(
+      () => quiet.authorize(path.join(outside, "other.txt"), "read"),
+      WorkspaceFsPolicyError,
+    );
+  } finally {
+    console.warn = originalWarn;
+  }
+  assert.equal(logged.length, 2);
+});
+
 test("unknown intent denied", () => {
   assert.throws(
     () => policy.authorize("src/index.ts", "execute" as FsIntent),

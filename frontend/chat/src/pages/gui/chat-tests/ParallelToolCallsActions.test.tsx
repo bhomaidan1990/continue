@@ -1,3 +1,4 @@
+import { waitFor } from "@testing-library/dom";
 import { act } from "@testing-library/react";
 import { ChatMessage } from "@continuedev/shared";
 import { serializeTool } from "@continuedev/shared/tools";
@@ -100,9 +101,15 @@ describe("Parallel Tool Calls - Actions", () => {
       PARALLEL_TOOL_CALL_RESPONSE,
     );
 
-    // Wait for streaming to complete
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 500));
+    // Wait until both tool calls are pending instead of sleeping a
+    // fixed 500ms (flake source on loaded machines, dead time otherwise).
+    await waitFor(() => {
+      expect(
+        findAllCurToolCallsByStatus(
+          store.getState().session.history,
+          "generated",
+        ),
+      ).toHaveLength(2);
     });
 
     // Verify we have multiple pending tool calls
@@ -137,5 +144,9 @@ describe("Parallel Tool Calls - Actions", () => {
     );
     expect(canceledToolCalls).toHaveLength(1);
     expect(canceledToolCalls[0].toolCallId).toBe("tool-call-1");
-  });
+    // 15s, matching EditToolScenarios: a full Chat render plus the
+    // lazy TipTap editor mount alone exceeds the 5s default on a
+    // loaded machine; the assertions themselves are condition-based
+    // (waitFor above), so this bounds setup, not correctness.
+  }, 15_000);
 });

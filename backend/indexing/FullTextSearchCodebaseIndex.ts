@@ -116,6 +116,18 @@ export class FullTextSearchCodebaseIndex implements CodebaseIndex {
   async retrieve(config: RetrieveConfig): Promise<Chunk[]> {
     const db = await SqliteDb.get();
 
+    // No index has been built yet (first run, or indexing disabled):
+    // the chunks/fts tables do not exist. Retrieval is best-effort
+    // context, so return nothing instead of surfacing a
+    // "no such table: chunks" warning to the user.
+    const tables = await db.all(
+      `SELECT name FROM sqlite_master WHERE type IN ('table', 'view')
+       AND name IN ('chunks', 'chunk_tags', 'fts', 'fts_metadata')`,
+    );
+    if (tables.length < 4) {
+      return [];
+    }
+
     const query = this.buildRetrieveQuery(config);
     const parameters = this.getRetrieveQueryParameters(config);
 
@@ -125,6 +137,9 @@ export class FullTextSearchCodebaseIndex implements CodebaseIndex {
       (result) =>
         result.rank <= (config.bm25Threshold ?? RETRIEVAL_PARAMS.bm25Threshold),
     );
+    if (results.length === 0) {
+      return [];
+    }
 
     const chunks = await db.all(
       `SELECT * FROM chunks WHERE id IN (${results.map(() => "?").join(",")})`,
