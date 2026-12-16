@@ -24,7 +24,16 @@
 // skipped; builds still run in order).
 // Installs use `npm ci` when CI=true or --ci is passed, else `npm install`.
 import { spawn } from "node:child_process";
-import { closeSync, openSync, rmSync, statSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,7 +46,11 @@ const LOCK_PATH =
 const LOCK_STALE_MS = 30 * 60 * 1000;
 const LOCK_TIMEOUT_MS = 30 * 60 * 1000;
 
-export function buildPlan({ dist = false, skipInstall = false, ci = false } = {}) {
+export function buildPlan({
+  dist = false,
+  skipInstall = false,
+  ci = false,
+} = {}) {
   const install = ci ? ["ci", "--no-fund"] : ["install", "--no-fund"];
   const steps = [
     {
@@ -130,7 +143,9 @@ export async function acquireNativeLock(lockPath = LOCK_PATH) {
       if (error.code !== "EEXIST") throw error;
       try {
         if (Date.now() - statSync(lockPath).mtimeMs > LOCK_STALE_MS) {
-          console.error(`build-desktop: breaking stale native lock ${lockPath}`);
+          console.error(
+            `build-desktop: breaking stale native lock ${lockPath}`,
+          );
           rmSync(lockPath, { force: true });
           continue;
         }
@@ -162,6 +177,12 @@ async function main(argv) {
     );
     return;
   }
+  // Version stamping rewrites desktop/package.json + lock; snapshot and
+  // restore them afterwards so a local build never dirties the tree.
+  const stampedFiles = ["desktop/package.json", "desktop/package-lock.json"]
+    .map((rel) => join(repoRoot, rel))
+    .filter((file) => existsSync(file))
+    .map((file) => [file, readFileSync(file)]);
   let releaseLock;
   try {
     for (const step of plan) {
@@ -178,6 +199,21 @@ async function main(argv) {
     }
   } finally {
     releaseLock?.();
+    for (const [file, contents] of stampedFiles) {
+      // Restore only the stamped version fields; keep any legitimate
+      // dependency changes an install step made to the lockfile.
+      try {
+        const before = JSON.parse(contents);
+        const after = JSON.parse(readFileSync(file, "utf8"));
+        if (before.version) after.version = before.version;
+        if (before.packages?.[""]?.version && after.packages?.[""]) {
+          after.packages[""].version = before.packages[""].version;
+        }
+        writeFileSync(file, JSON.stringify(after, null, 2) + "\n");
+      } catch {
+        writeFileSync(file, contents);
+      }
+    }
   }
   console.log("\nbuild-desktop: done");
 }
