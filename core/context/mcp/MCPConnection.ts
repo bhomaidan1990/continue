@@ -1,8 +1,14 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
   CallToolResultSchema,
+  ErrorCode,
+  ListToolsResultSchema,
+  McpError,
   ResourceUpdatedNotificationSchema,
+  type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
+import type { JsonSchemaValidator } from "@modelcontextprotocol/sdk/validation";
+import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
 import { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { homedir } from "os";
 import { fileURLToPath } from "url";
@@ -108,6 +114,10 @@ class MCPConnection implements McpServerAdapter {
   public infos: string[] = [];
   public prompts: MCPPrompt[] = [];
   public tools: MCPTool[] = [];
+  private toolChecks = new Map<
+    string,
+    JsonSchemaValidator<unknown> | "task-required"
+  >();
   public resources: MCPResource[] = [];
   public resourceTemplates: MCPResourceTemplate[] = [];
   public serverInfo: McpServerInfo | undefined = undefined;
@@ -138,6 +148,7 @@ class MCPConnection implements McpServerAdapter {
 
   async disconnect(disable = false) {
     this.abortController.abort();
+    this.connectionPromise = null;
     const closeOperations: Promise<unknown>[] = [];
     try {
       closeOperations.push(Promise.resolve(this.client.close()));
@@ -151,10 +162,10 @@ class MCPConnection implements McpServerAdapter {
         closeOperations.push(Promise.reject(error));
       }
     }
-    await Promise.allSettled(closeOperations);
     this.transport = undefined;
     this.refreshInFlight.clear();
     this.refreshPending.clear();
+    this.toolChecks.clear();
     this.serverInfo = undefined;
     this.negotiatedProtocolVersion = undefined;
     this.updatedResourceUris = [];
@@ -169,6 +180,7 @@ class MCPConnection implements McpServerAdapter {
     // this server. Create a fresh client after every disconnect.
     this.client = this.createClient();
     this.status = disable ? "disabled" : "not-connected";
+    await Promise.allSettled(closeOperations);
   }
 
   getStatus(): MCPServerStatus {
@@ -190,11 +202,14 @@ class MCPConnection implements McpServerAdapter {
   }
 
   async connectClient(forceRefresh: boolean, externalSignal: AbortSignal) {
-    if (this.status === "disabled") {
+    if (this.status === "disabled" || externalSignal.aborted) {
       return;
     }
     if (forceRefresh && (this.status === "connected" || this.transport)) {
-      await this.disconnect();
+      const closing = this.disconnect();
+      const nextClient = this.client;
+      await closing;
+      if (this.client !== nextClient || externalSignal.aborted) return;
     }
     if (!forceRefresh) {
       // Already connected
@@ -211,6 +226,7 @@ class MCPConnection implements McpServerAdapter {
 
     this.status = "connecting";
     this.tools = [];
+    this.toolChecks.clear();
     this.prompts = [];
     this.resources = [];
     this.resourceTemplates = [];
@@ -223,6 +239,7 @@ class MCPConnection implements McpServerAdapter {
 
     this.abortController.abort();
     this.abortController = new AbortController();
+    const { signal: connectionSignal } = this.abortController;
 
     // OAuth is supported for HTTP-based transports. Keep the token separate
     // from configured headers so removing authentication cannot leave stale auth.
@@ -233,9 +250,11 @@ class MCPConnection implements McpServerAdapter {
       // An explicit apiKey outranks the OAuth token in getRequestHeaders,
       // so don't spend a network refresh on a token that won't be sent.
       const apiKeyWins = "apiKey" in this.options && !!this.options.apiKey;
-      this.oauthAccessToken = await getOauthToken(this.options.url, ide, {
+      const token = await getOauthToken(this.options.url, ide, {
         refreshExpired: !apiKeyWins,
       });
+      if (connectionSignal.aborted || externalSignal.aborted) return;
+      this.oauthAccessToken = token;
       this.isProtectedResource = !!this.oauthAccessToken;
     }
 
@@ -271,12 +290,16 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
         });
       }),
       new Promise((resolve) => {
-        this.abortController.signal.addEventListener("abort", () => {
+        connectionSignal.addEventListener("abort", () => {
           resolve(undefined);
         });
       }),
       (async () => {
         const timeoutController = new AbortController();
+        const listSignal = AbortSignal.any([
+          connectionSignal,
+          timeoutController.signal,
+        ]);
         const connectionTimeout = setTimeout(
           () => timeoutController.abort(),
           this.options.timeout ?? DEFAULT_MCP_TIMEOUT,
@@ -295,11 +318,13 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
                 const transport = await this.constructStdioTransport(
                   this.options,
                 );
+                if (listSignal.aborted) return;
                 this.transport = transport;
                 this.captureProtocolVersion(transport);
                 try {
                   await this.client.connect(transport, {});
                 } catch (error) {
+                  if (listSignal.aborted) return;
                   // Allow the case where for whatever reason is already connected.
                   if (
                     error instanceof Error &&
@@ -308,6 +333,7 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
                     )
                   ) {
                     await this.client.close();
+                    if (listSignal.aborted) return;
                     await this.client.connect(transport);
                   } else {
                     this.transport = undefined;
@@ -340,7 +366,9 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
                     });
                     await this.connectTransport(transport);
                   } catch (httpError) {
+                    if (listSignal.aborted) return;
                     await this.resetClientAfterError();
+                    if (listSignal.aborted) return;
                     try {
                       const transport = this.constructSseTransport({
                         ...this.options,
@@ -356,6 +384,7 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
                 }
               }
 
+              if (listSignal.aborted) return;
               // Negotiated identity (display/diagnostics only).
               const serverVersion = this.client.getServerVersion();
               if (serverVersion) {
@@ -369,21 +398,26 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
               }
 
               const capabilities = this.client.getServerCapabilities();
-              const listSignal = timeoutController.signal;
 
               // Resources <—> Context Provider
               if (capabilities?.resources) {
                 try {
-                  this.resources = await this.listAllResources(listSignal);
+                  const resources = await this.listAllResources(listSignal);
+                  if (listSignal.aborted) return;
+                  this.resources = resources;
                 } catch (e) {
+                  if (listSignal.aborted) return;
                   this.errors.push(this.listErrorMessage("resources", e));
                 }
 
                 // Resource templates
                 try {
-                  this.resourceTemplates =
+                  const templates =
                     await this.listAllResourceTemplates(listSignal);
+                  if (listSignal.aborted) return;
+                  this.resourceTemplates = templates;
                 } catch (e) {
+                  if (listSignal.aborted) return;
                   this.errors.push(
                     this.listErrorMessage("resource templates", e),
                   );
@@ -393,8 +427,9 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
               // Tools <—> Tools
               if (capabilities?.tools) {
                 try {
-                  this.tools = await this.listAllTools(listSignal);
+                  await this.loadTools(listSignal);
                 } catch (e) {
+                  if (listSignal.aborted) return;
                   this.errors.push(this.listErrorMessage("tools", e));
                 }
               }
@@ -402,24 +437,30 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
               // Prompts <—> Slash commands
               if (capabilities?.prompts) {
                 try {
-                  this.prompts = await this.listAllPrompts(listSignal);
+                  const prompts = await this.listAllPrompts(listSignal);
+                  if (listSignal.aborted) return;
+                  this.prompts = prompts;
                 } catch (e) {
+                  if (listSignal.aborted) return;
                   this.errors.push(this.listErrorMessage("prompts", e));
                 }
               }
 
+              if (listSignal.aborted) return;
               this.status = "connected";
               // Flush list_changed notifications that arrived while
               // the initial lists were still loading.
               for (const kind of [...this.refreshPending]) {
                 this.refreshPending.delete(kind);
-                void this.refreshList(this.client, kind);
+                void this.refreshList(kind);
               }
             })(),
           ]);
         } catch (error) {
+          if (connectionSignal.aborted) return;
           // Otherwise it's a connection error.
           await this.resetClientAfterError();
+          if (connectionSignal.aborted) return;
           let errorMessage = `Failed to connect to "${this.options.name}"\n`;
           if (error instanceof Error) {
             const msg = error.message.toLowerCase();
@@ -462,7 +503,7 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
           this.status = "error";
           this.errors.push(errorMessage);
         } finally {
-          this.connectionPromise = null;
+          if (!connectionSignal.aborted) this.connectionPromise = null;
           clearTimeout(connectionTimeout);
         }
       })(),
@@ -690,10 +731,11 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
   }
 
   private async resetClientAfterError(): Promise<void> {
+    const client = this.client;
     const transport = this.transport;
     this.transport = undefined;
     try {
-      await this.client.close();
+      await client.close();
     } catch {
       // The client may not have completed its initialization.
     }
@@ -704,7 +746,7 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
         // The client may already have closed the transport.
       }
     }
-    this.client = this.createClient();
+    if (this.client === client) this.client = this.createClient();
   }
 
   /**
@@ -750,7 +792,7 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
     client.setNotificationHandler(
       ResourceUpdatedNotificationSchema,
       (notification) => {
-        if (this.client !== client) {
+        if (this.client !== client || this.abortController.signal.aborted) {
           return;
         }
         this.onResourceUpdatedNotification(notification.params.uri);
@@ -797,7 +839,7 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
     client: Client,
     kind: McpListChangeKind,
   ): void {
-    if (this.client !== client) {
+    if (this.client !== client || this.abortController.signal.aborted) {
       return;
     }
     if (this.status === "connecting") {
@@ -814,51 +856,57 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
       this.refreshPending.add(kind);
       return;
     }
-    void this.refreshList(client, kind);
+    void this.refreshList(kind);
   }
 
-  private async refreshList(
-    client: Client,
-    kind: McpListChangeKind,
-  ): Promise<void> {
+  private async refreshList(kind: McpListChangeKind): Promise<void> {
     this.refreshInFlight.add(kind);
     const controller = new AbortController();
+    const { signal: connectionSignal } = this.abortController;
+    const signal = AbortSignal.any([connectionSignal, controller.signal]);
     const timer = setTimeout(
       () => controller.abort(),
       this.options.timeout ?? DEFAULT_MCP_TIMEOUT,
     );
     try {
+      let failure: PromiseRejectedResult | undefined;
       if (kind === "tools") {
-        const tools = await this.listAllTools(controller.signal);
-        if (this.client !== client) return;
-        this.tools = tools;
+        await this.loadTools(signal);
       } else if (kind === "prompts") {
-        const prompts = await this.listAllPrompts(controller.signal);
-        if (this.client !== client) return;
+        const prompts = await this.listAllPrompts(signal);
+        signal.throwIfAborted();
         this.prompts = prompts;
       } else {
         // resources/list_changed also covers resource templates.
         // Update each list independently so one failure keeps the
         // other list fresh; report the first failure.
         const [resources, resourceTemplates] = await Promise.allSettled([
-          this.listAllResources(controller.signal),
-          this.listAllResourceTemplates(controller.signal),
+          this.listAllResources(signal),
+          this.listAllResourceTemplates(signal),
         ]);
-        if (this.client !== client) return;
+        if (connectionSignal.aborted) return;
         if (resources.status === "fulfilled") {
           this.resources = resources.value;
         }
         if (resourceTemplates.status === "fulfilled") {
           this.resourceTemplates = resourceTemplates.value;
         }
-        const failure = [resources, resourceTemplates].find(
+        failure = [resources, resourceTemplates].find(
           (r): r is PromiseRejectedResult => r.status === "rejected",
         );
-        if (failure) {
-          throw failure.reason;
+        if (
+          resources.status === "rejected" &&
+          resourceTemplates.status === "rejected"
+        ) {
+          throw resources.reason;
         }
       }
-      this.clearRefreshError(kind);
+      if (connectionSignal.aborted) return;
+      if (failure) {
+        this.setRefreshError(kind, failure.reason);
+      } else {
+        this.clearRefreshError(kind);
+      }
       for (const listener of this.listChangedListeners) {
         try {
           listener(kind);
@@ -868,18 +916,16 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
       }
     } catch (e) {
       // Keep the previous cache; surface one error per kind.
-      if (this.client === client) {
+      if (!connectionSignal.aborted) {
         this.setRefreshError(kind, e);
       }
     } finally {
       clearTimeout(timer);
-      this.refreshInFlight.delete(kind);
-      if (
-        this.refreshPending.delete(kind) &&
-        this.client === client &&
-        this.status === "connected"
-      ) {
-        void this.refreshList(client, kind);
+      if (!connectionSignal.aborted) {
+        this.refreshInFlight.delete(kind);
+        if (this.refreshPending.delete(kind) && this.status === "connected") {
+          void this.refreshList(kind);
+        }
       }
     }
   }
@@ -907,16 +953,32 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
     return message;
   }
 
-  private listAllTools(signal: AbortSignal): Promise<MCPTool[]> {
-    return collectMcpPages(
+  private async loadTools(signal: AbortSignal): Promise<void> {
+    const tools = await collectMcpPages<Tool>(
       async (cursor, pageSignal) => {
-        const page = await this.client.listTools(cursor ? { cursor } : {}, {
-          signal: pageSignal,
-        });
+        const page = await this.client.request(
+          { method: "tools/list", params: cursor ? { cursor } : {} },
+          ListToolsResultSchema,
+          { signal: pageSignal },
+        );
         return { items: page.tools, nextCursor: page.nextCursor };
       },
       { signal, dedupeKey: (tool) => tool.name },
     );
+    signal.throwIfAborted();
+    const validator = new AjvJsonSchemaValidator();
+    const checks: typeof this.toolChecks = new Map();
+    this.tools = tools.filter(({ name, execution, outputSchema }) => {
+      if (execution?.taskSupport === "required") {
+        checks.set(name, "task-required");
+        return false;
+      }
+      if (outputSchema) {
+        checks.set(name, validator.getValidator(outputSchema));
+      }
+      return true;
+    });
+    this.toolChecks = checks;
   }
 
   private listAllPrompts(signal: AbortSignal): Promise<MCPPrompt[]> {
@@ -982,6 +1044,13 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
     args: Record<string, unknown> | undefined,
     options?: McpCallToolOptions,
   ): Promise<McpToolCallResult> {
+    const check = this.toolChecks.get(name);
+    if (check === "task-required") {
+      throw new McpError(
+        ErrorCode.InvalidRequest,
+        `Tool "${name}" requires task-based execution`,
+      );
+    }
     // Same request, result-schema validation, and timeout the raw
     // client call in core/tools/callTool.ts used before the adapter.
     // Authorization stays with the caller; see mcpAdapter.ts.
@@ -992,7 +1061,7 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
       this.abortController.signal,
     ]);
     try {
-      return (await this.client.callTool(
+      const result = (await this.client.callTool(
         { name, arguments: args },
         CallToolResultSchema,
         {
@@ -1017,6 +1086,22 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
           }),
         },
       )) as McpToolCallResult;
+      if (check && !result.structuredContent && !result.isError) {
+        throw new McpError(
+          ErrorCode.InvalidRequest,
+          `Tool ${name} has an output schema but did not return structured content`,
+        );
+      }
+      if (check && result.structuredContent) {
+        const validation = check(result.structuredContent);
+        if (!validation.valid) {
+          throw new McpError(
+            ErrorCode.InvalidParams,
+            `Structured content does not match the tool's output schema: ${validation.errorMessage}`,
+          );
+        }
+      }
+      return result;
     } finally {
       combined.cleanup();
     }
