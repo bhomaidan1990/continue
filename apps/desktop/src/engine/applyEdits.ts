@@ -1,9 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { ApplyState, ApplyToFilePayload, IDE } from "core";
-import { Core } from "core/core";
-import { ApplyAbortManager } from "core/edit/applyAbortManager";
-import { applyCodeBlock } from "core/edit/lazy/applyCodeBlock";
+import type { ApplyState, ApplyToFilePayload, IDE } from "@continuedev/shared";
+import { type Core, ApplyAbortManager, applyCodeBlock } from "core/engine";
 import { inferResolvedUriFromRelativePath } from "@continuedev/shared/util/ideUtils";
 import { getUriPathBasename } from "@continuedev/shared/util/uri";
 

@@ -68,13 +68,13 @@ jobs:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/setup-workspace
       - name: Core type-check
-        working-directory: core
+        working-directory: backend
         run: npm run tsc:check
       - name: Core retrieval unit tests
-        working-directory: core
+        working-directory: backend
         run: npm run vitest -- context/retrieval
       - name: Capability context integration tests
-        working-directory: core
+        working-directory: backend
         run: |
           npm run vitest -- capabilities/ context/capability context/providers/CapabilityContextProvider.vitest.ts config/loadContextProviders.vitest.ts tools/callTool.mcp.vitest.ts tools/mcpToolName.vitest.ts
           npm run vitest -- config/markdown llm/rules recipes/ context/mcp
@@ -82,7 +82,7 @@ jobs:
         working-directory: frontend/chat
         run: npm test -- constructMessages toolPolicies SubmenuContextProviders
       - name: Config schema, LLM adapter and terminal security tests
-        working-directory: core
+        working-directory: backend
         run: |
           npm test -- config/yaml-schema
           npm run vitest -- llm/openai-adapters tools/terminalSecurity

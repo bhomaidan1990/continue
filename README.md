@@ -21,7 +21,7 @@ A standalone, local-first AI coding workbench. It runs any model you choose, ind
 flowchart LR
   UI["GUI<br/>React (frontend/chat/)"] <-->|IPC| Shell["Desktop shell<br/>Electron (apps/desktop)"]
   Editor["Monaco (frontend/editor/)"] <-->|IPC| Shell
-  Shell <-->|IPC| Core["Engine<br/>core/"]
+  Shell <-->|IPC| Core["Engine<br/>backend/"]
   Core --> LLM["LLM layer<br/>70+ providers, tokenizers"]
   Core --> Ctx["Context and RAG<br/>indexing, retrieval"]
   Core --> Tools["Tools<br/>files, shell, web, MCP"]
@@ -35,7 +35,7 @@ flowchart LR
 | Editor        | `frontend/editor/` | Workspace tabs, Monaco, file explorer and diff review                          |
 | Shared        | `shared/`          | IPC contracts, configuration schemas and portable helpers                      |
 | Desktop shell | `apps/desktop/`    | Window, secret store, sandboxed file system, engine process                    |
-| Engine        | `core/`            | LLM calls, context, tools, indexing, automation, model metadata, config schema |
+| Engine        | `backend/`         | LLM calls, context, tools, indexing, automation, model metadata, config schema |
 
 ## How retrieval works
 
@@ -61,7 +61,7 @@ flowchart LR
 | Code search   | codebase RAG, grep, glob, repo map, directory view                      |
 | Files         | read, read range, create, edit, multi-edit, find-and-replace, diff view |
 | Internet      | web search, fetch URL content, docs crawler, HTTP context provider      |
-| Execution     | terminal commands (checked by `core/tools/terminalSecurity`)            |
+| Execution     | terminal commands (checked by `backend/tools/terminalSecurity`)         |
 | Extensibility | MCP servers (with tool search), skills, rules, custom context providers |
 | Agentic       | plans, persistent memory, parallel sub-agents (`delegate`)              |
 | Integrations  | Jira issues, problems, terminal output, debug locals                    |
@@ -79,7 +79,7 @@ Desktop releases are tagged `desktop-v*` and built from `devel`, with a Linux de
 
 Requires Node.js **24.24.0** (see `.nvmrc`), npm and Git.
 
-`core`, `shared`, `frontend/chat` and `frontend/editor` form one npm workspace with a single lockfile at the root. `apps/desktop` keeps its own lockfile because it packages Electron.
+`backend`, `shared`, `frontend/chat` and `frontend/editor` form one npm workspace with a single lockfile at the root. `apps/desktop` keeps its own lockfile because it packages Electron.
 
 ```bash
 scripts/ci-local.sh

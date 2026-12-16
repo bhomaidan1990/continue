@@ -1,6 +1,6 @@
-core/.continue-test
+backend/.continue-test
 frontend/chat/dist
 **/.continueignore
 **/node_modules
-core/vendor
+backend/vendor
 coverage

@@ -7,20 +7,8 @@ import esbuild from "esbuild";
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repoDir = join(appDir, "..", "..");
-const coreDir = join(repoDir, "core");
+const backendDir = join(repoDir, "backend");
 const outDir = join(appDir, "out");
-
-const bundleCoreSource = {
-  name: "bundle-core-source",
-  setup(build) {
-    build.onResolve({ filter: /^core(\/|$)/ }, (args) =>
-      build.resolve(`./${args.path.slice("core".length)}`, {
-        kind: args.kind,
-        resolveDir: coreDir,
-      }),
-    );
-  },
-};
 
 mkdirSync(outDir, { recursive: true });
 // Drop stale worker copies from pre-bundle builds; they would ship
@@ -50,14 +38,13 @@ await esbuild.build({
   sourcemap: true,
   inject: [join(appDir, "scripts", "importMetaUrl.js")],
   define: { "import.meta.url": "importMetaUrl" },
-  plugins: [bundleCoreSource],
   logLevel: "warning",
 });
 
 await esbuild.build({
   entryPoints: [
-    join(coreDir, "llm", "llamaTokenizerWorkerPool.mjs"),
-    join(coreDir, "llm", "tiktokenWorkerPool.mjs"),
+    join(backendDir, "llm", "llamaTokenizerWorkerPool.mjs"),
+    join(backendDir, "llm", "tiktokenWorkerPool.mjs"),
   ],
   outdir: outDir,
   outExtension: { ".js": ".mjs" },
@@ -72,7 +59,7 @@ await esbuild.build({
 });
 
 cpSync(
-  join(coreDir, "vendor", "tree-sitter.wasm"),
+  join(backendDir, "vendor", "tree-sitter.wasm"),
   join(outDir, "tree-sitter.wasm"),
 );
 cpSync(
@@ -91,7 +78,7 @@ cpSync(
 cpSync(
   join(
     dirname(
-      createRequire(join(coreDir, "package.json")).resolve(
+      createRequire(join(backendDir, "package.json")).resolve(
         "tree-sitter-wasms/package.json",
       ),
     ),
@@ -101,7 +88,7 @@ cpSync(
   { recursive: true, dereference: true },
 );
 cpSync(
-  join(coreDir, "models", "all-MiniLM-L6-v2"),
+  join(backendDir, "models", "all-MiniLM-L6-v2"),
   join(appDir, "models", "all-MiniLM-L6-v2"),
   { recursive: true },
 );

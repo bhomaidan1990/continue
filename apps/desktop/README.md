@@ -71,7 +71,7 @@ Requires Node.js 24.24.0 (see `.nvmrc`). The order matters: the chat build needs
 # Single ordered build: stamp version from git tag -> root workspace
 # install -> apps/desktop install (native installs run
 # one at a time under a machine-wide lock; parallel `npm ci` corrupts the
-# shared ~/.cache/node-gyp header cache) -> core/gui -> desktop.
+# shared ~/.cache/node-gyp header cache) -> backend/gui -> desktop.
 # Add --skip-install to reuse node_modules, --dry-run to print the plan.
 node scripts/build-desktop.mjs
 cd apps/desktop
@@ -122,4 +122,4 @@ Codebase indexing in the app needs a model with the `embed` role in `config.yaml
 ## Dependency notes
 
 - In the root workspace, `dompurify` is overridden to `^3.5.1`. `monaco-editor` 0.58 pins `3.4.17`, which `npm audit` reports as vulnerable.
-- `node-domexception` is replaced by the local shim in `core/vendor/node-domexception`, which re-exports the native `DOMException`.
+- `node-domexception` is replaced by the local shim in `backend/vendor/node-domexception`, which re-exports the native `DOMException`.

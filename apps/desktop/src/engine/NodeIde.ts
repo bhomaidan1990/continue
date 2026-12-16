@@ -10,9 +10,8 @@ import type {
   Range,
   Screenshot,
   SkillFs,
-} from "core";
-import { defaultIgnoresGlob } from "core/indexing/ignore";
-import FileSystemIde from "core/util/filesystem";
+} from "@continuedev/shared";
+import { defaultIgnoresGlob, FileSystemIde } from "core/engine";
 
 import { getOrCreateInstallationId } from "../security/installationId";
 import {

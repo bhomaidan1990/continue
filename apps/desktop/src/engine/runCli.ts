@@ -45,16 +45,9 @@ export async function runHeadlessCli(argv: string[]): Promise<number> {
           >[0],
         ) {
           const [
-            { ConfigHandler },
-            { LLMLogger },
+            { ConfigHandler, LLMLogger, getUntrustedWorkspaceServers },
             { NodeIde },
-            { getUntrustedWorkspaceServers },
-          ] = await Promise.all([
-            import("core/config/ConfigHandler"),
-            import("core/llm/logger"),
-            import("./NodeIde"),
-            import("core/context/mcp/workspaceTrust"),
-          ]);
+          ] = await Promise.all([import("core/engine"), import("./NodeIde")]);
           const ide = new NodeIde(
             pathToFileURL(resolve(input.workspaceDir ?? workspaceDir)).href,
           );

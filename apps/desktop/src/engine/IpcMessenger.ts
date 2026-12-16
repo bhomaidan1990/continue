@@ -1,5 +1,8 @@
-import { IProtocol } from "core/protocol/index.js";
-import { IMessenger, type Message } from "core/protocol/messenger";
+import type { IProtocol } from "@continuedev/shared/protocol";
+import type {
+  IMessenger,
+  Message,
+} from "@continuedev/shared/protocol/messenger";
 import { randomUUID } from "node:crypto";
 
 import {

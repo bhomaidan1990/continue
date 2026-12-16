@@ -75,7 +75,7 @@ export function buildPlan({ dist = false, skipInstall = false, ci = false } = {}
       label: "core build",
       cmd: npm,
       args: ["run", "build"],
-      cwd: join(repoRoot, "core"),
+      cwd: join(repoRoot, "backend"),
     },
     {
       id: "gui-build",

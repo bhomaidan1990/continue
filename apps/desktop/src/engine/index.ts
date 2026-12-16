@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import type { FromCoreProtocol, ToCoreProtocol } from "core/protocol";
+import type { FromCoreProtocol, ToCoreProtocol } from "core/engine";
 
 globalThis.console = new Console(process.stderr, process.stderr);
 
@@ -48,7 +48,7 @@ async function startEngine(workspaceDir: string) {
     { NodeIde },
     { workspaceIdForPath },
   ] = await Promise.all([
-    import("core/core"),
+    import("core/engine"),
     import("@continuedev/shared/protocol/messenger/reverseMessageIde"),
     import("./applyEdits"),
     import("./IpcMessenger"),
@@ -129,11 +129,10 @@ async function startEngine(workspaceDir: string) {
 
 async function watchCapabilities(
   workspace: string,
-  core: import("core/core").Core,
-  ide: import("core").IDE,
+  core: import("core/engine").Core,
+  ide: import("@continuedev/shared").IDE,
 ) {
-  const { isCapabilityFile } = await import("core/config/loadLocalAssistants");
-  const { defaultIgnoreDir } = await import("core/indexing/ignore");
+  const { isCapabilityFile, defaultIgnoreDir } = await import("core/engine");
   for await (const { filename } of watch(workspace, {
     recursive: true,
     persistent: false,

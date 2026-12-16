@@ -6,7 +6,7 @@
       "path": "./shared"
     },
     {
-      "path": "./core"
+      "path": "./backend"
     },
     {
       "path": "./frontend/chat"

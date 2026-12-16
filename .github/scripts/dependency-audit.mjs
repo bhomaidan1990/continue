@@ -41,7 +41,7 @@ for (const root of roots) {
           return false;
         }
 
-        return !pkg.resolved?.endsWith("core/vendor/node-domexception");
+        return !pkg.resolved?.endsWith("backend/vendor/node-domexception");
       })
       .map(([path]) => path);
   } catch (error) {

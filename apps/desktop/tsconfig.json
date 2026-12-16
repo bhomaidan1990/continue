@@ -8,8 +8,8 @@
     "noUncheckedSideEffectImports": false,
     "types": ["node"],
     "paths": {
-      "core": ["../../core"],
-      "core/*": ["../../core/*"]
+      "core/engine": ["../../backend/engine.ts"],
+      "core/scheduler": ["../../backend/scheduler/index.ts"]
     }
   },
   "include": ["src/**/*.ts"]
