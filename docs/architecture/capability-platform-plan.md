@@ -1,12 +1,12 @@
 # Capability Platform Modernization Plan
 
-> Status: **Proposed — planning only**
+> Scope: **P0 capability platform**. See the [delivery checklist](./capability-platform-checklist.md) for verified results and [Using capabilities](../capabilities.md) for migration and examples.
 >
 > This document is the implementation plan for bringing interoperable agent capabilities to Continue. It is intentionally not an implementation specification for a new runtime or a mandate to replace working subsystems. The companion [implementation checklist](./capability-platform-checklist.md) is the machine-maintainable progress record.
 
 ## 1. Objective
 
-Make Continue's existing capabilities easier for AI agents and users to discover, understand, compose, and use through established ecosystem conventions—without replacing the existing runtime, RAG pipeline, Recipes, tool authorization, or MCP security model.
+Make Continue's existing capabilities easier for AI agents and users to discover, understand, compose, and use through established ecosystem conventions - without replacing the existing runtime, RAG pipeline, Recipes, tool authorization, or MCP security model.
 
 The target is a **lightweight capability platform**: consistent metadata, discovery, provenance, validation, and invalidation around specialized existing systems. Skills, rules, Recipes, MCP servers, context providers, and tools retain their distinct execution semantics.
 
@@ -34,16 +34,16 @@ The target is a **lightweight capability platform**: consistent metadata, discov
 
 The repository already has substantial implementations. Treat these as audit findings to verify against the target branch before changing code; do not assume the plan's observations remain exact after intervening changes.
 
-| Area | Existing foundation | Primary gap to investigate |
-|---|---|---|
-| Agent Skills | Markdown Skills loader, frontmatter validation, resource loading, and a `readSkill` tool | Compatibility coverage, discovery locations, metadata preservation, validation, and safe resource resolution |
-| Rules | Markdown rule loading and support for agent instruction files including AGENTS.md/CLAUDE.md and Continue rule formats | Nested directory discovery, multi-root workspaces, deterministic inheritance/precedence, and correct per-file scoping |
-| Recipes | YAML-based workflow abstraction with parameters, execution modes, MCP/context references, subrecipes, and launch/trust checks | Preserve and document its distinct workflow semantics; improve interoperability only where useful |
-| MCP | TypeScript SDK v1-based client implementation and existing fingerprint, workspace trust, disabled-server persistence, OAuth, and lifecycle handling | Adapter boundary, protocol feature coverage, compatibility tests, and carefully staged SDK migration |
-| Tools | Existing built-in tool registry/invocation, MCP tool support, permission checks, and terminal security | Unified discovery metadata and consistent context/model-facing presentation without duplicating execution or authorization |
-| Context/RAG | Existing hybrid retrieval and context-provider infrastructure | Integrate capability metadata and scoped instructions into current context assembly, budgets, caching, and provenance |
-| Plugins | No comprehensive Continue-owned plugin lifecycle contract identified in the inspected baseline | Optional local/Git declarative extension model; must not block P0 |
-| Agents | Internal sub-agent/delegation capabilities exist | External A2A interoperability is a later optional adapter |
+| Area         | Existing foundation                                                                                                                                 | Primary gap to investigate                                                                                                 |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Agent Skills | Markdown Skills loader, frontmatter validation, resource loading, and a `readSkill` tool                                                            | Compatibility coverage, discovery locations, metadata preservation, validation, and safe resource resolution               |
+| Rules        | Markdown rule loading and support for agent instruction files including AGENTS.md/CLAUDE.md and Continue rule formats                               | Nested directory discovery, multi-root workspaces, deterministic inheritance/precedence, and correct per-file scoping      |
+| Recipes      | YAML-based workflow abstraction with parameters, execution modes, MCP/context references, subrecipes, and launch/trust checks                       | Preserve and document its distinct workflow semantics; improve interoperability only where useful                          |
+| MCP          | TypeScript SDK v1-based client implementation and existing fingerprint, workspace trust, disabled-server persistence, OAuth, and lifecycle handling | Adapter boundary, protocol feature coverage, compatibility tests, and carefully staged SDK migration                       |
+| Tools        | Existing built-in tool registry/invocation, MCP tool support, permission checks, and terminal security                                              | Unified discovery metadata and consistent context/model-facing presentation without duplicating execution or authorization |
+| Context/RAG  | Existing hybrid retrieval and context-provider infrastructure                                                                                       | Integrate capability metadata and scoped instructions into current context assembly, budgets, caching, and provenance      |
+| Plugins      | No comprehensive Continue-owned plugin lifecycle contract identified in the inspected baseline                                                      | Optional local/Git declarative extension model; must not block P0                                                          |
+| Agents       | Internal sub-agent/delegation capabilities exist                                                                                                    | External A2A interoperability is a later optional adapter                                                                  |
 
 Relevant inspected areas include `core/config/markdown/`, `core/config/getWorkspaceContinueRuleDotFiles.ts`, `core/recipes/`, `core/context/mcp/`, `core/tools/`, and existing CI scripts/workflows. Re-audit actual paths and behavior before implementation.
 
@@ -65,15 +65,15 @@ The registry should support listing, filtering, validation, collision reporting,
 
 ### 3.2 Capability boundaries
 
-| Capability | Responsibility | Execution model |
-|---|---|---|
-| Skills | Reusable procedural knowledge and supporting resources | Loaded progressively and made available to the model; scripts are not implicitly executed |
-| Rules / AGENTS.md | Persistent instructions scoped to workspace or paths | Resolved and injected as instructions for applicable context |
-| Recipes | Parameterized, explicit workflows | Existing Recipe execution and launch/trust flow |
-| MCP servers | External protocol servers exposing supported MCP primitives | Existing MCP client/connection and security path |
-| Tools | Callable model-facing operations | Existing tool invocation and permission/security enforcement |
-| Context providers | Retrieval and contextual data sources | Existing context-provider/RAG mechanisms |
-| Plugins (later) | Declarative packaging and distribution of contributions | Explicitly installed/enabled contributions resolved through existing subsystems |
+| Capability        | Responsibility                                              | Execution model                                                                           |
+| ----------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Skills            | Reusable procedural knowledge and supporting resources      | Loaded progressively and made available to the model; scripts are not implicitly executed |
+| Rules / AGENTS.md | Persistent instructions scoped to workspace or paths        | Resolved and injected as instructions for applicable context                              |
+| Recipes           | Parameterized, explicit workflows                           | Existing Recipe execution and launch/trust flow                                           |
+| MCP servers       | External protocol servers exposing supported MCP primitives | Existing MCP client/connection and security path                                          |
+| Tools             | Callable model-facing operations                            | Existing tool invocation and permission/security enforcement                              |
+| Context providers | Retrieval and contextual data sources                       | Existing context-provider/RAG mechanisms                                                  |
+| Plugins (later)   | Declarative packaging and distribution of contributions     | Explicitly installed/enabled contributions resolved through existing subsystems           |
 
 ### 3.3 Source precedence and conflicts
 
@@ -87,7 +87,7 @@ Define deterministic precedence per capability rather than a single global prece
 
 ## 4. Priorities
 
-### P0 — standards compatibility and coherent discovery
+### P0 - standards compatibility and coherent discovery
 
 1. Architecture audit and specification.
 2. Lightweight capability metadata/discovery contracts.
@@ -98,14 +98,14 @@ Define deterministic precedence per capability rather than a single global prece
 7. Unified tool discovery and context integration using existing systems.
 8. End-to-end compatibility, documentation, and regression testing.
 
-### P1 — optional extension ecosystem
+### P1 - optional extension ecosystem
 
 - Local/Git declarative plugin manifest and loader.
 - Plugin enablement, permissions, isolation boundaries, lifecycle, uninstall, and rollback.
 - Plugin management UI only after the underlying contract is stable.
 - Evaluate MCP Skills extension support as a separately scoped compatibility item.
 
-### P2 — external ecosystem expansion
+### P2 - external ecosystem expansion
 
 - External A2A adapter, building on existing internal sub-agent delegation.
 - Remote plugin registry/marketplace only after local/Git packaging is proven.
@@ -115,7 +115,7 @@ P1/P2 work must not delay or expand P0.
 
 ## 5. Workstreams and implementation requirements
 
-### Workstream 0 — audit and specification (first PR; audit-only)
+### Workstream 0 - audit and specification (first PR; audit-only)
 
 Inspect actual code, configuration, tests, and user-facing flows for Skills, Recipes, Rules, MCP, tools, context/RAG, GUI, and security. Record:
 
@@ -127,13 +127,14 @@ Inspect actual code, configuration, tests, and user-facing flows for Skills, Rec
 - Migration order, backward compatibility, and explicit non-goals.
 
 Deliverables:
+
 - This architecture plan.
 - The companion implementation checklist.
 - A compatibility matrix and migration notes may be added if useful, but avoid duplicating this plan.
 
 **No runtime implementation belongs in the audit-only PR.**
 
-### Workstream 1 — metadata/discovery foundation
+### Workstream 1 - metadata/discovery foundation
 
 - Define a small typed metadata contract with stable IDs, kinds, sources, scopes, status, and provenance.
 - Add discovery/list/filter/validation APIs only where existing systems lack them.
@@ -142,7 +143,7 @@ Deliverables:
 - Preserve specialized loaders and executors.
 - Add focused unit and contract tests.
 
-### Workstream 2 — Agent Skills compatibility
+### Workstream 2 - Agent Skills compatibility
 
 Use the official Agent Skills specification as the compatibility target: https://agentskills.io/specification
 
@@ -157,7 +158,7 @@ Use the official Agent Skills specification as the compatibility target: https:/
 
 **Keep Recipes separate.** A Skill may explain when to invoke a Recipe, but loading a Skill must not silently launch a Recipe.
 
-### Workstream 3 — AGENTS.md and rule resolution
+### Workstream 3 - AGENTS.md and rule resolution
 
 Use https://agents.md/ as the interoperability reference.
 
@@ -170,7 +171,7 @@ Use https://agents.md/ as the interoperability reference.
 - Make it explicit that instruction files cannot override runtime security policies.
 - Add tests for root-only, nested, sibling isolation, multi-root, precedence, deletion/rename, and file watcher/cache invalidation.
 
-### Workstream 4 — MCP compatibility and modernization
+### Workstream 4 - MCP compatibility and modernization
 
 Use the official protocol specification: https://modelcontextprotocol.io/specification and the TypeScript SDK: https://github.com/modelcontextprotocol/typescript-sdk
 
@@ -184,7 +185,7 @@ Use the official protocol specification: https://modelcontextprotocol.io/specifi
 - Consider MCP Skills extension compatibility separately: https://github.com/modelcontextprotocol/ext-skills
 - Ensure changed server definitions invalidate trust/approval as intended; never log secrets or tokens; trust is not a blanket grant of unrestricted tool permissions; every tool call continues through Continue's existing authorization and security path.
 
-### Workstream 5 — unified tool discovery and context integration
+### Workstream 5 - unified tool discovery and context integration
 
 - Extend `core/tools/` and existing MCP tool discovery rather than introducing a second tool framework.
 - Normalize discoverable metadata: stable name/ID, description, JSON input schema, source/server identity, provenance, and relevant permission metadata.
@@ -197,7 +198,7 @@ Use the official protocol specification: https://modelcontextprotocol.io/specifi
 - Use progressive disclosure and token budgets; do not dump all Skills, tools, resources, or workspace content into every prompt.
 - Preserve source provenance and make cache invalidation respond to workspace, configuration, and server changes.
 
-### Workstream 6 — optional declarative plugins (P1)
+### Workstream 6 - optional declarative plugins (P1)
 
 Do not block P0 on plugins. If pursued:
 
@@ -211,11 +212,11 @@ Do not block P0 on plugins. If pursued:
 - Add UI only after manifest, provenance, and lifecycle behavior are stable.
 - Defer npm-based arbitrary plugin loading and public marketplaces.
 
-### Workstream 7 — external A2A (P2)
+### Workstream 7 - external A2A (P2)
 
 If pursued, adapt existing internal delegation rather than replacing it. Evaluate Agent Cards, authentication, task lifecycle, streaming, cancellation, result retrieval, resource budgets, and scoped context. An external agent must not inherit the parent agent's permissions automatically. Reference: https://a2a-protocol.org/latest/specification/
 
-### Workstream 8 — diagnostics and observability
+### Workstream 8 - diagnostics and observability
 
 Improve existing diagnostics first: capability source, validation errors, resolution decisions, trust state, and actionable remediation. Add broader tracing (potentially OpenTelemetry: https://opentelemetry.io/docs/) only when a concrete gap justifies it. Never expose credentials or sensitive prompt content in logs.
 
@@ -223,18 +224,18 @@ Improve existing diagnostics first: capability source, validation errors, resolu
 
 Keep PRs small, independently reviewable, and focused. The sequence below is the intended roadmap, not a requirement to create every PR immediately.
 
-| PR | Scope | Depends on |
-|---|---|---|
-| 1 | Audit and specification only | None |
-| 2 | Lightweight capability metadata/discovery contracts | PR 1 |
-| 3 | Agent Skills standard compatibility | PR 2 |
-| 4 | AGENTS.md discovery and rule resolution | PR 2 |
-| 5 | MCP compatibility audit and incremental adapter | PR 2 |
-| 6 | MCP feature completeness and security regression tests | PR 5 |
-| 7 | Unified tool discovery and context integration | PR 2; coordinate with PR 6 |
-| 8 | End-to-end compatibility, docs, and regression coverage | PRs 3–7 |
-| 9+ | Local/Git plugin packaging and lifecycle (P1) | Stable P0 contracts |
-| Later | External A2A adapter (P2) | Existing delegation audit |
+| PR    | Scope                                                   | Depends on                 |
+| ----- | ------------------------------------------------------- | -------------------------- |
+| 1     | Audit and specification only                            | None                       |
+| 2     | Lightweight capability metadata/discovery contracts     | PR 1                       |
+| 3     | Agent Skills standard compatibility                     | PR 2                       |
+| 4     | AGENTS.md discovery and rule resolution                 | PR 2                       |
+| 5     | MCP compatibility audit and incremental adapter         | PR 2                       |
+| 6     | MCP feature completeness and security regression tests  | PR 5                       |
+| 7     | Unified tool discovery and context integration          | PR 2; coordinate with PR 6 |
+| 8     | End-to-end compatibility, docs, and regression coverage | PRs 3-7                    |
+| 9+    | Local/Git plugin packaging and lifecycle (P1)           | Stable P0 contracts        |
+| Later | External A2A adapter (P2)                               | Existing delegation audit  |
 
 PRs 3, 4, and 5 can proceed independently after PR 2. Avoid combining all workstreams into one large PR. Each implementation PR must update the companion checklist with evidence.
 
@@ -312,25 +313,24 @@ Any AI agent implementing this plan must:
 
 Re-check the current versions and compatibility status of external specifications during the audit PR. Do not pin implementation decisions to stale assumptions.
 
-
 ## 11. Multi-agent orchestration and child PR map
 
 **This PR (#57) is the primary entry point and orchestration hub.** Agents must start here, read the plan, and use the companion checklist as the single source of implementation progress. The child PRs are deliberately small workstream handoffs so separate agents can work concurrently without turning the project into one oversized PR.
 
 ### Child PR map
 
-| Child PR | Workstream | Plan mapping | Checklist mapping | Dependency / coordination |
-|---|---|---|---|---|
-| [#58](https://github.com/bhomaidan1990/continue/pull/58) | P0.1 architecture audit (audit-only) | §5 Workstream 0 | P0.1 | First; no runtime implementation |
-| [#59](https://github.com/bhomaidan1990/continue/pull/59) | P0.2 capability metadata/discovery foundation | §3.1, §5 Workstream 1 | P0.2 | Use audit findings from #58 |
-| [#60](https://github.com/bhomaidan1990/continue/pull/60) | P0.3 Agent Skills compatibility | §5 Workstream 2 | P0.3 | Coordinate with #59; avoid parallel registry abstractions |
-| [#61](https://github.com/bhomaidan1990/continue/pull/61) | P0.4 AGENTS.md and scoped rule resolution | §5 Workstream 3 | P0.4 | Coordinate with #59; independent of Skills implementation |
-| [#62](https://github.com/bhomaidan1990/continue/pull/62) | P0.5 MCP audit and adapter boundary | §5 Workstream 4 (adapter/audit) | P0.5 | Coordinate with #59; preserve current trust/auth |
-| [#63](https://github.com/bhomaidan1990/continue/pull/63) | P0.6 MCP features and security regression coverage | §5 Workstream 4 (feature portion) | P0.6 | Depends on #62 adapter decisions/contract |
-| [#64](https://github.com/bhomaidan1990/continue/pull/64) | P0.7 unified tool discovery and context integration | §5 Workstream 5 | P0.7 | Coordinate with #59, #62, and #63 |
-| [#65](https://github.com/bhomaidan1990/continue/pull/65) | P0.8 end-to-end integration and release gates | §6 and §8 | P0.8 + cross-cutting release gates | Integrate after #60–#64 are available/merged |
+| Child PR                                                 | Workstream                                          | Plan mapping                      | Checklist mapping                  | Dependency / coordination                                 |
+| -------------------------------------------------------- | --------------------------------------------------- | --------------------------------- | ---------------------------------- | --------------------------------------------------------- |
+| [#58](https://github.com/bhomaidan1990/continue/pull/58) | P0.1 architecture audit (audit-only)                | §5 Workstream 0                   | P0.1                               | First; no runtime implementation                          |
+| [#59](https://github.com/bhomaidan1990/continue/pull/59) | P0.2 capability metadata/discovery foundation       | §3.1, §5 Workstream 1             | P0.2                               | Use audit findings from #58                               |
+| [#60](https://github.com/bhomaidan1990/continue/pull/60) | P0.3 Agent Skills compatibility                     | §5 Workstream 2                   | P0.3                               | Coordinate with #59; avoid parallel registry abstractions |
+| [#61](https://github.com/bhomaidan1990/continue/pull/61) | P0.4 AGENTS.md and scoped rule resolution           | §5 Workstream 3                   | P0.4                               | Coordinate with #59; independent of Skills implementation |
+| [#62](https://github.com/bhomaidan1990/continue/pull/62) | P0.5 MCP audit and adapter boundary                 | §5 Workstream 4 (adapter/audit)   | P0.5                               | Coordinate with #59; preserve current trust/auth          |
+| [#63](https://github.com/bhomaidan1990/continue/pull/63) | P0.6 MCP features and security regression coverage  | §5 Workstream 4 (feature portion) | P0.6                               | Depends on #62 adapter decisions/contract                 |
+| [#64](https://github.com/bhomaidan1990/continue/pull/64) | P0.7 unified tool discovery and context integration | §5 Workstream 5                   | P0.7                               | Coordinate with #59, #62, and #63                         |
+| [#65](https://github.com/bhomaidan1990/continue/pull/65) | P0.8 end-to-end integration and release gates       | §6 and §8                         | P0.8 + cross-cutting release gates | Integrate after #60-#64 are available/merged              |
 
-All child PRs currently target `devel` and are **draft handoff shells**, not completed implementation. Their first commit adds a scoped agent brief under `docs/architecture/agent-workstreams/`. This is intentional: an assigned agent can take ownership, propose an implementation/test plan, and then add the scoped implementation commits to that PR. No checklist item is complete merely because a child PR exists.
+All child PRs targeted `devel` and began as draft handoffs under `docs/architecture/agent-workstreams/`. The checklist records the reviewed heads, merge commits and release evidence. The briefs describe the original assignments, not current status.
 
 ### Recommended parallel execution
 
@@ -356,6 +356,7 @@ All child PRs currently target `devel` and are **draft handoff shells**, not com
 The PR description and each child handoff file identify scope, plan/checklist mapping, dependencies, acceptance criteria, and mandatory agent workflow. Assign one agent to each child PR. Agents should communicate blockers and shared-interface decisions in the child PR discussion, while architectural decisions affecting multiple workstreams are escalated to PR #57.
 
 Child handoff briefs:
+
 - `docs/architecture/agent-workstreams/p0-01-audit.md`
 - `docs/architecture/agent-workstreams/p0-02-registry.md`
 - `docs/architecture/agent-workstreams/p0-03-skills.md`
