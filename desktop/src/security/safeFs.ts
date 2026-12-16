@@ -121,6 +121,28 @@ export async function readAuthorizedText(
   }
 }
 
+export async function readAuthorizedBytes(
+  policy: WorkspaceFsPolicy,
+  target: string,
+  maxBytes?: number,
+): Promise<Uint8Array> {
+  const handle = await openAuthorizedFile(policy, target);
+  try {
+    if (maxBytes !== undefined) {
+      // Cap via stat on the pinned fd, before reading into memory.
+      const { size } = await handle.stat();
+      if (size > maxBytes) {
+        throw new WorkspaceFsPolicyError(
+          `file is ${size} bytes, over the ${maxBytes}-byte limit; downscale it first (e.g. ImageMagick convert -resize 1024x) and read the smaller copy`,
+        );
+      }
+    }
+    return await handle.readFile();
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
+}
+
 export async function statAuthorized(
   policy: WorkspaceFsPolicy,
   target: string,

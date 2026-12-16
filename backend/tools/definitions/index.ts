@@ -16,6 +16,7 @@ export { requestRuleTool } from "@continuedev/shared/tools/definitions/requestRu
 export { runTerminalCommandTool } from "./runTerminalCommand";
 export { searchWebTool } from "@continuedev/shared/tools/definitions/searchWeb";
 export { takeScreenshotTool } from "@continuedev/shared/tools/definitions/takeScreenshot";
+export { readImageTool } from "@continuedev/shared/tools/definitions/readImage";
 export { singleFindAndReplaceTool } from "./singleFindAndReplace";
 export { viewDiffTool } from "@continuedev/shared/tools/definitions/viewDiff";
 export { viewRepoMapTool } from "@continuedev/shared/tools/definitions/viewRepoMap";

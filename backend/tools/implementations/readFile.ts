@@ -4,6 +4,7 @@ import { getUriPathBasename } from "@continuedev/shared/util/uri";
 import { ToolImpl } from ".";
 import { throwIfFileIsSecurityConcern } from "../../indexing/ignore";
 import { getStringArg } from "../parseArgs";
+import { hasImageExtension } from "./readImage";
 import { throwIfFileExceedsHalfOfContext } from "./readFileLimit";
 import {
   ContinueError,
@@ -12,6 +13,12 @@ import {
 
 export const readFileImpl: ToolImpl = async (args, extras) => {
   const filepath = getStringArg(args, "filepath");
+
+  if (hasImageExtension(filepath)) {
+    throw new Error(
+      `"${filepath}" is an image file; reading it as text would return binary garbage and does not show you its contents. Use the read_image tool to see the image (requires a vision-capable model; HEIC/HEIF/AVIF must be converted to JPEG/PNG first).`,
+    );
+  }
 
   // Resolve the path first to get the actual path for security check
   const resolvedPath = await resolveInputPath(extras.ide, filepath);

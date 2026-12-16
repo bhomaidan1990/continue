@@ -158,6 +158,28 @@ function defaultOllamaApiBase() {
   return `${/^https?:\/\//.test(host) ? "" : "http://"}${host.replace(/\/$/, "")}/`;
 }
 
+/**
+ * A thinking model can burn its whole output budget on reasoning and
+ * return empty content with done_reason "length". Surfacing that as an
+ * empty assistant reply looks like a silent failure in the GUI, so turn
+ * it into a clear, actionable error instead.
+ */
+export function emptyOllamaResponseError(
+  doneReason: string | undefined,
+  sawThinking: boolean,
+): Error {
+  if (doneReason === "length") {
+    return new Error(
+      sawThinking
+        ? "The model used its entire output budget on thinking and produced no reply (done_reason: length). Increase maxTokens for this model in your config, shorten the prompt/context, or switch to a non-thinking model."
+        : "The model hit its output limit before producing any reply (done_reason: length). Increase maxTokens for this model in your config or shorten the prompt/context.",
+    );
+  }
+  return new Error(
+    "The model returned an empty reply with no content and no tool calls. Try again, shorten the prompt/context, or switch models.",
+  );
+}
+
 class Ollama extends BaseLLM implements ModelInstaller {
   static providerName = "ollama";
   static defaultOptions: Partial<LLMOptions> = {
@@ -546,10 +568,40 @@ class Ollama extends BaseLLM implements ModelInstaller {
       signal,
     });
     let isThinking: boolean = false;
+    let sawContent = false;
+    let sawToolCalls = false;
+    let sawThinking = false;
+    let doneReason: string | undefined;
+    const noteMessage = (msg: ChatMessage) => {
+      if (msg.role === "thinking" && msg.content) {
+        sawThinking = true;
+      }
+      if (msg.role === "assistant") {
+        if (typeof msg.content === "string" && msg.content.trim()) {
+          sawContent = true;
+        }
+        if (msg.toolCalls?.length) {
+          sawToolCalls = true;
+        }
+      }
+    };
+    const throwIfEmpty = () => {
+      if (signal.aborted) {
+        // An abort with no content yet is still an abort, not an
+        // empty reply; do not mask it.
+        throw signal.reason ?? new Error("Aborted");
+      }
+      if (!sawContent && !sawToolCalls) {
+        throw emptyOllamaResponseError(doneReason, sawThinking);
+      }
+    };
 
     function convertChatMessage(res: OllamaChatResponse): ChatMessage[] {
       if ("error" in res) {
         throw new Error(res.error);
+      }
+      if ("done" in res && res.done) {
+        doneReason = res.done_reason;
       }
 
       if ("type" in res) {
@@ -640,8 +692,10 @@ class Ollama extends BaseLLM implements ModelInstaller {
       }
       const json = (await response.json()) as OllamaChatResponse;
       for (const msg of convertChatMessage(json)) {
+        noteMessage(msg);
         yield msg;
       }
+      throwIfEmpty();
     } else {
       let buffer = "";
       // Buffer XML text tool calls that arrive split across stream chunks
@@ -650,13 +704,20 @@ class Ollama extends BaseLLM implements ModelInstaller {
         const parsed = parseXmlToolCalls(xmlPending);
         xmlPending = "";
         if (parsed.toolCalls.length) {
-          yield {
+          const msg: ChatMessage = {
             role: "assistant",
             content: parsed.text,
             toolCalls: parsed.toolCalls,
           };
+          noteMessage(msg);
+          yield msg;
         } else if (parsed.text) {
-          yield { role: "assistant", content: parsed.text };
+          const msg: ChatMessage = {
+            role: "assistant",
+            content: parsed.text,
+          };
+          noteMessage(msg);
+          yield msg;
         }
       };
       for await (const value of streamResponse(response)) {
@@ -669,17 +730,19 @@ class Ollama extends BaseLLM implements ModelInstaller {
         for (let i = 0; i < chunks.length; i++) {
           const chunk = chunks[i];
           if (chunk.trim() !== "") {
-            let msgs: ChatMessage[];
+            let j: OllamaChatResponse;
             try {
-              const j = JSON.parse(chunk) as OllamaChatResponse;
-              msgs = convertChatMessage(j);
+              j = JSON.parse(chunk) as OllamaChatResponse;
             } catch (e) {
               throw new Error(`Error parsing Ollama response: ${e} ${chunk}`);
             }
-            // Yields stay outside the parse try: a consumer abort thrown
-            // into this generator must not be masked as a parse error.
+            // Conversion and yields stay outside the parse try: a
+            // server error from convertChatMessage surfaces verbatim,
+            // and a consumer abort thrown into this generator must not
+            // be masked as a parse error (nor as an empty reply:
+            // throwIfEmpty rethrows aborts).
             {
-              for (const msg of msgs) {
+              for (const msg of convertChatMessage(j)) {
                 if (
                   msg.role === "assistant" &&
                   typeof msg.content === "string" &&
@@ -694,6 +757,7 @@ class Ollama extends BaseLLM implements ModelInstaller {
                   }
                   continue;
                 }
+                noteMessage(msg);
                 yield msg;
               }
             }
@@ -703,6 +767,7 @@ class Ollama extends BaseLLM implements ModelInstaller {
       if (xmlPending) {
         yield* flushXml();
       }
+      throwIfEmpty();
     }
   }
 
