@@ -126,12 +126,13 @@ lost. Reference: https://ts.sdk.modelcontextprotocol.io/v2/api/@modelcontextprot
 
 ## Gaps handed to #63 / #64
 
-- #63: pagination cursors for all list calls; notification handlers
-  (`list_changed`, `resources/updated`) or explicit non-support;
-  progress/cancellation for `tools/call`; OAuth token refresh on
-  connect (or documented re-auth UX); surface negotiated protocol
-  version/server info; decide sampling/roots/elicitation/logging
-  (implement + advertise, or keep unadvertised); SDK v2 migration PR.
+- #63 (done, see `FEATURES.md`): pagination cursors for all list
+  calls; `list_changed` refresh + `resources/updated` tracking;
+  progress/cancellation for `tools/call`; OAuth refresh of expired
+  tokens on connect; negotiated protocol version/server info
+  surfaced; sampling/roots/elicitation/logging deliberately kept
+  unadvertised/deferred with rationale. Still open: SDK v2 migration
+  PR, GUI wiring for progress/cancel and server info.
 - #64: consume `McpServerAdapter` + `mcpTransportKind` for tool
   discovery metadata; do not reach for `MCPConnection` internals or
   SDK types; keep discovery separate from the existing authorized
