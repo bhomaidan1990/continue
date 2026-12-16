@@ -3,6 +3,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -77,7 +78,13 @@ class EngineClient {
       process.execPath,
       [join(appDir, "out", "engine.cjs"), workspace],
       {
-        env: { ...process.env, CONTINUE_GLOBAL_DIR: globalDir, CONTINUE_USER_DATA_DIR: join(globalDir, "user-data") },
+        env: {
+          ...process.env,
+          HOME: dirname(globalDir),
+          USERPROFILE: dirname(globalDir),
+          CONTINUE_GLOBAL_DIR: globalDir,
+          CONTINUE_USER_DATA_DIR: join(globalDir, "user-data"),
+        },
       },
     );
     this.child.stderr.on("data", (data) => {
@@ -281,6 +288,15 @@ before(async () => {
   workspace = join(root, "workspace");
   const globalDir = join(root, "global");
   execFileSync("mkdir", ["-p", workspace, globalDir]);
+  for (const source of ["agents", "claude"]) {
+    const dir = join(root, `.${source}`, "skills", source);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "SKILL.md"),
+      `---\nname: ${source}\ndescription: User skill\n---\nRead the guide.`,
+    );
+  }
+  mkdirSync(join(workspace, "src"));
   writeFileSync(
     join(workspace, "calc.py"),
     "def add(a, b):\n    return a - b\n",
@@ -379,6 +395,34 @@ after(() => {
 test("engine answers ping", { skip, timeout: 60_000 }, async () => {
   assert.deepEqual(await client.request("ping", "ping"), ["pong"]);
 });
+
+test(
+  "engine refreshes capabilities after an instruction change",
+  { skip },
+  async () => {
+    const menu = async () => {
+      const [items] = await client.request("context/loadSubmenuItems", {
+        title: "capabilities",
+      });
+      return items.map((item) => item.title);
+    };
+    const titles = await menu();
+    assert.ok(titles.includes("skill: agents"));
+    assert.ok(titles.includes("skill: claude"));
+    const instruction = join(workspace, "src", "AGENTS.md");
+    for (const name of ["Initial", "Updated"]) {
+      writeFileSync(instruction, `---\nname: ${name}\n---\nRun the tests.`);
+      await client.waitForEvent(
+        (event) =>
+          event.messageType === "configUpdate" &&
+          event.data.result.config?.rules.some((rule) => rule.name === name),
+        { label: `nested instruction ${name}`, timeoutMs: 15000 },
+      );
+      assert.ok((await menu()).includes(`rule: ${name}`));
+    }
+    rmSync(instruction);
+  },
+);
 
 test(
   "engine loads config.yaml with both models",
