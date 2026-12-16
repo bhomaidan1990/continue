@@ -82,7 +82,7 @@ export function buildPlan({ dist = false, skipInstall = false, ci = false } = {}
       label: "gui build",
       cmd: npm,
       args: ["run", "build"],
-      cwd: join(repoRoot, "gui"),
+      cwd: join(repoRoot, "frontend", "chat"),
       env: { NODE_OPTIONS: "--max-old-space-size=4096" },
     },
     {

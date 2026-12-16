@@ -6,7 +6,10 @@ on:
     paths:
       - "apps/desktop/**"
       - "core/**"
-      - "gui/**"
+      - "frontend/**"
+      - "shared/**"
+      - "package.json"
+      - "package-lock.json"
       - "scripts/**"
       - ".github/workflows/desktop-release.yml"
   push:
@@ -14,7 +17,10 @@ on:
     paths:
       - "apps/desktop/**"
       - "core/**"
-      - "gui/**"
+      - "frontend/**"
+      - "shared/**"
+      - "package.json"
+      - "package-lock.json"
       - "scripts/**"
       - ".github/workflows/desktop-release.yml"
 

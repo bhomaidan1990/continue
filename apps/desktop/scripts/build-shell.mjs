@@ -5,11 +5,13 @@ import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
-const guiDist = join(appDir, "..", "..", "gui", "dist");
+const guiDist = join(appDir, "..", "..", "frontend", "chat", "dist");
 const outDir = join(appDir, "out");
 
 if (!existsSync(join(guiDist, "index.html"))) {
-  console.error("gui/dist is missing: run npm run build in gui first");
+  console.error(
+    "frontend/chat/dist is missing: run npm run build -w frontend/chat first",
+  );
   process.exit(1);
 }
 

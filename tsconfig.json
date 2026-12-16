@@ -9,7 +9,7 @@
       "path": "./core"
     },
     {
-      "path": "./gui"
+      "path": "./frontend/chat"
     },
     {
       "path": "./apps/desktop"

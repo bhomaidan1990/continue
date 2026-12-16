@@ -79,7 +79,7 @@ jobs:
           npm run vitest -- capabilities/ context/capability context/providers/CapabilityContextProvider.vitest.ts config/loadContextProviders.vitest.ts tools/callTool.mcp.vitest.ts tools/mcpToolName.vitest.ts
           npm run vitest -- config/markdown llm/rules recipes/ context/mcp
       - name: GUI rule and tool integration tests
-        working-directory: gui
+        working-directory: frontend/chat
         run: npm test -- constructMessages toolPolicies SubmenuContextProviders
       - name: Config schema, LLM adapter and terminal security tests
         working-directory: core

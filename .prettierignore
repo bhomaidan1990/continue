@@ -1,5 +1,5 @@
 core/.continue-test
-gui/dist
+frontend/chat/dist
 **/.continueignore
 **/node_modules
 core/vendor

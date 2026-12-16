@@ -19,7 +19,7 @@ const editorModulePattern = modulePathPattern([
   "@tiptap",
   String.raw`prosemirror-[^\\/]+`,
 ]);
-const coreEditModulePattern = /core(?:\/|\\)edit(?:\/|\\)/;
+const sharedEditModulePattern = /shared(?:\/|\\)edit(?:\/|\\)/;
 
 const markdownModulePattern = modulePathPattern([
   "lowlight",
@@ -75,7 +75,7 @@ export default defineConfig({
             },
             {
               name: "core-edit",
-              test: coreEditModulePattern,
+              test: sharedEditModulePattern,
               minSize: 10_000,
               maxSize: 300_000,
               priority: 25,

@@ -75,7 +75,7 @@ jobs:
           # Core and GUI test suites are red on main for unrelated reasons
           # (jsdom ESM cycle, missing sqlite3 in jest setup, stale GUI
           # tool-policy expectations), so this gate builds them.
-          for directory in core gui; do
+          for directory in core frontend/chat; do
             echo "::group::Build ${directory}"
             (cd "${directory}" && npm run build)
             echo "::endgroup::"
