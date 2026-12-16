@@ -3,5 +3,5 @@
 **/out
 **/dist
 **/coverage
-apps/desktop/models
+desktop/models
 .env

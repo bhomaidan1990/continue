@@ -2,24 +2,27 @@
   "name": "continue",
   "private": true,
   "workspaces": [
-    "core",
-    "gui"
+    "backend",
+    "frontend/chat",
+    "frontend/editor",
+    "shared"
   ],
   "scripts": {
+    "check:boundaries": "node .github/scripts/check-boundaries.mjs",
     "tsc:watch": "concurrently -n gui,core -c cyan,yellow \"npm run tsc:watch:gui\" \"npm run tsc:watch:core\"",
-    "tsc:watch:gui": "tsc --project gui/tsconfig.json --watch --noEmit --pretty",
-    "tsc:watch:core": "tsc --project core/tsconfig.json --watch --noEmit --pretty",
+    "tsc:watch:gui": "tsc --project frontend/chat/tsconfig.json --watch --noEmit --pretty",
+    "tsc:watch:core": "tsc --project backend/tsconfig.json --watch --noEmit --pretty",
     "format": "prettier --write \"**/*.{js,jsx,ts,tsx,json,css,md}\" --ignore-path .gitignore --ignore-path .prettierignore",
     "format:check": "prettier --check \"**/*.{js,jsx,ts,tsx,json,css,md}\" --ignore-path .gitignore --ignore-path .prettierignore",
     "prepare": "husky",
-    "build:desktop": "node scripts/build-desktop.mjs",
-    "test:build-scripts": "node --test scripts/build-desktop.test.mjs"
+    "build:desktop": "node desktop/scripts/build-desktop.mjs",
+    "test:build-scripts": "node --test desktop/scripts/build-desktop.test.mjs"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx,json,css,md}": "prettier --write"
   },
   "dependencies": {
-    "node-domexception": "file:core/vendor/node-domexception"
+    "node-domexception": "file:backend/vendor/node-domexception"
   },
   "devDependencies": {
     "concurrently": "^10.1.0",

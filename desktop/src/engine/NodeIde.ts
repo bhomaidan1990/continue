@@ -1,0 +1,379 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { rgPath } from "@vscode/ripgrep";
+import type {
+  FileStatsMap,
+  FileType,
+  IdeInfo,
+  Range,
+  Screenshot,
+  SkillFs,
+} from "@continuedev/shared";
+import { defaultIgnoresGlob, FileSystemIde } from "core/engine";
+
+import { getOrCreateInstallationId } from "../security/installationId";
+import {
+  executeArgv,
+  executeRawShell,
+  PROCESS_EXECUTION_LIMITS,
+} from "../security/processExecution";
+import {
+  deleteAuthorized,
+  listAuthorized,
+  readAuthorizedText,
+  statAuthorized,
+  writeAuthorizedText,
+} from "../security/safeFs.ts";
+import {
+  createWorkspaceFsPolicy,
+  defaultContinueReadRoots,
+  type WorkspaceFsPolicy,
+} from "../security/workspaceFsPolicy";
+
+const NO_MATCHES =
+  "No matches found. Build, secrets, etc. dirs and files are not included.";
+
+/**
+ * Fixed internal commands only (git, bundled ripgrep): argv form through
+ * the sole spawn service (ADR-02), so they inherit the env allowlist (no
+ * provider keys), timeout, output cap, and tree-kill. The executable is
+ * never model-chosen, hence `allowWorkspaceExecutable` (the bundled rg
+ * binary can live inside the workspace when developing Continue itself).
+ * CWD confinement for the git helpers is PR-1.1's fs policy; the
+ * model-reachable `subprocess` below confines cwd itself.
+ */
+async function run(
+  command: string,
+  args: string[],
+  cwd: string,
+): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  const result = await executeArgv({
+    executable: command,
+    args,
+    cwd,
+    allowWorkspaceExecutable: true,
+    maxOutputBytesPerStream: PROCESS_EXECUTION_LIMITS.maxOutputBytesPerStream,
+    context: { permissionMode: "argv", approver: "internal" },
+  });
+  return {
+    code: result.exitCode,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
+}
+
+function splitDiff(diff: string): string[] {
+  return diff.split(/(?=diff --git a\/.* b\/.*)/).filter((d) => d.trim());
+}
+
+export class NodeIde extends FileSystemIde {
+  /**
+   * Sole path allow/deny entry point (ADR-01 / PR-1.1): every filesystem
+   * path this IDE touches is authorized here first. The workspace root is
+   * read/write; the global `~/.continue` root is read-only (config, rules,
+   * skills) with the sensitive denylist still applied inside it. The
+   * inherited FileSystemIde fs methods are all overridden below so no
+   * unchecked path remains reachable through this class.
+   */
+  private readonly fsPolicy: WorkspaceFsPolicy;
+  readonly userSkillFs: SkillFs;
+
+  captureScreenshot?: () => Promise<Screenshot | null>;
+
+  constructor(private readonly workspaceUri: string) {
+    super(workspaceUri);
+    const readOnlyRoots = defaultContinueReadRoots();
+    this.fsPolicy = createWorkspaceFsPolicy({
+      workspaceRoot: workspaceUri,
+      readOnlyRoots,
+    });
+    const skillPolicy = createWorkspaceFsPolicy({
+      workspaceRoot: workspaceUri,
+      readOnlyRoots: [
+        ...readOnlyRoots,
+        join(homedir(), ".agents", "skills"),
+        join(homedir(), ".claude", "skills"),
+      ],
+    });
+    this.userSkillFs = {
+      listDir: (dir) => this.listDirWithPolicy(skillPolicy, dir),
+      readFile: (uri) => readAuthorizedText(skillPolicy, uri),
+      fileExists: (uri) => this.fileExistsWithPolicy(skillPolicy, uri),
+    };
+  }
+
+  async readFile(fileUri: string): Promise<string> {
+    // O_NOFOLLOW open + re-authorize/inode verify, read from the fd
+    // (safeFs): narrows, does not eliminate, the check-then-open race.
+    return readAuthorizedText(this.fsPolicy, fileUri);
+  }
+
+  /**
+   * Throw if this URI may not be written by the model actor. Edit
+   * transactions (PR-2.1) call this before persisting a proposal so a
+   * denied path's content never reaches the transaction DB.
+   */
+  assertWritable(fileUri: string): void {
+    this.fsPolicy.authorize(fileUri, "write");
+  }
+
+  async writeFile(fileUri: string, contents: string): Promise<void> {
+    // Atomic temp-sibling write with parent-inode re-verification
+    // immediately before rename (safeFs, ADR-03 + TOCTOU mitigation).
+    await writeAuthorizedText(this.fsPolicy, fileUri, contents);
+  }
+
+  async removeFile(fileUri: string): Promise<void> {
+    await deleteAuthorized(this.fsPolicy, fileUri);
+  }
+
+  listDir(dir: string): Promise<[string, FileType][]> {
+    return this.listDirWithPolicy(this.fsPolicy, dir);
+  }
+
+  private async listDirWithPolicy(policy: WorkspaceFsPolicy, dir: string) {
+    const entries = await listAuthorized(policy, dir);
+    return entries
+      .filter((entry) => !policy.isHiddenEntryName(entry.name))
+      .map((entry): [string, FileType] => [
+        entry.name,
+        entry.isDirectory()
+          ? (2 as FileType.Directory)
+          : entry.isSymbolicLink()
+            ? (64 as FileType.SymbolicLink)
+            : (1 as FileType.File),
+      ]);
+  }
+
+  fileExists(fileUri: string): Promise<boolean> {
+    return this.fileExistsWithPolicy(this.fsPolicy, fileUri);
+  }
+
+  private async fileExistsWithPolicy(
+    policy: WorkspaceFsPolicy,
+    fileUri: string,
+  ) {
+    try {
+      await statAuthorized(policy, fileUri);
+      return true;
+    } catch {
+      // Denied and missing are indistinguishable to callers on purpose.
+      return false;
+    }
+  }
+
+  async getFileStats(fileUris: string[]): Promise<FileStatsMap> {
+    const result: FileStatsMap = {};
+    for (const uri of fileUris) {
+      try {
+        const stats = await statAuthorized(this.fsPolicy, uri);
+        result[uri] = { lastModified: stats.mtimeMs, size: stats.size };
+      } catch {
+        // Denied/missing files are omitted, matching prior behavior.
+      }
+    }
+    return result;
+  }
+
+  getIdeInfo(): Promise<IdeInfo> {
+    return Promise.resolve({
+      ideType: "vscode",
+      name: "Continue Desktop",
+      version: process.versions.node,
+      remoteName: "local",
+      extensionVersion: "0.0.1",
+      isPrerelease: true,
+    });
+  }
+
+  async getUniqueId(): Promise<string> {
+    const userDataDir = process.env.CONTINUE_USER_DATA_DIR;
+    if (!userDataDir) {
+      throw new Error(
+        "CONTINUE_USER_DATA_DIR is required for installation identity",
+      );
+    }
+    return getOrCreateInstallationId(userDataDir);
+  }
+
+  async readRangeInFile(fileUri: string, range: Range): Promise<string> {
+    const lines = (await readAuthorizedText(this.fsPolicy, fileUri)).split(
+      "\n",
+    );
+    const selected = lines.slice(range.start.line, range.end.line + 1);
+    if (selected.length === 0) {
+      return "";
+    }
+    selected[selected.length - 1] = selected[selected.length - 1].slice(
+      0,
+      range.end.character,
+    );
+    selected[0] = selected[0].slice(range.start.character);
+    return selected.join("\n");
+  }
+
+  async getDiff(includeUnstaged: boolean): Promise<string[]> {
+    const cwd = fileURLToPath(this.workspaceUri);
+    const diffs = [(await run("git", ["diff", "--cached"], cwd)).stdout];
+    if (includeUnstaged) {
+      diffs.push((await run("git", ["diff"], cwd)).stdout);
+    }
+    return diffs.flatMap(splitDiff);
+  }
+
+  async getBranch(dir: string): Promise<string> {
+    let cwd: string;
+    try {
+      cwd = this.fsPolicy.authorize(dir, "list");
+    } catch {
+      return "NONE";
+    }
+    const { code, stdout } = await run(
+      "git",
+      ["rev-parse", "--abbrev-ref", "HEAD"],
+      cwd,
+    );
+    if (code !== 0) {
+      return "NONE";
+    }
+    const branch = stdout.trim();
+    if (branch !== "HEAD") {
+      return branch;
+    }
+    // Detached HEAD: the literal "HEAD" would collapse every detached
+    // state into one index tag. Tag by commit instead so retrieval only
+    // matches content indexed at this commit. (Old "HEAD" tags are
+    // orphaned and reindexed on the next refresh.)
+    const head = await run("git", ["rev-parse", "--short", "HEAD"], cwd);
+    const sha = head.code === 0 ? head.stdout.trim() : "";
+    return sha ? `detached:${sha}` : "HEAD";
+  }
+
+  async getGitRootPath(dir: string): Promise<string | undefined> {
+    let cwd: string;
+    try {
+      cwd = this.fsPolicy.authorize(dir, "list");
+    } catch {
+      return undefined;
+    }
+    const { code, stdout } = await run(
+      "git",
+      ["rev-parse", "--show-toplevel"],
+      cwd,
+    );
+    return code === 0 ? pathToFileURL(stdout.trim()).href : undefined;
+  }
+
+  async getRepoName(dir: string): Promise<string | undefined> {
+    let cwd: string;
+    try {
+      cwd = this.fsPolicy.authorize(dir, "list");
+    } catch {
+      return undefined;
+    }
+    const { code, stdout } = await run(
+      "git",
+      ["remote", "get-url", "origin"],
+      cwd,
+    );
+    if (code !== 0) {
+      return undefined;
+    }
+    return stdout
+      .trim()
+      .replace(/\.git$/, "")
+      .split(/[/:]/)
+      .slice(-2)
+      .join("/");
+  }
+
+  private async ripgrep(args: string[]): Promise<string> {
+    const { code, stdout, stderr } = await run(
+      rgPath,
+      args,
+      fileURLToPath(this.workspaceUri),
+    );
+    if (code === 0) {
+      return stdout;
+    }
+    if (code === 1) {
+      return NO_MATCHES;
+    }
+    throw new Error(`ripgrep exited with code ${code}: ${stderr}`);
+  }
+
+  getSearchResults(query: string, maxResults?: number): Promise<string> {
+    return this.ripgrep([
+      "-i",
+      "--ignore-file",
+      ".continueignore",
+      "--ignore-file",
+      ".gitignore",
+      "-C",
+      "2",
+      "--heading",
+      "--glob",
+      defaultIgnoresGlob,
+      ...(maxResults ? ["-m", String(maxResults)] : []),
+      "-e",
+      query,
+      ".",
+    ]);
+  }
+
+  async getFileResults(
+    pattern: string,
+    maxResults?: number,
+  ): Promise<string[]> {
+    const output = await this.ripgrep([
+      "--files",
+      "--iglob",
+      pattern,
+      "--ignore-file",
+      ".continueignore",
+      "--ignore-file",
+      ".gitignore",
+      "--glob",
+      defaultIgnoresGlob,
+    ]);
+    if (output === NO_MATCHES) {
+      return [];
+    }
+    const files = output.split("\n").filter(Boolean);
+    return maxResults ? files.slice(0, maxResults) : files;
+  }
+
+  /**
+   * Legacy string-command protocol (`IDE.subprocess`). A string command is
+   * raw shell, which ADR-02 makes a separate permission class: never
+   * implied by argv approval, never auto-approved, and only runnable with
+   * an explicit per-run user grant for the exact command. This IDE has no
+   * approval channel, so it cannot obtain that grant and the call is
+   * denied (previously it ran unconstrained `sh -c` with the full engine
+   * environment, provider keys included). Model-facing shell goes through
+   * the permission-classified terminal tool; programmatic callers should
+   * use argv execution (`executeArgv`). No in-core callers of this method
+   * exist on devel (protocol plumbing only), so the deny is intentional
+   * and breaking only for unknown external protocol senders.
+   */
+  async subprocess(command: string, cwd?: string): Promise<[string, string]> {
+    const workspaceRoot = fileURLToPath(this.workspaceUri);
+    const result = await executeRawShell({
+      command,
+      cwd: (this.fsPolicy.authorize(cwd ?? this.workspaceUri, "list"), cwd)
+        ? cwd.startsWith("file:")
+          ? fileURLToPath(cwd)
+          : cwd
+        : workspaceRoot,
+      workspaceRoots: [workspaceRoot],
+      context: { permissionMode: "raw-shell", approver: "none" },
+      // No permission grant: denied by design, see above.
+    });
+    if (result.exitCode !== 0) {
+      throw new Error(result.stderr);
+    }
+    return [result.stdout, result.stderr];
+  }
+}

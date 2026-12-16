@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const roots = [".", "apps/desktop"];
+const roots = [".", "desktop"];
 const reportDir = "dependency-audit";
 mkdirSync(reportDir, { recursive: true });
 
@@ -41,7 +41,7 @@ for (const root of roots) {
           return false;
         }
 
-        return !pkg.resolved?.endsWith("core/vendor/node-domexception");
+        return !pkg.resolved?.endsWith("backend/vendor/node-domexception");
       })
       .map(([path]) => path);
   } catch (error) {

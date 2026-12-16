@@ -46,7 +46,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          directories=("." "apps/desktop")
+          directories=("." "desktop")
           failed=0
           for directory in "${directories[@]}"; do
             echo "::group::npm ci ${directory}"
@@ -66,7 +66,7 @@ jobs:
           set -euo pipefail
           echo "::group::Config schema, LLM adapter and terminal security tests"
           (
-            cd core
+            cd backend
             npm test -- config/yaml-schema
             npm run vitest -- llm/openai-adapters tools/terminalSecurity
           )
@@ -75,7 +75,7 @@ jobs:
           # Core and GUI test suites are red on main for unrelated reasons
           # (jsdom ESM cycle, missing sqlite3 in jest setup, stale GUI
           # tool-policy expectations), so this gate builds them.
-          for directory in core gui; do
+          for directory in backend frontend/chat; do
             echo "::group::Build ${directory}"
             (cd "${directory}" && npm run build)
             echo "::endgroup::"
@@ -83,7 +83,7 @@ jobs:
 
           echo "::group::Desktop checks"
           (
-            cd apps/desktop
+            cd desktop
             npm run typecheck
             npm run build
             npm run test:engine

@@ -3,13 +3,19 @@
   "files": [],
   "references": [
     {
-      "path": "./core"
+      "path": "./shared"
     },
     {
-      "path": "./gui"
+      "path": "./backend"
     },
     {
-      "path": "./apps/desktop"
+      "path": "./frontend/chat"
+    },
+    {
+      "path": "./frontend/editor"
+    },
+    {
+      "path": "./desktop"
     }
   ]
 }
