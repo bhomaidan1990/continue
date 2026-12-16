@@ -152,6 +152,21 @@ describe("DDGS adapter (text only, no books)", () => {
     expect(results.at(-1)?.content).toContain("brave");
   });
 
+  test("all engines 'No results found' surfaces likely IP/CAPTCHA blocking", async () => {
+    const runner = vi.fn(async () => ({
+      stdout: "DDGSException: No results found",
+      stderr: "",
+    }));
+    await expect(
+      fetchWebSearchResults("q", 5, noFetch, {
+        searchProvider: "ddgs",
+        env: {},
+        runner: runner as any,
+        auditSink: () => {},
+      }),
+    ).rejects.toThrow(/blocking this machine's IP.*default Exa provider/s);
+  });
+
   test("missing ddgs CLI gives install hint, not bundled-Python promise", async () => {
     const runner = vi.fn(async () => {
       throw Object.assign(new Error("spawn ddgs ENOENT"), { code: "ENOENT" });

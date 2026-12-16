@@ -113,6 +113,8 @@ function ModelOption({
         <Button
           variant="ghost"
           size="sm"
+          aria-label="Configure models"
+          title="Configure models"
           className="my-0 h-4 w-4 p-0 text-description-muted opacity-0 transition-opacity hover:enabled:text-foreground group-hover:opacity-100"
           onClick={handleConfigureClick}
         >
@@ -290,6 +292,8 @@ function ModelSelect() {
                 }}
                 variant="ghost"
                 size="sm"
+                aria-label="Configure models"
+                title="Configure models"
                 className="my-0 h-5 w-5 p-0"
               >
                 <Cog6ToothIcon className="h-3.5 w-3.5 text-description" />

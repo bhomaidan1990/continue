@@ -491,7 +491,23 @@ async function fetchDdgsResults(
 
   const failures = perEngine.filter((r) => r.error);
   if (failures.length === perEngine.length) {
-    throw new Error(failures.map((f) => f.error).join(" "));
+    const detail = failures.map((f) => f.error).join(" ");
+    // ddgs reports engine-side blocking (IP/CAPTCHA/rate limit on the
+    // scraped engines) as a plain "No results found", indistinguishable
+    // from a genuinely empty result set. Say so instead of implying
+    // the query simply had no matches.
+    const allEmpty = failures.every((f) =>
+      /no results found/i.test(f.error ?? ""),
+    );
+    throw new Error(
+      allEmpty
+        ? `${detail} Every selected DDGS engine returned no results; ` +
+            `this usually means the engines are blocking this machine's ` +
+            `IP (CAPTCHA/rate limit), not that the query has no matches. ` +
+            `Retry later, try other engines (CONTINUE_DDGS_ENGINES), or ` +
+            `use the default Exa provider.`
+        : detail,
+    );
   }
   // Round-robin merge so one engine cannot crowd out the others.
   const merged: ContextItem[] = [];

@@ -498,7 +498,10 @@ test("settings page shows servers, task models, compact and YAML", { skip }, asy
     () =>
       workbench.evaluate(
         `!document.getElementById("settings").hidden &&
-         document.querySelectorAll("#settings-nav button").length === 7 &&
+         document.querySelectorAll("#settings-nav button").length === 8 &&
+         !!document.querySelector(
+           '#settings-nav button[data-config-tab="providers"]',
+         ) &&
          !!document.querySelector("#ollama-row .server-badge") &&
          document.querySelector('.task-models select[data-role="chat"]').value === "chat"`,
       ),
