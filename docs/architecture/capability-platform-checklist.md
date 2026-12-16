@@ -156,22 +156,22 @@
   - Acceptance: client advertises only features it actually supports.
 - [ ] **IN PROGRESS** — Implement only the applicable, verified MCP primitives and transports in scoped changes.
   - Acceptance: each implemented feature has protocol-level tests; unsupported features are not falsely advertised.
-- [ ] **NOT STARTED** — Preserve trust invalidation when server definitions/fingerprints change.
+- [ ] **IN PROGRESS** — Preserve trust invalidation when server definitions/fingerprints change.
   - Acceptance: changed server configuration requires the intended renewed trust/approval.
-- [ ] **NOT STARTED** — Ensure secrets/tokens are excluded from logs and diagnostics.
+- [ ] **IN PROGRESS** — Ensure secrets/tokens are excluded from logs and diagnostics.
   - Acceptance: tests or inspection demonstrate redaction/no secret leakage.
-- [ ] **NOT STARTED** — Ensure MCP tool calls continue through Continue's existing permission/security path.
+- [ ] **IN PROGRESS** — Ensure MCP tool calls continue through Continue's existing permission/security path.
   - Acceptance: no MCP-specific bypass exists; denied calls remain denied.
-- [ ] **NOT STARTED** — Add integration and security regression tests.
+- [ ] **IN PROGRESS** — Add integration and security regression tests.
   - Acceptance: trust, OAuth, lifecycle, protocol, and tool authorization cases pass.
 
 **Evidence / notes**
 
 - PR: [#63](https://github.com/bhomaidan1990/continue/pull/63) — claim [7761169115](https://github.com/bhomaidan1990/continue/pull/63#issuecomment-7761169115).
-- Commit: `d64853c50aa05f3d6a9495022a89dec4138f9729` (latest P0.6 test commit; initial test commit `903d35429cc04927a8c13035e689e124c61d13f8`).
-- Files: `core/context/mcp/workspaceTrust.security.vitest.ts`.
-- Tests / CI: PR CI run [49732768993](https://github.com/bhomaidan1990/continue/actions/runs/49732768993) was IN PROGRESS at last check and was triggered on prior head `f2bd409`; latest head `d64853c` still requires its own CI result. No local execution claimed.
-- Notes: adds independent workspace-trust regression coverage for endpoint changes, auth-header changes, identity/source-file binding, and absence of plaintext credentials in persisted trust data. Active in parallel with P0.5; no #62-owned files edited. Further protocol behavior remains gated on stable adapter contract.
+- Commits: `d64853c50aa05f3d6a9495022a89dec4138f9729` (trust redaction regression); `eee633fa527a950f238014c6005e044d56cc884a` (bounded cursor-pagination helper); `41d88091920138a4d8cabfafbc06b8073d857830` (pagination tests).
+- Files: `core/context/mcp/{workspaceTrust.security.vitest.ts,mcpPagination.ts,mcpPagination.vitest.ts}`.
+- Tests / CI: current P0.6 head `41d8809` has no CI run visible yet. Earlier run [49732813869](https://github.com/bhomaidan1990/continue/actions/runs/49732813869) on `d64853c` passed Core checks and Formatting but failed Dependency security audit; P0.5 separately fixed the identified semver advisory in its branch, pending merge/rebase. No local execution claimed.
+- Notes: adds workspace-trust regressions for endpoint/auth changes, identity/source-file binding, and plaintext credential redaction; adds a SDK-independent bounded pagination helper with cursor-cycle, abort, and page-limit tests. Helper is not yet wired into the adapter: #62 retains sole ownership of SDK-facing files, and an extension-seam request is pending. Active in parallel with P0.5; no #62-owned files edited.
 
 ### P0.7 — Unified tool discovery and context integration
 
