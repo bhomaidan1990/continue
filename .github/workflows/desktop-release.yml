@@ -10,7 +10,8 @@ on:
       - "shared/**"
       - "package.json"
       - "package-lock.json"
-      - "scripts/**"
+      - ".github/scripts/check-boundaries.mjs"
+      - ".github/scripts/ci-local.sh"
       - ".github/workflows/desktop-release.yml"
   push:
     branches: [devel]
@@ -21,7 +22,8 @@ on:
       - "shared/**"
       - "package.json"
       - "package-lock.json"
-      - "scripts/**"
+      - ".github/scripts/check-boundaries.mjs"
+      - ".github/scripts/ci-local.sh"
       - ".github/workflows/desktop-release.yml"
 
 permissions:
@@ -62,7 +64,7 @@ jobs:
         env:
           RAW_VERSION: ${{ steps.tag.outputs.new_version }}
         run: |
-          floored="$(node scripts/desktop-version.mjs --version "${RAW_VERSION}")"
+          floored="$(node desktop/scripts/desktop-version.mjs --version "${RAW_VERSION}")"
           echo "new_version=${floored}" >> "${GITHUB_OUTPUT}"
           if [ -n "${{ steps.tag.outputs.new_tag }}" ]; then
             echo "new_tag=desktop-v${floored}" >> "${GITHUB_OUTPUT}"
@@ -103,7 +105,7 @@ jobs:
       - name: Build and package desktop app
         env:
           DESKTOP_VERSION: ${{ needs.version.outputs.new_version }}
-        run: node scripts/build-desktop.mjs --ci --dist
+        run: node desktop/scripts/build-desktop.mjs --ci --dist
 
       - name: Smoke test packaged capability discovery
         if: runner.os == 'Linux'

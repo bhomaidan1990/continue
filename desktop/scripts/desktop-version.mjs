@@ -12,10 +12,10 @@
 // at major >= 2 (v2.2.3, vv2.2.2) pass through unchanged.
 //
 // Usage:
-//   node scripts/desktop-version.mjs              # print resolved version
-//   node scripts/desktop-version.mjs --write      # stamp package.json + lock
-//   node scripts/desktop-version.mjs --version X  # floor/normalize X, print
-//   DESKTOP_VERSION=0.11.0 node scripts/desktop-version.mjs --write
+//   node desktop/scripts/desktop-version.mjs              # print resolved version
+//   node desktop/scripts/desktop-version.mjs --write      # stamp package.json + lock
+//   node desktop/scripts/desktop-version.mjs --version X  # floor/normalize X, print
+//   DESKTOP_VERSION=0.11.0 node desktop/scripts/desktop-version.mjs --write
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -24,8 +24,8 @@ import { fileURLToPath } from "node:url";
 export const VERSION_FLOOR_MAJOR = 2;
 export const PLACEHOLDER_VERSION = "0.0.1";
 
-const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const desktopDir = join(repoRoot, "desktop");
+export const desktopDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = dirname(desktopDir);
 
 /** Parse "desktop-v0.10.0" / "vv2.2.2" / "v2.2.3" / "2.2.3-rc.1". */
 export function parseVersionInput(input) {

@@ -9,19 +9,19 @@
 # therefore install one at a time under a machine-wide flock.
 #
 # Usage:
-#   scripts/ci-local.sh                 # root workspace + desktop
-#   scripts/ci-local.sh .               # only the root workspace
-#   scripts/ci-local.sh --dry-run desktop
+#   .github/scripts/ci-local.sh                 # root workspace + desktop
+#   .github/scripts/ci-local.sh .               # only the root workspace
+#   .github/scripts/ci-local.sh --dry-run desktop
 #
 # Extra npm flags can be passed after --, e.g.:
-#   scripts/ci-local.sh . -- --no-fund
+#   .github/scripts/ci-local.sh . -- --no-fund
 #
 # The lock file defaults to ${TMPDIR:-/tmp}/continue-npm-ci-native.lock and
 # can be overridden with CONTINUE_NPM_CI_LOCK. All gates/worktrees on one
 # machine must share the same lock path for serialization to hold.
 set -euo pipefail
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 lock_file="${CONTINUE_NPM_CI_LOCK:-${TMPDIR:-/tmp}/continue-npm-ci-native.lock}"
 
 # Trees whose install builds/downloads native modules into the shared

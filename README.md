@@ -82,7 +82,7 @@ Requires Node.js **24.24.0** (see `.nvmrc`), npm and Git.
 `backend`, `shared`, `frontend/chat` and `frontend/editor` form one npm workspace with a single lockfile at the root. `desktop` keeps its own lockfile because it packages Electron.
 
 ```bash
-scripts/ci-local.sh
+.github/scripts/ci-local.sh
 npm run check:boundaries
 npm run tsc:check --workspaces
 npm run build -w frontend/chat
@@ -91,7 +91,7 @@ npm run typecheck
 npm run build
 ```
 
-Install with `scripts/ci-local.sh`, not a parallel `npm ci`: the native modules in the root workspace and `desktop` race on the shared node-gyp cache.
+Install with `.github/scripts/ci-local.sh`, not a parallel `npm ci`: the native modules in the root workspace and `desktop` race on the shared node-gyp cache.
 
 See [desktop/README.md](desktop/README.md) to run, package and test the app, including Ollama on another machine.
 

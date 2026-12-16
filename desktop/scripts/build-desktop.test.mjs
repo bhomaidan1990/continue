@@ -1,12 +1,11 @@
 // Light packaging tests: no installs, no Electron download.
-// Run: node --test scripts/build-desktop.test.mjs
+// Run: node --test desktop/scripts/build-desktop.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { buildPlan } from "./build-desktop.mjs";
 import {
@@ -16,7 +15,7 @@ import {
   versionFromDescribe,
 } from "./desktop-version.mjs";
 
-const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = join(import.meta.dirname, "../..");
 const desktopPkg = JSON.parse(
   readFileSync(join(repoRoot, "desktop/package.json"), "utf8"),
 );
@@ -113,7 +112,7 @@ test("build plan enforces workspace -> desktop install -> backend -> chat -> des
 test("dry-run prints the ordered plan without executing it", () => {
   const out = execFileSync(
     process.execPath,
-    [join(repoRoot, "scripts/build-desktop.mjs"), "--dry-run", "--dist"],
+    [join(import.meta.dirname, "build-desktop.mjs"), "--dry-run", "--dist"],
     { encoding: "utf8" },
   );
   const positions = [
@@ -133,7 +132,7 @@ test("asar is on and native/binary/worker/model paths are unpacked", () => {
   // Every esbuild-external native/binary dep in build-engine.mjs must
   // be reachable as a real file, not only inside app.asar.
   const engineBuild = readFileSync(
-    join(repoRoot, "desktop/scripts/build-engine.mjs"),
+    join(import.meta.dirname, "build-engine.mjs"),
     "utf8",
   );
   for (const external of [

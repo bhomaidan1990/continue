@@ -13,11 +13,11 @@
 // ~/.cache/node-gyp header cache and corrupts the extraction — including
 // from two worktrees/gates on the same machine. Steps 2 and 3 therefore run
 // one at a time in this process AND under a machine-wide lock file, so
-// concurrent invocations of this script (or scripts/ci-local.sh users
+// concurrent invocations of this script (or .github/scripts/ci-local.sh users
 // who set the same lock path) cannot overlap native installs either.
 //
 // Usage:
-//   node scripts/build-desktop.mjs [--dist] [--skip-install] [--dry-run]
+//   node desktop/scripts/build-desktop.mjs [--dist] [--skip-install] [--dry-run]
 //   npm run build:desktop -- --dist
 //
 // --skip-install reuses existing node_modules (steps 2 and 3 are
@@ -26,10 +26,10 @@
 import { spawn } from "node:child_process";
 import { closeSync, openSync, rmSync, statSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = join(import.meta.dirname, "../..");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const LOCK_PATH =
   process.env.CONTINUE_NPM_CI_LOCK ??
@@ -44,7 +44,7 @@ export function buildPlan({ dist = false, skipInstall = false, ci = false } = {}
       id: "stamp-version",
       label: "stamp desktop version (git tag / DESKTOP_VERSION, floor 2.x)",
       cmd: process.execPath,
-      args: [join(repoRoot, "scripts", "desktop-version.mjs"), "--write"],
+      args: [join(import.meta.dirname, "desktop-version.mjs"), "--write"],
       cwd: repoRoot,
     },
   ];

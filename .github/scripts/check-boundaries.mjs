@@ -1,9 +1,9 @@
 import { isBuiltin } from "node:module";
 import { dirname, relative, resolve, sep } from "node:path";
 import ts from "typescript";
-import desktop from "../desktop/package.json" with { type: "json" };
+import desktop from "../../desktop/package.json" with { type: "json" };
 
-const root = resolve(import.meta.dirname, "..");
+const root = resolve(import.meta.dirname, "../..");
 const sources = {
   backend: "backend",
   desktop: "desktop/src",

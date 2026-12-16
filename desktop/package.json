@@ -14,7 +14,7 @@
     "start": "electron out/main.cjs",
     "test:shell": "node --test test/shell.test.mjs",
     "test:model-selection": "node --test test/modelSelection.test.mjs",
-    "dist": "node ../scripts/desktop-version.mjs --write && npm run build && electron-builder --publish never",
+    "dist": "node scripts/desktop-version.mjs --write && npm run build && electron-builder --publish never",
     "test:security": "node --test test/workspaceFsPolicy.test.ts test/safeFs.test.ts",
     "test:secrets": "node --test test/secretStore.test.mjs",
     "test:ipc": "node --test test/ipcEnvelope.test.ts",
@@ -23,7 +23,7 @@
     "test:providers": "node --test test/providerSettings.test.mjs",
     "test:shell-service": "node --test test/shellService.test.ts",
     "test:installation-id": "node --test test/installationId.test.ts",
-    "test:packaging": "node --test ../scripts/build-desktop.test.mjs"
+    "test:packaging": "node --test scripts/build-desktop.test.mjs"
   },
   "dependencies": {
     "@lancedb/lancedb": "^0.42.1",
