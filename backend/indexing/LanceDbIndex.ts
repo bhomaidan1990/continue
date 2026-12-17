@@ -294,32 +294,6 @@ export class LanceDbIndex implements CodebaseIndex {
 
     const lanceTableName = this.tableNameForTag(tag);
     const lanceDb = await lance.connect(getLanceDbPath());
-    const existingLanceTables = await lanceDb.tableNames();
-
-    let lanceTable: LanceTable | undefined = undefined;
-    let needToCreateLanceTable = !existingLanceTables.includes(lanceTableName);
-
-    const addComputedLanceDbRows = async (
-      pathAndCacheKeys: PathAndCacheKey[],
-      computedRows: LanceDbRow[],
-    ) => {
-      if (lanceTable) {
-        if (computedRows.length > 0) {
-          await lanceTable.add(computedRows);
-        }
-      } else if (existingLanceTables.includes(lanceTableName)) {
-        lanceTable = await lanceDb.openTable(lanceTableName);
-        needToCreateLanceTable = false;
-        if (computedRows.length > 0) {
-          await lanceTable.add(computedRows);
-        }
-      } else if (computedRows.length > 0) {
-        lanceTable = await lanceDb.createTable(lanceTableName, computedRows);
-        needToCreateLanceTable = false;
-      }
-
-      await markComplete(pathAndCacheKeys, IndexResultType.Compute);
-    };
 
     yield {
       progress: 0,
@@ -331,7 +305,6 @@ export class LanceDbIndex implements CodebaseIndex {
 
     const dbRows = await this.computeRows(results.compute);
     await this.insertRows(sqliteDb, dbRows);
-    await addComputedLanceDbRows(results.compute, dbRows);
     let accumulatedProgress = 0;
 
     for (const { path, cacheKey } of results.addTag) {
@@ -342,13 +315,12 @@ export class LanceDbIndex implements CodebaseIndex {
       );
       const cachedItems = await stmt.all();
 
-      const lanceRows: LanceDbRow[] = [];
       for (const item of cachedItems) {
         try {
           const vector = this.parseVector(item.vector);
           const { uuid, startLine, endLine, contents } = item;
 
-          lanceRows.push({
+          dbRows.push({
             path,
             uuid,
             startLine,
@@ -364,20 +336,6 @@ export class LanceDbIndex implements CodebaseIndex {
         }
       }
 
-      if (lanceRows.length > 0) {
-        if (needToCreateLanceTable) {
-          lanceTable = await lanceDb.createTable(lanceTableName, lanceRows);
-          needToCreateLanceTable = false;
-        } else if (!lanceTable) {
-          lanceTable = await lanceDb.openTable(lanceTableName);
-          needToCreateLanceTable = false;
-          await lanceTable.add(lanceRows);
-        } else {
-          await lanceTable?.add(lanceRows);
-        }
-      }
-
-      await markComplete([{ path, cacheKey }], IndexResultType.AddTag);
       accumulatedProgress += 1 / results.addTag.length / 3;
       yield {
         progress: accumulatedProgress,
@@ -386,13 +344,19 @@ export class LanceDbIndex implements CodebaseIndex {
       };
     }
 
-    if (!needToCreateLanceTable) {
-      const toDel = [...results.removeTag, ...results.del];
-
-      if (!lanceTable) {
-        lanceTable = await lanceDb.openTable(lanceTableName);
+    let lanceTable = await this.openExistingTable(lanceDb, lanceTableName);
+    if (dbRows.length > 0) {
+      if (lanceTable) {
+        await lanceTable.add(dbRows);
+      } else {
+        lanceTable = await lanceDb.createTable(lanceTableName, dbRows);
       }
+    }
+    await markComplete(results.compute, IndexResultType.Compute);
+    await markComplete(results.addTag, IndexResultType.AddTag);
 
+    if (lanceTable) {
+      const toDel = [...results.removeTag, ...results.del];
       for (const { path, cacheKey } of toDel) {
         await lanceTable.delete(
           `cachekey = '${cacheKey}' AND path = '${path}'`,
@@ -431,6 +395,26 @@ export class LanceDbIndex implements CodebaseIndex {
       desc: "Completed Calculating Embeddings",
       status: "done",
     };
+  }
+
+  private async openExistingTable(db: LanceDatabase, name: string) {
+    if ((await db.tableNames()).includes(name)) {
+      return db.openTable(name);
+    }
+  }
+
+  async optimize(tag: IndexTag) {
+    const db = await LanceDbIndex.lance!.connect(getLanceDbPath());
+    let table: LanceTable | undefined;
+    try {
+      table = await this.openExistingTable(db, this.tableNameForTag(tag));
+      if (table && (await table.stats()).fragmentStats.numSmallFragments > 1) {
+        await table.optimize();
+      }
+    } finally {
+      table?.close();
+      db.close();
+    }
   }
 
   private async _retrieveForTag(

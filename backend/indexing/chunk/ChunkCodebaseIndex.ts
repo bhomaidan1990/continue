@@ -82,9 +82,9 @@ export class ChunkCodebaseIndex implements CodebaseIndex {
           `
           INSERT INTO chunk_tags (chunkId, tag)
           SELECT id, ? FROM chunks
-          WHERE cacheKey = ?
+          WHERE cacheKey = ? AND path = ?
         `,
-          [tagString, item.cacheKey],
+          [tagString, item.cacheKey, item.path],
         );
       } catch (e: any) {
         if (!e.message.includes("UNIQUE constraint")) {
@@ -104,8 +104,8 @@ export class ChunkCodebaseIndex implements CodebaseIndex {
     }
 
     // Remove tag
-    for (const item of results.removeTag) {
-      await db.run(
+    const removeTag = (item: PathAndCacheKey) =>
+      db.run(
         `
         DELETE FROM chunk_tags
         WHERE tag = ?
@@ -116,6 +116,8 @@ export class ChunkCodebaseIndex implements CodebaseIndex {
       `,
         [tagString, item.cacheKey, item.path],
       );
+    for (const item of results.removeTag) {
+      await removeTag(item);
       await markComplete([item], IndexResultType.RemoveTag);
       accumulatedProgress += 1 / results.removeTag.length / 4;
       yield {
@@ -127,21 +129,13 @@ export class ChunkCodebaseIndex implements CodebaseIndex {
 
     // Delete
     for (const item of results.del) {
-      const chunkToDelete = await db.get(
-        "SELECT id FROM chunks WHERE cacheKey = ?",
-        [item.cacheKey],
+      // Delete from chunk_tags
+      await removeTag(item);
+      await db.run(
+        `DELETE FROM chunks WHERE cacheKey = ? AND path = ?
+         AND NOT EXISTS (SELECT 1 FROM chunk_tags WHERE chunkId = chunks.id)`,
+        [item.cacheKey, item.path],
       );
-
-      if (chunkToDelete) {
-        await db.run("DELETE FROM chunks WHERE id = ?", [chunkToDelete.id]);
-
-        // Delete from chunk_tags
-        await db.run("DELETE FROM chunk_tags WHERE chunkId = ?", [
-          chunkToDelete.id,
-        ]);
-      } else {
-        console.debug("Chunk to delete wasn't found in the table: ", item.path);
-      }
 
       await markComplete([item], IndexResultType.Delete);
       accumulatedProgress += 1 / results.del.length / 4;
@@ -171,6 +165,9 @@ export class ChunkCodebaseIndex implements CodebaseIndex {
         FOREIGN KEY (chunkId) REFERENCES chunks (id),
         UNIQUE (tag, chunkId)
     )`);
+    await db.exec(
+      "CREATE INDEX IF NOT EXISTS idx_chunk_tags_chunk ON chunk_tags(chunkId)",
+    );
   }
 
   private async packToChunks(pack: PathAndCacheKey): Promise<Chunk[]> {

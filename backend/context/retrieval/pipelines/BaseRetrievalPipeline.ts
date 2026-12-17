@@ -16,6 +16,7 @@ import { chunkDocument } from "../../../indexing/chunk/chunk";
 import { FullTextSearchCodebaseIndex } from "../../../indexing/FullTextSearchCodebaseIndex";
 import { LanceDbIndex } from "../../../indexing/LanceDbIndex";
 import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
+import { findUriInDirs } from "@continuedev/shared/util/uri";
 import { callBuiltInTool } from "../../../tools/callTool";
 import { globSearchTool } from "@continuedev/shared/tools/definitions/globSearch";
 import { grepSearchTool } from "@continuedev/shared/tools/definitions/grepSearch";
@@ -57,13 +58,30 @@ export interface IRetrievalPipeline {
   run(args: RetrievalPipelineRunArguments): Promise<Chunk[]>;
 }
 
+export function liveSearchTerms(query: string): string[] {
+  const words = query.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
+  const keywords: string[] = nlp.tokens.removeWords(words);
+  return [...new Set(keywords.length ? keywords : words)];
+}
+
 export default class BaseRetrievalPipeline implements IRetrievalPipeline {
+  hasIndexMatches = false;
   private ftsIndex = new FullTextSearchCodebaseIndex();
   private lanceDbIndex: LanceDbIndex | null = null;
   private lanceDbInitPromise: Promise<void> | null = null;
 
-  constructor(protected readonly options: RetrievalPipelineOptions) {
-    void this.initLanceDb();
+  constructor(protected readonly options: RetrievalPipelineOptions) {}
+
+  private scopedMatches(chunks: Chunk[]) {
+    const { filterDirectory } = this.options;
+    const matches = filterDirectory
+      ? chunks.filter(
+          (chunk) =>
+            findUriInDirs(chunk.filepath, [filterDirectory]).foundInDir,
+        )
+      : chunks;
+    this.hasIndexMatches ||= matches.length > 0;
+    return matches;
   }
 
   protected async initLanceDb() {
@@ -130,12 +148,13 @@ export default class BaseRetrievalPipeline implements IRetrievalPipeline {
 
     const tokens = this.getCleanedTrigrams(args.query).join(" OR ");
 
-    return await this.ftsIndex.retrieve({
+    const chunks = await this.ftsIndex.retrieve({
       n,
       text: tokens,
       tags: args.tags,
       directory: args.filterDirectory,
     });
+    return this.scopedMatches(chunks);
   }
 
   protected async retrieveAndChunkRecentlyEditedFiles(
@@ -190,12 +209,13 @@ export default class BaseRetrievalPipeline implements IRetrievalPipeline {
       return [];
     }
 
-    return this.lanceDbIndex.retrieve(
+    const chunks = await this.lanceDbIndex.retrieve(
       input,
       n,
       this.options.tags,
       this.options.filterDirectory,
     );
+    return this.scopedMatches(chunks);
   }
 
   run(args: RetrievalPipelineRunArguments): Promise<Chunk[]> {

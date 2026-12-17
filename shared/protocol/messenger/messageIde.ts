@@ -208,8 +208,16 @@ export class MessageIde implements IDE {
     return this.request("getPinnedFiles", undefined);
   }
 
-  getSearchResults(query: string, maxResults?: number): Promise<string> {
-    return this.request("getSearchResults", { query, maxResults });
+  getSearchResults(
+    query: string,
+    maxResults?: number,
+    directoryUri?: string,
+  ): Promise<string> {
+    return this.request("getSearchResults", {
+      query,
+      maxResults,
+      directoryUri,
+    });
   }
 
   getFileResults(pattern: string): Promise<string[]> {

@@ -10,6 +10,7 @@ import CurrentFileContextProvider from "../context/providers/CurrentFileContextP
 import DiffContextProvider from "../context/providers/DiffContextProvider";
 import DocsContextProvider from "../context/providers/DocsContextProvider";
 import FileContextProvider from "../context/providers/FileContextProvider";
+import FolderContextProvider from "../context/providers/FolderContextProvider";
 import ProblemsContextProvider from "../context/providers/ProblemsContextProvider";
 import RulesContextProvider from "../context/providers/RulesContextProvider";
 import TerminalContextProvider from "../context/providers/TerminalContextProvider";
@@ -72,6 +73,7 @@ export function loadConfigContextProviders(
 
   const defaultProviders: IContextProvider[] = [
     new FileContextProvider({}),
+    new FolderContextProvider({}),
     // Retrieve relevant snippets from the opened workspace for every chat turn.
     new CodebaseContextProvider({}),
     // Capability metadata is opt-in via @capabilities; no tools are invoked.

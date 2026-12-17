@@ -106,10 +106,11 @@ describe("loadConfigContextProviders", () => {
       const result = loadConfigContextProviders(undefined, false, "vscode");
 
       expect(result.errors).toEqual([]);
-      expect(result.providers).toHaveLength(8);
+      expect(result.providers).toHaveLength(9);
 
       // Verify all default providers are included
       const providerTitles = result.providers.map((p) => p.description.title);
+      expect(providerTitles).toContain("folder");
       expect(providerTitles).toContain("codebase");
       expect(providerTitles).toEqual(
         expect.arrayContaining([
@@ -128,7 +129,7 @@ describe("loadConfigContextProviders", () => {
       const result = loadConfigContextProviders([], false, "vscode");
 
       expect(result.errors).toEqual([]);
-      expect(result.providers).toHaveLength(8);
+      expect(result.providers).toHaveLength(9);
 
       const providerTitles = result.providers.map((p) => p.description.title);
       expect(providerTitles).toEqual(
@@ -147,7 +148,7 @@ describe("loadConfigContextProviders", () => {
       const result = loadConfigContextProviders([], false, "jetbrains");
 
       expect(result.errors).toEqual([]);
-      expect(result.providers).toHaveLength(6);
+      expect(result.providers).toHaveLength(7);
 
       const providerTitles = result.providers.map((p) => p.description.title);
       expect(providerTitles).toEqual(
@@ -166,7 +167,7 @@ describe("loadConfigContextProviders", () => {
     const result = loadConfigContextProviders([], true, "vscode");
 
     expect(result.errors).toEqual([]);
-    expect(result.providers).toHaveLength(9);
+    expect(result.providers).toHaveLength(10);
 
     const providerTitles = result.providers.map((p) => p.description.title);
     expect(providerTitles).toEqual(
@@ -219,7 +220,7 @@ describe("with valid config", () => {
     });
 
     // Should have custom provider + all defaults
-    expect(result.providers).toHaveLength(9);
+    expect(result.providers).toHaveLength(10);
 
     const customProvider = result.providers.find(
       (p) => p.description.title === "custom-provider",
@@ -267,7 +268,7 @@ describe("with valid config", () => {
     const result = loadConfigContextProviders(config, false, "vscode");
 
     expect(result.errors).toEqual([]);
-    expect(result.providers).toHaveLength(10); // 2 custom + 8 defaults
+    expect(result.providers).toHaveLength(11);
 
     expect(mockProvider1).toHaveBeenCalledWith({
       name: "first-provider",
@@ -354,7 +355,7 @@ describe("error handling", () => {
     ]);
 
     // Should still have default providers
-    expect(result.providers).toHaveLength(8);
+    expect(result.providers).toHaveLength(9);
     expect(mockedContextProviderClassFromName).toHaveBeenCalledWith(
       "unknown-provider",
     );
@@ -389,7 +390,7 @@ describe("error handling", () => {
       },
     ]);
 
-    expect(result.providers).toHaveLength(8); // Only defaults
+    expect(result.providers).toHaveLength(9); // Only defaults
   });
 
   it("should handle mix of valid and invalid providers", () => {
@@ -429,7 +430,7 @@ describe("error handling", () => {
     ]);
 
     // Should have valid provider + defaults
-    expect(result.providers).toHaveLength(9);
+    expect(result.providers).toHaveLength(10);
     expect(mockValidProvider).toHaveBeenCalledWith({
       name: "valid",
       key: "value",
@@ -476,7 +477,7 @@ describe("default provider merging", () => {
     expect(result.errors).toEqual([]);
 
     // Should have configured file provider + other defaults (not duplicate file)
-    expect(result.providers).toHaveLength(8);
+    expect(result.providers).toHaveLength(9);
 
     const fileProviders = result.providers.filter(
       (p) => p.description.title === "file",
@@ -513,7 +514,7 @@ describe("default provider merging", () => {
     const result = loadConfigContextProviders(config, false, "vscode");
 
     expect(result.errors).toEqual([]);
-    expect(result.providers).toHaveLength(9); // 1 custom + 8 defaults
+    expect(result.providers).toHaveLength(10);
 
     // All defaults should be present
     const providerTitles = result.providers.map((p) => p.description.title);
@@ -559,6 +560,7 @@ describe("default provider merging", () => {
       .map((p) => p.description.title);
     expect(defaultTitles).toEqual([
       "file",
+      "folder",
       "codebase",
       "capabilities",
       "current-file",

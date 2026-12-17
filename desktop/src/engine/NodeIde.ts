@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { rgPath } from "@vscode/ripgrep";
@@ -366,9 +366,26 @@ export class NodeIde extends FileSystemIde {
     throw new Error(`ripgrep exited with code ${code}: ${stderr}`);
   }
 
-  getSearchResults(query: string, maxResults?: number): Promise<string> {
+  async getSearchResults(
+    query: string,
+    maxResults?: number,
+    directoryUri?: string,
+  ): Promise<string> {
+    let target = ".";
+    if (directoryUri !== undefined) {
+      const dir = this.fsPolicy.authorize(directoryUri, "list");
+      const path = relative(fileURLToPath(this.workspaceUri), dir);
+      if (isAbsolute(path) || path.split(sep)[0] === "..") {
+        throw new Error("Search directory must be inside the workspace");
+      }
+      if (path) {
+        target = `./${path}/`;
+      }
+    }
     return this.ripgrep([
       "-i",
+      "--path-separator",
+      "/",
       "--ignore-file",
       ".continueignore",
       "--ignore-file",
@@ -381,7 +398,7 @@ export class NodeIde extends FileSystemIde {
       ...(maxResults ? ["-m", String(maxResults)] : []),
       "-e",
       query,
-      ".",
+      target,
     ]);
   }
 

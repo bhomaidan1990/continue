@@ -25,7 +25,6 @@ export function getProgressPercentage(
 function IndexingProgress() {
   const ideMessenger = useContext(IdeMessengerContext);
   const dispatch = useDispatch();
-  const [paused, setPaused] = useState<boolean | undefined>(undefined);
   const [update, setUpdate] = useState<IndexingProgressUpdate>({
     desc: "Loading indexing config",
     progress: 0.0,
@@ -46,11 +45,6 @@ function IndexingProgress() {
       initialized = true;
     }
   }, []);
-
-  useEffect(() => {
-    if (paused === undefined) return;
-    ideMessenger.post("index/setPaused", paused);
-  }, [paused]);
 
   function onClickRetry() {
     // For now, we don't show in JetBrains since the re-index command
@@ -90,7 +84,7 @@ function IndexingProgress() {
       case "loading":
       case "paused":
         if (update.progress < 1 && update.progress >= 0) {
-          setPaused((prev) => !prev);
+          ideMessenger.post("index/setPaused", update.status !== "paused");
         } else {
           ideMessenger.post("index/forceReIndex", undefined);
         }
@@ -101,7 +95,9 @@ function IndexingProgress() {
         });
         break;
       case "done":
+      case "cancelled":
         ideMessenger.post("index/forceReIndex", undefined);
+        break;
       default:
         break;
     }

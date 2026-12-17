@@ -914,7 +914,11 @@ export interface IDE {
 
   getPinnedFiles(): Promise<string[]>;
 
-  getSearchResults(query: string, maxResults?: number): Promise<string>;
+  getSearchResults(
+    query: string,
+    maxResults?: number,
+    directoryUri?: string,
+  ): Promise<string>;
 
   getFileResults(pattern: string, maxResults?: number): Promise<string[]>;
 

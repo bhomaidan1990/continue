@@ -614,9 +614,73 @@ test(
       "tools/call",
       toolCall("codebase", { query: "function that adds two numbers" }),
     );
+    assert.ok(
+      retrieved.contextItems.some((item) =>
+        item.uri?.value.endsWith("/calc.py"),
+      ),
+    );
     assert.match(
       retrieved.contextItems.map((c) => c.name + c.content).join("\n"),
       /calc\.py/,
+    );
+  },
+);
+
+test(
+  "live codebase and folder search respect the indexing toggle",
+  { skip, timeout: 30000 },
+  async () => {
+    await client.waitForEvent((event) => event.messageType === "configUpdate");
+    const inside = join(workspace, "src", "live.py");
+    const outside = join(workspace, "other.py");
+    const folderSearch = async () => {
+      const [items] = await client.request("context/getContextItems", {
+        name: "folder",
+        query: pathToFileURL(join(workspace, "src")).href,
+        fullInput: "Where is liveMarker?",
+        selectedCode: [],
+        isInAgentMode: false,
+      });
+      return items.map((item) => item.content).join("\n");
+    };
+    try {
+      await client.request("index/forceReIndex", undefined);
+      writeFileSync(inside, "liveMarker = 'inside'\n");
+      writeFileSync(outside, "liveMarker = 'outside'\n");
+      const unindexed = await folderSearch();
+      assert.match(unindexed, /Live keyword matches/);
+      assert.match(unindexed, /inside/);
+      assert.doesNotMatch(unindexed, /outside/);
+      await client.request("config/updateSharedConfig", {
+        disableIndexing: true,
+      });
+      const [result] = await client.request(
+        "tools/call",
+        toolCall("codebase", { query: "Where is liveMarker?" }),
+      );
+      const text = result.contextItems.map((item) => item.content).join("\n");
+      assert.match(text, /Live keyword matches/);
+      assert.match(text, /inside/);
+      assert.match(text, /outside/);
+      const scoped = await folderSearch();
+      assert.match(scoped, /inside/);
+      assert.doesNotMatch(scoped, /outside/);
+      rmSync(inside);
+      assert.equal(await folderSearch(), "");
+    } finally {
+      rmSync(inside, { force: true });
+      rmSync(outside, { force: true });
+    }
+    const previous = new Set(client.events);
+    await client.request("config/updateSharedConfig", {
+      disableIndexing: false,
+    });
+    await client.waitForEvent(
+      (event) =>
+        !previous.has(event) &&
+        event.messageType === "indexProgress" &&
+        event.data.status === "done",
+      { label: "re-index after enabling", timeoutMs: 15000 },
     );
   },
 );

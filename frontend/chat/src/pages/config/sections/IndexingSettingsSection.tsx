@@ -1,9 +1,5 @@
-import {
-  SharedConfigSchema,
-  modifyAnyConfigWithSharedConfig,
-} from "@continuedev/shared/config/sharedConfig";
+import { modifyAnyConfigWithSharedConfig } from "@continuedev/shared/config/sharedConfig";
 import { useContext } from "react";
-import Alert from "../../../components/gui/Alert";
 import { Card, Divider } from "../../../components/ui";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
@@ -13,104 +9,58 @@ import { UserSetting } from "../components/UserSetting";
 import IndexingProgress from "../features/indexing";
 import { DocsSection } from "./DocsSection";
 
-function CodebaseSubSection() {
-  const config = useAppSelector((state) => state.config.config);
-
-  return (
-    <div>
-      <div className="mb-4 flex items-center justify-between">
-        <h3 className="mb-0 text-sm font-semibold">@codebase index</h3>
-      </div>
-
-      <Card>
-        <div className="py-2">
-          {config.disableIndexing ? (
-            <div className="p-1">
-              <p className="text-center font-semibold">Indexing is disabled</p>
-            </div>
-          ) : (
-            <IndexingProgress />
-          )}
-        </div>
-      </Card>
-    </div>
-  );
-}
-
-function EnableIndexingSetting() {
+export function IndexingSettingsSection() {
   const dispatch = useAppDispatch();
   const ideMessenger = useContext(IdeMessengerContext);
   const config = useAppSelector((state) => state.config.config);
+  const embed = config.selectedModelByRole.embed;
 
-  function handleUpdate(sharedConfig: SharedConfigSchema) {
+  function setIndexing(enabled: boolean) {
+    const sharedConfig = { disableIndexing: !enabled };
     const updatedConfig = modifyAnyConfigWithSharedConfig(config, sharedConfig);
     dispatch(updateConfig(updatedConfig));
     ideMessenger.post("config/updateSharedConfig", sharedConfig);
   }
 
-  const disableIndexing = config.disableIndexing ?? false;
-  const disableIndexingToggle = false;
-
-  return (
-    <div className="flex flex-col gap-4">
-      <UserSetting
-        title="Enable indexing"
-        type="toggle"
-        description={
-          <div className="text-foreground">
-            Allows indexing of your codebase for search and context
-            understanding.
-            <br />
-            <br />
-            Note that indexing can consume significant system resources,
-            especially on larger codebases.
-          </div>
-        }
-        value={!disableIndexing}
-        disabled={disableIndexingToggle}
-        onChange={(value) => handleUpdate({ disableIndexing: !value })}
-      />
-    </div>
-  );
-}
-
-export function IndexingSettingsSection() {
-  const config = useAppSelector((state) => state.config.config);
-  const disableIndexing = config.disableIndexing ?? false;
-
   return (
     <>
-      <ConfigHeader title="Indexing" />
-
-      <Alert type="warning" className="mb-6">
-        <div className="space-y-4">
-          <div>
-            <div className="-mt-0.5 text-sm font-medium">
-              Indexing has been deprecated
-            </div>
-            <div className="mt-1 text-xs">
-              Learn how to{" "}
-              <a
-                href="https://docs.continue.dev/guides/codebase-documentation-awareness"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-inherit underline hover:brightness-125"
-              >
-                make your agent aware of your codebase and documentation
-              </a>
-            </div>
+      <ConfigHeader title="Codebase search" />
+      <div className="space-y-8">
+        <Card>
+          <div className="space-y-4 py-2">
+            <UserSetting
+              title="Enable indexing"
+              type="toggle"
+              description={
+                <div className="mt-1 text-sm leading-relaxed text-foreground">
+                  {config.disableIndexing
+                    ? "@codebase and @folder search files directly by keyword. No index or embedding model is needed."
+                    : "Build a local full-text index for @codebase and @folder. Large workspaces may take time and disk space."}
+                </div>
+              }
+              value={!config.disableIndexing}
+              onChange={setIndexing}
+            />
+            {!config.disableIndexing && (
+              <>
+                <Divider />
+                <div className="break-words text-sm leading-relaxed">
+                  {config.experimental?.codebaseToolCallingOnly
+                    ? "Tool-only retrieval is selected in User Settings."
+                    : embed
+                      ? `Semantic search model: ${embed.model || embed.title}`
+                      : "Add an embedding model in Models to also search by meaning."}
+                  <div>
+                    Live keyword search runs when retrieval finds no matches.
+                  </div>
+                </div>
+                <IndexingProgress />
+              </>
+            )}
           </div>
-          <Divider className="border-inherit" />
-          <EnableIndexingSetting />
-        </div>
-      </Alert>
-
-      {!disableIndexing && (
-        <div className="space-y-8">
-          <CodebaseSubSection />
-          <DocsSection />
-        </div>
-      )}
+        </Card>
+        <DocsSection />
+      </div>
     </>
   );
 }

@@ -840,6 +840,9 @@ export class CodebaseIndexer {
           return;
         }
         await markComplete(lastUpdated, IndexResultType.UpdateLastUpdated);
+        if (codebaseIndex instanceof LanceDbIndex) {
+          await codebaseIndex.optimize(tag);
+        }
         completedIndexCount += 1;
       } catch (err) {
         // Handle errors during planning phase
@@ -1156,9 +1159,17 @@ export class CodebaseIndexer {
       // embedModelsAreEqual(undefined, undefined) is true, which would
       // otherwise skip the initial chunk/FTS/code-snippet build entirely.
       const needsReindex =
-        !this.config || !this.isIndexingConfigSame(this.config, newConfig);
+        !this.config ||
+        this.config.disableIndexing ||
+        !this.isIndexingConfigSame(this.config, newConfig);
 
       this.config = newConfig; // IMPORTANT - need to set up top, other methods below use this without passing it in
+      if (newConfig.disableIndexing) {
+        this.queuedRefresh?.resolve();
+        this.queuedRefresh = null;
+        this.activeRun?.controller.abort();
+        return;
+      }
 
       // No point in indexing if no codebase context provider
       const hasIndexingProviders = this.hasIndexingContextProvider();
