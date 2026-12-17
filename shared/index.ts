@@ -83,6 +83,8 @@ export interface ILLM
 
   lastRequestId?: string;
 
+  currentContext?(): Promise<{ current: number }>;
+
   complete(
     prompt: string,
     signal: AbortSignal,
@@ -107,6 +109,7 @@ export interface ILLM
     signal: AbortSignal,
     options?: LLMFullCompletionOptions,
     messageOptions?: MessageOption,
+    ide?: Pick<IDE, "requestContextGrowth">,
   ): AsyncGenerator<ChatMessage, PromptLog>;
 
   chat(
@@ -118,6 +121,7 @@ export interface ILLM
   compileChatMessages(
     messages: ChatMessage[],
     options: LLMFullCompletionOptions,
+    window?: ChatContextWindow,
   ): CompiledMessagesResult;
 
   embed(chunks: string[]): Promise<number[][]>;
@@ -498,6 +502,7 @@ export interface SymbolWithRange extends RangeInFile {
 export type FileSymbolMap = Record<string, SymbolWithRange[]>;
 
 export interface PromptLog {
+  usage?: Usage;
   modelTitle: string;
   modelProvider: string;
   prompt: string;
@@ -727,6 +732,7 @@ export interface LLMOptions {
 
   sourceFile?: string;
   isFromAutoDetect?: boolean;
+  detectedContextLength?: number;
 
   /** Tool overrides for this model */
   toolOverrides?: ToolOverride[];
@@ -931,6 +937,18 @@ export interface IDE {
   getTags(artifactId: string): Promise<IndexTag[]>;
 
   getRepoName(dir: string): Promise<string | undefined>;
+
+  requestContextGrowth?(
+    request: {
+      apiBase: string;
+      model: string;
+      current: number;
+      proposed: number;
+      required: number;
+      digest?: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<boolean>;
 
   showToast(
     type: ToastType,
@@ -1288,6 +1306,7 @@ export interface BaseCompletionOptions {
   prediction?: Prediction;
   tools?: Tool[];
   toolChoice?: ToolChoice;
+  responseSchema?: Record<string, unknown>;
   reasoning?: boolean;
   reasoningBudgetTokens?: number;
   promptCaching?: boolean;
@@ -2191,6 +2210,11 @@ export type ContextTokenCategory =
  * (Apache-2.0) context_xray; reimplemented for Continue.
  */
 export interface ContextTokenBreakdown {
+  demandTokens?: number;
+  requiredTokens?: number;
+  outputReserve?: number;
+  safetyTokens?: number;
+  providerUsage?: Usage;
   categories: Record<ContextTokenCategory, number>;
   recalledMemory?: string[];
   totalTokens: number;
@@ -2207,6 +2231,7 @@ export interface ContextTokenBreakdown {
 }
 
 export interface CompiledMessagesResult {
+  contextPlanId?: string;
   compiledChatMessages: ChatMessage[];
   didPrune: boolean;
   contextPercentage: number;
@@ -2223,7 +2248,15 @@ interface AddToChatPayloadItem {
   name: string;
 }
 
+export interface ChatContextWindow {
+  contextLength: number;
+  maxTokens: number;
+  numCtx?: number;
+  increased?: boolean;
+}
+
 export interface MessageOption {
+  contextPlanId?: string;
   precompiled: boolean;
 }
 

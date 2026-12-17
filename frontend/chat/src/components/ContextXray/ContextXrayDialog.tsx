@@ -89,11 +89,38 @@ export default function ContextXrayDialog() {
               breakdown.availableTokens - breakdown.totalTokens,
             ).toLocaleString()}{" "}
             tokens remaining.
-            {breakdown.contextLength &&
+            {breakdown.outputReserve === undefined &&
+            breakdown.contextLength &&
             breakdown.contextLength > breakdown.availableTokens
               ? ` ${formatTokens(breakdown.contextLength - breakdown.availableTokens)} reserved for output and safety.`
               : ""}
           </div>
+          {breakdown.demandTokens !== undefined && (
+            <dl className="mb-3 mt-0 grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 text-xs tabular-nums">
+              <dt>Estimated input before pruning</dt>
+              <dd className="m-0 text-right">
+                {breakdown.demandTokens.toLocaleString()}
+              </dd>
+              <dt>Effective window</dt>
+              <dd className="m-0 text-right">
+                {breakdown.contextLength?.toLocaleString() ?? "Unknown"}
+              </dd>
+              <dt>Reserved for response / safety</dt>
+              <dd className="m-0 text-right">
+                {breakdown.outputReserve?.toLocaleString()} /{" "}
+                {breakdown.safetyTokens?.toLocaleString()}
+              </dd>
+              {breakdown.providerUsage && (
+                <>
+                  <dt>Provider-reported input / output</dt>
+                  <dd className="m-0 text-right">
+                    {breakdown.providerUsage.promptTokens.toLocaleString()} /{" "}
+                    {breakdown.providerUsage.completionTokens.toLocaleString()}
+                  </dd>
+                </>
+              )}
+            </dl>
+          )}
           {/* Capacity meter: one segment per category */}
           <div
             className="flex h-3 w-full overflow-hidden rounded border border-solid border-command-border"
@@ -150,8 +177,7 @@ export default function ContextXrayDialog() {
           {isPruned || breakdown.prunedTokens > 0 ? (
             <div className="mt-1 text-xs text-description">
               {breakdown.prunedTokens.toLocaleString()} tokens dropped from
-              older messages to fit the input budget. Compact to keep a summary
-              instead.
+              history or optional evidence to fit the input budget.
             </div>
           ) : (
             <div className="mt-1 text-xs text-description">

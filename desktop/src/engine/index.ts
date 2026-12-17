@@ -75,6 +75,9 @@ async function startEngine(workspaceDir: string) {
 
   const messenger = new EngineMessenger();
   ide.showToast = (...params) => messenger.request("showToast", params);
+  if (messenger.engineGeneration && messenger.workspaceId) {
+    ide.requestContextGrowth = messenger.requestContextGrowth;
+  }
   ide.captureScreenshot = async () => {
     const result = await messenger.request("captureScreenshot", undefined);
     if ("error" in result) {

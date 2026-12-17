@@ -50,12 +50,14 @@ async function modelConfigToBaseLLM({
   llmLogger,
   config,
   isFromAutoDetect,
+  detectedContextLength,
 }: {
   model: ModelConfig;
   uniqueId: string;
   llmLogger: ILLMLogger;
   config: ContinueConfig;
   isFromAutoDetect?: boolean;
+  detectedContextLength?: number;
 }): Promise<BaseLLM | undefined> {
   const cls = getModelClass(model);
 
@@ -76,6 +78,7 @@ async function modelConfigToBaseLLM({
   let options: LLMOptions = {
     ...rest,
     contextLength,
+    detectedContextLength,
     completionOptions: {
       ...(model.defaultCompletionOptions ?? {}),
       model: model.model,
@@ -173,12 +176,10 @@ async function autodetectModels({
                 : modelName,
             capabilities:
               model.capabilities ?? detectedCapabilities(llm, modelName),
-            contextLength:
-              model.contextLength ??
-              model.defaultCompletionOptions?.contextLength ??
-              (llm as { detectedContextLengths?: Record<string, number> })
-                .detectedContextLengths?.[modelName],
           },
+          detectedContextLength: (
+            llm as { detectedContextLengths?: Record<string, number> }
+          ).detectedContextLengths?.[modelName],
           uniqueId,
           llmLogger,
           config,

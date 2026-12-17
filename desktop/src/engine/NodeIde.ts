@@ -6,6 +6,7 @@ import { rgPath } from "@vscode/ripgrep";
 import type {
   FileStatsMap,
   FileType,
+  IDE,
   IdeInfo,
   Range,
   Screenshot,
@@ -87,6 +88,7 @@ export class NodeIde extends FileSystemIde {
   readonly userSkillFs: SkillFs;
 
   captureScreenshot?: () => Promise<Screenshot[]>;
+  requestContextGrowth?: IDE["requestContextGrowth"];
 
   constructor(private readonly workspaceUri: string) {
     super(workspaceUri);

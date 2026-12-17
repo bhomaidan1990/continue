@@ -830,6 +830,11 @@ export class Core {
       };
     });
 
+    this.registerModelAndWorkspaceHandlers();
+  }
+
+  private registerModelAndWorkspaceHandlers() {
+    const on = this.messenger.on.bind(this.messenger);
     on("llm/streamChat", (msg) => {
       const abortController = this.addMessageAbortController(msg.messageId);
       return llmStreamChat(
@@ -867,21 +872,35 @@ export class Core {
         throw new Error("No chat model selected");
       }
 
-      // One context-assembly API: capped, secret-screened memory is
-      // injected before pruning/accounting, so X-Ray counts it.
-      const assembled = await assembleChatContext(
-        messages,
-        this.ide,
-        model,
-        options,
-        msg.data.composerText,
-      );
-      const result = model.compileChatMessages(assembled, options);
-      if (result.breakdown)
-        result.breakdown.recalledMemory = recalledMemory(
-          result.compiledChatMessages,
+      const { signal } = this.addMessageAbortController(msg.messageId);
+      try {
+        const window =
+          model instanceof Ollama
+            ? await model.resolveChatWindow(messages, options, signal, this.ide)
+            : undefined;
+        // One context-assembly API: capped, secret-screened memory is
+        // injected before pruning/accounting, so X-Ray counts it.
+        const assembled = await assembleChatContext(
+          messages,
+          this.ide,
+          model,
+          options,
+          msg.data.composerText,
+          "compile",
+          window,
         );
-      return result;
+        signal.throwIfAborted();
+        const result = model.compileChatMessages(assembled, options, window);
+        if (window && model instanceof Ollama)
+          result.contextPlanId = model.saveChatWindow(window);
+        if (result.breakdown)
+          result.breakdown.recalledMemory = recalledMemory(
+            result.compiledChatMessages,
+          );
+        return result;
+      } finally {
+        this.messageAbortControllers.delete(msg.messageId);
+      }
     });
 
     // Provide messenger to utils so they can interact with GUI + state

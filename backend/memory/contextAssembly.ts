@@ -5,6 +5,7 @@
 // place instead of being re-implemented per caller. Design adapted from
 // aaif-goose/goose (Apache-2.0) memory extension; no goose branding.
 import type {
+  ChatContextWindow,
   ChatMessage,
   IDE,
   ILLM,
@@ -209,6 +210,7 @@ export async function assembleChatContext(
   options: LLMFullCompletionOptions,
   composerText?: string,
   mode: "compile" | "stream" | "precompiled" = "compile",
+  window?: ChatContextWindow,
 ): Promise<ChatMessage[]> {
   const clean = withoutMemory(messages);
   if (typeof composerText !== "string" || !composerText.trim()) return clean;
@@ -245,7 +247,7 @@ export async function assembleChatContext(
         ? messages
         : clean;
     }
-    const { breakdown } = model.compileChatMessages(clean, options);
+    const { breakdown } = model.compileChatMessages(clean, options, window);
     if (!breakdown) return clean;
     const system = clean.find((message) => message.role === "system");
     const budget =

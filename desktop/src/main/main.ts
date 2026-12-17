@@ -40,6 +40,10 @@ import {
   writeAuthorizedText,
 } from "../security/safeFs.ts";
 import { createWorkspaceFsPolicy } from "../security/workspaceFsPolicy";
+import {
+  createContextApprovals,
+  forgetContextApprovals,
+} from "./contextApprovals";
 import { loopbackPort, sshEndpoint, watchOllamaSsh } from "./ollamaSsh";
 import {
   SecretStore,
@@ -89,6 +93,7 @@ interface Settings {
   ollamaUrl: string;
   recent: string[];
   providers: Provider[];
+  contextApprovals?: Record<string, number>;
   theme?: "dark" | "light";
   /** Set when config.yaml was hand-edited in Settings > Edit as YAML:
    *  managed regeneration must never overwrite those edits. */
@@ -97,6 +102,7 @@ interface Settings {
 
 interface Project {
   id: string;
+  consent: ReturnType<typeof createContextApprovals>;
   reviewState?: ReviewState;
   /** Canonical (realpath) workspace path; dedupe key for engines. */
   path: string;
@@ -393,6 +399,11 @@ function requestPendingEdits(project: Project) {
  * request/stream thunks terminate instead of hanging (PR-2.2).
  */
 function forwardToEngine(project: Project, msg: Message) {
+  if (msg.messageType === "abort") {
+    project.consent.cancel(msg.data ?? msg.messageId);
+  } else if (msg.messageType === "subagent/cancel") {
+    project.consent.cancelDelegates(msg.data);
+  }
   if (!sendEngine(project, msg)) {
     sendGui(project, {
       ...msg,
@@ -405,6 +416,9 @@ function forwardToEngine(project: Project, msg: Message) {
     return;
   }
   const pending = project.manager.trackRequest(msg);
+  if (pending && project === active && chatVisible) {
+    project.consent.track(msg, pending);
+  }
   pending?.catch((error: Error) => {
     sendGui(project, {
       ...msg,
@@ -469,6 +483,40 @@ function handleEngineMessage(
   project: Project,
   msg: EngineMessage,
 ) {
+  if (msg.messageType === "desktop/cancelContextGrowth") {
+    project.consent.cancel(msg.messageId);
+    return;
+  }
+  if (msg.messageType === "desktop/requestContextGrowth") {
+    const currentEngine = () =>
+      msg.engineGeneration === project.manager.engineGeneration &&
+      msg.workspaceId === project.id &&
+      (project.manager.state === "busy" || project.manager.state === "ready");
+    const interactive = () =>
+      currentEngine() &&
+      project === active &&
+      projects.includes(project) &&
+      chatVisible &&
+      !window.isDestroyed() &&
+      window.isVisible() &&
+      !window.isMinimized() &&
+      !window.webContents.isDestroyed() &&
+      !window.webContents.isCrashed() &&
+      !project.view.webContents.isDestroyed() &&
+      !project.view.webContents.isCrashed();
+    void project.consent
+      .request(
+        msg.messageId,
+        msg.data,
+        interactive,
+        !window.isDestroyed() && window.isFocused(),
+      )
+      .then((approved) => {
+        if (currentEngine())
+          sendEngine(project, { ...msg, data: approved && interactive() });
+      });
+    return;
+  }
   if (msg.messageType === "captureScreenshot") {
     const generation = project.manager.engineGeneration;
     void captureScreens(
@@ -679,6 +727,7 @@ function createWindow() {
   };
 
   const activate = (project: Project | undefined) => {
+    if (active !== project) active?.consent.cancel();
     active = project;
     applyChatLayout();
     publish();
@@ -728,7 +777,13 @@ function createWindow() {
       ),
     );
     const id = manager.workspaceId;
-    project = { id, path, view, manager };
+    const consent = createContextApprovals(
+      settings,
+      currentProviders,
+      (options) => dialog.showMessageBox(window, options),
+      saveSettings,
+    );
+    project = { id, path, view, manager, consent };
     projects.push(project);
     void manager.start().catch((error: Error) => {
       // Crash dialog is onCrash's job (final crash only); a start
@@ -742,6 +797,7 @@ function createWindow() {
     // GUI (re)loaded: replay pending edit reviews it may have missed.
     view.webContents.on("did-start-navigation", (event) => {
       if (!event.isMainFrame || event.isSameDocument) return;
+      project.consent.cancel();
       project.reviewState = undefined;
       if (project === active) publish();
     });
@@ -755,6 +811,7 @@ function createWindow() {
       return;
     }
     const [project] = projects.splice(index, 1);
+    project.consent.cancel();
     window.contentView.removeChildView(project.view);
     project.view.webContents.close();
     if (active === project) {
@@ -930,6 +987,19 @@ function createWindow() {
           accelerator: "CmdOrCtrl+,",
           click: sendCommand("settings"),
         },
+        {
+          label: "Forget context approvals",
+          click: () => {
+            try {
+              forgetContextApprovals(settings, projects, saveSettings);
+            } catch {
+              dialog.showErrorBox(
+                "Continue",
+                "Could not save the change to context approvals.",
+              );
+            }
+          },
+        },
         { type: "separator" },
         { label: "Exit", accelerator: "CmdOrCtrl+Q", role: "quit" },
       ],
@@ -1035,6 +1105,11 @@ function createWindow() {
       return;
     }
     let msg: Message = checked.message;
+    if (
+      msg.messageType === "desktop/requestContextGrowth" ||
+      msg.messageType === "desktop/cancelContextGrowth"
+    )
+      return;
     // PR-1.3: strip plaintext provider secrets in main, before anything
     // reaches the engine or a config file. Config gets a secretRef only.
     let intercepted;
@@ -1097,6 +1172,7 @@ function createWindow() {
     applyChatLayout();
   });
   ipcMain.on("chat:visible", (_event, visible: boolean) => {
+    if (!visible) active?.consent.cancel();
     chatVisible = visible;
     applyChatLayout();
   });

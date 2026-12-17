@@ -4,6 +4,7 @@ import { ConfigHandler } from "../config/ConfigHandler";
 import { FromCoreProtocol, ToCoreProtocol } from "../protocol";
 import { IMessenger, Message } from "../protocol/messenger";
 import { assembleChatContext } from "../memory/contextAssembly";
+import Ollama from "./llms/Ollama";
 
 import { TTS } from "../util/tts";
 
@@ -46,6 +47,17 @@ export async function* llmStreamChat(
   };
 
   try {
+    const window =
+      !legacySlashCommandData &&
+      !messageOptions?.contextPlanId &&
+      model instanceof Ollama
+        ? await model.resolveChatWindow(
+            msg.data.messages,
+            completionOptions,
+            abortController.signal,
+            ide,
+          )
+        : undefined;
     const messages = await assembleChatContext(
       msg.data.messages,
       ide,
@@ -53,6 +65,7 @@ export async function* llmStreamChat(
       completionOptions,
       msg.data.composerText,
       messageOptions?.precompiled ? "precompiled" : "stream",
+      window,
     );
     if (legacySlashCommandData) {
       const { command, contextItems, historyIndex, input, selectedCode } =
@@ -124,7 +137,9 @@ export async function* llmStreamChat(
         messages,
         abortController.signal,
         completionOptions,
-        messageOptions,
+        window && model instanceof Ollama
+          ? { precompiled: false, contextPlanId: model.saveChatWindow(window) }
+          : messageOptions,
       );
       let next = await gen.next();
       while (!next.done) {

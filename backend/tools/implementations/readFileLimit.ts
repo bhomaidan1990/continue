@@ -11,8 +11,11 @@ export async function throwIfFileExceedsHalfOfContext(
   model: ILLM | null,
 ) {
   if (model) {
-    const tokens = await countTokensAsync(content, model.title);
-    const tokenLimit = model.contextLength / 2;
+    const [tokens, context] = await Promise.all([
+      countTokensAsync(content, model.model),
+      model.currentContext?.(),
+    ]);
+    const tokenLimit = (context?.current ?? model.contextLength) / 2;
     if (tokens > tokenLimit) {
       throw new ContinueError(
         ContinueErrorReason.FileTooLarge,
