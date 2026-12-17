@@ -42,6 +42,8 @@ const MODEL_SUPPORTS_IMAGES: RegExp[] = [
   /\bgemma-?[34](?!n)/, // gemma3/gemma4 support vision, but gemma3n doesn't!
   /\b(pali|med)gemma/,
   /qwen(.*)vl/,
+  /[-_.]vl\b/, // lfm3-vl, *-vl vision-language models
+  /\bvl[-_.]/,
   /mistral-small/,
   /mistral-medium/,
 ];

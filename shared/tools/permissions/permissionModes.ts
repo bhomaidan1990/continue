@@ -19,7 +19,8 @@ import { BuiltInToolNames } from "../builtIn";
 
 export type PermissionMode = "manual" | "smart" | "autonomous";
 
-export type ToolRisk = "read" | "write" | "shell" | "network" | "unknown";
+export type ToolRisk =
+  "read" | "write" | "shell" | "network" | "sensitive" | "unknown";
 
 export interface PermissionRule {
   id: string;
@@ -55,6 +56,7 @@ export const TOOL_RISKS: readonly ToolRisk[] = [
   "write",
   "shell",
   "network",
+  "sensitive",
   "unknown",
 ];
 export const PERMISSION_AUDIT_OUTCOMES: readonly PermissionAuditOutcome[] = [
@@ -196,6 +198,15 @@ const NETWORK_TOOLS = new Set<string>([
   BuiltInToolNames.FetchUrlContent,
 ]);
 
+// Capturing the user's screen or loading a photo sends image contents to
+// the selected model (possibly a cloud provider). That is never a silent
+// "read": Smart mode must ask, matching these tools' allowedWithPermission
+// default, even though they are readonly.
+const SENSITIVE_TOOLS = new Set<string>([
+  BuiltInToolNames.TakeScreenshot,
+  BuiltInToolNames.ReadImage,
+]);
+
 export function classifyToolRisk(
   toolName: string,
   opts: { isMcp?: boolean; readonly?: boolean } = {},
@@ -209,6 +220,9 @@ export function classifyToolRisk(
   }
   if (NETWORK_TOOLS.has(toolName)) {
     return "network";
+  }
+  if (SENSITIVE_TOOLS.has(toolName)) {
+    return "sensitive";
   }
   if (WRITE_TOOLS.has(toolName)) {
     return "write";

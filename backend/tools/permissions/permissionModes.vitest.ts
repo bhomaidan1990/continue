@@ -48,6 +48,17 @@ describe("classifyToolRisk", () => {
       classifyToolRisk("github_get_issue", { isMcp: true, readonly: true }),
     ).toBe("unknown");
   });
+
+  it("classifies image capture/loading as sensitive, never read", () => {
+    // readonly:true must not turn a desktop screenshot or a photo load
+    // into a silent Smart auto-approval.
+    expect(classifyToolRisk("take_screenshot", { readonly: true })).toBe(
+      "sensitive",
+    );
+    expect(classifyToolRisk("read_image", { readonly: true })).toBe(
+      "sensitive",
+    );
+  });
 });
 
 describe("smart mode (acceptance)", () => {
@@ -56,6 +67,22 @@ describe("smart mode (acceptance)", () => {
       const d = decidePermission(base({ toolName }));
       expect(d.policy).toBe("allowedWithoutPermission");
       expect(d.autoApproved).toBe(true);
+    }
+  });
+
+  it("asks before screenshot/read_image even though they are readonly", () => {
+    for (const toolName of ["take_screenshot", "read_image"]) {
+      const d = decidePermission(
+        base({
+          toolName,
+          readonly: true,
+          basePolicy: "allowedWithPermission",
+          defaultToolPolicy: "allowedWithPermission",
+        }),
+      );
+      expect(d.policy).toBe("allowedWithPermission");
+      expect(d.autoApproved).toBe(false);
+      expect(d.risk).toBe("sensitive");
     }
   });
 
