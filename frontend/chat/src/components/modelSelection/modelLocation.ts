@@ -284,6 +284,7 @@ function endpointLabel(endpoint: ParsedEndpoint): string {
 export function classifyModelLocation(
   provider?: string | null,
   apiBase?: string | null,
+  modelTitle?: string,
 ): ModelLocation {
   const normalized = normalizeProvider(provider);
   const meta = providerMetaFor(normalized);
@@ -292,6 +293,17 @@ export function classifyModelLocation(
   const hasUnparseableApiBase = Boolean((apiBase ?? "").trim()) && !endpoint;
 
   if (endpoint && isLoopbackHost(endpoint.host)) {
+    if (normalized === "ollama" && modelTitle?.match(/ \(SSH: .+\)$/)) {
+      return {
+        kind: "remote",
+        badgeLabel: "SSH·Ollama",
+        providerLabel,
+        host: endpoint.host,
+        port: endpoint.port,
+        isTunnelCandidate: true,
+        tooltip: `Remote Ollama via SSH on ${endpointLabel(endpoint)}`,
+      };
+    }
     const isTunnelCandidate = Boolean(
       endpoint.port &&
       ((meta?.defaultPort !== undefined &&

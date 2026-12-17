@@ -93,6 +93,8 @@ const editorOptions: monaco.editor.IStandaloneEditorConstructionOptions = {
 };
 
 const app = byId<HTMLDivElement>("app");
+const chatSlot = byId("chat-slot");
+const chatResizer = byId("chat-resizer");
 const editorHost = byId<HTMLDivElement>("editor");
 const tabsEl = byId<HTMLDivElement>("tabs");
 const reviewBar = byId<HTMLDivElement>("review-bar");
@@ -128,14 +130,62 @@ function syncChatBounds() {
     button.setAttribute("aria-expanded", String(expanded));
     button.setAttribute("aria-pressed", String(expanded));
   }
-  const slot = settingsMain.dataset.tab ? settingsMain : byId("chat-slot");
+  const slot = settingsMain.dataset.tab ? settingsMain : chatSlot;
   const rect = slot.getBoundingClientRect();
+  if (slot === chatSlot && byId("editor-pane").checkVisibility()) {
+    const style = getComputedStyle(chatSlot);
+    const min = parseFloat(style.minWidth);
+    const max = Math.max(min, parseFloat(style.maxWidth));
+    chatResizer.ariaValueMin = String(Math.round(min));
+    chatResizer.ariaValueMax = String(Math.round(max));
+    chatResizer.ariaValueNow = String(Math.round(rect.width));
+    chatResizer.hidden = chatResizer.ariaValueMin === chatResizer.ariaValueMax;
+  }
+  if (!byId("palette").hidden) renderPalette();
   desktop.layout({
     x: Math.round(rect.x),
     y: Math.round(rect.y),
     width: Math.round(rect.width),
     height: Math.round(rect.height),
   });
+}
+
+function setChatWidth(width: number) {
+  const min = Number(chatResizer.ariaValueMin);
+  const max = Number(chatResizer.ariaValueMax);
+  chatSlot.style.setProperty(
+    "--chat-width",
+    `${Math.max(min, Math.min(max, width))}px`,
+  );
+}
+
+function stepChatWidth(direction: number) {
+  setChatWidth(chatSlot.offsetWidth + direction * 32);
+}
+
+function wireChatResizer() {
+  let offset = 0;
+  chatResizer.onpointerdown = (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    offset = chatSlot.getBoundingClientRect().left - event.clientX;
+    chatResizer.setPointerCapture(event.pointerId);
+  };
+  chatResizer.onpointermove = (event) => {
+    if (chatResizer.hasPointerCapture(event.pointerId)) {
+      setChatWidth(window.innerWidth - event.clientX - offset);
+    }
+  };
+  chatResizer.ondblclick = () => chatSlot.style.removeProperty("--chat-width");
+  chatResizer.onkeydown = (event) => {
+    if (event.key === "ArrowLeft") stepChatWidth(1);
+    else if (event.key === "ArrowRight") stepChatWidth(-1);
+    else if (event.key === "Home")
+      setChatWidth(Number(chatResizer.ariaValueMin));
+    else if (event.key === "End")
+      setChatWidth(Number(chatResizer.ariaValueMax));
+    else return;
+    event.preventDefault();
+  };
 }
 
 function setEditorVisible(visible: boolean) {
@@ -749,10 +799,14 @@ function wireSettingsPage() {
     desktop.sendToChat("desktop/updateSharedConfig", {
       autoCompactThresholdPercent: Number(threshold.value),
     });
-  byId("server-add").onclick = () => {
+  byId("server-add").onclick = byId("server-ssh").onclick = (event) => {
     const add = byId<HTMLDetailsElement>("provider-add");
     resetProviderForm();
     add.open = true;
+    if (event.currentTarget === byId("server-ssh")) {
+      add.querySelector<HTMLButtonElement>('[data-connection="ssh"]')!.click();
+      byId("ssh-host").focus();
+    }
     add.scrollIntoView({ block: "nearest" });
   };
   for (const button of settingsButtons) {
@@ -1123,11 +1177,13 @@ function startEditProvider(provider: ProviderInfo) {
   const ssh = provider.ssh;
   if (ssh) {
     byId<HTMLInputElement>("ssh-name").value = provider.title;
-    byId<HTMLSelectElement>("ssh-mode").value = ssh.mode;
+    byId<HTMLSelectElement>("ssh-mode").value =
+      ssh.mode === "managed" && ssh.startOllama ? "start" : ssh.mode;
     byId<HTMLInputElement>("ssh-local").value = String(ssh.localPort ?? "");
     if (ssh.mode === "managed") {
-      byId<HTMLInputElement>("ssh-host").value = ssh.host;
-      byId<HTMLInputElement>("ssh-user").value = ssh.user ?? "";
+      byId<HTMLInputElement>("ssh-host").value = ssh.user
+        ? `${ssh.user}@${ssh.host}`
+        : ssh.host;
       byId<HTMLInputElement>("ssh-port").value = String(ssh.sshPort ?? "");
       byId<HTMLInputElement>("ssh-remote").value = String(ssh.remotePort);
       byId<HTMLSelectElement>("ssh-port-mode").value = ssh.localPort
@@ -1246,7 +1302,7 @@ async function renderProviders() {
         subline.textContent =
           ssh.mode === "existing"
             ? `Existing tunnel · 127.0.0.1:${port}`
-            : `Managed · ${ssh.localPort ? "Manual" : "Automatic"}${port ? ` · 127.0.0.1:${port}` : ""} → ${ssh.host}:${ssh.remotePort}`;
+            : `${ssh.startOllama ? "Start Ollama" : "Tunnel only"} · ${port ? `127.0.0.1:${port}` : "Automatic"} → ${ssh.host}:${ssh.remotePort}`;
         key.textContent = sshStatus?.detail ?? "Disconnected";
         status.setAttribute("role", "status");
         dot.style.background =
@@ -1339,11 +1395,13 @@ async function renderProviders() {
       provider.apiBase?.toLowerCase() ===
         info.ollamaUrl.replace(/\/+$/, "").toLowerCase(),
   );
-  const addServer = byId<HTMLButtonElement>("server-add");
-  addServer.disabled = !info.managesConfig;
-  addServer.title = info.managesConfig
-    ? ""
-    : "Config is maintained by hand; edit config.yaml instead";
+  for (const id of ["server-add", "server-ssh"]) {
+    const addServer = byId<HTMLButtonElement>(id);
+    addServer.disabled = !info.managesConfig;
+    addServer.title = info.managesConfig
+      ? ""
+      : "Config is maintained by hand; edit config.yaml instead";
+  }
   return info;
 }
 
@@ -1508,11 +1566,20 @@ function wireSettings() {
   const buttons = form.querySelectorAll<HTMLButtonElement>("[data-connection]");
   const syncSsh = () => {
     const existing = mode.value === "existing";
+    const start = mode.value === "start";
     const auto = !existing && portMode.value === "auto";
     managed.disabled = managed.hidden = existing;
     byId("ssh-auth").hidden = existing;
     local.disabled = byId("ssh-local-label").hidden = auto;
     saveOnly.hidden = existing || fields.disabled;
+    byId<HTMLInputElement>("ssh-name").placeholder = existing
+      ? "Defaults to local port"
+      : "Defaults to SSH host";
+    if (!fields.disabled) {
+      byId("provider-submit").textContent = start
+        ? "Save & start Ollama"
+        : "Save & connect";
+    }
     const localRoute = auto
       ? "Automatic · free local port"
       : `127.0.0.1:${local.value || "port"}`;
@@ -1524,22 +1591,29 @@ function wireSettings() {
       ? "Port 11434 is reserved for local Ollama. Choose another port."
       : existing
         ? `${localRoute} · Start and stop this tunnel yourself.`
-        : `${localRoute} → ${host.value.trim() || "SSH host"}:${remote.value || "port"} · :11434 reserved for local Ollama`;
+        : `${localRoute} → ${host.value.trim() || "SSH host"}:${remote.value || "port"}` +
+          (start
+            ? " · Runs ollama serve on the remote machine for this SSH session."
+            : "");
   };
   fields.oninput = syncSsh;
   saveOnly.onclick = () => form.requestSubmit();
-  const readSsh = (): SshConnection =>
-    mode.value === "existing"
-      ? { mode: "existing", localPort: local.valueAsNumber }
-      : {
-          mode: "managed",
-          host: host.value.trim(),
-          user: byId<HTMLInputElement>("ssh-user").value.trim() || undefined,
-          sshPort: sshPort.value ? sshPort.valueAsNumber : undefined,
-          remotePort: remote.valueAsNumber,
-          localPort: local.disabled ? undefined : local.valueAsNumber,
-          autoConnect: byId<HTMLInputElement>("ssh-startup").checked,
-        };
+  const readSsh = (): SshConnection => {
+    if (mode.value === "existing")
+      return { mode: "existing", localPort: local.valueAsNumber };
+    const target = host.value.trim();
+    const at = target.indexOf("@");
+    return {
+      mode: "managed",
+      host: target.slice(at + 1),
+      user: at < 0 ? undefined : target.slice(0, at),
+      sshPort: sshPort.value ? sshPort.valueAsNumber : undefined,
+      remotePort: remote.valueAsNumber,
+      localPort: local.disabled ? undefined : local.valueAsNumber,
+      autoConnect: byId<HTMLInputElement>("ssh-startup").checked,
+      startOllama: mode.value === "start",
+    };
+  };
   const syncKind = () => {
     const ssh = kind.value === "ssh";
     const ollama = kind.value === "ollama" || ssh;
@@ -1554,9 +1628,8 @@ function wireSettings() {
       ssh;
     fields.disabled = fields.hidden = !ssh;
     syncSsh();
-    byId("provider-submit").textContent = ssh
-      ? "Save & connect"
-      : editingProvider
+    if (!ssh)
+      byId("provider-submit").textContent = editingProvider
         ? "Save changes"
         : "Connect";
     models.placeholder = modelPlaceholders[ollama ? "ollama" : kind.value];
@@ -1617,7 +1690,8 @@ function wireSettings() {
             ? "openai"
             : kind.value,
         title: ssh
-          ? byId<HTMLInputElement>("ssh-name").value.trim()
+          ? byId<HTMLInputElement>("ssh-name").value.trim() ||
+            (ssh.mode === "managed" ? ssh.host : `Tunnel ${ssh.localPort}`)
           : (editingProvider?.title ?? providerLabels[kind.value]),
         ssh,
         connect: event.submitter !== null,
@@ -1892,7 +1966,14 @@ async function commandsFor(): Promise<Command[]> {
 
 function renderPalette() {
   const query = byId<HTMLInputElement>("palette-input").value.toLowerCase();
-  const matches = paletteCommands.filter((c) =>
+  const commands = [...paletteCommands];
+  if (chatResizer.checkVisibility()) {
+    if (chatSlot.offsetWidth < Number(chatResizer.ariaValueMax))
+      commands.push({ label: "Widen Chat", run: () => stepChatWidth(1) });
+    if (chatSlot.offsetWidth > Number(chatResizer.ariaValueMin))
+      commands.push({ label: "Narrow Chat", run: () => stepChatWidth(-1) });
+  }
+  const matches = commands.filter((c) =>
     `${c.label} ${c.hint ?? ""}`.toLowerCase().includes(query),
   );
   paletteIndex = Math.min(paletteIndex, Math.max(0, matches.length - 1));
@@ -1964,6 +2045,10 @@ function runShortcut(command: string) {
     },
     palette: openPalette,
     settings: openSettings,
+    "ollama-ssh": () => {
+      void openSettings();
+      byId("server-ssh").click();
+    },
     "toggle-theme": () => desktop.toggleTheme(),
     "new-chat": () => inProject && chatCommand("newSession"),
     history: () =>
@@ -1996,6 +2081,7 @@ async function init() {
   wireSettings();
   wirePalette();
   wireShellPanel();
+  wireChatResizer();
   byId("home").onclick = () => void desktop.activate(null);
   byId("welcome-open").onclick = () => void desktop.openFolder();
   byId("welcome-settings").onclick = () => void openSettings();
@@ -2082,7 +2168,8 @@ async function init() {
   });
 
   const boundsObserver = new ResizeObserver(syncChatBounds);
-  boundsObserver.observe(byId("chat-slot"));
+  boundsObserver.observe(app);
+  boundsObserver.observe(chatSlot);
   boundsObserver.observe(settingsMain);
   const state = await desktop.projects();
   renderProjectTabs(state);

@@ -53,6 +53,7 @@ export function validateSsh(input: SshConnection): SshConnection {
     localPort:
       input.localPort === undefined ? undefined : port(input.localPort),
     autoConnect: input.autoConnect === true,
+    startOllama: input.startOllama === true,
   };
 }
 
@@ -127,13 +128,14 @@ export function watchOllamaSsh(
         : await availablePort(ssh.localPort, reserved);
     if (stopped) return;
     update({ state: "connecting", port: local, detail: "Connecting..." });
+    const deadline = Date.now() + 15000;
     if (ssh.mode === "managed") {
       const process = launch(
         "ssh",
         [
-          "-N",
-          "-T",
+          ...(ssh.startOllama ? ["-tt"] : ["-N", "-T"]),
           "-a",
+          "-x",
           "-S",
           "none",
           "-o",
@@ -153,23 +155,33 @@ export function watchOllamaSsh(
           ...(ssh.sshPort ? ["-p", String(ssh.sshPort)] : []),
           ...(ssh.user ? ["-l", ssh.user] : []),
           ssh.host,
+          ...(ssh.startOllama
+            ? [
+                `exec env OLLAMA_HOST=${loopback}:${ssh.remotePort} ollama serve`,
+              ]
+            : []),
         ],
-        { stdio: ["ignore", "ignore", "pipe"], windowsHide: true },
+        { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
       );
       child = process;
       let error = "";
-      process.stderr.on("data", (data) => {
+      const capture = (data: Buffer) => {
         error = (error + data).slice(-1024);
-      });
+      };
+      process.stderr.on("data", capture);
+      if (ssh.startOllama) process.stdout.on("data", capture);
       process.once("error", () => {
         error = "Cannot run OpenSSH. Check that ssh is installed.";
       });
-      process.once("close", () => {
+      process.once("close", (code) => {
         clearTimeout(timer);
         test = undefined;
         child = undefined;
         if (stopped) return;
-        if (status.state === "connected" || status.state === "offline") {
+        if (
+          (status.state === "connected" || status.state === "offline") &&
+          (!ssh.startOllama || code === 255)
+        ) {
           update({
             state: "connecting",
             detail: "SSH dropped. Reconnecting...",
@@ -178,11 +190,14 @@ export function watchOllamaSsh(
         } else {
           update({
             state: "failed",
-            detail: error.trim() || "SSH closed before connecting.",
+            detail:
+              error.trim() ||
+              (ssh.startOllama
+                ? "Remote Ollama stopped. Check that ollama is installed and the port is free."
+                : "SSH closed before connecting."),
           });
         }
       });
-      const deadline = Date.now() + 15000;
       while (child === process && !stopped && !(await listening(local))) {
         if (Date.now() >= deadline) {
           error = "SSH timed out. Check the host, SSH agent and known hosts.";
@@ -199,6 +214,20 @@ export function watchOllamaSsh(
       const names = await models(sshEndpoint(local));
       if (stopped || current !== child) return;
       clearTimeout(timer);
+      if (
+        !names &&
+        ssh.mode === "managed" &&
+        ssh.startOllama &&
+        Date.now() < deadline
+      ) {
+        update({
+          state: "connecting",
+          port: local,
+          detail: "Starting remote Ollama...",
+        });
+        timer = setTimeout(check, 1000);
+        return;
+      }
       if (
         names &&
         lastModels &&

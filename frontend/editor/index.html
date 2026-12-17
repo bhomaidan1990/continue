@@ -113,6 +113,9 @@
             </div>
             <div class="card">
               <h2>Ollama models</h2>
+              <button class="button secondary small" data-command="ollama-ssh">
+                Connect via SSH
+              </button>
               <div id="welcome-models"></div>
             </div>
           </div>
@@ -226,6 +229,14 @@
           <div class="models-title">
             <span>Chat models</span>
             <button
+              class="button secondary small"
+              data-command="ollama-ssh"
+              title="Connect to Ollama via SSH"
+              aria-label="Connect to Ollama via SSH"
+            >
+              SSH
+            </button>
+            <button
               id="models-add"
               class="icon-button small"
               title="Add model server"
@@ -270,6 +281,15 @@
           </button>
         </div>
       </main>
+      <div
+        id="chat-resizer"
+        role="separator"
+        tabindex="0"
+        aria-label="Chat width"
+        aria-controls="chat-slot"
+        aria-orientation="vertical"
+        title="Drag or use Left and Right to resize chat. Double-click to reset."
+      ></div>
       <aside id="chat-slot" aria-label="Agent workspace"></aside>
       <section id="shell-panel" data-testid="shell-panel" hidden>
         <div class="shell-head">
@@ -401,6 +421,13 @@
                 <div class="block-head">
                   <h2>Model servers</h2>
                   <div class="spacer"></div>
+                  <button
+                    type="button"
+                    id="server-ssh"
+                    class="button secondary"
+                  >
+                    Ollama via SSH
+                  </button>
                   <button type="button" id="server-add" class="button primary">
                     + Add server
                   </button>
@@ -454,39 +481,37 @@
                     </div>
                     <fieldset id="ssh-fields" hidden disabled>
                       <label
-                        >Connection name
+                        >Connection
+                        <select id="ssh-mode">
+                          <option value="managed">
+                            Connect to running Ollama
+                          </option>
+                          <option value="start">
+                            Start Ollama and connect
+                          </option>
+                          <option value="existing">
+                            Use an existing tunnel
+                          </option>
+                        </select>
+                      </label>
+                      <label
+                        >Connection name <span class="muted">optional</span>
                         <input
                           id="ssh-name"
                           type="text"
-                          placeholder="GPU workstation"
-                          required
+                          placeholder="Defaults to SSH host"
                         />
-                      </label>
-                      <label
-                        >Connection
-                        <select id="ssh-mode">
-                          <option value="managed">Managed SSH</option>
-                          <option value="existing">Existing tunnel</option>
-                        </select>
                       </label>
                       <fieldset id="ssh-managed">
                         <label
-                          >SSH host or alias
+                          >SSH target
+                          <span class="muted">user@host or alias</span>
                           <input
                             id="ssh-host"
                             type="text"
                             spellcheck="false"
-                            placeholder="gpu-server"
+                            placeholder="user@gpu-server"
                             required
-                          />
-                        </label>
-                        <label
-                          >Username <span class="muted">optional</span>
-                          <input
-                            id="ssh-user"
-                            type="text"
-                            spellcheck="false"
-                            placeholder="From SSH config"
                           />
                         </label>
                         <label
@@ -532,12 +557,13 @@
                       <output id="ssh-route" aria-live="polite"></output>
                       <div id="ssh-auth">
                         <label
-                          ><input type="checkbox" id="ssh-startup" checked />
-                          Connect on startup</label
+                          ><input type="checkbox" id="ssh-startup" /> Connect on
+                          startup</label
                         >
                         <span class="muted"
-                          >Uses your system SSH config and agent. Verify the
-                          host in a terminal first.</span
+                          >Uses your SSH config and keys. Verify the host in a
+                          terminal first. Leave Models empty to discover all
+                          models.</span
                         >
                       </div>
                     </fieldset>

@@ -14,8 +14,10 @@
   --warning: #f5b74f;
   --error: #f26d6d;
   --radius: 10px;
+  --rail-width: 80px;
   --explorer-width: clamp(200px, 17vw, 300px);
-  --chat-width: clamp(390px, 34vw, 580px);
+  --chat-width: min(34vw, 580px);
+  --resizer-width: 8px;
   --topbar-height: 40px;
   --shadow: 0 24px 60px -20px #000d, 0 0 0 1px #ffffff0a inset;
   --chrome: #0c0e12;
@@ -76,12 +78,13 @@ code {
 }
 
 #app {
+  --chat-space: calc(100vw - var(--rail-width) - var(--explorer-width));
   display: grid;
   height: 100vh;
   grid-template-rows: var(--topbar-height) minmax(0, 1fr);
-  grid-template-columns: 80px var(--explorer-width) minmax(0, 1fr) var(
-      --chat-width
-    );
+  grid-template-columns:
+    var(--rail-width) var(--explorer-width) minmax(0, 1fr)
+    auto;
   grid-template-areas:
     "top top top top"
     "rail explorer editor chat";
@@ -92,7 +95,10 @@ code {
 }
 
 #app.no-editor {
-  grid-template-columns: 80px var(--explorer-width) 0 minmax(0, 1fr);
+  grid-template-columns: var(--rail-width) var(--explorer-width) 0 minmax(
+      0,
+      1fr
+    );
 }
 
 #app.home {
@@ -104,6 +110,7 @@ code {
 
 #app.home #explorer,
 #app.home #workspace-nav,
+#app.home #chat-resizer,
 #app.home #chat-slot,
 #app.home #editor-pane,
 #app.home #shell-panel,
@@ -736,6 +743,8 @@ code {
 }
 
 .no-explorer #explorer,
+#chat-resizer[hidden],
+.no-editor #chat-resizer,
 .no-editor #editor-pane {
   display: none;
 }
@@ -850,7 +859,47 @@ code {
 
 #chat-slot {
   grid-area: chat;
-  min-width: 0;
+  width: var(--chat-width);
+  min-width: min(390px, var(--chat-space));
+  max-width: calc(var(--chat-space) - 300px - var(--resizer-width));
+}
+
+.no-editor #chat-slot {
+  width: auto;
+  max-width: none;
+}
+
+#chat-resizer {
+  grid-area: editor;
+  justify-self: end;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: var(--resizer-width);
+  cursor: col-resize;
+  touch-action: none;
+  background: var(--surface);
+  outline-offset: -2px;
+}
+
+#chat-resizer::before {
+  content: "";
+  width: 3px;
+  height: 36px;
+  border-radius: 2px;
+  background: var(--faint);
+}
+
+#chat-resizer:is(:hover, :active, :focus-visible) {
+  background: var(--accent-soft);
+}
+
+#chat-resizer:is(:hover, :active, :focus-visible)::before {
+  background: var(--accent);
+}
+
+#editor-pane:has(+ #chat-resizer:not([hidden])) {
+  margin-right: var(--resizer-width);
 }
 
 #editor-pane {
@@ -1510,7 +1559,7 @@ details:not(.model-group)[open] > summary {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.models-title .icon-button {
+.models-title [data-command="ollama-ssh"] {
   margin-left: auto;
 }
 .model-group summary {
@@ -1791,6 +1840,7 @@ details:not(.model-group)[open] > summary {
   margin: 0;
 }
 #settings-main .block-head {
+  flex-wrap: wrap;
   margin-bottom: 12px;
 }
 .server-list {

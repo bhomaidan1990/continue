@@ -46,6 +46,7 @@ export type SshConnection =
       remotePort: number;
       localPort?: number;
       autoConnect: boolean;
+      startOllama?: boolean;
     };
 
 export interface SshStatus {

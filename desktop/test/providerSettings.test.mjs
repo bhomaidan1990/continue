@@ -21,7 +21,7 @@ const ROTATED = "sk-rotated-secret-value-67890";
 
 function fakeSafeStorage(available = true) {
   return {
-    isEncryptionAvailable: () => available,
+    encryptionAvailable: available,
     encryptString: (s) =>
       Buffer.from(
         [...s].map((c) => String.fromCharCode(c.charCodeAt(0) ^ 0x5a)).join(""),
@@ -64,13 +64,24 @@ test("Ollama keeps the default server and only publishes connected SSH routes", 
     { host: "-oProxyCommand=x" },
     { user: "a b" },
     { remotePort: 0 },
+    { remotePort: "11435; exit" },
     { localPort: 65536 },
     { sshPort: 22.5 },
   ]) {
     assert.throws(() => save({ ...gpu, ...invalid }));
   }
-  const { provider } = save({ ...gpu, password: "discard", localPort: 11435 });
+  const { provider } = save({
+    ...gpu,
+    password: "discard",
+    localPort: 11435,
+    startOllama: true,
+  });
   assert.equal(provider.ssh.password, undefined);
+  assert.equal(provider.ssh.startOllama, true);
+  assert.equal(
+    save({ ...gpu, startOllama: "true" }).provider.ssh.startOllama,
+    false,
+  );
   assert.equal(provider.apiBase, undefined);
   assert.throws(
     () =>
@@ -128,6 +139,7 @@ test(
     const status = await ready.promise;
     assert.equal(status.state, "connected", status.detail);
     assert.notEqual(status.port, 11434);
+    assert.ok(args.includes("-N"));
     assert.deepEqual(args.slice(-7), [
       "-L",
       `127.0.0.1:${status.port}:127.0.0.1:11434`,
@@ -140,6 +152,49 @@ test(
     assert.ok(args.includes("StrictHostKeyChecking=yes"));
     tunnel.stop();
     assert.equal(child.kill.mock.callCount(), 1);
+  },
+);
+
+test(
+  "remote start serves on the forwarded loopback port and waits for Ollama",
+  { timeout: 5000 },
+  async (t) => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    const server = createServer((socket) => socket.end());
+    t.after(() => server.close());
+    const ready = Promise.withResolvers();
+    const models = t.mock.fn(async () => ["qwen"]);
+    models.mock.mockImplementationOnce(async () => null);
+    const tunnel = watchOllamaSsh(
+      { ...gpu, remotePort: 11435, startOllama: true },
+      new Set([11434]),
+      models,
+      (status) => {
+        if (status.state !== "connecting") ready.resolve(status);
+      },
+      (command, args) => {
+        assert.equal(command, "ssh");
+        assert.ok(!args.includes("-N"));
+        assert.ok(args.includes("-tt"));
+        assert.deepEqual(args.slice(-2), [
+          "gpu-box",
+          "exec env OLLAMA_HOST=127.0.0.1:11435 ollama serve",
+        ]);
+        const route = args[args.indexOf("-L") + 1];
+        assert.match(route, /^127\.0\.0\.1:\d+:127\.0\.0\.1:11435$/);
+        server.listen(Number(route.split(":")[1]), "127.0.0.1");
+        return child;
+      },
+    );
+    t.after(() => tunnel.stop());
+    const status = await ready.promise;
+    assert.equal(status.state, "connected", status.detail);
+    child.stdout.emit("data", "Ollama stopped");
+    child.emit("close", 1);
+    assert.equal(tunnel.status.state, "failed");
+    assert.match(tunnel.status.detail, /Ollama stopped/);
   },
 );
 
