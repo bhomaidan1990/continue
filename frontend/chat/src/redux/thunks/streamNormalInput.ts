@@ -263,6 +263,15 @@ export const streamNormalInput = createAsyncThunk<
       ...(composerText ? { composerText } : {}),
     });
 
+    const current = getState().session;
+    if (
+      current.id !== state.session.id ||
+      current.streamAborter !== state.session.streamAborter ||
+      state.session.streamAborter.signal.aborted
+    ) {
+      return;
+    }
+
     if (precompiledRes.status === "error") {
       if (precompiledRes.error.includes("Not enough context")) {
         dispatch(setInlineErrorMessage("out-of-context"));

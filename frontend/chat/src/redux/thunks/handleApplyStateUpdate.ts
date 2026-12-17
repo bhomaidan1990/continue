@@ -1,6 +1,7 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { ApplyState, ApplyToFilePayload } from "@continuedev/shared";
 import { EDIT_MODE_STREAM_ID } from "@continuedev/shared/edit/constants";
+import { isDesktopShell } from "../../util";
 import { logAgentModeEditOutcome } from "../../util/editOutcomeLogger";
 import {
   selectApplyStateByToolCallId,
@@ -25,6 +26,13 @@ export const handleApplyStateUpdate = createAsyncThunk<
 >(
   "apply/handleStateUpdate",
   async (applyState, { dispatch, getState, extra }) => {
+    if (
+      applyState.sessionId &&
+      applyState.sessionId !== getState().session.id
+    ) {
+      dispatch(updateApplyState(applyState));
+      return;
+    }
     // Durable edit transaction outcome (PR-2.1): a closed state is
     // only a success when the transaction actually applied. Rejected /
     // conflicted / failed / expired edits wrote nothing.
@@ -188,7 +196,12 @@ export const applyForEditTool = createAsyncThunk<
 
   let didError = false;
   try {
-    const response = await extra.ideMessenger.request("applyToFile", payload);
+    const response = await extra.ideMessenger.request(
+      "applyToFile",
+      isDesktopShell()
+        ? { ...payload, sessionId: getState().session.id }
+        : payload,
+    );
     if (response.status === "error") {
       didError = true;
     }

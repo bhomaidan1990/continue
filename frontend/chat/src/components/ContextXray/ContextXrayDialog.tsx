@@ -71,20 +71,27 @@ export default function ContextXrayDialog() {
   const rows = breakdown ? categoryRows(breakdown) : [];
 
   return (
-    <div className="w-[420px] max-w-[90vw] px-4 py-3 text-left">
+    <div className="box-border w-[420px] max-w-full px-4 py-3 text-left">
       <div className="mb-1 text-sm font-semibold">Context X-Ray</div>
       {!breakdown ? (
         <div className="text-xs text-description">
-          No request compiled yet. Send a message and the token breakdown of the
-          last request will appear here.
+          No request breakdown available for this session. Send a message to see
+          what was included.
         </div>
       ) : (
         <>
           <div className="mb-2 text-xs text-description">
-            {formatTokens(breakdown.totalTokens)} of{" "}
-            {formatTokens(breakdown.availableTokens)} usable tokens ({percent}%)
-            {breakdown.contextLength
-              ? ` · model context ${formatTokens(breakdown.contextLength)}`
+            Estimated input: {breakdown.totalTokens.toLocaleString()} of{" "}
+            {breakdown.availableTokens.toLocaleString()} usable tokens (
+            {percent}%).{" "}
+            {Math.max(
+              0,
+              breakdown.availableTokens - breakdown.totalTokens,
+            ).toLocaleString()}{" "}
+            tokens remaining.
+            {breakdown.contextLength &&
+            breakdown.contextLength > breakdown.availableTokens
+              ? ` ${formatTokens(breakdown.contextLength - breakdown.availableTokens)} reserved for output and safety.`
               : ""}
           </div>
           {/* Capacity meter: one segment per category */}
@@ -105,6 +112,9 @@ export default function ContextXrayDialog() {
             ))}
           </div>
           <div className="mt-3 flex flex-col gap-1">
+            <div className="text-xs font-semibold">
+              Included in the last request
+            </div>
             {rows.map((row) => (
               <div
                 key={row.category}
@@ -116,8 +126,8 @@ export default function ContextXrayDialog() {
                 />
                 <span className="flex-1">{row.label}</span>
                 <span className="text-description">
-                  {row.tokens.toLocaleString()} tok ·{" "}
-                  {row.percentOfTotal.toFixed(1)}%
+                  {row.tokens.toLocaleString()} tokens (
+                  {row.percentOfTotal.toFixed(1)}%)
                 </span>
               </div>
             ))}
@@ -134,11 +144,18 @@ export default function ContextXrayDialog() {
               </ul>
             </details>
           )}
-          {(isPruned || breakdown.prunedTokens > 0) && (
-            <div className="mt-2 text-xs text-error">
-              Oldest messages are being pruned (
-              {breakdown.prunedTokens.toLocaleString()} tokens dropped from the
-              last request). Compact to keep a summary instead.
+          <div className="mt-3 text-xs font-semibold">
+            Omissions and summaries
+          </div>
+          {isPruned || breakdown.prunedTokens > 0 ? (
+            <div className="mt-1 text-xs text-description">
+              {breakdown.prunedTokens.toLocaleString()} tokens dropped from
+              older messages to fit the input budget. Compact to keep a summary
+              instead.
+            </div>
+          ) : (
+            <div className="mt-1 text-xs text-description">
+              No messages pruned for space.
             </div>
           )}
           {breakdown.summarizedToolOutputs > 0 && (

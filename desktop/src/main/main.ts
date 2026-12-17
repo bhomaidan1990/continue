@@ -15,6 +15,7 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { ReviewState } from "@continuedev/shared/editor";
 import { parse as parseYaml } from "yaml";
 
 import {
@@ -96,6 +97,7 @@ interface Settings {
 
 interface Project {
   id: string;
+  reviewState?: ReviewState;
   /** Canonical (realpath) workspace path; dedupe key for engines. */
   path: string;
   view: WebContentsView;
@@ -567,6 +569,7 @@ function createEngineManager(
 function projectState() {
   return {
     activeId: active?.id ?? null,
+    reviewState: active?.reviewState,
     projects: projects.map((p) => ({
       id: p.id,
       path: p.path,
@@ -601,9 +604,26 @@ function hostHandlers(
     toggleDevTools: () => project.view.webContents.toggleDevTools(),
     reloadWindow: () => project.view.webContents.reload(),
     toggleFullScreen: () => window.setFullScreen(!window.isFullScreen()),
-    showFile: ({ filepath }: { filepath: string }) =>
-      window.webContents.send("open-file", filepath.replace(/^file:\/\//, "")),
+    showFile: ({ filepath, txId }: { filepath: string; txId?: string }) => {
+      if (project === active) {
+        window.webContents.send("open-file", { filepath, txId });
+      }
+    },
     focusEditor: () => undefined,
+    "desktop/reviewState": (state: ReviewState) => {
+      if (
+        typeof state?.sessionId !== "string" ||
+        !Array.isArray(state.txIds) ||
+        !state.txIds.every((id) => typeof id === "string")
+      )
+        return;
+      const initial = !project.reviewState;
+      project.reviewState = state;
+      if (project === active) {
+        window.webContents.send("projects", projectState());
+      }
+      if (initial) requestPendingEdits(project);
+    },
     "desktop/modelState": (data: unknown) => {
       // Only the active project's models may drive the sidebar/Settings;
       // a background project's state would mislabel the active one.
@@ -720,7 +740,11 @@ function createWindow() {
       () => void view.webContents.insertCSS(guiTheme),
     );
     // GUI (re)loaded: replay pending edit reviews it may have missed.
-    view.webContents.on("did-finish-load", () => requestPendingEdits(project));
+    view.webContents.on("did-start-navigation", (event) => {
+      if (!event.isMainFrame || event.isSameDocument) return;
+      project.reviewState = undefined;
+      if (project === active) publish();
+    });
     void view.webContents.loadFile(join(outDir, "gui", "index.html"));
     activate(project);
   };
@@ -1046,6 +1070,9 @@ function createWindow() {
       return;
     }
     msg = intercepted.message;
+    if (msg.messageType === "applyToFile" && !msg.data?.sessionId) {
+      msg.data = { ...msg.data, sessionId: project.reviewState?.sessionId };
+    }
     const handler = hostHandlers(window, project)[msg.messageType];
     if (!handler) {
       forwardToEngine(project, msg);
@@ -1394,30 +1421,23 @@ function createWindow() {
     (
       _event,
       accept: boolean,
-      settle: {
-        streamId?: string;
-        txId?: string;
-        workspaceId?: string;
-        engineGeneration?: number;
-        idempotencyKey?: string;
-      },
+      settle: { sessionId: string; txId: string; workspaceId: string },
     ) => {
       // Route by the transaction's workspace (PR-2.1), not whichever
       // project happens to be active; the engine re-verifies
       // workspace + generation before writing anything.
-      const project = settle?.workspaceId
-        ? projects.find((p) => p.id === settle.workspaceId)
-        : active;
-      if (!project) {
-        console.error(
-          `diff:settle for unknown workspace ${settle?.workspaceId}; dropped`,
-        );
+      if (
+        !active ||
+        active.id !== settle?.workspaceId ||
+        active.reviewState?.sessionId !== settle.sessionId ||
+        !active.reviewState?.txIds.includes(settle.txId)
+      ) {
         return;
       }
-      sendEngine(project, {
-        messageType: accept ? "acceptDiff" : "rejectDiff",
+      sendGui(active, {
+        messageType: "desktop/settleReview",
         messageId: randomUUID(),
-        data: { ...settle, workspaceId: project.id },
+        data: { ...settle, accept },
       });
     },
   );

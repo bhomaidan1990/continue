@@ -1637,6 +1637,7 @@ export type EditTxOutcome =
 
 export interface ApplyState {
   streamId: string;
+  sessionId?: string;
   status?: ApplyStateStatus;
   numDiffs?: number;
   filepath?: string;
@@ -1699,10 +1700,12 @@ export interface AcceptOrRejectDiffPayload {
 
 export interface ShowFilePayload {
   filepath: string;
+  txId?: string;
 }
 
 export interface ApplyToFilePayload {
   streamId: string;
+  sessionId?: string;
   filepath?: string;
   text: string;
   toolCallId?: string;

@@ -73,6 +73,7 @@ export function registerApplyHandlers(
     extra: Partial<ApplyState> = {},
   ): ApplyState => ({
     streamId: tx.streamId,
+    sessionId: tx.sessionId,
     status,
     numDiffs: status === "done" ? 1 : 0,
     filepath: tx.filepath,
@@ -143,6 +144,7 @@ export function registerApplyHandlers(
     const txId = randomUUID();
     sendState({
       streamId: payload.streamId,
+      sessionId: payload.sessionId,
       status: "streaming",
       filepath: uri,
       toolCallId: payload.toolCallId,
@@ -157,6 +159,7 @@ export function registerApplyHandlers(
     // no write — the apply request errors back to the GUI.
     const tx = await service.propose({
       txId,
+      sessionId: payload.sessionId,
       streamId: payload.streamId,
       toolCallId: payload.toolCallId,
       filepath: uri,

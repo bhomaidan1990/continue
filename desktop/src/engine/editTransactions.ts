@@ -88,6 +88,7 @@ export const EDIT_TX_MAX_CONTENT_BYTES = 5 * 1024 * 1024;
 
 export interface EditTransaction {
   txId: string;
+  sessionId?: string;
   workspaceId: string;
   workspacePath: string;
   engineGeneration: number;
@@ -211,6 +212,7 @@ CREATE INDEX IF NOT EXISTS edit_tx_workspace_stream
 function rowToTx(row: any): EditTransaction {
   return {
     txId: row.tx_id,
+    sessionId: row.session_id ?? undefined,
     workspaceId: row.workspace_id,
     workspacePath: row.workspace_path,
     engineGeneration: row.engine_generation,
@@ -233,6 +235,7 @@ function rowToTx(row: any): EditTransaction {
 
 export interface ProposeInput {
   txId?: string;
+  sessionId?: string;
   workspaceId: string;
   workspacePath: string;
   engineGeneration: number;
@@ -266,10 +269,19 @@ export class EditTransactionStore {
           "PRAGMA synchronous=FULL;",
       );
       await this.db.exec(SCHEMA);
-      const row = await this.db.get("PRAGMA user_version");
-      const version = row?.user_version ?? 0;
-      if (version < 1) {
-        await this.db.exec("PRAGMA user_version=1");
+      if ((await this.db.get("PRAGMA user_version")).user_version >= 2) return;
+      await this.db.exec("BEGIN IMMEDIATE");
+      try {
+        const row = await this.db.get("PRAGMA user_version");
+        if (row.user_version < 2) {
+          await this.db.exec(
+            "ALTER TABLE edit_transactions ADD COLUMN session_id TEXT; PRAGMA user_version=2;",
+          );
+        }
+        await this.db.exec("COMMIT");
+      } catch (error) {
+        await this.db.exec("ROLLBACK");
+        throw error;
       }
     })();
     return this.initPromise;
@@ -296,6 +308,7 @@ export class EditTransactionStore {
     const now = this.now();
     const tx: EditTransaction = {
       txId: input.txId ?? randomUUID(),
+      sessionId: input.sessionId,
       workspaceId: input.workspaceId,
       workspacePath: input.workspacePath,
       engineGeneration: input.engineGeneration,
@@ -319,8 +332,8 @@ export class EditTransactionStore {
          tx_id, workspace_id, workspace_path, engine_generation,
          stream_id, tool_call_id, filepath, kind, original_content,
          proposed_content, original_hash, proposed_hash, status,
-         created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?)`,
+         created_at, updated_at, session_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?, ?)`,
       [
         tx.txId,
         tx.workspaceId,
@@ -336,6 +349,7 @@ export class EditTransactionStore {
         tx.proposedHash,
         tx.createdAt,
         tx.updatedAt,
+        tx.sessionId ?? null,
       ],
     );
     return tx;
@@ -580,6 +594,7 @@ export class EditTransactionService {
 
   async propose(input: {
     txId?: string;
+    sessionId?: string;
     streamId: string;
     toolCallId?: string;
     filepath: string;

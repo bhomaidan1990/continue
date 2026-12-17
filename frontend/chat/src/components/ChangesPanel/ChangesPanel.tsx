@@ -16,15 +16,45 @@ import {
   diffStats,
   getReviewableApplyStates,
   groupConversationFileChanges,
+  groupPendingFileChanges,
   PendingFileChanges,
   trimDiffContext,
 } from "./changes";
+
+function fileStatus(file: PendingFileChanges) {
+  if (!file.applyStates.length) return "created";
+  if (file.applyStates.some((state) => state.status === "done"))
+    return "pending";
+  if (file.applyStates.some((state) => state.status !== "closed"))
+    return "applying";
+  return Array.from(
+    new Set(
+      file.applyStates.map((state) =>
+        state.txOutcome === "applied"
+          ? "accepted"
+          : (state.txOutcome ?? "closed"),
+      ),
+    ),
+  ).join(", ");
+}
 
 function fileDiff(file: PendingFileChanges) {
   const lines = file.applyStates.flatMap(
     (state) => diffApplyState(state) ?? [],
   );
   return lines.length > 0 ? lines : null;
+}
+
+function canOpen(file: PendingFileChanges) {
+  return (
+    !file.applyStates.length ||
+    file.applyStates.some(
+      (state) =>
+        state.kind !== "create" ||
+        state.status === "done" ||
+        state.txOutcome === "applied",
+    )
+  );
 }
 
 function Stats({ file }: { file: PendingFileChanges }) {
@@ -87,7 +117,9 @@ export function EditedFilesCard({ onReview }: { onReview: () => void }) {
           onClick={onReview}
           className="cursor-pointer border-0 bg-transparent text-xs text-link hover:underline"
         >
-          Review changes
+          {applyStates.some((state) => state.status === "done")
+            ? "Review changes"
+            : "View changes"}
         </button>
       </div>
       {files.map((file) => {
@@ -104,25 +136,7 @@ export function EditedFilesCard({ onReview }: { onReview: () => void }) {
               {getUriPathBasename(file.filepath)}
             </span>
             <Stats file={file} />
-            {reviewable.length === 0 &&
-              file.applyStates.length > 0 &&
-              file.applyStates.every((state) => state.status === "closed") && (
-                <span className="text-xs text-description">
-                  {file.applyStates.some(
-                    (state) => state.txOutcome === "applied",
-                  ) &&
-                  file.applyStates.some(
-                    (state) => state.txOutcome && state.txOutcome !== "applied",
-                  )
-                    ? "accepted · rejected"
-                    : file.applyStates.some(
-                          (state) =>
-                            state.txOutcome && state.txOutcome !== "applied",
-                        )
-                      ? "rejected"
-                      : "accepted"}
-                </span>
-              )}
+            <span className="text-xs text-description">{fileStatus(file)}</span>
             {reviewable.length > 0 && (
               <AcceptRejectDiffButtons
                 applyStates={reviewable}
@@ -154,13 +168,20 @@ export function ChangesPanel({
   const [expanded, setExpanded] = useState(true);
   const [activeFile, setActiveFile] = useState<string | undefined>();
 
-  const files = useMemo(
-    () => groupConversationFileChanges(applyStates, historyToolCalls),
-    [applyStates, historyToolCalls],
-  );
   const reviewableStates = useMemo(
     () => getReviewableApplyStates(applyStates),
     [applyStates],
+  );
+  const files = useMemo(
+    () =>
+      variant === "aside" && reviewableStates.length
+        ? groupPendingFileChanges(reviewableStates)
+        : groupConversationFileChanges(
+            applyStates,
+            historyToolCalls,
+            variant === "aside",
+          ),
+    [applyStates, historyToolCalls, reviewableStates, variant],
   );
 
   if (files.length === 0 && variant === "inline") {
@@ -169,7 +190,14 @@ export function ChangesPanel({
 
   const totalDiffs = files.reduce((total, file) => total + file.diffCount, 0);
 
-  const openFile = async (filepath: string) => {
+  const openFile = async ({ filepath, applyStates }: PendingFileChanges) => {
+    if (variant === "aside") {
+      ideMessenger.post("showFile", {
+        filepath,
+        txId: getReviewableApplyStates(applyStates)[0]?.txId,
+      });
+      return;
+    }
     try {
       await ideMessenger.ide.openFile(filepath);
     } catch (error) {
@@ -190,7 +218,7 @@ export function ChangesPanel({
         <button
           type="button"
           className="flex min-w-0 flex-1 items-center gap-1.5 border-none bg-transparent p-0 text-left text-xs text-foreground hover:brightness-125"
-          onClick={() => void openFile(file.filepath)}
+          onClick={() => void openFile(file)}
           title={file.filepath}
         >
           <FileIcon filename={file.filepath} height="16px" width="16px" />
@@ -229,7 +257,9 @@ export function ChangesPanel({
       { added: 0, removed: 0 },
     );
     const active =
-      files.find((file) => file.filepath === activeFile) ?? files[0];
+      files.find((file) => file.filepath === activeFile) ??
+      files.find((file) => file.filepath === reviewableStates[0]?.filepath) ??
+      files[0];
     const activeLines = active ? fileDiff(active) : null;
     return (
       <aside
@@ -238,7 +268,9 @@ export function ChangesPanel({
         className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"
       >
         <div className="flex flex-wrap items-center gap-2 border-0 border-b border-solid border-vsc-input-border px-3.5 py-2.5">
-          <span className="text-sm font-semibold">Changes</span>
+          <span className="text-sm font-semibold">
+            {reviewableStates.length ? "Pending review" : "Changes"}
+          </span>
           <span className="rounded-full bg-vsc-input-background px-2 py-0.5 text-xs text-description">
             {files.length} {files.length === 1 ? "file" : "files"}
           </span>
@@ -285,7 +317,9 @@ export function ChangesPanel({
                   aria-selected={file.filepath === active?.filepath}
                   title={file.filepath}
                   onClick={() => setActiveFile(file.filepath)}
-                  onDoubleClick={() => void openFile(file.filepath)}
+                  onDoubleClick={
+                    canOpen(file) ? () => void openFile(file) : undefined
+                  }
                   className={`flex items-center gap-1.5 whitespace-nowrap border-0 border-b-2 border-solid bg-transparent px-0.5 pb-2 font-mono text-xs ${
                     file.filepath === active?.filepath
                       ? "border-[#7c8cff] text-foreground"
@@ -297,16 +331,42 @@ export function ChangesPanel({
                 </button>
               ))}
             </div>
-            {active && (
-              <div className="truncate px-3.5 py-2 font-mono text-xs text-description">
-                {active.filepath
-                  .replace(/^file:\/\//, "")
-                  .split("/")
-                  .slice(-2)
-                  .join("/")}
+            {reviewableStates.length > 0 && (
+              <div className="px-3.5 pt-2 text-xs text-description">
+                Accept or reject pending edits before sending another message.
               </div>
             )}
-            <div className="min-h-0 flex-1 overflow-auto pb-4 font-mono text-xs leading-5">
+            {active && (
+              <div className="flex flex-wrap items-center gap-2 px-3.5 py-2 text-xs">
+                <span
+                  className="min-w-0 flex-1 truncate font-mono"
+                  title={active.filepath}
+                >
+                  {active.filepath.replace(/^file:\/\//, "")}
+                </span>
+                <span className="text-description">{fileStatus(active)}</span>
+                {canOpen(active) && (
+                  <button
+                    type="button"
+                    className="min-h-6 cursor-pointer border-none bg-transparent p-0 text-link underline"
+                    onClick={() => void openFile(active)}
+                  >
+                    Open in editor
+                  </button>
+                )}
+                {reviewableStates.length > 0 && (
+                  <AcceptRejectDiffButtons
+                    applyStates={active.applyStates}
+                    variant="icon"
+                    testIdPrefix={`changes-panel-file-${active.filepath}`}
+                  />
+                )}
+              </div>
+            )}
+            <div
+              key={active?.filepath}
+              className="min-h-0 flex-1 overflow-auto pb-4 font-mono text-xs leading-5"
+            >
               {activeLines ? (
                 trimDiffContext(activeLines).map((line, index) => (
                   <div
@@ -345,7 +405,7 @@ export function ChangesPanel({
               ) : (
                 <div className="flex items-center gap-1 px-3.5 py-1.5 text-xs text-description">
                   <FolderOpenIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                  Double-click a file tab to review its diff in the editor.
+                  No inline diff available.
                 </div>
               )}
             </div>

@@ -5,6 +5,8 @@ export interface Entry {
 
 export interface ApplyState {
   streamId: string;
+  sessionId?: string;
+  restored?: boolean;
   status: string;
   filepath?: string;
   fileContent?: string;
@@ -23,8 +25,14 @@ export interface ProjectInfo {
   name: string;
 }
 
+export interface ReviewState {
+  sessionId: string;
+  txIds: string[];
+}
+
 export interface ProjectState {
   activeId: string | null;
+  reviewState?: ReviewState;
   projects: ProjectInfo[];
 }
 
@@ -118,10 +126,9 @@ export interface Desktop {
   settleDiff(
     accept: boolean,
     settle: {
-      streamId?: string;
-      txId?: string;
-      workspaceId?: string;
-      engineGeneration?: number;
+      sessionId: string;
+      txId: string;
+      workspaceId: string;
     },
   ): void;
   projects(): Promise<ProjectState>;
@@ -157,7 +164,9 @@ export interface Desktop {
   ): void;
   onProjects(handler: (state: ProjectState) => void): void;
   onCommand(handler: (command: string) => void): void;
-  onOpenFile(handler: (path: string) => void): void;
+  onOpenFile(
+    handler: (file: { filepath: string; txId?: string }) => void,
+  ): void;
   onApplyState(handler: (state: ApplyState) => void): void;
   onModelState(handler: (state: ModelState) => void): void;
   readConfig(): Promise<{ path: string; text: string }>;

@@ -7,6 +7,7 @@ import type {
   PlaintextSecretInfo,
   ProjectState,
   ProviderInfo,
+  ReviewState,
   ShellOutcome,
   SshConnection,
 } from "@continuedev/shared/editor";
@@ -15,13 +16,17 @@ import * as monaco from "monaco-editor";
 import "./workbench.css";
 import { fileIcon, folderIcon } from "./icons";
 import { sidebarModelLocation } from "./modelLocation";
+import {
+  reconcileReview,
+  removeReview,
+  reviewKey,
+  saveTab,
+  selectReview,
+  sessionReviews,
+  type Tab,
+  visibleReview,
+} from "./review";
 import { parseArgvInput, parseRecipeParams } from "./shellPanelInput";
-
-interface Tab {
-  path: string;
-  model: monaco.editor.ITextModel;
-  savedVersion: number;
-}
 
 const desktop = (window as unknown as { desktop: Desktop }).desktop;
 const byId = <T extends HTMLElement>(id: string) =>
@@ -109,6 +114,7 @@ const projectTabs = new Map<string, { tabs: Tab[]; activeTab?: Tab }>();
  * in the UI while both transactions sit proposed in the DB.
  */
 let reviewQueue: ApplyState[] = [];
+let reviewScope: ReviewState | undefined;
 let review: ApplyState | undefined;
 let editor: monaco.editor.IStandaloneCodeEditor | undefined;
 let diffEditor: monaco.editor.IStandaloneDiffEditor | undefined;
@@ -179,6 +185,10 @@ function renderTabs() {
       name.textContent = tab.path.split("/").pop()!;
       const icon = element("span", "icon");
       icon.innerHTML = fileIcon(name.textContent);
+      if (tab.savedVersion === null) {
+        name.textContent = `Conflict: ${name.textContent}`;
+        el.title = `${tab.path} changed on disk. Saving will ask before overwriting.`;
+      }
       const close = document.createElement("button");
       close.className = "close";
       close.setAttribute("aria-label", `Close ${name.textContent}`);
@@ -225,11 +235,26 @@ function closeTab(tab: Tab) {
   renderTabs();
 }
 
-async function openFile(path: string) {
-  const relative = toRelative(path);
+async function openFile(path: string, txId?: string) {
+  const pending = txId
+    ? selectReview(sessionReviews(reviewQueue, reviewScope), txId)
+    : undefined;
+  if (pending) {
+    setEditorVisible(true);
+    renderReview(pending);
+    if (pending.kind === "create") return;
+  } else {
+    if (review) renderReview();
+    if (txId) {
+      alert("This edit is no longer pending.");
+      return;
+    }
+  }
+  const relative = toRelative(pending?.filepath ?? path);
   let tab = tabs.find((t) => t.path === relative);
   if (!tab) {
-    const content = await desktop.read(relative);
+    const content =
+      pending?.originalFileContent ?? (await desktop.read(relative));
     const model = monaco.editor.createModel(
       content,
       languageFor(relative),
@@ -244,17 +269,13 @@ async function openFile(path: string) {
   }
   setEditorVisible(true);
   activate(tab);
-  if (review) {
-    renderReview();
-  }
 }
 
 async function saveActive() {
-  if (!activeTab) {
+  if (!activeTab || diffEditor) {
     return;
   }
-  await desktop.write(activeTab.path, activeTab.model.getValue());
-  activeTab.savedVersion = activeTab.model.getAlternativeVersionId();
+  await saveTab(activeTab, desktop, confirm);
   renderTabs();
 }
 
@@ -272,10 +293,8 @@ function renderStats(changes: monaco.editor.ILineChange[]) {
     `<span class="added">+${added}</span><span class="removed">-${removed}</span>`;
 }
 
-const reviewKey = (state: ApplyState) => state.txId ?? state.streamId;
-
-function renderReview() {
-  review = reviewQueue[0];
+function renderReview(selected?: ApplyState) {
+  review = selected;
   if (!review) {
     const models = diffEditor?.getModel();
     diffEditor?.dispose();
@@ -320,10 +339,14 @@ function renderReview() {
     modified: monaco.editor.createModel(state.fileContent ?? "", language),
   });
   byId("review-file").title = path;
+  const pending = sessionReviews(reviewQueue, reviewScope);
+  const pendingFiles = new Set(pending.map((item) => item.filepath)).size;
   byId("review-file").textContent =
     path +
     (state.kind === "create" ? " (new file)" : "") +
-    (reviewQueue.length > 1 ? ` · ${reviewQueue.length} pending` : "");
+    (pending.length > 1
+      ? ` (${pending.length} edits in ${pendingFiles} pending ${pendingFiles === 1 ? "file" : "files"})`
+      : "");
   byId("review-stats").replaceChildren();
   diffEditor.onDidUpdateDiff(() =>
     renderStats(diffEditor?.getLineChanges() ?? []),
@@ -333,42 +356,36 @@ function renderReview() {
   renderTabs();
 }
 
+function syncReviews(scope?: ReviewState) {
+  const next = visibleReview(reviewQueue, reviewScope, scope, review);
+  reviewScope = scope;
+  if (review || (next && !editor?.hasTextFocus())) renderReview(next);
+}
+
 function showReview(state: ApplyState) {
   // Replay (restore/activate) re-emits pending states; dedupe by tx.
   const key = reviewKey(state);
   const existing = reviewQueue.findIndex((s) => reviewKey(s) === key);
   if (existing >= 0) {
     reviewQueue[existing] = state;
-    if (existing === 0) {
-      renderReview();
+    if (review && reviewKey(review) === key) {
+      renderReview(state);
     }
     return;
   }
   reviewQueue.push(state);
-  if (reviewQueue.length === 1) {
-    renderReview();
-  } else if (review) {
-    // Refresh the pending count on the visible review.
-    renderReview();
-  }
 }
 
-async function closeReview(state: ApplyState) {
-  const key = reviewKey(state);
-  const index = reviewQueue.findIndex((s) => reviewKey(s) === key);
-  if (index < 0) {
+function closeReview(state: ApplyState) {
+  const remaining = removeReview(reviewQueue, state, review);
+  if (!remaining) {
     return;
   }
-  const wasVisible = index === 0;
-  reviewQueue.splice(index, 1);
   const path = toRelative(state.filepath ?? "");
   const open = tabs.find((tab) => tab.path === path);
-  if (open && state.txOutcome !== "rejected") {
-    open.model.setValue(await desktop.read(path).catch(() => ""));
-    open.savedVersion = open.model.getAlternativeVersionId();
-  }
-  if (wasVisible) {
-    renderReview();
+  if (open) reconcileReview(open, state);
+  if (review) {
+    renderReview(remaining.visible);
   } else {
     renderTabs();
   }
@@ -1028,6 +1045,7 @@ function renderProjectTabs(state: ProjectState) {
 
 async function switchProject(state: ProjectState) {
   if (state.activeId === activeProjectId) {
+    syncReviews(state.reviewState);
     return;
   }
   if (!settings.hidden) setOverlay(undefined, true);
@@ -1049,6 +1067,7 @@ async function switchProject(state: ProjectState) {
   // Reviews belong to the previous project; main replays the new
   // active project's pending transactions on activate (PR-2.1).
   reviewQueue = [];
+  reviewScope = state.reviewState;
   const restored = activeProjectId
     ? projectTabs.get(activeProjectId)
     : undefined;
@@ -1640,7 +1659,7 @@ function toggleExplorer() {
 function toggleEditor() {
   setEditorVisible(app.classList.contains("no-editor"));
   if (review && !app.classList.contains("no-editor")) {
-    renderReview();
+    renderReview(review);
   }
 }
 
@@ -1998,20 +2017,23 @@ async function init() {
   });
 
   const settleReview = (accept: boolean) => {
-    if (!review) {
+    if (
+      !review?.txId ||
+      !reviewScope?.txIds.includes(review.txId) ||
+      !activeProjectId
+    ) {
       return;
     }
     desktop.settleDiff(accept, {
-      streamId: review.streamId,
+      sessionId: reviewScope.sessionId,
       txId: review.txId,
-      workspaceId: review.workspaceId ?? activeProjectId ?? undefined,
-      engineGeneration: review.engineGeneration,
+      workspaceId: activeProjectId,
     });
   };
   byId("accept").onclick = () => settleReview(true);
   byId("reject").onclick = () => settleReview(false);
 
-  desktop.onOpenFile((path) => void openFile(path));
+  desktop.onOpenFile(({ filepath, txId }) => void openFile(filepath, txId));
   desktop.onModelState((state) => {
     modelState = state;
     void renderChatModels(state.roles.chat);
@@ -2050,7 +2072,7 @@ async function init() {
     if (state.status === "done") {
       showReview(state);
     } else if (state.status === "closed") {
-      void closeReview(state);
+      closeReview(state);
     }
   });
   desktop.onCommand(runShortcut);
