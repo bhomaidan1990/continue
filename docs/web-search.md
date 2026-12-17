@@ -43,6 +43,12 @@ CONTINUE_WEB_SEARCH_TIMEOUT_MS=10000     # optional, applies to Exa too
 Unknown provider/engine/command values fail closed with an error;
 there is no silent fallback to another provider.
 
+Set `CONTINUE_DDGS_FALLBACK=exa` only if you want to send the query
+to Exa when every selected DDGS engine reports no results. This applies
+to both `@web` and `search_web`. The extra request is audited separately
+and the response includes a warning. Partial results, timeouts, and
+installation errors do not trigger fallback. Leave it unset for DDGS only.
+
 ## Engines and scope
 
 Text search only. Allowed DDGS text engines: `auto`, `bing`, `brave`,
@@ -55,7 +61,9 @@ for a disabled engine; that is upstream behavior, surfaced in its
 stderr, not something this adapter hides or controls.
 
 **Book search is excluded by construction.** The adapter only ever
-runs `ddgs text … -o json` (no shell, argument array). It never runs
+runs `ddgs text ... -o <temporary-directory>/results.json` (no shell,
+argument array). Each engine gets a private temporary directory that is
+removed after its call. It never runs
 the `books`, `images`, `news`, `videos`, or `extract` subcommands.
 For the same reason there is deliberately **no `ddgs mcp` preset**:
 the upstream MCP server also exposes `search_books` (Anna's Archive)

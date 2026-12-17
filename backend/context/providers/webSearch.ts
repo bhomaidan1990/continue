@@ -1,4 +1,8 @@
 import { execFile } from "child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { getDurableAuditLog } from "../../audit/durableAuditLog";
 import { ContextItem, FetchFunction } from "../..";
@@ -447,12 +451,15 @@ async function fetchDdgsResults(
   query: string,
   config: ResolvedWebSearchConfig,
   options: WebSearchOptions,
+  fetchFn: FetchFunction,
 ): Promise<ContextItem[]> {
   const runner = options.runner ?? defaultRunner;
   const env = ddgsChildEnv(options.env ?? process.env);
   const perEngine = await Promise.all(
     config.engines.map(async (engine) => {
       // Text subcommand only — never books/images/news/videos/extract/mcp.
+      const dir = await mkdtemp(join(tmpdir(), "continue-ddgs-"));
+      const output = join(dir, "results.json");
       const args = [
         "text",
         "-q",
@@ -464,7 +471,7 @@ async function fetchDdgsResults(
         "-s",
         config.safesearch,
         "-o",
-        "json",
+        output,
         "-nc",
         ...(config.region ? ["-r", config.region] : []),
       ];
@@ -473,18 +480,47 @@ async function fetchDdgsResults(
           timeoutMs: config.timeoutMs,
           env,
         });
-        return { engine, items: parseDdgsTextOutput(stdout), error: undefined };
+        let json = stdout;
+        if (existsSync(output)) {
+          if ((await stat(output)).size > MAX_DDGS_STDOUT_BYTES) {
+            throw new Error("DDGS result file exceeds the output limit");
+          }
+          json = await readFile(output, "utf8");
+        }
+        const text = json.trim();
+        if (
+          /^\[\s*\]$/.test(text) ||
+          /^(?:DDGSException:\s*)?No results found\.?$/i.test(text) ||
+          /^DDGSException: DDGSException\(['"]No results found\.?['"]\)$/i.test(
+            text,
+          )
+        ) {
+          return {
+            items: [],
+            empty: true,
+            error: `DDGS engine ${engine}: No results found.`,
+          };
+        }
+        const items = parseDdgsTextOutput(text);
+        if (!items.length) {
+          throw new Error("No valid web URLs in DDGS results");
+        }
+        return { items, error: undefined };
       } catch (e: any) {
+        // ddgs errors embed the engine URL incl. the query; strip it.
+        const detail = String(e?.message ?? e)
+          .replace(/https?:\/\/\S+/g, "[engine-url]")
+          .replaceAll(query, "[query]")
+          .slice(0, 300);
         const message =
           e?.code === "ENOENT"
             ? `DDGS CLI not found ("${config.command}"). DDGS is not bundled: install it yourself (pip install -U ddgs) or set CONTINUE_DDGS_COMMAND to its path.`
             : e?.killed || e?.signal === "SIGTERM"
               ? `DDGS engine ${engine} timed out after ${config.timeoutMs}ms.`
-              : // ddgs errors embed the engine URL incl. the query; strip it.
-                `DDGS engine ${engine} failed: ${String(e?.message ?? e)
-                  .replace(/https?:\/\/\S+/g, "[engine-url]")
-                  .slice(0, 300)}`;
-        return { engine, items: [] as ContextItem[], error: message };
+              : `DDGS engine ${engine} failed: ${detail}`;
+        return { items: [] as ContextItem[], error: message };
+      } finally {
+        await rm(dir, { recursive: true, force: true });
       }
     }),
   );
@@ -492,21 +528,25 @@ async function fetchDdgsResults(
   const failures = perEngine.filter((r) => r.error);
   if (failures.length === perEngine.length) {
     const detail = failures.map((f) => f.error).join(" ");
-    // ddgs reports engine-side blocking (IP/CAPTCHA/rate limit on the
-    // scraped engines) as a plain "No results found", indistinguishable
-    // from a genuinely empty result set. Say so instead of implying
-    // the query simply had no matches.
-    const allEmpty = failures.every((f) =>
-      /no results found/i.test(f.error ?? ""),
-    );
+    if (!failures.every((f) => f.empty)) {
+      throw new Error(detail);
+    }
+    if ((options.env ?? process.env).CONTINUE_DDGS_FALLBACK === "exa") {
+      const exa = { ...config, provider: "exa" as const };
+      auditWebSearch(exa, query, options);
+      const items = await fetchExaResults(query, exa, fetchFn);
+      return [
+        ...items,
+        {
+          name: "Web search warning",
+          description: "",
+          content: `${detail} Used the configured Exa fallback.`,
+        },
+      ];
+    }
     throw new Error(
-      allEmpty
-        ? `${detail} Every selected DDGS engine returned no results; ` +
-            `this usually means the engines are blocking this machine's ` +
-            `IP (CAPTCHA/rate limit), not that the query has no matches. ` +
-            `Retry later, try other engines (CONTINUE_DDGS_ENGINES), or ` +
-            `use the default Exa provider.`
-        : detail,
+      `${detail} No matches or engine blocking (CAPTCHA/rate limit). ` +
+        `Try other engines (CONTINUE_DDGS_ENGINES) or use the default Exa provider.`,
     );
   }
   // Round-robin merge so one engine cannot crowd out the others.
@@ -543,6 +583,6 @@ export async function fetchWebSearchResults(
   const config = resolveWebSearchConfig(n, options);
   auditWebSearch(config, trimmed, options);
   return config.provider === "ddgs"
-    ? fetchDdgsResults(trimmed, config, options)
+    ? fetchDdgsResults(trimmed, config, options, fetchFn)
     : fetchExaResults(trimmed, config, fetchFn);
 }

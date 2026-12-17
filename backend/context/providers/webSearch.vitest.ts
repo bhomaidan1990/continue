@@ -1,3 +1,5 @@
+import { existsSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 
 import {
@@ -88,7 +90,7 @@ describe("DDGS adapter (text only, no books)", () => {
     const runner = vi.fn(async (command: string, args: string[]) => {
       calls.push({ command, args });
       const engine = args[args.indexOf("-b") + 1];
-      return ddgsJson([
+      const json = ddgsJson([
         {
           title: `${engine} hit`,
           href: "https://example.com/shared",
@@ -100,6 +102,8 @@ describe("DDGS adapter (text only, no books)", () => {
           body: "x".repeat(5_000),
         },
       ]);
+      writeFileSync(args[args.indexOf("-o") + 1], json.stdout);
+      return { stdout: "", stderr: "" };
     });
     const results = await fetchWebSearchResults(
       "secret query text",
@@ -120,7 +124,10 @@ describe("DDGS adapter (text only, no books)", () => {
       expect(call.args[0]).toBe("text");
       expect(call.args).not.toContain("books");
       expect(call.args).not.toContain("mcp");
-      expect(call.args).toContain("json");
+      const output = call.args[call.args.indexOf("-o") + 1];
+      expect(output).toMatch(/results\.json$/);
+      expect(output).not.toContain("secret query");
+      expect(existsSync(dirname(output))).toBe(false);
     }
     // Deduped shared URL, capped at 2, snippet capped.
     expect(results).toHaveLength(2);
@@ -143,7 +150,7 @@ describe("DDGS adapter (text only, no books)", () => {
     });
     const results = await fetchWebSearchResults("q", 5, noFetch, {
       searchProvider: "ddgs",
-      env: {},
+      env: { CONTINUE_DDGS_FALLBACK: "exa" },
       runner: runner as any,
       auditSink: () => {},
     });
@@ -152,20 +159,43 @@ describe("DDGS adapter (text only, no books)", () => {
     expect(results.at(-1)?.content).toContain("brave");
   });
 
-  test("all engines 'No results found' surfaces likely IP/CAPTCHA blocking", async () => {
-    const runner = vi.fn(async () => ({
-      stdout: "DDGSException: No results found",
-      stderr: "",
-    }));
+  test("a malformed result and an empty engine never trigger fallback", async () => {
+    const fetchFn = vi.fn();
     await expect(
-      fetchWebSearchResults("q", 5, noFetch, {
+      fetchWebSearchResults("private query", 5, fetchFn, {
         searchProvider: "ddgs",
-        env: {},
-        runner: runner as any,
+        env: { CONTINUE_DDGS_FALLBACK: "exa" },
+        runner: async (_, args) => ({
+          stdout: args.includes("brave")
+            ? "[]"
+            : '[{"title":"No results found"}]',
+          stderr: "",
+        }),
         auditSink: () => {},
       }),
-    ).rejects.toThrow(/blocking this machine's IP.*default Exa provider/s);
+    ).rejects.toThrow("No valid web URLs");
+    expect(fetchFn).not.toHaveBeenCalled();
   });
+
+  test.each([
+    "[]",
+    "DDGSException: No results found",
+    "DDGSException: DDGSException('No results found.')",
+  ])(
+    "empty DDGS response %s explains alternatives without sending to Exa",
+    async (stdout) => {
+      const fetchFn = vi.fn();
+      await expect(
+        fetchWebSearchResults("q", 5, fetchFn, {
+          searchProvider: "ddgs",
+          env: {},
+          runner: async () => ({ stdout, stderr: "" }),
+          auditSink: () => {},
+        }),
+      ).rejects.toThrow(/CAPTCHA.*default Exa provider/s);
+      expect(fetchFn).not.toHaveBeenCalled();
+    },
+  );
 
   test("missing ddgs CLI gives install hint, not bundled-Python promise", async () => {
     const runner = vi.fn(async () => {
@@ -220,6 +250,43 @@ describe("Exa stays available (default), hardened", () => {
       return { ok: status < 400, status, text: async () => body };
     }) as any;
   }
+
+  test("explicit fallback audits Exa before dispatch and identifies its results", async () => {
+    const audits: WebSearchAuditEntry[] = [];
+    const fetchFn = exaFetch(
+      200,
+      JSON.stringify({
+        result: {
+          content: [{ text: "Title: Example\nURL: https://example.com" }],
+        },
+      }),
+    );
+    const options = {
+      env: {
+        CONTINUE_WEB_SEARCH_PROVIDER: "ddgs",
+        CONTINUE_DDGS_FALLBACK: "exa",
+      },
+      auditSink: (entry: WebSearchAuditEntry) => audits.push(entry),
+      runner: async () => ({ stdout: "[]", stderr: "" }),
+    };
+    const items = await fetchWebSearchResults("q", 5, fetchFn, options);
+    expect(audits.map((entry) => entry.argSummary.split(" ")[0])).toEqual([
+      "provider=ddgs",
+      "provider=exa",
+    ]);
+    expect(items[0].description).toBe("https://example.com");
+    expect(items.at(-1)?.content).toContain("Exa fallback");
+    await expect(
+      fetchWebSearchResults("q", 5, fetchFn, {
+        ...options,
+        auditSink: (entry) => {
+          if (entry.argSummary.includes("provider=exa"))
+            throw new Error("audit unavailable");
+        },
+      }),
+    ).rejects.toThrow("audit unavailable");
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
 
   test("success: deduped and capped", async () => {
     const payload = JSON.stringify({
