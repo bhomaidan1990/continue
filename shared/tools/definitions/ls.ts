@@ -13,7 +13,7 @@ export const lsTool: Tool = {
   function: {
     name: BuiltInToolNames.LSTool,
     description:
-      'List files and folders in a given directory. For the current workspace ("here"), use dirPath ".". Never use "/" unless the user explicitly asks about the filesystem root.',
+      'List files and folders in a given directory. For the current workspace/folder ("here"), use dirPath "." — never "/" unless the user explicitly asks about the filesystem root.',
     parameters: {
       type: "object",
       properties: {
