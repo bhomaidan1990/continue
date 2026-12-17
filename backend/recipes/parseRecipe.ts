@@ -415,7 +415,7 @@ export function serializeRecipe(recipe: Recipe): string {
   if (recipe.description) out.description = recipe.description;
   if (recipe.model) out.model = recipe.model;
   if (recipe.mode) out.mode = recipe.mode;
-  if (recipe.mcpServers?.length) out.mcpServers = recipe.mcpServers;
+  if (recipe.mcpServers) out.mcpServers = recipe.mcpServers;
   if (recipe.contextProviders?.length) {
     out.contextProviders = recipe.contextProviders.map((p) =>
       p.query ? { name: p.name, query: p.query } : p.name,

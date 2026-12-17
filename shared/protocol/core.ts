@@ -251,16 +251,13 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   ];
   // Recipes (explicit list/save only; listing never executes a recipe)
   "recipes/list": [undefined, RecipeListResult];
-  "recipes/save": [
-    { recipe: Recipe; scope: RecipeSource; overwrite?: boolean },
-    { path: string },
-  ];
+  "recipes/delete": [{ revision: string }, void];
+  "recipes/save": [{ recipe: Recipe; scope: RecipeSource }, { path: string }];
   "recipes/saveSession": [
     {
       session: SessionLike;
       name?: string;
       scope?: RecipeSource;
-      overwrite?: boolean;
     },
     { path: string; recipe: Recipe },
   ];

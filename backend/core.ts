@@ -29,7 +29,7 @@ import { createNewPromptFileV2 } from "./promptFiles/createNewPromptFile";
 import { Scheduler } from "./scheduler/scheduler";
 import { createConfigExecutor, createMockExecutor } from "./scheduler/runner";
 import { SchedulerStore } from "./scheduler/store";
-import { listRecipes, saveRecipe } from "./recipes/loadRecipes";
+import { deleteRecipe, listRecipes, saveRecipe } from "./recipes/loadRecipes";
 import { sessionToRecipe } from "./recipes/sessionToRecipe";
 import { callTool } from "./tools/callTool";
 import {
@@ -648,15 +648,13 @@ export class Core {
     // Recipes: list/save are inert; launching happens in the GUI through
     // the normal chat/agent path after an explicit user action.
     on("recipes/list", async () => {
-      return listRecipes(this.ide);
+      return listRecipes(this.ide, true);
+    });
+    on("recipes/delete", (msg) => {
+      deleteRecipe(msg.data.revision);
     });
     on("recipes/save", async (msg) => {
-      const path = await saveRecipe(
-        this.ide,
-        msg.data.recipe,
-        msg.data.scope,
-        msg.data.overwrite ?? false,
-      );
+      const path = await saveRecipe(this.ide, msg.data.recipe, msg.data.scope);
       return { path };
     });
     on("recipes/saveSession", async (msg) => {
@@ -665,7 +663,6 @@ export class Core {
         this.ide,
         recipe,
         msg.data.scope ?? "global",
-        msg.data.overwrite ?? false,
       );
       return { path, recipe };
     });
