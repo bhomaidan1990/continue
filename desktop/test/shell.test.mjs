@@ -284,9 +284,9 @@ before(async () => {
     env: {
       ...process.env,
       CONTINUE_GLOBAL_DIR: globalDir,
+      ...(!useOllama || screenshotTest ? { HOME: root } : {}),
       ...(screenshotTest
         ? {
-            HOME: root,
             WAYLAND_DISPLAY: "",
             XDG_SESSION_TYPE: "x11",
             DBUS_SESSION_BUS_ADDRESS: `unix:path=${root}/bus`,
@@ -1103,3 +1103,139 @@ test("switching workspaces isolates and restores editor tabs", { skip }, async (
     ),
   );
 });
+
+test(
+  "New chat isolates pending reviews and History restores the draft and edits",
+  { skip: skip || useOllama, timeout: 60000 },
+  async () => {
+    const composer = `document.querySelector('[data-testid="continue-input-box-main-editor-input"] .ProseMirror')`;
+    const check = async (expression, page = cdp) => {
+      if (!(await waitFor(() => page.evaluate(expression), 10000))) {
+        assert.fail(
+          `${expression}\n${await page.evaluate("document.body.innerText")}`,
+        );
+      }
+    };
+    const click = async (selector) => {
+      const element = `document.querySelector(${JSON.stringify(selector)})`;
+      await check(`${element}?.checkVisibility() && !${element}.disabled`);
+      await cdp.evaluate(`${element}.click()`);
+    };
+    const first = "review-first.py";
+    const second = "review-second.py";
+    const read = (name) => readFileSync(join(workspace, name), "utf8");
+    const draft = "Keep this unsent review draft";
+    const sessions = join(root, "global", "sessions");
+    mkdirSync(sessions, { recursive: true });
+    writeFileSync(
+      join(sessions, "review-session.json"),
+      JSON.stringify({
+        sessionId: "review-session",
+        title: "Review session",
+        workspaceDirectory: workspace,
+        history: [
+          {
+            message: {
+              id: "request",
+              role: "user",
+              content: "Review both files",
+            },
+            contextItems: [],
+          },
+          {
+            message: { id: "reply", role: "assistant", content: FAKE_REPLY },
+            contextItems: [],
+          },
+        ],
+      }),
+    );
+    await check(`${composer}?.checkVisibility() && (
+      document.body.textContent.includes("Last Session") || !!document.querySelector('[data-testid="user-bubble"]')
+    )`);
+    await workbench.evaluate(
+      `desktop.sendToChat("focusContinueSessionId", { sessionId: "review-session" })`,
+    );
+    await check(`document.body.innerText.includes("Review both files")`);
+    await cdp.call("Page.bringToFront");
+    await cdp.evaluate(`${composer}.focus()`);
+    await cdp.call("Input.insertText", { text: draft });
+    await check(`${composer}.textContent === ${JSON.stringify(draft)}`);
+    for (const [index, filepath] of [first, second].entries()) {
+      writeFileSync(join(workspace, filepath), "answer = 0\n");
+      const data = {
+        streamId: filepath,
+        filepath,
+        text: `answer = ${index + 1}\n`,
+        isSearchAndReplace: true,
+      };
+      await cdp.evaluate(
+        `vscode.postMessage(${JSON.stringify({
+          messageType: "applyToFile",
+          messageId: filepath,
+          data,
+        })})`,
+      );
+      await check(
+        `!!document.querySelector('[aria-label="Review ${index + 1}"]')`,
+      );
+    }
+    await click('[aria-label="Review 2"]');
+    const openFirst = async () => {
+      await click(`[role="tab"][title$="/${first}"]`);
+      await cdp.evaluate(
+        `[...document.querySelectorAll("aside button")].find(b => b.textContent.trim() === "Open in editor").click()`,
+      );
+      await check(
+        `document.getElementById("accept").checkVisibility() && document.getElementById("review-file").title === "${first}"`,
+        workbench,
+      );
+    };
+    await openFirst();
+    const projects = async () => {
+      const { result } = await workbench.call("Runtime.evaluate", {
+        expression: "desktop.projects()",
+        awaitPromise: true,
+        returnByValue: true,
+      });
+      return result.value;
+    };
+    const { activeId: workspaceId, reviewState } = await projects();
+    const { sessionId, txIds } = reviewState;
+    assert.equal(sessionId, "review-session");
+    assert.equal(txIds.length, 2);
+    await click('[data-testid="chat-header-new"]');
+    await check(
+      `${composer}?.textContent === "" && !document.querySelector('[data-testid="user-bubble"], [aria-label^="Review "]')`,
+    );
+    await check(`document.getElementById("review-bar").hidden`, workbench);
+    for (const txId of txIds) {
+      const stale = { workspaceId, sessionId, txId };
+      await workbench.evaluate(
+        `desktop.settleDiff(true, ${JSON.stringify(stale)})`,
+      );
+    }
+    const current = await projects();
+    assert.equal(current.activeId, workspaceId);
+    assert.notEqual(current.reviewState.sessionId, sessionId);
+    assert.deepEqual(current.reviewState.txIds, []);
+    assert.equal(read(first), "answer = 0\n");
+    assert.equal(read(second), "answer = 0\n");
+    await click('[data-testid="chat-header-history"]');
+    const row = `[...document.querySelectorAll('[data-testid^="history-row-"]')].find(row => row.innerText.includes("Review session"))`;
+    await check(`!!${row}`);
+    await cdp.evaluate(`${row}.click()`);
+    await check(
+      `document.body.innerText.includes("Review both files") && ${composer}?.textContent === ${JSON.stringify(draft)}`,
+    );
+    await click('[aria-label="Review 2"]');
+    assert.deepEqual((await projects()).reviewState, reviewState);
+    await click(`[role="tab"][title$="/${second}"]`);
+    await click(`aside [data-testid$="/${second}-reject-button"]`);
+    await check(`!!document.querySelector('[aria-label="Review 1"]')`);
+    await openFirst();
+    await workbench.evaluate(`document.getElementById("accept").click()`);
+    await check(`!document.querySelector('[aria-label="Review 1"]')`);
+    assert.equal(read(first), "answer = 1\n");
+    assert.equal(read(second), "answer = 0\n");
+  },
+);

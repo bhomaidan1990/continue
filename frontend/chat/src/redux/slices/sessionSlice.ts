@@ -266,7 +266,10 @@ export const INITIAL_SESSION_STATE: SessionState = {
 
 export const sessionSlice = createSlice({
   name: "session",
-  initialState: INITIAL_SESSION_STATE,
+  initialState: () => ({
+    ...INITIAL_SESSION_STATE,
+    streamAborter: new AbortController(),
+  }),
   reducers: {
     addPromptCompletionPair: (
       state,
