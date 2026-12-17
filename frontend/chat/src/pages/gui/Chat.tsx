@@ -22,7 +22,7 @@ import {
   useState,
 } from "react";
 import { ErrorBoundary } from "react-error-boundary";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import styled from "styled-components";
 import { Button, lightGray, vscBackground } from "../../components";
 import { useFindWidget } from "../../components/find/FindWidget";
@@ -82,6 +82,7 @@ import { setDialogMessage, setShowDialog } from "../../redux/slices/uiSlice";
 import { RootState } from "../../redux/store";
 import { cancelStream } from "../../redux/thunks/cancelStream";
 import { getLocalStorage, setLocalStorage } from "../../util/localStorage";
+import { ROUTES } from "../../util/navigation";
 import { EmptyChatBody } from "./EmptyChatBody";
 import { ExploreDialogWatcher } from "./ExploreDialogWatcher";
 import { useAutoScroll } from "./useAutoScroll";
@@ -234,6 +235,7 @@ export function Chat() {
   );
   const isStreaming = useAppSelector((state) => state.session.isStreaming);
   const desktop = isDesktopShell();
+  const inSettings = useLocation().pathname === ROUTES.CONFIG;
   const [stepsOpen] = useState<(boolean | undefined)[]>([]);
   const mainTextInputRef = useRef<HTMLInputElement>(null);
   const stepsDivRef = useRef<HTMLDivElement>(null);
@@ -290,6 +292,7 @@ export function Chat() {
   ]);
 
   useEffect(() => {
+    if (inSettings) return;
     // Cmd + Backspace to delete current step
     const listener = (e: KeyboardEvent) => {
       if (
@@ -305,7 +308,7 @@ export function Chat() {
     return () => {
       window.removeEventListener("keydown", listener);
     };
-  }, [isStreaming, jetbrains, isInEdit]);
+  }, [dispatch, inSettings, jetbrains]);
 
   const [pendingSend, setPendingSend] = useState<{
     editorState: JSONContent;

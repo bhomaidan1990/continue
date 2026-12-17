@@ -1073,7 +1073,13 @@ function createWindow() {
     chatVisible = visible;
     applyChatLayout();
   });
-  ipcMain.on("gui:send", (_event, messageType: string, data: unknown) => {
+  ipcMain.on("gui:send", (event, messageType: string, data: unknown) => {
+    if (messageType === "desktop/focusSettings") {
+      if (event.sender !== window.webContents) return;
+      if (data === "navigation") window.webContents.focus();
+      if (data === "content" && chatVisible) active?.view.webContents.focus();
+      return;
+    }
     if (active) {
       sendGui(active, { messageType, messageId: randomUUID(), data });
     }

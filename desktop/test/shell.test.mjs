@@ -810,41 +810,268 @@ test("settings page shows servers, task models, compact and YAML", { skip }, asy
 test(
   "Settings opens the Providers dashboard and returns to chat",
   { skip },
-  async () => {
+  async (t) => {
+    const composer = `document.querySelector('[data-testid="continue-input-box-main-editor-input"] .ProseMirror')`;
+    assert.ok(
+      await waitFor(
+        async () =>
+          (await cdp.evaluate(`${composer}?.checkVisibility()`)) &&
+          (await workbench.evaluate(`document.getElementById("model-rows").innerText.includes("chat") &&
+            !!document.querySelector('.node[data-path="calc.py"]')`)),
+        15000,
+      ),
+    );
     await workbench.evaluate(
-      `document.querySelector('[data-command="settings"]').click()`,
-    );
-    const providers = '#settings-nav button[data-config-tab="providers"]';
-    assert.ok(
-      await waitFor(
-        () =>
-          workbench.evaluate(`document.querySelector('${providers}')?.checkVisibility() &&
-        !document.querySelector('${providers}').disabled`),
-        5000,
-      ),
-      "Providers unavailable in Settings",
-    );
-    await workbench.evaluate(`document.querySelector('${providers}').click()`);
-    assert.ok(
-      await workbench.evaluate(`document.getElementById("settings").hidden`),
+      `document.querySelector('.node[data-path="calc.py"]').click()`,
     );
     assert.ok(
       await waitFor(
         () =>
-          cdp.evaluate(`document.querySelector('select[aria-label="Workspace feature"]')?.value === "providers" &&
-        document.querySelector('[data-testid^="provider-card-"]')?.checkVisibility() &&
-        document.body.innerText.includes("Recorded requests")`),
-        10000,
-      ),
-      diagnostics(await cdp.evaluate("document.body.innerText")),
-    );
-    await cdp.evaluate(`document.querySelector(".task-header button").click()`);
-    assert.ok(
-      await waitFor(
-        () => cdp.evaluate(`!!document.querySelector(".ProseMirror")`),
+          workbench.evaluate(
+            `document.querySelector(".tab.active")?.textContent.includes("calc.py")`,
+          ),
         5000,
       ),
     );
+    await cdp.evaluate(
+      `window.originalComposer = ${composer}; window.originalComposer.focus()`,
+    );
+    await cdp.call("Input.insertText", { text: "Unsent settings draft" });
+    const draft = await cdp.evaluate(`${composer}.textContent`);
+    assert.match(draft, /Unsent settings draft/);
+    const state = `["#workspace-name", ".tab.active"].map(selector => document.querySelector(selector)?.textContent)`;
+    const editor = await workbench.evaluate(state);
+    const bounds = `(() => {
+      const rect = document.getElementById("settings-main").getBoundingClientRect();
+      return [rect.x, rect.y, rect.width, rect.height].map(Math.round);
+    })()`;
+    const press = async (page, key, modifiers = 0) => {
+      for (const type of ["rawKeyDown", "keyUp"]) {
+        await page.call("Input.dispatchKeyEvent", {
+          type,
+          key,
+          code: key,
+          modifiers,
+          windowsVirtualKeyCode: key === "Tab" ? 9 : undefined,
+        });
+      }
+    };
+    const focused = async (page, selector) =>
+      waitFor(
+        () =>
+          page.evaluate(
+            `document.hasFocus() && document.activeElement.matches('${selector}')`,
+          ),
+        5000,
+      );
+    const originalWidth = await cdp.evaluate("innerWidth");
+    await workbench.evaluate(`document.querySelector('[data-command="settings"]').click();
+      document.querySelector('#settings-nav [data-config-tab="providers"]').click()`);
+    assert.ok(
+      await waitFor(
+        () =>
+          cdp.evaluate(
+            `innerWidth > ${originalWidth} && document.querySelector('main[data-config-tab="providers"]')?.checkVisibility()`,
+          ),
+        5000,
+      ),
+    );
+    assert.deepEqual(
+      await cdp.evaluate(
+        `[window.originalComposer === ${composer}, ${composer}?.textContent]`,
+      ),
+      [true, draft],
+    );
+    await workbench.evaluate(
+      `void desktop.openRecent(${JSON.stringify(join(root, "second"))})`,
+    );
+    assert.ok(
+      await waitFor(
+        () =>
+          workbench.evaluate(`document.getElementById("workspace-name").textContent === "second" &&
+          document.getElementById("settings").hidden && !document.getElementById("settings-main").dataset.tab`),
+        15000,
+      ),
+      "Settings remained open in the second workspace",
+    );
+    const { targetInfo } = await cdp.call("Target.getTargetInfo");
+    let second;
+    try {
+      assert.ok(
+        await waitFor(async () => {
+          if (!second) {
+            const pages = await (
+              await fetch(`http://localhost:${port}/json`)
+            ).json();
+            const page = pages.find(
+              (p) =>
+                p.type === "page" &&
+                p.url.includes("gui/index.html") &&
+                p.id !== targetInfo.targetId,
+            );
+            if (!page) return false;
+            second = await openCdp(page.webSocketDebuggerUrl);
+          }
+          return second.evaluate(
+            `innerWidth === ${originalWidth} && ${composer}?.checkVisibility()`,
+          );
+        }, 15000),
+        `Expected second workspace with chat width ${originalWidth}; got ${await second?.evaluate(`[innerWidth, ${composer}?.checkVisibility()]`)}`,
+      );
+    } finally {
+      second?.close();
+      await workbench.evaluate(
+        `void desktop.projects().then(({ activeId }) => desktop.closeProject(activeId))`,
+      );
+    }
+    assert.ok(
+      await waitFor(
+        async () =>
+          (await workbench.evaluate(
+            `document.getElementById("workspace-name").textContent === "workspace"`,
+          )) &&
+          (await cdp.evaluate(`innerWidth === ${originalWidth} &&
+            ${composer}?.checkVisibility() && ${composer}.textContent === ${JSON.stringify(draft)}`)),
+        15000,
+      ),
+      "Returning to the first workspace did not restore its draft and bounds",
+    );
+    assert.deepEqual(await workbench.evaluate(state), editor);
+    for (const narrow of [false, true]) {
+      if (narrow) {
+        await workbench.call("Emulation.setDeviceMetricsOverride", {
+          width: 900,
+          height: 600,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+      }
+      try {
+        const chatWidth = await workbench.evaluate(
+          `document.getElementById("chat-slot").offsetWidth`,
+        );
+        await workbench.call("Page.bringToFront");
+        await workbench.evaluate(`(() => {
+          const opener = document.querySelector('[data-command="settings"]');
+          opener.focus();
+          opener.click();
+        })()`);
+        const frame = await workbench.evaluate(bounds);
+        const [, , width, height] = frame;
+        assert.ok(width > chatWidth && height > 0, `Settings: ${frame}`);
+        assert.ok(
+          await focused(workbench, '#settings-nav [data-section="models"]'),
+        );
+        const tabs = await workbench.evaluate(
+          `Array.from(document.querySelectorAll("#settings-nav button"), b => ({...b.dataset}))`,
+        );
+        for (const id of ["providers", "models", "tools", "mcp", "configs"]) {
+          assert.ok(
+            tabs.some((tab) => tab.configTab === id),
+            id,
+          );
+        }
+        assert.ok(tabs.some((tab) => tab.section === "advanced"));
+        await press(workbench, "ArrowDown");
+        const providers = tabs.find((tab) => tab.configTab === "providers");
+        for (const tab of [
+          providers,
+          ...tabs.filter((item) => item !== providers),
+        ]) {
+          const { section, configTab } = tab;
+          const selector = section
+            ? `[data-section="${section}"]`
+            : `[data-config-tab="${configTab}"]`;
+          if (tab !== providers) {
+            await workbench.evaluate(
+              `document.querySelector('#settings-nav ${selector}').click()`,
+            );
+          }
+          assert.ok(
+            await workbench.evaluate(`(() => {
+              const current = document.querySelector('#settings-nav ${selector}[aria-current="true"]');
+              const main = document.getElementById("settings-main");
+              return current?.checkVisibility() && !current.disabled &&
+                main.scrollWidth <= main.clientWidth &&
+                document.getElementById("settings").scrollWidth <= innerWidth;
+            })()`),
+            selector,
+          );
+          assert.deepEqual(await workbench.evaluate(bounds), frame, selector);
+          if (section) {
+            assert.ok(
+              await workbench.evaluate(
+                `document.querySelector('#settings-form ${selector}').checkVisibility()`,
+              ),
+              selector,
+            );
+            continue;
+          }
+          assert.ok(
+            await waitFor(
+              () =>
+                cdp.evaluate(`(() => {
+                  const main = document.querySelector('main${selector}');
+                  return main?.checkVisibility() && main.scrollWidth <= main.clientWidth &&
+                    main.offsetWidth === innerWidth &&
+                    innerWidth === ${width} && innerHeight === ${height};
+                })()`),
+              10000,
+            ),
+            `${selector}: ${await cdp.evaluate("[innerWidth, innerHeight]")} vs ${frame}`,
+          );
+          if (tab === providers) {
+            assert.ok(
+              await waitFor(
+                () =>
+                  cdp.evaluate(`document.querySelector('[data-testid^="provider-card-"]')?.checkVisibility() &&
+                    document.body.innerText.includes("Recorded requests")`),
+                10000,
+              ),
+              diagnostics(await cdp.evaluate("document.body.innerText")),
+            );
+            await press(workbench, "Tab");
+            const focusState = `[document.hasFocus(), document.activeElement.tagName, document.activeElement.dataset.configTab]`;
+            assert.ok(
+              await focused(cdp, `main${selector}`),
+              `Tab did not focus Providers. Workbench: ${await workbench.evaluate(focusState)}, GUI: ${await cdp.evaluate(focusState)}`,
+            );
+            await press(cdp, "Tab", 8);
+            assert.ok(
+              await focused(workbench, `#settings-nav ${selector}`),
+              "Shift+Tab did not return to the settings navigation",
+            );
+          }
+        }
+        if (narrow) {
+          await press(workbench, "Tab");
+          assert.ok(await focused(cdp, "main[data-config-tab]"));
+          await press(cdp, "Escape");
+        } else {
+          await workbench.evaluate(
+            `document.querySelector("#settings .settings-back").click()`,
+          );
+        }
+        assert.ok(
+          await waitFor(
+            async () =>
+              (await workbench.evaluate(`document.hasFocus() && document.getElementById("settings").hidden &&
+                document.activeElement.matches('[data-command="settings"]')`)) &&
+              (await cdp.evaluate(`innerWidth === ${chatWidth} &&
+                ${composer}?.checkVisibility() && ${composer}.textContent === ${JSON.stringify(draft)}`)),
+            5000,
+          ),
+          "Settings did not restore chat width, draft and opener focus",
+        );
+        assert.deepEqual(await workbench.evaluate(state), editor);
+        t.diagnostic(
+          `${tabs.length} sections, stable ${width}x${height} content, restored ${chatWidth}px chat`,
+        );
+      } finally {
+        if (narrow)
+          await workbench.call("Emulation.clearDeviceMetricsOverride");
+      }
+    }
   },
 );
 

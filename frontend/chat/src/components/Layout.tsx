@@ -1,5 +1,5 @@
 import { OnboardingModes } from "@continuedev/shared/protocol/core";
-import { useContext, useEffect } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import styled from "styled-components";
 import { CustomScrollbarDiv } from ".";
@@ -7,12 +7,13 @@ import { AuthProvider } from "../context/Auth";
 import { IdeMessengerContext } from "../context/IdeMessenger";
 import { LocalStorageProvider } from "../context/LocalStorage";
 import { useWebviewListener } from "../hooks/useWebviewListener";
+import Chat from "../pages/gui";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
 import { setCodeToEdit } from "../redux/slices/editState";
 import { setShowDialog } from "../redux/slices/uiSlice";
 import { enterEdit, exitEdit } from "../redux/thunks/edit";
 import { saveCurrentSession } from "../redux/thunks/session";
-import { fontSize, isMetaEquivalentKeyPressed } from "../util";
+import { fontSize, isDesktopShell, isMetaEquivalentKeyPressed } from "../util";
 import { ROUTES } from "../util/navigation";
 import { FatalErrorIndicator } from "./config/FatalErrorNotice";
 import TextDialog from "./dialogs";
@@ -48,6 +49,21 @@ const Layout = () => {
   const isHome =
     location.pathname === ROUTES.HOME ||
     location.pathname === ROUTES.HOME_INDEX;
+  const desktopConfig = isDesktopShell() && location.pathname === ROUTES.CONFIG;
+  const wasDesktopConfig = useRef(false);
+
+  useLayoutEffect(() => {
+    if (
+      wasDesktopConfig.current &&
+      !desktopConfig &&
+      location.state !== "workbench"
+    ) {
+      const channel = new BroadcastChannel(`settings:${window.windowId}`);
+      channel.postMessage("back");
+      channel.close();
+    }
+    wasDesktopConfig.current = desktopConfig;
+  }, [desktopConfig, location.state]);
 
   useWebviewListener(
     "newSession",
@@ -112,6 +128,8 @@ const Layout = () => {
     async (data) => {
       if (data.toggle && location.pathname === data.path) {
         navigate("/");
+      } else if (isDesktopShell()) {
+        navigate(data.path, { state: "workbench", replace: desktopConfig });
       } else {
         navigate(data.path);
       }
@@ -191,7 +209,7 @@ const Layout = () => {
           <OSRContextMenu />
           <div
             style={{
-              scrollbarGutter: "stable both-edges",
+              scrollbarGutter: desktopConfig ? "auto" : "stable both-edges",
               minHeight: "100%",
               display: "grid",
               gridTemplateRows: "1fr auto",
@@ -209,7 +227,16 @@ const Layout = () => {
             />
 
             <GridDiv>
-              <Outlet />
+              {isDesktopShell() && (isHome || desktopConfig) ? (
+                <>
+                  <div className={isHome ? "contents" : "hidden"}>
+                    <Chat />
+                  </div>
+                  {desktopConfig && <Outlet />}
+                </>
+              ) : (
+                <Outlet />
+              )}
               {/* The fatal error for chat is shown below input */}
               {!isHome && <FatalErrorIndicator />}
             </GridDiv>

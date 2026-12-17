@@ -91,6 +91,13 @@ const app = byId<HTMLDivElement>("app");
 const editorHost = byId<HTMLDivElement>("editor");
 const tabsEl = byId<HTMLDivElement>("tabs");
 const reviewBar = byId<HTMLDivElement>("review-bar");
+const settings = byId("settings");
+const settingsMain = byId("settings-main");
+const settingsButtons = Array.from(
+  document.querySelectorAll<HTMLButtonElement>("#settings-nav button"),
+);
+let settingsChannel: BroadcastChannel | undefined;
+let settingsOpener: HTMLElement | null = null;
 let tabs: Tab[] = [];
 let workspacePath = "";
 let activeTab: Tab | undefined;
@@ -115,7 +122,8 @@ function syncChatBounds() {
     button.setAttribute("aria-expanded", String(expanded));
     button.setAttribute("aria-pressed", String(expanded));
   }
-  const rect = byId("chat-slot").getBoundingClientRect();
+  const slot = settingsMain.dataset.tab ? settingsMain : byId("chat-slot");
+  const rect = slot.getBoundingClientRect();
   desktop.layout({
     x: Math.round(rect.x),
     y: Math.round(rect.y),
@@ -607,13 +615,78 @@ function setYamlStatus(ok: boolean, error = "") {
   status.title = error;
 }
 
-function showSettingsSection(section: string) {
+function leaveConfigTab() {
+  if (!settingsMain.dataset.tab) return;
+  desktop.setChatVisible(false);
+  delete settingsMain.dataset.tab;
+  desktop.sendToChat("navigateTo", { path: "/" });
+}
+
+function showSettingsSection(button: HTMLButtonElement, fromChat = false) {
+  const { section, configTab } = button.dataset;
+  for (const other of settingsButtons) {
+    other.removeAttribute("aria-current");
+    other.tabIndex = other === button ? 0 : -1;
+  }
+  button.setAttribute("aria-current", "true");
+  button.scrollIntoView({ block: "nearest" });
+  void showYaml(false);
+  const search = byId<HTMLInputElement>("settings-search");
+  if (search.value) {
+    search.value = "";
+    applySettingsSearch("");
+  }
+  search.disabled = !!configTab;
+  byId<HTMLButtonElement>("settings-yaml-toggle").disabled = !!configTab;
+  settingsMain.scrollTop = 0;
+  if (configTab) {
+    settingsMain.dataset.tab = configTab;
+    syncChatBounds();
+    if (!fromChat) {
+      desktop.sendToChat("navigateTo", { path: `/config?tab=${configTab}` });
+    }
+    return;
+  }
+  leaveConfigTab();
   for (const block of document.querySelectorAll<HTMLElement>(
     "#settings-form .setting-block",
   )) {
     block.hidden = block.dataset.section !== section;
   }
-  byId("settings-main").scrollTop = 0;
+}
+
+function connectSettings(projectId: string) {
+  const channel = new BroadcastChannel(`settings:${projectId}`);
+  channel.onmessage = ({ data }) => {
+    if (data === "back") {
+      if (settingsMain.dataset.tab) {
+        delete settingsMain.dataset.tab;
+        closeOverlays();
+      }
+      return;
+    }
+    if (data === "navigation" && settingsMain.dataset.tab) {
+      desktop.sendToChat("desktop/focusSettings", "navigation");
+      byId("settings-nav")
+        .querySelector<HTMLElement>("[aria-current]")
+        ?.focus();
+      return;
+    }
+    const button = settingsButtons.find(
+      (item) => item.dataset.configTab && item.dataset.configTab === data?.tab,
+    );
+    if (!button) return;
+    if (!data.fromWorkbench) {
+      if (settings.hidden) void openSettings(button, true);
+      else showSettingsSection(button, true);
+    }
+    if (settingsMain.dataset.tab === data.tab) {
+      desktop.setChatVisible(true);
+      if (!data.fromWorkbench)
+        desktop.sendToChat("desktop/focusSettings", "content");
+    }
+  };
+  return channel;
 }
 
 function wireSettingsPage() {
@@ -665,18 +738,29 @@ function wireSettingsPage() {
     add.open = true;
     add.scrollIntoView({ block: "nearest" });
   };
-  for (const button of document.querySelectorAll<HTMLButtonElement>(
-    "#settings-nav [data-section]",
-  )) {
-    button.onclick = () => {
-      void showYaml(false);
-      for (const other of document.querySelectorAll("#settings-nav button")) {
-        other.removeAttribute("aria-current");
-      }
-      button.setAttribute("aria-current", "true");
-      showSettingsSection(button.dataset.section!);
-    };
+  for (const button of settingsButtons) {
+    button.onclick = () => showSettingsSection(button);
   }
+  byId("settings-nav").onkeydown = (event) => {
+    const buttons = settingsButtons.filter((button) => !button.disabled);
+    const index = buttons.indexOf(event.target as HTMLButtonElement);
+    if (event.key === "Tab" && !event.shiftKey && settingsMain.dataset.tab) {
+      event.preventDefault();
+      desktop.sendToChat("desktop/focusSettings", "content");
+      settingsChannel?.postMessage("content");
+      return;
+    }
+    const next = {
+      ArrowDown: (index + 1) % buttons.length,
+      ArrowUp: (index + buttons.length - 1) % buttons.length,
+      Home: 0,
+      End: buttons.length - 1,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    buttons[next].focus();
+    buttons[next].click();
+  };
   byId<HTMLInputElement>("settings-search").oninput = (event) =>
     applySettingsSearch((event.target as HTMLInputElement).value);
   byId("settings-yaml-toggle").onclick = () =>
@@ -799,11 +883,32 @@ function element<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
-function setOverlay(overlay: HTMLElement | undefined) {
+function setOverlay(
+  overlay: HTMLElement | undefined,
+  switchingProject = false,
+) {
+  const leavingSettings = !settings.hidden && overlay !== settings;
+  if (switchingProject && settingsMain.dataset.tab) {
+    settingsChannel?.postMessage("dismiss");
+    delete settingsMain.dataset.tab;
+  } else if (leavingSettings) {
+    leaveConfigTab();
+  }
   for (const el of overlays) {
     el.hidden = el !== overlay;
   }
+  app.inert = overlay === settings;
+  if (leavingSettings) syncChatBounds();
   desktop.setChatVisible(!overlay);
+  if (leavingSettings && !overlay && !switchingProject) {
+    if (settingsOpener) {
+      desktop.sendToChat("desktop/focusSettings", "navigation");
+      settingsOpener.focus({ preventScroll: true });
+    } else {
+      desktop.sendToChat("desktop/focusSettings", "content");
+      desktop.sendToChat("focusContinueInputWithoutClear", undefined);
+    }
+  }
 }
 
 function closeOverlays() {
@@ -925,6 +1030,7 @@ async function switchProject(state: ProjectState) {
   if (state.activeId === activeProjectId) {
     return;
   }
+  if (!settings.hidden) setOverlay(undefined, true);
   if (activeProjectId) {
     projectTabs.set(activeProjectId, { tabs, activeTab });
   }
@@ -936,6 +1042,10 @@ async function switchProject(state: ProjectState) {
     }
   }
   activeProjectId = state.activeId;
+  settingsChannel?.close();
+  settingsChannel = activeProjectId
+    ? connectSettings(activeProjectId)
+    : undefined;
   // Reviews belong to the previous project; main replays the new
   // active project's pending transactions on activate (PR-2.1).
   reviewQueue = [];
@@ -1286,15 +1396,19 @@ async function renderPlaintextSecrets() {
   }
 }
 
-async function openSettings(addServer = false) {
-  setOverlay(byId("settings"));
-  showSettingsSection("models");
-  for (const other of document.querySelectorAll("#settings-nav button")) {
-    other.removeAttribute("aria-current");
+async function openSettings(
+  button = settingsButtons.find((item) => item.dataset.section === "models")!,
+  fromChat = false,
+) {
+  if (settings.hidden) {
+    settingsOpener =
+      !fromChat &&
+      document.hasFocus() &&
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setOverlay(settings);
   }
-  document
-    .querySelector('#settings-nav button[data-section="models"]')
-    ?.setAttribute("aria-current", "true");
   // Chat-dependent controls are dead without an open folder; say so
   // instead of silently dropping the change.
   const chatReady = Boolean(modelState);
@@ -1314,10 +1428,11 @@ async function openSettings(addServer = false) {
   }
   byId<HTMLButtonElement>("auto-compact").disabled = !chatReady;
   byId<HTMLInputElement>("compact-threshold").disabled = !chatReady;
-  if (addServer) {
-    byId("server-add").click();
+  showSettingsSection(button, fromChat);
+  if (!fromChat) {
+    desktop.sendToChat("desktop/focusSettings", "navigation");
+    button.focus();
   }
-  void showYaml(false);
   renderSettingsState();
   const info = await renderProviders();
   byId<HTMLInputElement>("ollama-url").value = info.ollamaUrl;
@@ -1723,21 +1838,12 @@ async function commandsFor(): Promise<Command[]> {
             run: () =>
               chatCommand("navigateTo", { path: "/history", toggle: true }),
           },
-          ...Object.entries({
-            providers: "Providers",
-            recipes: "Recipes",
-            schedules: "Schedules",
-            tools: "Tools",
-            mcp: "MCP servers",
-            rules: "Rules",
-            memory: "Memory",
-            indexing: "Context and indexing",
-            permissions: "Permissions",
-          }).map(([tab, label]) => ({
-            label,
-            run: () =>
-              chatCommand("navigateTo", { path: `/config?tab=${tab}` }),
-          })),
+          ...settingsButtons
+            .filter((button) => button.dataset.configTab)
+            .map((button) => ({
+              label: button.textContent!.trim(),
+              run: () => openSettings(button),
+            })),
           { label: "Toggle Explorer", hint: "Ctrl B", run: toggleExplorer },
           { label: "Toggle Editor", hint: "Ctrl E", run: toggleEditor },
         ]
@@ -1833,7 +1939,10 @@ function wirePalette() {
 function runShortcut(command: string) {
   const inProject = !!activeProjectId;
   const actions: Record<string, () => unknown> = {
-    "open-folder": () => desktop.openFolder(),
+    "open-folder": () => {
+      closeOverlays();
+      return desktop.openFolder();
+    },
     palette: openPalette,
     settings: openSettings,
     "toggle-theme": () => desktop.toggleTheme(),
@@ -1856,12 +1965,14 @@ async function init() {
     button.onclick = () => runShortcut(button.dataset.command!);
   }
   for (const button of document.querySelectorAll<HTMLButtonElement>(
-    "[data-config-tab]",
+    "#workspace-nav [data-config-tab]",
   )) {
     button.onclick = () =>
-      chatCommand("navigateTo", {
-        path: `/config?tab=${button.dataset.configTab}`,
-      });
+      void openSettings(
+        settingsButtons.find(
+          (item) => item.dataset.configTab === button.dataset.configTab,
+        )!,
+      );
   }
   wireSettings();
   wirePalette();
@@ -1907,7 +2018,10 @@ async function init() {
     renderSettingsState();
   });
   wireSettingsPage();
-  byId("models-add").onclick = () => void openSettings(true);
+  byId("models-add").onclick = () => {
+    void openSettings();
+    byId("server-add").click();
+  };
   const menubar = byId("menubar");
   if (desktop.platform === "darwin") {
     menubar.hidden = true;
@@ -1945,7 +2059,9 @@ async function init() {
     void switchProject(state);
   });
 
-  new ResizeObserver(syncChatBounds).observe(byId("chat-slot"));
+  const boundsObserver = new ResizeObserver(syncChatBounds);
+  boundsObserver.observe(byId("chat-slot"));
+  boundsObserver.observe(settingsMain);
   const state = await desktop.projects();
   renderProjectTabs(state);
   activeProjectId = "";
