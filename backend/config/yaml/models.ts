@@ -100,10 +100,17 @@ async function modelConfigToBaseLLM({
           ...o,
         }))
       : undefined,
+    // Absence in the config list means "unspecified", not "unsupported":
+    // keep it undefined so capability autodetection (name heuristics,
+    // Ollama /api/show) can still apply. A hand-written
+    // `capabilities: [tool_use]` must not silently disable image input
+    // for a vision model.
     capabilities: {
-      tools: model.capabilities?.includes("tool_use"),
-      uploadImage: model.capabilities?.includes("image_input"),
-      nextEdit: model.capabilities?.includes("next_edit"),
+      tools: model.capabilities?.includes("tool_use") ? true : undefined,
+      uploadImage: model.capabilities?.includes("image_input")
+        ? true
+        : undefined,
+      nextEdit: model.capabilities?.includes("next_edit") ? true : undefined,
     },
     autocompleteOptions: model.autocompleteOptions,
     isFromAutoDetect,
@@ -142,6 +149,39 @@ async function modelConfigToBaseLLM({
   }
 
   const llm = new cls(options);
+
+  // Explicitly configured Ollama models: the server knows whether the
+  // model supports vision/tools (/api/show capabilities). Merge that in
+  // when the config did not declare it, so e.g. a vision model configured
+  // with only `capabilities: [tool_use]` still gets the image tools.
+  // Fail-open: unreachable/slow Ollama leaves config/heuristic detection.
+  const detect = (
+    llm as {
+      detectModelCapabilities?: (
+        model: string,
+      ) => Promise<string[] | undefined>;
+    }
+  ).detectModelCapabilities;
+  if (
+    model.provider === "ollama" &&
+    model.model !== AUTODETECT &&
+    typeof detect === "function" &&
+    (!options.capabilities?.uploadImage || !options.capabilities?.tools)
+  ) {
+    try {
+      const reported = await detect.call(llm, model.model);
+      if (reported) {
+        llm.capabilities = {
+          ...llm.capabilities,
+          ...(reported.includes("vision") ? { uploadImage: true } : {}),
+          ...(reported.includes("tools") ? { tools: true } : {}),
+        };
+      }
+    } catch {
+      // Detection is best-effort; config loading must not fail on it.
+    }
+  }
+
   return llm;
 }
 

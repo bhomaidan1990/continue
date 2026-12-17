@@ -12,7 +12,8 @@ export const lsTool: Tool = {
   group: BUILT_IN_GROUP_NAME,
   function: {
     name: BuiltInToolNames.LSTool,
-    description: "List files and folders in a given directory",
+    description:
+      'List files and folders in a given directory. For the current workspace ("here"), use dirPath ".". Never use "/" unless the user explicitly asks about the filesystem root.',
     parameters: {
       type: "object",
       properties: {

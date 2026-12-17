@@ -1024,6 +1024,42 @@ class Ollama extends BaseLLM implements ModelInstaller {
       : undefined;
   }
 
+  /**
+   * Capabilities Ollama reports for one model (e.g. ["completion",
+   * "vision", "tools"]), or undefined when unreachable/unknown.
+   * Short timeout: config loading must not hang on a dead tunnel.
+   */
+  async detectModelCapabilities(model: string): Promise<string[] | undefined> {
+    if (this.detectedCapabilities[model]) {
+      return this.detectedCapabilities[model];
+    }
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (this.apiKey) {
+        headers.Authorization = `Bearer ${this.apiKey}`;
+      }
+      const response = await this.fetch(this.getEndpoint("api/show"), {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ model }),
+        signal: AbortSignal.timeout(3000),
+      });
+      if (!response.ok) {
+        return undefined;
+      }
+      const info = await response.json();
+      const capabilities: string[] | undefined = info?.capabilities;
+      if (capabilities) {
+        this.detectedCapabilities[model] = capabilities;
+      }
+      return capabilities;
+    } catch {
+      return undefined;
+    }
+  }
+
   private contextLengthFromShow(body: {
     parameters?: string;
     model_info?: Record<string, unknown>;

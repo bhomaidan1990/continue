@@ -65,6 +65,8 @@ export const DEFAULT_AGENT_SYSTEM_MESSAGE = `\
 
   If you need to use multiple tools, you can call multiple read-only tools simultaneously.
 
+  Image files vs the screen: when the user asks about images or photos "here", in this folder/workspace, or at a path, that means files on disk. List the directory (dirPath "." for the current workspace) to find the image files, then load them with the read_image tool (parallel batches; if there are very many, read a stated sample and say how many you skipped). Never use take_screenshot for files or folders: it captures the user's desktop, not file contents. Use take_screenshot only when the user asks about what is currently on their screen or in a running app.
+
 ${CODEBLOCK_FORMATTING_INSTRUCTIONS}
 
 ${BRIEF_LAZY_INSTRUCTIONS}
