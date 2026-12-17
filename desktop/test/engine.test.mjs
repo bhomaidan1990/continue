@@ -118,8 +118,7 @@ class EngineClient {
     const lastConfig = [...this.events]
       .reverse()
       .find((m) => m.messageType === "configUpdate");
-    const statuses =
-      lastConfig?.data?.result?.config?.mcpServerStatuses ?? [];
+    const statuses = lastConfig?.data?.result?.config?.mcpServerStatuses ?? [];
     const counts = {};
     for (const event of this.events) {
       counts[event.messageType] = (counts[event.messageType] ?? 0) + 1;
@@ -392,6 +391,7 @@ before(async () => {
       "models:",
       ...chatLines,
       ...embedLines,
+      ...(process.env.TEST_WEB_SEARCH ? ["context:", "  - provider: web"] : []),
       "",
     ].join("\n"),
   );
@@ -408,6 +408,89 @@ after(async () => {
 test("engine answers ping", { skip, timeout: 60_000 }, async () => {
   assert.deepEqual(await client.request("ping", "ping"), ["pong"]);
 });
+
+test(
+  "web preset survives restart and serves both search entry points",
+  { skip: skip || !process.env.TEST_WEB_SEARCH, timeout: 60_000 },
+  async () => {
+    const preset = process.env.TEST_WEB_SEARCH;
+    assert.equal(process.env.CONTINUE_WEB_SEARCH_PROVIDER, undefined);
+    assert.equal(process.env.CONTINUE_DDGS_ENGINES, undefined);
+    const globalDir = join(root, "global");
+    const query = "TypeScript";
+    await client.request("config/updateSharedConfig", {
+      webSearchPreset: preset,
+    });
+    await client.close();
+    client = new EngineClient(workspace, globalDir);
+    const [web] = await client.request("context/getContextItems", {
+      name: "web",
+      fullInput: query,
+      query,
+      selectedCode: [],
+      isInAgentMode: false,
+    });
+    const [tool] = await client.request(
+      "tools/call",
+      toolCall("search_web", { query }),
+    );
+    const audit = readFileSync(
+      join(globalDir, "audit", "permission-audit.jsonl"),
+      "utf8",
+    )
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line))
+      .filter((row) => row.reason === "web-search");
+    const provider = preset === "exa" ? "exa" : "ddgs";
+    const requests = audit.filter((row) =>
+      row.argSummary.includes(`provider=${provider}`),
+    );
+    console.log(
+      "Search audit",
+      audit.map((row) => row.argSummary),
+    );
+    assert.equal(requests.length, 2);
+    if (provider === "ddgs") {
+      const engines =
+        preset === "ddgs-duckduckgo"
+          ? "duckduckgo"
+          : "duckduckgo,brave,wikipedia";
+      for (const row of requests) {
+        assert.ok(row.argSummary.includes(`engines=${engines} `));
+      }
+    }
+    let fallbacks = 0;
+    for (const items of [web, tool.contextItems]) {
+      const fallback = items?.some((item) =>
+        item.content.includes("Used the configured Exa fallback."),
+      );
+      if (fallback) {
+        assert.equal(process.env.CONTINUE_DDGS_FALLBACK, "exa");
+        fallbacks++;
+      }
+      const results = (items ?? []).filter((item) =>
+        /^https?:\/\//.test(item.description),
+      );
+      console.log(
+        preset,
+        results.map((item) => [item.content.split("\n")[0], item.description]),
+      );
+      assert.ok(results.length, tool.errorMessage || "No live results");
+      for (const item of results) {
+        assert.match(
+          item.content,
+          fallback || preset === "exa"
+            ? /^Source: Exa/
+            : preset === "ddgs-duckduckgo"
+              ? /^Source: DDGS \(duckduckgo\)/
+              : /^Source: DDGS/,
+        );
+      }
+    }
+    assert.equal(audit.length, 2 + fallbacks);
+  },
+);
 
 test(
   "image reads handle denied paths, oversized results and mistaken text edits",
@@ -706,10 +789,7 @@ test(
         `expected exactly one trust prompt for "${name}"\n${client.diagnostics()}`,
       );
       const [prompt] = prompts;
-      assert.deepEqual(prompt.message.data.slice(2), [
-        "Allow",
-        "Don't allow",
-      ]);
+      assert.deepEqual(prompt.message.data.slice(2), ["Allow", "Don't allow"]);
       assert.ok(prompt.message.data[1].includes("mcp-echo.mjs"));
       assert.ok(
         prompt.notStartedAtArrival,

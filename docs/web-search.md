@@ -13,31 +13,61 @@ provider you selected:
   (`pip install -U ddgs`). No Python and no DDGS code is bundled with
   this app, and nothing is downloaded at runtime.
 
-## Opting in to DDGS
+## Choose a default
 
-For the `@web` context provider, in your config:
+Open **User Settings > Web Search** (desktop: **Settings > Appearance**).
+Choose **Exa**, **DDGS: DuckDuckGo + Brave + Wikipedia**, or
+**DDGS: request DuckDuckGo only**. The last option requests a single
+DDGS engine, not a separate MCP server. If that engine is unavailable,
+some DDGS versions may send the query to other engines before reporting
+the switch. The app discards results when it detects that warning.
+This preference is shared across profiles and survives managed config
+regeneration. It does not edit your YAML.
+
+Both `@web` and the agent's `search_web` resolve each option in order:
+
+1. Explicit `params` on the active profile's first `web` provider.
+2. Environment variables inherited by the app.
+3. The saved preference (`sharedConfig.webSearchPreset` in
+   `~/.continue/index/globalContext.json`).
+4. Built-in defaults: Exa, or DuckDuckGo and Brave for DDGS.
+
+The app adds Wikipedia automatically only for the multi-engine Settings
+preset with no provider or engine override. Setting `searchProvider: ddgs`
+or `CONTINUE_WEB_SEARCH_PROVIDER=ddgs` alone keeps the existing two-engine
+default. Explicit engine lists are never extended. The agent can search
+without a `web` context entry.
+
+## Set up DDGS
+
+Install `ddgs` in a trusted environment, then check `ddgs version` and
+`ddgs text --help`. The app needs the executable on its own PATH. If a
+desktop launcher cannot see your shell's PATH, run `command -v ddgs`
+in the activated environment and set `CONTINUE_DDGS_COMMAND` to that
+absolute path before starting the app. Restart after environment changes.
+Use a trusted launch directory and PATH. Neither YAML `params.command`
+nor tool arguments can set the executable. Move old YAML command paths
+to the launch environment.
+
+For example, to request only DuckDuckGo in a hand-edited profile:
 
 ```yaml
 context:
   - provider: web
     params:
-      searchProvider: ddgs # omit or "exa" for the default
-      engines: [duckduckgo, brave] # optional, max 4
-      # command: /path/to/ddgs   # optional, default "ddgs" on PATH
-      # timeoutMs: 10000         # optional, 1000..30000
-      # maxResults: 6            # optional, 1..10
-      # region: de-de            # optional
-      # safesearch: moderate     # on | moderate | off
+      searchProvider: ddgs
+      engines: [duckduckgo]
 ```
 
-For the agent's `search_web` tool (which has no config plumbing),
-environment variables are the opt-in:
+Other optional params: `timeoutMs`, `maxResults` (or `n`), `region`
+(for example `de-de`), and `safesearch` (`"on"`, `moderate`, `"off"`).
+For a multi-engine search using the environment instead:
 
 ```sh
-CONTINUE_WEB_SEARCH_PROVIDER=ddgs
-CONTINUE_DDGS_ENGINES=duckduckgo,brave   # optional
-CONTINUE_DDGS_COMMAND=/path/to/ddgs      # optional
-CONTINUE_WEB_SEARCH_TIMEOUT_MS=10000     # optional, applies to Exa too
+export CONTINUE_WEB_SEARCH_PROVIDER=ddgs
+export CONTINUE_DDGS_ENGINES=duckduckgo,brave
+export CONTINUE_WEB_SEARCH_TIMEOUT_MS=10000
+unset CONTINUE_DDGS_FALLBACK
 ```
 
 Unknown provider/engine/command values fail closed with an error;
@@ -54,11 +84,8 @@ installation errors do not trigger fallback. Leave it unset for DDGS only.
 Text search only. Allowed DDGS text engines: `auto`, `bing`, `brave`,
 `duckduckgo`, `google`, `grokipedia`, `mojeek`, `startpage`,
 `wikipedia`, `yahoo`, `yandex` (default `duckduckgo,brave`; `all` is
-rejected so one search cannot hammer every engine). Engine
-availability varies by ddgs version — some engines are disabled
-upstream in some releases, and ddgs may internally fall back to `auto`
-for a disabled engine; that is upstream behavior, surfaced in its
-stderr, not something this adapter hides or controls.
+rejected). Select at most four engines. `auto` lets DDGS choose engines.
+Check your installed version before relying on a particular engine.
 
 **Book search is excluded by construction.** The adapter only ever
 runs `ddgs text ... -o <temporary-directory>/results.json` (no shell,
@@ -81,7 +108,7 @@ allowlist exists would silently widen scope.
   alongside other engines' results; all engines failing is an error.
 - Audit: every search appends a durable-audit entry
   (`toolName=search_web`, `reason=web-search`) recording provider,
-  engines, result cap, and query **length** — never the raw query —
+  requested engines, result cap and query **length**, not the raw query,
   before dispatch. If the audit append fails, the search is blocked.
   Known limitation: the entry's permission `mode` is recorded as
   `smart` because the real mode lives in the GUI, whose own permission
@@ -97,12 +124,17 @@ rate limits, and CAPTCHA/block pages apply, and results can break
 when an engine changes its markup. That is the trade for no API key
 and no single vendor. Exa remains available and stays the default.
 
-## Benchmark status
+## Verify a search
 
-A live DDGS-vs-Exa benchmark was **not run** for the change that
-introduced this: in the sandbox used, DDGS could not resolve DNS
-(direct egress blocked, and it ignores the sandbox proxy) and the Exa
-keyless endpoint timed out at 20s. Re-run on a normal network before
-changing any default: same 10 queries, both providers, record
-latency, result count, and obvious relevance misses. Mocked tests
-cover parsing/caps/timeout/audit; they say nothing about live quality.
+Leave fallback unset and compare the same public query in `@web` and
+`search_web`. Check the `Source:` line and URL on each result. The audit
+entry records the request, not proof of success. A Brave, Wikipedia or Exa result
+does not verify DuckDuckGo. To isolate a problem, compare with
+`ddgs text -q "Python documentation" -b duckduckgo -m 5 -nc`.
+
+- CLI not found: check the app's PATH and `CONTINUE_DDGS_COMMAND`.
+- Unparseable output: verify that `ddgs text` supports `-o results.json`.
+- No results: the CLI returned an empty list or a no-results exception.
+  Some upstream blocks look identical to a genuine empty response.
+- Explicit block or rate limit: retry later. A timeout can come from
+  DDGS itself or the app's time limit. Neither triggers Exa fallback.

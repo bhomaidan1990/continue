@@ -92,6 +92,42 @@ export function UserSettingsSection() {
       <div className="flex flex-col">
         <ConfigHeader title="User Settings" />
         <div className="space-y-6">
+          <div>
+            <ConfigHeader title="Web Search" variant="sm" />
+            <Card>
+              <label className="flex flex-col gap-2 text-sm font-medium">
+                Default for @web and search_web
+                <select
+                  aria-describedby="web-search-help"
+                  className="w-full rounded-md border border-solid border-command-border bg-vsc-input-background p-2 text-vsc-foreground"
+                  value={config.experimental?.webSearchPreset ?? "exa"}
+                  onChange={(event) =>
+                    handleUpdate({
+                      webSearchPreset: event.target
+                        .value as SharedConfigSchema["webSearchPreset"],
+                    })
+                  }
+                >
+                  <option value="exa">Exa (default)</option>
+                  <option value="ddgs">
+                    DDGS: DuckDuckGo + Brave + Wikipedia
+                  </option>
+                  <option value="ddgs-duckduckgo">
+                    DDGS: request DuckDuckGo only
+                  </option>
+                </select>
+              </label>
+              <p id="web-search-help" className="mb-0 break-words text-xs">
+                Queries leave this device. Explicit @web parameters and
+                environment variables override this preference. If an engine is
+                unavailable, DDGS may send your query to other engines before
+                the app can detect the switch and discard the results. For DDGS,
+                install ddgs on PATH or set CONTINUE_DDGS_COMMAND to its
+                absolute path before starting the app.
+              </p>
+            </Card>
+          </div>
+
           {/* Chat Interface Settings */}
           <div>
             <ConfigHeader title="Chat" variant="sm" />

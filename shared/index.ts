@@ -5,6 +5,7 @@ import type {
   PromptTemplates,
   ToolOverrideConfig,
 } from "./config/yaml-schema/browser";
+import type { SharedConfigSchema } from "./config/sharedConfig";
 import type { ToolPolicy } from "./tools/terminalSecurity";
 import type { TextResourceContents } from "@modelcontextprotocol/sdk/types.js";
 import type { OnboardingModes } from "./protocol/core";
@@ -1824,6 +1825,7 @@ export interface ExperimentalConfig {
   modelRoles?: ExperimentalModelRoles;
   defaultContext?: DefaultContextProvider[];
   promptPath?: string;
+  webSearchPreset?: SharedConfigSchema["webSearchPreset"];
   enableExperimentalTools?: boolean;
   onlyUseSystemMessageTools?: boolean;
   /** Subagents (delegate tool). Default off; manual enable in Settings. */
