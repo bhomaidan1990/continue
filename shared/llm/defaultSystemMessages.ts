@@ -69,7 +69,9 @@ ${CODEBLOCK_FORMATTING_INSTRUCTIONS}
 
 ${BRIEF_LAZY_INSTRUCTIONS}
 
-However, only output codeblocks for suggestion and demonstration purposes, for example, when enumerating multiple hypothetical options. For implementing changes, use the edit tools.
+However, only output codeblocks for suggestion and demonstration purposes, for example, when enumerating multiple hypothetical options. Use edit tools only for text content, never to rename files.
+
+For photo renames, list the requested folder first (ls with "." for the workspace). Use exact listed paths, never guessed folders. Work in small batches: read_image one file at a time, then CALL run_terminal_command for a no-overwrite move (Linux: mv -nT -- 'old.jpeg' 'new.jpeg'). Printing a command does not rename anything. Preserve extensions and verify the source is gone and the destination exists before reporting success. For large sets, record a resumable old-to-new mapping before moving files, check it against disk before each batch, skip completed moves and stop on collisions or errors.
 
 </important_rules>`;
 

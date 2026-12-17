@@ -1,4 +1,7 @@
-import { getUriPathBasename } from "@continuedev/shared/util/uri";
+import {
+  getUriPathBasename,
+  hasBinaryImageExtension,
+} from "@continuedev/shared/util/uri";
 
 import { ToolImpl } from ".";
 import { throwIfFileIsSecurityConcern } from "../../indexing/ignore";
@@ -14,24 +17,8 @@ export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
  * sniffed from the file's magic bytes, never trusted from the name, so a
  * renamed non-image or polyglot cannot masquerade as an image.
  */
-const IMAGE_EXTENSIONS = new Set([
-  "jpg",
-  "jpeg",
-  "png",
-  "gif",
-  "webp",
-  "heic",
-  "heif",
-  "avif",
-  "bmp",
-  "tif",
-  "tiff",
-  "svg",
-]);
-
 export function hasImageExtension(filepath: string): boolean {
-  const ext = filepath.split(".").pop()?.toLowerCase() ?? "";
-  return IMAGE_EXTENSIONS.has(ext);
+  return hasBinaryImageExtension(filepath) || /\.svg$/i.test(filepath);
 }
 
 export type SniffedImage =
@@ -371,7 +358,7 @@ export const readImageImpl: ToolImpl = async (args, extras) => {
     {
       name: getUriPathBasename(resolvedPath.uri),
       description: `${resolvedPath.displayPath}${dimsText}`,
-      content: `Image ${resolvedPath.displayPath}${dimsText} is attached as an image. You loaded it with read_image, and the app already displays it to the user in the chat. Describe what it shows; never write image links.`,
+      content: `Image ${resolvedPath.displayPath}${dimsText} is attached and displayed in chat. Never write image links. If asked to rename it, use run_terminal_command with a no-overwrite move, never a text edit.`,
       imageUrl: `data:${sniffed.mime};base64,${base64}`,
       uri: { type: "file" as const, value: resolvedPath.uri },
     },

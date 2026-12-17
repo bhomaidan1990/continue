@@ -125,6 +125,25 @@ describe("runTerminalCommandImpl", () => {
     return baseExtras;
   };
 
+  it.runIf(process.platform === "linux")(
+    "photo moves refuse plain mv and preserve both files on collision",
+    async () => {
+      const run = (command: string) =>
+        runTerminalCommandImpl({ command }, createMockExtras());
+      const source = path.join(tempDir, "photo 1.JPEG");
+      const target = path.join(tempDir, "red.JPEG");
+      fs.writeFileSync(source, "original");
+      await expect(run("mv 'photo 1.JPEG' red.JPEG")).rejects.toThrow("mv -nT");
+      const move = "mv -nT -- 'photo 1.JPEG' red.JPEG";
+      await run(move);
+      expect(fs.existsSync(source)).toBe(false);
+      fs.writeFileSync(source, "different");
+      await run(move);
+      expect(fs.readFileSync(target, "utf8")).toBe("original");
+      expect(fs.readFileSync(source, "utf8")).toBe("different");
+    },
+  );
+
   it("should execute a command synchronously and capture output", async () => {
     // Use Node.js for cross-platform output generation
     const command = `node -e "console.log('real test output')"`;

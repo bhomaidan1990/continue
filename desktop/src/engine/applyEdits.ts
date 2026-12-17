@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { ApplyState, ApplyToFilePayload, IDE } from "@continuedev/shared";
+import { assertTextEditTarget } from "@continuedev/shared/edit/searchAndReplace/validateArgs";
 import { type Core, ApplyAbortManager, applyCodeBlock } from "core/engine";
 import { inferResolvedUriFromRelativePath } from "@continuedev/shared/util/ideUtils";
 import { getUriPathBasename } from "@continuedev/shared/util/uri";
@@ -133,6 +134,7 @@ export function registerApplyHandlers(
     const payload: ApplyToFilePayload = msg.data;
     const service = await servicePromise; // fail closed if DB unavailable
     const uri = await resolveUri(payload.filepath ?? "");
+    assertTextEditTarget(getUriPathBasename(uri));
     // Authorize the write target before persisting anything: a denied
     // (sensitive/outside-workspace) path must never reach the tx DB.
     (ide as any).assertWritable?.(uri);
