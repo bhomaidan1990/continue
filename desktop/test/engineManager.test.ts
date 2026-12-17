@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { MAX_MESSAGE_BYTES } from "../src/ipc/envelope.ts";
 import {
   EngineManager,
   EngineManagerRegistry,
@@ -140,6 +141,27 @@ test("busy while a tracked request is in flight; terminal frame settles it", asy
   assert.equal((await pending).data.content, "end");
   assert.equal(manager.state, "ready");
   assert.equal(messages.length, 2);
+  await manager.stop();
+});
+
+test("oversized chat history returns a terminal error without hanging or writing it", async () => {
+  const { manager, children, messages } = harness();
+  const started = manager.start();
+  children[0].ready(1);
+  await started;
+  const msg = {
+    messageType: "llm/streamChat",
+    messageId: "images",
+    data: { messages: ["a".repeat(MAX_MESSAGE_BYTES)] },
+  };
+  manager.send(msg);
+  const reply = await manager.trackRequest(msg)!;
+  assert.equal(reply.data.status, "error");
+  assert.equal(reply.data.done, true);
+  assert.match(reply.data.error, /IPC limit/);
+  assert.equal(messages[0].messageId, msg.messageId);
+  assert.equal(children[0].written.length, 0);
+  assert.equal(manager.state, "ready");
   await manager.stop();
 });
 

@@ -6,6 +6,7 @@ import type {
 import { randomUUID } from "node:crypto";
 
 import {
+  MAX_MESSAGE_BYTES,
   PendingRequests,
   stampEnvelope,
   validateEnvelope,
@@ -43,6 +44,14 @@ class IPCMessengerBase<
         return;
       }
       const msg: Message = checked.message;
+      const reply = this.idListeners.get(msg.messageId);
+      if (reply) {
+        reply(msg);
+        return;
+      }
+      if (msg.messageType === "showToast" && !Array.isArray(msg.data)) {
+        return;
+      }
 
       const listeners = this.typeListeners.get(msg.messageType as any);
       listeners?.forEach(async (handler) => {
@@ -108,8 +117,6 @@ class IPCMessengerBase<
           });
         }
       });
-
-      this.idListeners.get(msg.messageId)?.(msg);
     } catch (e) {
       let truncatedLine = line;
       if (line.length > 200) {
@@ -124,23 +131,12 @@ class IPCMessengerBase<
     }
   }
 
-  private _unfinishedLine: string | undefined = undefined;
+  private _unfinishedLine = "";
 
   protected _handleData(data: Buffer | string) {
-    const d = data.toString();
-    const lines = d.split(/\r\n/).filter((line) => line.trim() !== "");
-    if (lines.length === 0) {
-      return;
-    }
-
-    if (this._unfinishedLine) {
-      lines[0] = this._unfinishedLine + lines[0];
-      this._unfinishedLine = undefined;
-    }
-    if (!d.endsWith("\r\n")) {
-      this._unfinishedLine = lines.pop();
-    }
-    lines.forEach((line) => this._handleLine(line));
+    const lines = (this._unfinishedLine + data.toString()).split("\r\n");
+    this._unfinishedLine = lines.pop()!;
+    lines.filter(Boolean).forEach((line) => this._handleLine(line));
   }
 
   private _onErrorHandlers: ((message: Message, error: Error) => void)[] = [];
@@ -227,6 +223,7 @@ export class IpcMessenger<
 {
   constructor() {
     super();
+    process.stdin.setEncoding("utf8");
     process.stdin.on("data", (data) => this._handleData(data));
     process.stdin.on("close", () => {
       this.shutdown("Engine stdin closed");
@@ -244,6 +241,15 @@ export class IpcMessenger<
   }
 
   _sendMsg(msg: Message) {
-    process.stdout.write(JSON.stringify(msg) + "\r\n");
+    const line = JSON.stringify(msg);
+    if (
+      msg.data?.status === "success" &&
+      Buffer.byteLength(line) > MAX_MESSAGE_BYTES
+    ) {
+      throw new Error(
+        `Result exceeds the ${MAX_MESSAGE_BYTES}-byte IPC limit. Use smaller batches or downscale large images before reading them.`,
+      );
+    }
+    process.stdout.write(line + "\r\n");
   }
 }

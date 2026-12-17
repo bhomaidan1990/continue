@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -265,9 +266,12 @@ class EngineClient {
     });
   }
 
-  close() {
+  async close() {
+    if (this.exit) return;
+    const exited = once(this.child, "exit");
     this.child.stdin.end();
     this.child.kill();
+    await exited;
   }
 }
 
@@ -353,12 +357,16 @@ before(async () => {
         "  - name: chat",
         "    provider: ollama",
         `    model: ${chatModel}`,
+        ...(/^lfm3-vl\b/.test(chatModel)
+          ? ["    capabilities: [image_input, tool_use]"]
+          : []),
         "    roles: [chat]",
       ]
     : [
         "  - name: chat",
         "    provider: mock",
         "    model: mock",
+        "    capabilities: [image_input, tool_use]",
         "    roles: [chat]",
         "    contextLength: 8192",
         "    requestOptions:",
@@ -390,8 +398,8 @@ before(async () => {
   client = new EngineClient(workspace, globalDir);
 });
 
-after(() => {
-  client?.close();
+after(async () => {
+  await client?.close();
   if (root) {
     rmSync(root, { recursive: true, force: true });
   }
@@ -400,6 +408,54 @@ after(() => {
 test("engine answers ping", { skip, timeout: 60_000 }, async () => {
   assert.deepEqual(await client.request("ping", "ping"), ["pong"]);
 });
+
+test(
+  "image reads handle denied paths, oversized results and mistaken text edits",
+  { skip: skip || (chatModel && !/^lfm3-vl\b/.test(chatModel)) },
+  async () => {
+    const read = (filepath) =>
+      client.request("tools/call", toolCall("read_image", { filepath }), 10000);
+    const denied = read(join(root, "photos", "missing.jpeg"));
+    const prompt = await client.waitForEvent(
+      (m) =>
+        m.messageType === "showToast" && m.data[1]?.includes("missing.jpeg"),
+      { label: "external image approval", timeoutMs: 5000 },
+    );
+    client.send("showToast", "Deny", prompt.messageId);
+    assert.match(
+      (await denied)[0].errorMessage,
+      /outside every registered root/,
+    );
+    assert.ok(
+      !client.events.some(
+        (m) => m.messageType === "showToast" && m.data[0] === "D",
+      ),
+    );
+
+    const filepath = "photo.JPEG";
+    const file = join(workspace, filepath);
+    const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xda, 0, 2, 0xff, 0xd9]);
+    writeFileSync(file, bytes);
+    const [readResult] = await read(`./${filepath}`);
+    assert.equal(readResult.errorMessage, undefined);
+    assert.match(
+      readResult.contextItems[0].imageUrl,
+      /^data:image\/jpeg;base64,/,
+    );
+    await assert.rejects(
+      client.request(
+        "applyToFile",
+        { streamId: "image", filepath, text: "new.jpeg" },
+        5000,
+      ),
+      /cannot modify or rename images/,
+    );
+    assert.deepEqual(readFileSync(file), bytes);
+    writeFileSync(file, Buffer.concat([bytes, Buffer.alloc(7 * 1024 * 1024)]));
+    await assert.rejects(read(filepath), /IPC limit/);
+    rmSync(file);
+  },
+);
 
 test(
   "engine refreshes capabilities after an instruction change",

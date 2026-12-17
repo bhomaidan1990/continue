@@ -84,7 +84,7 @@ export const callToolById = createAsyncThunk<
       sessionId: state.session.id,
     });
     if (result.status === "error") {
-      throw new Error(result.error);
+      error = new ContinueError(ContinueErrorReason.Unspecified, result.error);
     } else {
       output = result.content.contextItems;
       mcpUiState = result.content.mcpUiState;

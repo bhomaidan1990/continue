@@ -14,6 +14,7 @@ import type {
 import { defaultIgnoresGlob, FileSystemIde } from "core/engine";
 import ignore from "ignore";
 
+import { IpcRequestError } from "../ipc/envelope";
 import { getOrCreateInstallationId } from "../security/installationId";
 import {
   executeArgv,
@@ -145,7 +146,18 @@ export class NodeIde extends FileSystemIde {
           `The agent wants to read ${path}, which is outside this project. Allow read-only access to it and everything inside it until the app restarts? Secrets such as .ssh, .env and key files stay blocked.`,
           "Allow",
           "Deny",
-        ).then((choice: unknown) => choice === "Allow");
+        ).then(
+          (choice: unknown) => choice === "Allow",
+          (cause: unknown) => {
+            this.readApprovals.delete(path);
+            if (cause instanceof IpcRequestError && cause.code === "timeout") {
+              throw new Error(
+                `Read approval timed out for "${path}" outside the project. List the workspace with ls (dirPath ".") and use the exact path, or ask the user to approve the external read.`,
+              );
+            }
+            throw cause;
+          },
+        );
         this.readApprovals.set(path, approval);
       }
       if (!(await approval)) {
