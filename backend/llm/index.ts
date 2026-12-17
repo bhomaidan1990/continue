@@ -481,13 +481,22 @@ export abstract class BaseLLM implements ILLM {
         } else {
           throw e;
         }
-        Logger.error(e, {
-          context: "llm_fetch",
-          url: String(input),
-          method: init?.method || "GET",
-          model: this.model,
-          provider: this.providerName,
-        });
+        // Probe endpoints (model info/tags/ps) failing is expected when
+        // Ollama or its SSH tunnel is down; the provider logs one clear
+        // warning. Don't error-spam every probe for every model.
+        const isProbe =
+          String(input).includes("/api/show") ||
+          String(input).includes("/api/tags") ||
+          String(input).includes("/api/ps");
+        if (!isProbe) {
+          Logger.error(e, {
+            context: "llm_fetch",
+            url: String(input),
+            method: init?.method || "GET",
+            model: this.model,
+            provider: this.providerName,
+          });
+        }
 
         // Errors to ignore
         if (e.message.includes("/api/tags")) {
