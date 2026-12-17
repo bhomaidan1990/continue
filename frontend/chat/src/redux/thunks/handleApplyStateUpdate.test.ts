@@ -299,6 +299,7 @@ describe("handleApplyStateUpdate", () => {
       await thunk(mockDispatch, mockGetState, mockExtra);
 
       expect(acceptToolCall).not.toHaveBeenCalled();
+      expect(updateToolCallOutput).not.toHaveBeenCalled();
       expect(streamResponseAfterToolCall).toHaveBeenCalledWith({
         toolCallId: "test-tool-call",
       });
@@ -499,7 +500,7 @@ describe("applyForEditTool", () => {
             icon: "problems",
             name: "Apply Error",
             description: "Failed to apply changes",
-            content: `Error editing file: failed to apply changes to file.\n\nPlease try again with correct args or notify the user and request further instructions.`,
+            content: "Failed to edit test.txt: Request failed",
             hidden: false,
           },
         ],
@@ -529,7 +530,10 @@ describe("applyForEditTool", () => {
       vi.mocked(selectApplyStateByToolCallId).mockReturnValue(applyState);
       mockGetState.mockReturnValue({});
 
-      mockExtra.ideMessenger.request.mockResolvedValue({ status: "error" });
+      mockExtra.ideMessenger.request.mockResolvedValue({
+        status: "error",
+        error: "Lazy apply not supported for model lfm3-vl:latest",
+      });
 
       const thunk = applyForEditTool(payload);
       await thunk(mockDispatch, mockGetState, mockExtra);
@@ -544,7 +548,8 @@ describe("applyForEditTool", () => {
             icon: "problems",
             name: "Apply Error",
             description: "Failed to apply changes",
-            content: `Error editing file: failed to apply changes to file.\n\nPlease try again with correct args or notify the user and request further instructions.`,
+            content:
+              "Failed to edit test.txt: Lazy apply not supported for model lfm3-vl:latest",
             hidden: false,
           },
         ],

@@ -27,14 +27,17 @@ export const lsToolImpl: ToolImpl = async (args, extras) => {
     );
   }
 
+  const directoriesOnly = args?.directoriesOnly === true;
   const entries = await walkDir(resolvedPath.uri, extras.ide, {
     returnRelativeUrisPaths: true,
-    include: "both",
+    include: directoriesOnly ? "dirs" : "both",
     recursive: args?.recursive ?? false,
     overrideDefaultIgnores: ignore(), // Show all directories including dist/, build/, etc.
   });
 
-  const lines = entries.slice(0, MAX_LS_TOOL_LINES);
+  const lines = entries
+    .slice(0, MAX_LS_TOOL_LINES)
+    .map((entry) => (directoriesOnly ? `${entry}/` : entry));
 
   let content =
     lines.length > 0

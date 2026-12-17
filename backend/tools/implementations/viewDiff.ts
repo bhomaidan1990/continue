@@ -1,34 +1,39 @@
 import { ToolImpl } from ".";
 import { ContextItem } from "../..";
-import { getDiffsFromCache } from "../../autocomplete/snippets/gitDiffCache";
+import { pruneStringFromBottom } from "../../llm/countTokens";
 
 export const DEFAULT_GIT_DIFF_LINE_LIMIT = 5000;
 
 export const viewDiffImpl: ToolImpl = async (args, extras) => {
-  const diffs = await getDiffsFromCache(extras.ide); // const diffs = await extras.ide.getDiff(true);
+  const diffs = await extras.ide.getDiff(true);
   // TODO includeUnstaged should be an option
 
-  const combinedDiff = diffs.join("\n");
+  const deletion = (diff: string) => Number(/^deleted file mode /m.test(diff));
+  const combinedDiff = diffs
+    .sort((a, b) => deletion(a) - deletion(b))
+    .join("\n");
 
   if (!combinedDiff.trim()) {
     return [
       {
         name: "Diff",
         description: "current Git diff",
-        content: "The current diff is empty",
+        content:
+          "No staged or unstaged tracked changes. Git diff does not include untracked files.",
       },
     ];
   }
 
   const diffLines = combinedDiff.split("\n");
 
-  let truncated = false;
-  let processedDiff = combinedDiff;
-
-  if (diffLines.length > DEFAULT_GIT_DIFF_LINE_LIMIT) {
-    truncated = true;
-    processedDiff = diffLines.slice(0, DEFAULT_GIT_DIFF_LINE_LIMIT).join("\n");
-  }
+  const lineLimited = diffLines
+    .slice(0, DEFAULT_GIT_DIFF_LINE_LIMIT)
+    .join("\n");
+  const processedDiff = pruneStringFromBottom(
+    extras.llm.model,
+    Math.floor(extras.llm.contextLength / 2),
+    lineLimited,
+  );
 
   const contextItems: ContextItem[] = [
     {
@@ -38,11 +43,15 @@ export const viewDiffImpl: ToolImpl = async (args, extras) => {
     },
   ];
 
-  if (truncated) {
+  if (processedDiff !== combinedDiff) {
+    const limit =
+      processedDiff !== lineLimited
+        ? "the model's input budget"
+        : `${DEFAULT_GIT_DIFF_LINE_LIMIT} lines`;
     contextItems.push({
       name: "Truncation warning",
       description: "",
-      content: `The git diff was truncated because it exceeded ${DEFAULT_GIT_DIFF_LINE_LIMIT} lines. Consider viewing specific files or focusing on smaller changes.`,
+      content: `The Git diff was truncated because it exceeded ${limit}. Report that the review is partial.`,
     });
   }
 

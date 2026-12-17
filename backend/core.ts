@@ -122,6 +122,13 @@ import {
 import { shareSession } from "./util/historyUtils";
 import { Logger } from "./util/Logger.js";
 
+function unavailableTool(name: string) {
+  return {
+    errorReason: ContinueErrorReason.Unspecified,
+    errorMessage: `Tool "${name}" is unavailable. Use only the tools provided for this request.`,
+  };
+}
+
 export class Core {
   configHandler: ConfigHandler;
   codeBaseIndexer: CodebaseIndexer;
@@ -1389,9 +1396,9 @@ export class Core {
         throw new Error("Config not loaded");
       }
 
-      const tool = config?.tools.find((t) => t.function.name === toolName);
+      const tool = config.tools.find((t) => t.function.name === toolName);
       if (!tool) {
-        throw new Error(`Tool ${toolName} not found`);
+        return unavailableTool(toolName);
       }
 
       try {
@@ -1483,7 +1490,7 @@ export class Core {
     );
 
     if (!tool) {
-      throw new Error(`Tool ${toolCall.function.name} not found`);
+      return { contextItems: [], ...unavailableTool(toolCall.function.name) };
     }
 
     if (!config.selectedModelByRole.chat) {

@@ -49,6 +49,22 @@ test("resolveLsToolDirPath preserves parent directory references", () => {
   expect(resolveLsToolDirPath("../foo")).toBe("../foo");
 });
 
+test("folder discovery excludes files before truncation and preserves directory markers", async () => {
+  const walk = vi
+    .spyOn(walkDirModule, "walkDir")
+    .mockResolvedValue([".claude", "desktop"]);
+  const [listing] = await lsToolImpl(
+    { dirPath: ".", directoriesOnly: true },
+    mockExtras,
+  );
+  expect(walk).toHaveBeenCalledWith(
+    expect.any(String),
+    mockExtras.ide,
+    expect.objectContaining({ include: "dirs", recursive: false }),
+  );
+  expect(listing.content).toBe(".claude/\ndesktop/");
+});
+
 test("lsToolImpl truncates output when entries exceed MAX_LS_TOOL_LINES", async () => {
   // Generate more than MAX_LS_TOOL_LINES entries (which is 200)
   const mockEntries = Array.from({ length: 250 }, (_, i) => `file${i}.txt`);

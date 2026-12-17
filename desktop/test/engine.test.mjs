@@ -409,6 +409,27 @@ test("engine answers ping", { skip, timeout: 60_000 }, async () => {
   assert.deepEqual(await client.request("ping", "ping"), ["pong"]);
 });
 
+test("unavailable tools do not interrupt the engine", { skip }, async () => {
+  const toolName = "code_browse";
+  const [preprocessed] = await client.request("tools/preprocessArgs", {
+    toolName,
+    args: {},
+  });
+  assert.match(preprocessed.errorMessage, /code_browse.*unavailable/);
+  const [result] = await client.request("tools/call", toolCall(toolName, {}));
+  assert.equal(result.errorMessage, preprocessed.errorMessage);
+  assert.deepEqual(result.contextItems, []);
+  const [listing] = await client.request(
+    "tools/call",
+    toolCall("ls", { dirPath: "." }),
+  );
+  assert.match(
+    listing.contextItems.map((item) => item.content).join("\n"),
+    /calc\.py/,
+  );
+  assert.doesNotMatch(client.stderr, /Error running handler for "tools\//);
+});
+
 test(
   "web preset survives restart and serves both search entry points",
   { skip: skip || !process.env.TEST_WEB_SEARCH, timeout: 60_000 },
@@ -761,6 +782,18 @@ test(
       diff.contextItems.map((c) => c.content).join("\n"),
       /calc\.py/,
     );
+    const calc = join(workspace, "calc.py");
+    const original = readFileSync(calc, "utf8");
+    try {
+      writeFileSync(calc, original.replace("a - b", "a + b"));
+      const [updated] = await client.request(
+        "tools/call",
+        toolCall("view_diff", {}),
+      );
+      assert.match(updated.contextItems[0].content, /^\+    return a \+ b$/m);
+    } finally {
+      writeFileSync(calc, original);
+    }
 
     const [command] = await client.request(
       "tools/call",

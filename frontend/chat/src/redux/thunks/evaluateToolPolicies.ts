@@ -412,6 +412,10 @@ export async function evaluateToolPolicies(
 
     // Use the displayValue from the policy evaluation, or fallback to function name
     const command = displayValue || toolCallState.toolCall.function.name;
+    const unknown = !toolCallState.tool;
+    const guidance = activeTools.length
+      ? `Use only these tools: ${activeTools.map((tool) => tool.function.name).join(", ")}.`
+      : "Respond without tools.";
 
     // Add error message explaining why it's disabled
     dispatch(
@@ -420,9 +424,11 @@ export async function evaluateToolPolicies(
         contextItems: [
           {
             icon: "problems",
-            name: "Security Policy Violation",
-            description: "Command Disabled",
-            content: `This command has been disabled by security policy:\n\n${command}\n\nThis command cannot be executed as it may pose a security risk.`,
+            name: unknown ? "Tool Call Error" : "Security Policy Violation",
+            description: unknown ? "Unknown tool" : "Command Disabled",
+            content: unknown
+              ? `Tool "${command}" is unavailable.\n\n${guidance}`
+              : `This command has been disabled by security policy:\n\n${command}\n\nThis command cannot be executed as it may pose a security risk.`,
             hidden: false,
           },
         ],

@@ -278,11 +278,29 @@ export class NodeIde extends FileSystemIde {
 
   async getDiff(includeUnstaged: boolean): Promise<string[]> {
     const cwd = fileURLToPath(this.workspaceUri);
-    const diffs = [(await run("git", ["diff", "--cached"], cwd)).stdout];
-    if (includeUnstaged) {
-      diffs.push((await run("git", ["diff"], cwd)).stdout);
-    }
-    return diffs.flatMap(splitDiff);
+    const diff = async (...options: string[]) => {
+      const { code, stdout, stderr } = await run(
+        "git",
+        [
+          "diff",
+          ...options,
+          "--no-ext-diff",
+          "--no-textconv",
+          "--relative",
+          "--",
+          ".",
+        ],
+        cwd,
+      );
+      if (code !== 0) {
+        if (!(await this.getGitRootPath(this.workspaceUri)))
+          throw new Error("No Git repository is available for this workspace.");
+        throw new Error(stderr.trim() || "Unable to read Git changes");
+      }
+      return splitDiff(stdout);
+    };
+    const staged = await diff("--cached");
+    return includeUnstaged ? staged.concat(await diff()) : staged;
   }
 
   async getBranch(dir: string): Promise<string> {

@@ -17,6 +17,7 @@ export async function preprocessToolCalls(
   // Tool call pre-processing
   await Promise.all(
     generatedToolCalls.map(async (tcState) => {
+      if (!tcState.tool) return;
       let errorReason: ContinueErrorReason | undefined = undefined;
       let errorMessage: string | undefined = undefined;
       let preprocessedArgs: Record<string, unknown> | undefined = undefined;
@@ -44,9 +45,9 @@ export async function preprocessToolCalls(
             contextItems: [
               {
                 icon: "problems",
-                name: "Invalid Tool Call",
+                name: "Tool Call Error",
                 description: "",
-                content: `${tcState.toolCall.function.name} failed because the arguments were invalid, with the following message: ${errorMessage}\n\nPlease try something else or request further instructions.`,
+                content: `${tcState.toolCall.function.name} could not be prepared: ${errorMessage}\n\nPlease try something else or request further instructions.`,
                 hidden: false,
               },
             ],

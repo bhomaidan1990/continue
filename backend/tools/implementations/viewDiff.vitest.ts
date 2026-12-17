@@ -1,17 +1,74 @@
 import { expect, test, vi } from "vitest";
 import { DEFAULT_GIT_DIFF_LINE_LIMIT, viewDiffImpl } from "./viewDiff";
-
-// Mock the getDiffsFromCache function
-vi.mock("../../autocomplete/snippets/gitDiffCache", () => ({
-  getDiffsFromCache: vi.fn(),
-}));
-
 import { ToolExtras } from "../..";
-import { getDiffsFromCache } from "../../autocomplete/snippets/gitDiffCache";
+import { compileChatMessages } from "../../llm/countTokens";
+
+const getDiff = vi.fn();
 const mockExtras = {
-  fetch: vi.fn() as any,
-  ide: {} as any,
+  ide: { getDiff },
+  llm: { model: "gpt-4", contextLength: 128000 },
 } as unknown as ToolExtras;
+
+test.each(["gpt-4", "claude-3-5-sonnet"])(
+  "fits a partial review after reserving system and output tokens for %s",
+  (modelName) => {
+    const content = "+return a - b\n" + " unchanged\n".repeat(500);
+    const result = compileChatMessages({
+      modelName,
+      knownContextLength: 2048,
+      maxTokens: 1000,
+      supportsImages: false,
+      msgs: [
+        { role: "system", content: " rule".repeat(500) },
+        { role: "user", content: "Review changes" },
+        {
+          role: "assistant",
+          content: "",
+          toolCalls: [
+            {
+              id: "diff",
+              type: "function",
+              function: { name: "view_diff", arguments: "{}" },
+            },
+          ],
+        },
+        {
+          role: "tool",
+          toolCallId: "diff",
+          content,
+          metadata: { reviewDiff: true },
+        },
+      ],
+    });
+    expect(result.didPrune).toBe(true);
+    expect(result.compiledChatMessages).toContainEqual({
+      role: "user",
+      content: "Review changes",
+    });
+    const review = result.compiledChatMessages.at(-1)?.content;
+    expect(review).toContain("+return a - b");
+    expect(review).toContain("partial");
+    expect(result.contextPercentage).toBeLessThanOrEqual(1);
+  },
+);
+
+test("review prioritizes modified files and discloses context truncation", async () => {
+  getDiff.mockResolvedValue([
+    "diff --git a/old.md b/old.md\ndeleted file mode 100644\n" +
+      "-removed\n".repeat(500),
+    "diff --git a/calc.py b/calc.py\n+return a - b",
+  ]);
+  const [diff, warning] = await viewDiffImpl(
+    {},
+    {
+      ...mockExtras,
+      llm: { ...mockExtras.llm, contextLength: 256 },
+    },
+  );
+  expect(getDiff).toHaveBeenCalledWith(true);
+  expect(diff.content).toContain("+return a - b");
+  expect(warning.content).toContain("partial");
+});
 
 test("viewDiff should not truncate diffs under line limit", async () => {
   // Create a small diff with just a few lines
@@ -27,7 +84,7 @@ test("viewDiff should not truncate diffs under line limit", async () => {
     "+line3 added",
   ];
 
-  (getDiffsFromCache as any).mockResolvedValue(smallDiff);
+  getDiff.mockResolvedValue(smallDiff);
 
   const result = await viewDiffImpl({}, mockExtras);
 
@@ -47,7 +104,7 @@ test("viewDiff should truncate diffs exceeding line limit", async () => {
     ...largeDiffLines,
   ];
 
-  (getDiffsFromCache as any).mockResolvedValue([largeDiff.join("\n")]);
+  getDiff.mockResolvedValue([largeDiff.join("\n")]);
 
   const result = await viewDiffImpl({}, mockExtras);
 
@@ -72,7 +129,7 @@ test("viewDiff should handle multiple diffs correctly", async () => {
   const diff1 = diff1Lines.join("\n");
   const diff2 = diff2Lines.join("\n");
 
-  (getDiffsFromCache as any).mockResolvedValue([diff1, diff2]);
+  getDiff.mockResolvedValue([diff1, diff2]);
 
   const result = await viewDiffImpl({}, mockExtras);
 
