@@ -3,6 +3,7 @@ import { executeMultiFindAndReplace } from "@continuedev/shared/edit/searchAndRe
 import { validateSearchAndReplaceFilepath } from "@continuedev/shared/edit/searchAndReplace/validateArgs";
 import { v4 as uuid } from "uuid";
 import { applyForEditTool } from "../../redux/thunks/handleApplyStateUpdate";
+import { assertReadmeApproval } from "../../redux/thunks/readmeUpdate";
 import { ClientToolImpl } from "./callClientTool";
 
 export const multiEditImpl: ClientToolImpl = async (
@@ -19,6 +20,13 @@ export const multiEditImpl: ClientToolImpl = async (
   );
 
   const editingFileContents = await extras.ideMessenger.ide.readFile(fileUri);
+  assertReadmeApproval(
+    extras.getState,
+    toolCallId,
+    args.filepath,
+    fileUri,
+    editingFileContents,
+  );
   const newFileContents = executeMultiFindAndReplace(
     editingFileContents,
     edits,

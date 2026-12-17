@@ -29,14 +29,25 @@ vi.mock(
 import { ModelDescription } from "@continuedev/shared";
 import { serializeTool } from "@continuedev/shared/tools";
 import {
+  delegateTool,
   editFileTool,
+  globSearchTool,
   grepSearchTool,
   lsTool,
+  multiEditTool,
+  readFileRangeTool,
+  readFileTool,
   runTerminalCommandTool,
+  singleFindAndReplaceTool,
+  viewDiffTool,
 } from "@continuedev/shared/tools/definitions";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/utils/resolveEditorContent";
 import { MockIdeMessenger } from "../../context/MockIdeMessenger";
+import { newSession } from "../slices/sessionSlice";
 import { RootState } from "../store";
+import { callToolById } from "./callToolById";
+import { cancelStream } from "./cancelStream";
+import { readmeReplacement } from "./readmeUpdate";
 import { getRootStateWithClaude } from "./streamResponse.test";
 
 const grepTool = serializeTool(grepSearchTool);
@@ -89,9 +100,78 @@ beforeEach(() => {
 });
 
 describe("streamResponseThunk - tool calls", () => {
+  it.each([
+    ["code_browse", false],
+    ["code_browse", true],
+    [editName, true],
+  ] as const)(
+    "rejects unavailable %s without executing or looping (repeat: %s)",
+    async (name, repeat) => {
+      const state = getRootStateWithClaude();
+      state.session.mode = "agent";
+      state.config.config.tools = [grepTool, editTool];
+      state.ui.toolSettings[editName] = "disabled";
+      const store = createMockStore(state);
+      const messenger = store.mockIdeMessenger;
+      const request = vi.spyOn(messenger, "request");
+      const stream = vi.spyOn(messenger, "llmStreamChat");
+      let rounds = 0;
+      messenger.responseHandlers["llm/compileChat"] = async ({ messages }) => {
+        rounds++;
+        if (rounds === 1 || (repeat && rounds === 2)) {
+          messenger.chatResponse = [
+            {
+              role: "assistant",
+              content: "",
+              toolCalls: [
+                {
+                  id: `missing-${rounds}`,
+                  function: { name, arguments: "{}" },
+                },
+              ],
+            },
+          ];
+        } else {
+          messenger.setChatResponseText("Recovered");
+        }
+        return {
+          compiledChatMessages: messages,
+          didPrune: false,
+          contextPercentage: 0,
+        };
+      };
+      await store.dispatch(
+        streamResponseThunk({
+          editorState: mockEditorState,
+          modifiers: mockModifiers,
+        }) as any,
+      );
+      expect(stream).toHaveBeenCalledTimes(2);
+      expect(request).not.toHaveBeenCalledWith(
+        "tools/preprocessArgs",
+        expect.anything(),
+      );
+      expect(request).not.toHaveBeenCalledWith("tools/call", expect.anything());
+      expect(request).toHaveBeenCalledWith(
+        "audit/append",
+        expect.objectContaining({
+          toolName: name,
+          reason: "unknown-tool-deny",
+        }),
+      );
+      const { history, isStreaming } = (store.getState() as RootState).session;
+      const calls = history.flatMap((item) => item.toolCallStates ?? []);
+      expect(stream.mock.calls[1][0].messages.at(-1)?.content).toContain(
+        name === editName ? "disabled" : grepName,
+      );
+      expect(calls.at(-1)?.status).toBe("errored");
+      expect(isStreaming).toBe(false);
+      if (!repeat) expect(history.at(-1)?.message.content).toBe("Recovered");
+    },
+  );
+
   it("sends delegation mode and session, and ignores a late result after Stop", async () => {
     const { callToolById } = await import("./callToolById");
-    const { cancelStream } = await import("./cancelStream");
     const state = getRootStateWithClaude();
     state.session.id = "owner-session";
     state.session.mode = "agent";
@@ -180,6 +260,968 @@ describe("streamResponseThunk - tool calls", () => {
     expect(history.at(-1)?.message.content).toBe(
       `Workspace files and folders:\n\n    ${entries.replace("\n", "\n    ")}`,
     );
+  });
+
+  it.each([
+    ["summarize the project structure", "identify how to run the tests", true],
+    [
+      "summarize the project structure",
+      "Summarize the project structure.",
+      false,
+    ],
+    ["summarize the project structure", "look for Python dependencies", false],
+    ["summarize the project structure", "", false],
+  ] as const)(
+    "validates read-only Ollama tasks: %s and %s",
+    async (first, second, valid) => {
+      const state = getRootStateWithClaude();
+      state.session.mode = "agent";
+      state.config.config.selectedModelByRole.chat = {
+        ...mockClaudeModel,
+        underlyingProviderName: "ollama",
+      };
+      state.config.config.tools = [serializeTool(delegateTool), editTool];
+      state.ui.toolSettings.delegate = "allowedWithoutPermission";
+      const store = createMockStore(state);
+      const messenger = store.mockIdeMessenger;
+      mockResolveEditorContent.mockResolvedValue({
+        selectedContextItems: [],
+        selectedCode: [],
+        content:
+          "Use the delegate tool for two independent read-only tasks: summarize the project structure and identify how to run the tests. Combine the findings without changing any files.",
+        legacyCommandWithInput: undefined,
+      });
+      messenger.responseHandlers["llm/compileChat"] = async ({ messages }) => ({
+        compiledChatMessages: messages,
+        didPrune: false,
+        contextPercentage: 0,
+      });
+      messenger.setChatResponseText(
+        JSON.stringify({ tasks: [first, second].filter(Boolean) }),
+      );
+      messenger.responses["tools/call"] = {
+        contextItems: [
+          {
+            name: "Subagent reports",
+            description: "",
+            content: "Structure and verified tests",
+          },
+        ],
+      };
+      const stream = vi.spyOn(messenger, "llmStreamChat");
+      await store.dispatch(
+        streamResponseThunk({
+          editorState: mockEditorState,
+          modifiers: mockModifiers,
+        }) as any,
+      );
+      expect(stream).toHaveBeenCalledOnce();
+      expect(
+        stream.mock.calls[0][0].completionOptions?.responseSchema,
+      ).toMatchObject({
+        properties: { tasks: { minItems: 2, maxItems: 2, uniqueItems: true } },
+      });
+      const { history } = (store.getState() as RootState).session;
+      const calls = history.flatMap((item) => item.toolCallStates ?? []);
+      expect(calls).toHaveLength(valid ? 1 : 0);
+      if (valid) {
+        expect(calls[0].parsedArgs?.tasks).toEqual(
+          [first, second].map((prompt) => ({
+            title: prompt,
+            prompt,
+            files: ["."],
+          })),
+        );
+        expect(history.at(-1)?.message.content).toBe(
+          "Structure and verified tests",
+        );
+      }
+    },
+  );
+
+  it.each([
+    "allowedWithoutPermission",
+    "allowedWithPermission",
+    "disabled",
+  ] as const)(
+    "delegates only listed folders with policy %s",
+    async (policy) => {
+      const state = getRootStateWithClaude();
+      state.session.mode = "agent";
+      state.config.config.tools = [
+        serializeTool(lsTool),
+        serializeTool(delegateTool),
+      ];
+      state.ui.toolSettings = {
+        ls: "allowedWithoutPermission",
+        delegate: policy,
+      };
+      const store = createMockStore(state);
+      const messenger = store.mockIdeMessenger;
+      mockResolveEditorContent.mockResolvedValue({
+        selectedContextItems: [],
+        selectedCode: [],
+        content:
+          "run sub agents each of which investigates content of subfolder here",
+        legacyCommandWithInput: undefined,
+      });
+      const request = vi.spyOn(messenger, "request");
+      const folders = [
+        "backend/",
+        "desktop/",
+        ".claude/",
+        ...Array.from({ length: 8 }, (_, i) => `folder ${i}/`),
+      ];
+      const calls: string[] = [];
+      messenger.responseHandlers["tools/call"] = async ({ toolCall }) => {
+        calls.push(toolCall.function.name);
+        return {
+          contextItems: [
+            {
+              name: "results",
+              description: "",
+              content:
+                toolCall.function.name === "ls"
+                  ? ["README.md", ...folders].join("\n")
+                  : `Reviewed ${calls.length}`,
+            },
+          ],
+        };
+      };
+      const stream = vi.spyOn(messenger, "llmStreamChat");
+      await store.dispatch(
+        streamResponseThunk({
+          editorState: mockEditorState,
+          modifiers: mockModifiers,
+        }) as any,
+      );
+      expect(stream).not.toHaveBeenCalled();
+      expect(
+        request.mock.calls.some(([type]) => type === "llm/compileChat"),
+      ).toBe(false);
+      const { history } = (store.getState() as RootState).session;
+      const toolCalls = history.flatMap((item) => item.toolCallStates ?? []);
+      if (policy === "disabled") {
+        expect(calls).toEqual([]);
+        expect(history.at(-1)?.message.content).toContain("Enable subagents");
+      } else if (policy === "allowedWithPermission") {
+        expect(calls).toEqual(["ls"]);
+        expect(toolCalls.at(-1)?.status).toEqual("generated");
+      } else {
+        expect(calls).toEqual(["ls", "delegate", "delegate"]);
+        expect(toolCalls[0].parsedArgs).toEqual({
+          dirPath: ".",
+          recursive: false,
+          directoriesOnly: true,
+        });
+        expect(
+          toolCalls.slice(1).flatMap((call) => call.parsedArgs?.tasks),
+        ).toEqual(
+          folders.map((folder) => ({
+            title: folder,
+            files: [folder],
+            tools: ["ls"],
+            prompt: expect.any(String),
+          })),
+        );
+        expect(history.at(-1)?.message.content).toEqual(
+          "Reviewed 2\n\nReviewed 3",
+        );
+      }
+    },
+  );
+
+  it.each([
+    [
+      "update README",
+      "agent",
+      "README.md\npackage.json\n.dockerignore\ndesktop/",
+      [
+        ".",
+        "README.md",
+        "package.json",
+        "desktop",
+        "desktop/package.json",
+        "desktop/media",
+      ],
+    ],
+    ["update README", "agent", "README.md", [".", "README.md"]],
+    [
+      "update README.md",
+      "agent",
+      "README.md\npackage.json",
+      [".", "README.md", "package.json"],
+      "ollama",
+    ],
+    ["update README", "agent", "README.md\nREADME.rst", ["."]],
+    ["update README", "agent", "README.md", [], "disabled"],
+    ["update README", "chat", "README.md", []],
+    ["update README", "plan", "README.md", []],
+  ] as const)(
+    "grounds %s in %s mode with %s",
+    async (
+      content,
+      mode,
+      entries,
+      expected,
+      readPolicy?: "disabled" | "ollama",
+    ) => {
+      const state = getRootStateWithClaude();
+      state.session.mode = mode;
+      if (readPolicy === "disabled")
+        state.ui.toolSettings.read_file = readPolicy;
+      if (readPolicy === "ollama") {
+        state.ui.permissionMode = "manual";
+        state.config.config.selectedModelByRole.chat = {
+          ...mockClaudeModel,
+          underlyingProviderName: "ollama",
+        };
+      }
+      state.config.config.tools = [
+        serializeTool(lsTool),
+        serializeTool(readFileTool),
+        editTool,
+        serializeTool(singleFindAndReplaceTool),
+      ];
+      const store = createMockStore(state);
+      const messenger = store.mockIdeMessenger;
+      mockResolveEditorContent.mockResolvedValue({
+        selectedContextItems: [],
+        selectedCode: [],
+        content,
+        legacyCommandWithInput: undefined,
+      });
+      messenger.responseHandlers["llm/compileChat"] = async ({ messages }) => ({
+        compiledChatMessages: messages,
+        didPrune: false,
+        contextPercentage: 0,
+      });
+      const calls: string[] = [];
+      const rootText =
+        'Run npm run old.\ncd desktop\nnpm start\n![Workbench](desktop/media/workbench.png)\n<img src="desktop/media/settings.png">\n[ignore](../private/test.txt)\n[external](https://example.com/info)';
+      messenger.responseHandlers["tools/preprocessArgs"] = async ({
+        toolName,
+      }) => ({
+        preprocessedArgs:
+          toolName === "single_find_and_replace"
+            ? {
+                editingFileContents: rootText,
+                fileUri: "file:///Users/user/workspace1/README.md",
+              }
+            : undefined,
+      });
+      if (readPolicy === "ollama")
+        messenger.setChatResponseText(
+          JSON.stringify({
+            section: "",
+            start_line: 1,
+            end_line: 1,
+            new_string: "Run npm test.",
+          }),
+        );
+      messenger.responseHandlers["tools/call"] = async ({ toolCall }) => {
+        const { dirPath, filepath } = JSON.parse(toolCall.function.arguments);
+        calls.push(dirPath ?? filepath);
+        const contents: Record<string, string> = {
+          ".": entries,
+          desktop: "media/\npackage.json",
+          "desktop/media": "workbench.png\nsettings.png",
+          "package.json": '{"scripts":{"test":"vitest"}}',
+          "desktop/package.json": '{"scripts":{"start":"electron ."}}',
+          "README.md": rootText,
+        };
+        return {
+          contextItems: [
+            {
+              name: "file",
+              description: "",
+              content: contents[dirPath ?? filepath],
+            },
+          ],
+        };
+      };
+      const stream = vi.spyOn(messenger, "llmStreamChat");
+      await store.dispatch(
+        streamResponseThunk({
+          editorState: mockEditorState,
+          modifiers: mockModifiers,
+        }) as any,
+      );
+      if (readPolicy === "ollama") {
+        for (const path of expected) {
+          const pending = (store.getState() as RootState).session.history
+            .flatMap((item) => item.toolCallStates ?? [])
+            .at(-1)!;
+          expect(pending.status).toBe("generated");
+          expect(
+            pending.parsedArgs?.dirPath ?? pending.parsedArgs?.filepath,
+          ).toBe(path);
+          await store.dispatch(
+            callToolById({ toolCallId: pending.toolCallId }) as any,
+          );
+        }
+      }
+      expect(calls).toEqual(expected);
+      if (readPolicy === "disabled") {
+        expect(stream).not.toHaveBeenCalled();
+        expect(
+          (store.getState() as RootState).session.history.at(-1)?.message
+            .content,
+        ).toContain("read_file is unavailable");
+        return;
+      }
+      if (entries.includes("README.rst")) {
+        expect(stream).not.toHaveBeenCalled();
+        expect(
+          (store.getState() as RootState).session.history.at(-1)?.message
+            .content,
+        ).toContain("exact path");
+        return;
+      }
+      expect(stream).toHaveBeenCalledOnce();
+      if (readPolicy === "ollama") {
+        const { history } = (store.getState() as RootState).session;
+        const edit = history
+          .flatMap((item) => item.toolCallStates ?? [])
+          .at(-1)!;
+        expect(edit).toMatchObject({
+          status: "generated",
+          parsedArgs: {
+            filepath: "README.md",
+            old_string: "Run npm run old.",
+            new_string: "Run npm test.",
+          },
+        });
+        messenger.responses.readFile = rootText + "\nChanged after approval";
+        const request = vi.spyOn(messenger, "request");
+        await store.dispatch(
+          callToolById({ toolCallId: edit.toolCallId }) as any,
+        );
+        const last = (store.getState() as RootState).session.history
+          .flatMap((item) => item.toolCallStates ?? [])
+          .at(-1);
+        expect(last?.output?.[0].content).toContain(
+          "README changed after the proposal",
+        );
+        expect(request).not.toHaveBeenCalledWith(
+          "applyToFile",
+          expect.anything(),
+        );
+        return;
+      }
+      if (expected.length >= 2) {
+        const tools = stream.mock.calls[0][0].completionOptions?.tools?.map(
+          (tool) => tool.function.name,
+        );
+        expect(tools).toEqual(["single_find_and_replace"]);
+        expect(JSON.stringify(stream.mock.calls[0][0].messages)).toContain(
+          "Run npm run old.",
+        );
+      }
+    },
+  );
+
+  describe("README proposals", () => {
+    const source = "# Project\n## Install\nnpm run old\n[CLI](cli/README.md)";
+    const proposal = {
+      section: "Install",
+      start_line: 3,
+      end_line: 3,
+      new_string: "npm test",
+    };
+
+    function setup(provider = "ollama", edit = singleFindAndReplaceTool) {
+      const state = getRootStateWithClaude();
+      state.session.mode = "agent";
+      state.config.config.selectedModelByRole.chat = {
+        ...mockClaudeModel,
+        underlyingProviderName: provider,
+      };
+      state.config.config.tools = [
+        lsTool,
+        readFileTool,
+        readFileRangeTool,
+        globSearchTool,
+        viewDiffTool,
+        edit,
+      ].map((tool) => serializeTool(tool));
+      const store = createMockStore(state);
+      const messenger = store.mockIdeMessenger;
+      mockResolveEditorContent.mockResolvedValue({
+        selectedContextItems: [],
+        selectedCode: [],
+        content: "update README",
+        legacyCommandWithInput: undefined,
+      });
+      const files: Record<string, string> = {
+        ".": "README.md",
+        "README.md": source,
+        "**/README*": "README.md",
+        view_diff: "",
+      };
+      const calls: string[] = [];
+      messenger.responseHandlers["tools/call"] = async ({ toolCall }) => {
+        const { dirPath, filepath, pattern } = JSON.parse(
+          toolCall.function.arguments,
+        );
+        const path = dirPath ?? filepath ?? pattern ?? toolCall.function.name;
+        calls.push(path);
+        if (files[path] === undefined)
+          return { contextItems: [], errorMessage: "access denied" };
+        const contextItems = [
+          {
+            name: pattern ? "File results" : "file",
+            description: pattern ? "glob search" : path,
+            content: files[path],
+          },
+        ];
+        if (path === "**/README*")
+          contextItems.push({
+            name: "Truncation warning",
+            description: "",
+            content:
+              "Warning: the results above were truncated to the first 100 files. If the results are not satisfactory, refine your search pattern",
+          });
+        return { contextItems };
+      };
+      messenger.responseHandlers["llm/compileChat"] = async ({ messages }) => ({
+        compiledChatMessages: messages,
+        contextPlanId: "plan-1",
+        contextPercentage: 0.1,
+        didPrune: false,
+      });
+      const stream = vi.spyOn(messenger, "llmStreamChat");
+      const request = vi.spyOn(messenger, "request");
+      const run = async () => {
+        await store.dispatch(
+          streamResponseThunk({
+            editorState: mockEditorState,
+            modifiers: mockModifiers,
+          }) as any,
+        );
+        return (store.getState() as RootState).session;
+      };
+      return { calls, files, messenger, request, stream, run, store };
+    }
+
+    it.each(["Stop", "session switch"])(
+      "ignores a late discovery read after %s",
+      async (action) => {
+        const { store, messenger, run, calls, stream } = setup();
+        const respond = messenger.responseHandlers["tools/call"]!;
+        messenger.responseHandlers["tools/call"] = async (data) => {
+          const result = await respond(data);
+          if (data.toolCall.function.name === "read_file") {
+            if (action === "Stop") await store.dispatch(cancelStream() as any);
+            else
+              store.dispatch(
+                newSession({
+                  sessionId: "next",
+                  title: "Next",
+                  workspaceDirectory: "",
+                  history: [],
+                }),
+              );
+          }
+          return result;
+        };
+        const { history, isStreaming } = await run();
+        expect(calls).toEqual([".", "README.md"]);
+        expect(stream).not.toHaveBeenCalled();
+        expect(isStreaming).toBe(false);
+        expect(history.some((item) => item.message.content === source)).toBe(
+          false,
+        );
+        expect(
+          store
+            .getActions()
+            .filter((a) => a.type === "chat/streamAfterToolCall/pending"),
+        ).toHaveLength(1);
+      },
+    );
+
+    it("prioritizes linked, workspace and changed documentation, disclosing partial and denied evidence", async () => {
+      const { files, calls, messenger, run, stream, request } = setup();
+      Object.assign(files, {
+        ".": "README.md\ncli/\npackages/\npackage.json",
+        "**/README*":
+          "vendor/README.md\n__fixtures__/README.md\nbuild/README.md\ngenerated/README.md\n../private/README.md\nother/README.md\nchanged\\README.md\r\npackages/api/README.md\n./cli/README.md",
+        "package.json": '{"workspaces":["packages/*"]}',
+        "**/package.json": "packages/api/package.json",
+        view_diff: "+++ b/changed/lib.ts\n+unrelated diff content",
+        cli: "README.md\npackage.json",
+        "cli/README.md": "CLI usage",
+        "cli/package.json": '{"scripts":{"test":"vitest"}}',
+        "packages/api": "README.md",
+        changed: "README.md",
+        "changed/README.md": "Changed usage",
+        other: "README.md",
+        "other/README.md": "Other usage",
+      });
+      messenger.setChatResponseText(
+        JSON.stringify({
+          section: "",
+          start_line: 0,
+          end_line: 0,
+          new_string: "",
+        }),
+      );
+      const { history } = await run();
+      expect(calls.slice(6)).toEqual([
+        "cli",
+        "cli/README.md",
+        "cli/package.json",
+        "packages/api",
+        "packages/api/README.md",
+        "changed",
+        "changed/README.md",
+        "other",
+        "other/README.md",
+      ]);
+      expect(request).toHaveBeenCalledWith(
+        "llm/compileChat",
+        expect.anything(),
+        expect.any(AbortSignal),
+      );
+      const { messages, messageOptions, completionOptions } =
+        stream.mock.calls[0][0];
+      expect(messageOptions).toEqual({
+        precompiled: true,
+        contextPlanId: "plan-1",
+      });
+      expect(completionOptions.responseSchema?.required).toEqual([
+        "section",
+        "start_line",
+        "end_line",
+        "new_string",
+      ]);
+      expect(messages.find((m) => m.metadata?.contextStart)?.role).toBe("user");
+      expect(
+        messages.find((m) => m.metadata?.contextRequired)?.content,
+      ).toContain("3|npm run old");
+      expect(
+        messages
+          .filter((m) => m.metadata?.contextRequired)
+          .map((m) => m.content),
+      ).toEqual([
+        expect.stringContaining("3|npm run old"),
+        files["package.json"],
+        files["cli/README.md"],
+        files["cli/package.json"],
+        files["changed/README.md"],
+      ]);
+      expect(JSON.stringify(messages)).toContain("Other usage");
+      expect(JSON.stringify(messages)).not.toContain("unrelated diff content");
+      expect(history.some((item) => item.message.metadata?.contextStart)).toBe(
+        false,
+      );
+      expect(history.at(-1)?.message.content).toContain(
+        "Truncated: **/README*",
+      );
+      expect(history.at(-1)?.message.content).toContain(
+        "Denied or unavailable: packages/api/README.md",
+      );
+    });
+
+    it("does not fall back to unrestricted edit_existing_file for non-Ollama", async () => {
+      const { run, stream } = setup("anthropic", editFileTool);
+      const { history } = await run();
+      expect(stream).not.toHaveBeenCalled();
+      expect(history.at(-1)?.message.content).toContain(
+        "Enable Single Find and Replace or Multi Edit",
+      );
+    });
+
+    it.each([
+      ["cli/README.md", "npm run old", false],
+      ["README.md", "npm run missing", false],
+      ["README.md", "npm run old", true],
+    ] as const)(
+      "checks a non-Ollama edit to %s matching %s before Review",
+      async (filepath, old_string, valid) => {
+        const { run, messenger, stream, request } = setup("anthropic");
+        const fileUri = "file:///Users/user/workspace1/README.md";
+        messenger.responses.readFile = source;
+        messenger.responseHandlers["tools/preprocessArgs"] = async ({
+          toolName,
+        }) => ({
+          preprocessedArgs:
+            toolName === "single_find_and_replace"
+              ? { fileUri, editingFileContents: source }
+              : undefined,
+        });
+        messenger.chatResponse = [
+          {
+            role: "assistant",
+            content: "",
+            toolCalls: [
+              {
+                id: "readme-edit",
+                function: {
+                  name: "single_find_and_replace",
+                  arguments: JSON.stringify({
+                    filepath,
+                    old_string,
+                    new_string: "npm test",
+                  }),
+                },
+              },
+            ],
+          },
+        ];
+        const { history } = await run();
+        expect(
+          stream.mock.calls[0][0].messages.find(
+            (m) => m.metadata?.contextRequired,
+          )?.content,
+        ).toBe(source);
+        if (valid) {
+          expect(request).toHaveBeenCalledWith(
+            "applyToFile",
+            expect.objectContaining({
+              filepath: fileUri,
+              text: source.replace(old_string, "npm test"),
+              toolCallId: "readme-edit",
+            }),
+          );
+          return;
+        }
+        expect(request).not.toHaveBeenCalledWith(
+          "tools/preprocessArgs",
+          expect.objectContaining({ toolName: "single_find_and_replace" }),
+        );
+        expect(history.at(-1)?.message.content).toContain(
+          "Only one verified edit to README.md",
+        );
+      },
+    );
+
+    it("allows one focused correction and rejects a stale source before approval", async () => {
+      const { messenger, run, stream, request } = setup();
+      messenger.setChatResponseText(JSON.stringify(proposal));
+      stream.mockImplementationOnce(async function* () {
+        yield [
+          {
+            role: "assistant",
+            content: JSON.stringify({ ...proposal, section: "Other" }),
+          },
+        ];
+        return undefined;
+      });
+      messenger.responseHandlers["tools/preprocessArgs"] = async ({
+        toolName,
+      }) => ({
+        preprocessedArgs:
+          toolName === "single_find_and_replace"
+            ? { editingFileContents: source + "\nStale" }
+            : undefined,
+      });
+      const { history } = await run();
+      expect(stream).toHaveBeenCalledTimes(2);
+      expect(stream.mock.calls[1][0].messages.at(-1)?.content).toContain(
+        "previous proposal",
+      );
+      expect(request).toHaveBeenCalledWith("tools/preprocessArgs", {
+        toolName: "single_find_and_replace",
+        args: {
+          filepath: "README.md",
+          old_string: "npm run old",
+          new_string: "npm test",
+        },
+      });
+      expect(history.at(-1)?.message.content).toContain("README changed");
+    });
+
+    it("focuses an unchanged command block on the matching child guide", async () => {
+      const { files, messenger, run, stream, request } = setup();
+      Object.assign(files, {
+        ".": "README.md\ncli/",
+        "README.md":
+          "# Install\n```sh\ncd cli\nnpm run old\n```\n[CLI](cli/README.md)",
+        cli: "README.md",
+        "cli/README.md": "Avoid `npm ci` in parallel.\nRun `node --test` here.",
+      });
+      stream.mockImplementationOnce(async function* () {
+        yield [
+          {
+            role: "assistant",
+            content: JSON.stringify({
+              section: "Install",
+              start_line: 2,
+              end_line: 5,
+              new_string: "```sh\ncd cli\nnpm run old\n```",
+            }),
+          },
+        ];
+        return undefined;
+      });
+      messenger.setChatResponseText(
+        JSON.stringify({
+          section: "# Install",
+          start_line: 4,
+          end_line: 4,
+          new_string: "node --test",
+        }),
+      );
+      await run();
+      expect(
+        stream.mock.calls[1][0].completionOptions.responseSchema,
+      ).toMatchObject({
+        properties: {
+          start_line: { enum: [4] },
+          end_line: { enum: [4] },
+          new_string: { enum: ["node --test", ""] },
+        },
+      });
+      expect(request).toHaveBeenCalledWith("tools/preprocessArgs", {
+        toolName: "single_find_and_replace",
+        args: {
+          filepath: "README.md",
+          old_string: "npm run old",
+          new_string: "node --test",
+        },
+      });
+    });
+
+    it("stops after one unsuccessful correction without generating an edit", async () => {
+      const { messenger, run, stream } = setup();
+      messenger.setChatResponseText(
+        JSON.stringify({ ...proposal, start_line: 99 }),
+      );
+      const { history } = await run();
+      expect(stream).toHaveBeenCalledTimes(2);
+      expect(history.at(-1)?.message.content).toContain("No change was made");
+      expect(history.flatMap((item) => item.toolCallStates ?? [])).toHaveLength(
+        4,
+      );
+    });
+
+    it("maps a single verified correction to multi_edit when it is the only editor", async () => {
+      const { messenger, run, request } = setup("ollama", multiEditTool);
+      messenger.setChatResponseText(JSON.stringify(proposal));
+      await run();
+      expect(request).toHaveBeenCalledWith("tools/preprocessArgs", {
+        toolName: "multi_edit",
+        args: {
+          filepath: "README.md",
+          edits: [{ old_string: "npm run old", new_string: "npm test" }],
+        },
+      });
+    });
+
+    it("explains required evidence overflow without streaming a partial proposal", async () => {
+      const { run, request, stream, messenger } = setup();
+      const original = MockIdeMessenger.prototype.request.bind(messenger);
+      request.mockImplementation((type, data) =>
+        type === "llm/compileChat"
+          ? Promise.resolve({
+              status: "error",
+              error: "Not enough context for required evidence",
+              done: true,
+            })
+          : original(type, data),
+      );
+      const { history } = await run();
+      expect(stream).not.toHaveBeenCalled();
+      expect(history.at(-1)?.message.content).toContain(
+        "root README and required evidence",
+      );
+    });
+
+    it("does not try a range after a denied root read", async () => {
+      const { files, calls, run, stream } = setup();
+      delete files["README.md"];
+      await run();
+      expect(calls).toEqual([".", "README.md"]);
+      expect(stream).not.toHaveBeenCalled();
+    });
+
+    it("does not select a root from a truncated listing", async () => {
+      const { messenger, run, stream } = setup();
+      messenger.responseHandlers["tools/call"] = async () => ({
+        contextItems: [
+          {
+            name: "File/folder list",
+            description: "Files/folders in .",
+            content: "README.md",
+          },
+          {
+            name: "Truncation warning",
+            description: "",
+            content: "7 ls entries were truncated",
+          },
+        ],
+      });
+      const { history } = await run();
+      expect(history.at(-1)?.message.content).toContain("unique root README");
+      expect(stream).not.toHaveBeenCalled();
+    });
+
+    it("discloses a verified range for an oversized root and records provider usage on early return", async () => {
+      const { messenger, run, stream } = setup();
+      messenger.responseHandlers["tools/call"] = async ({ toolCall }) => {
+        if (toolCall.function.name === "read_file")
+          return {
+            contextItems: [],
+            errorMessage:
+              "File README.md is too large (9000 tokens vs 8000 token limit).",
+          };
+        return {
+          contextItems: [
+            {
+              name: "file",
+              description: "",
+              content: toolCall.function.name === "ls" ? "README.md" : source,
+            },
+          ],
+        };
+      };
+      const compile = messenger.responseHandlers["llm/compileChat"]!;
+      messenger.responseHandlers["llm/compileChat"] = async (data) => ({
+        ...(await compile(data)),
+        breakdown: {
+          totalTokens: 17,
+          availableTokens: 170,
+          contextPercentage: 0.1,
+          categories: {
+            system: 0,
+            user: 17,
+            assistant: 0,
+            toolDefinitions: 0,
+            toolOutputs: 0,
+            summary: 0,
+            thinking: 0,
+            other: 0,
+          },
+          prunedTokens: 0,
+          summarizedToolOutputs: 0,
+        },
+      });
+      const usage = { promptTokens: 19, completionTokens: 5 };
+      stream.mockImplementation(async function* () {
+        yield [
+          {
+            role: "assistant",
+            content: JSON.stringify({
+              section: "",
+              start_line: 0,
+              end_line: 0,
+              new_string: "",
+            }),
+          },
+        ];
+        return {
+          prompt: "",
+          completion: "",
+          modelProvider: "ollama",
+          modelTitle: "",
+          usage,
+        };
+      });
+      const { history, contextBreakdown } = await run();
+      expect(contextBreakdown).toMatchObject({
+        totalTokens: 17,
+        providerUsage: usage,
+      });
+      expect(
+        history.flatMap((item) => item.toolCallStates ?? [])[2],
+      ).toMatchObject({
+        toolCall: { function: { name: "read_file_range" } },
+        parsedArgs: { filepath: "README.md", startLine: 1 },
+      });
+      expect(history.at(-1)?.message.content).toContain(
+        "Partial README coverage: only lines 1-4",
+      );
+    });
+
+    it.each([
+      { section: "Other" },
+      { start_line: 0 },
+      { end_line: 5 },
+      { new_string: "npm run old" },
+      { new_string: "" },
+      { end_line: 4 },
+    ])("rejects invalid anchors or no-ops %j", (invalid) => {
+      expect(
+        readmeReplacement(source, { ...proposal, ...invalid }),
+      ).toBeUndefined();
+    });
+
+    it("rejects ambiguous passages and preserves CRLF", () => {
+      expect(
+        readmeReplacement(source + "\nnpm run old", proposal),
+      ).toBeUndefined();
+      expect(
+        readmeReplacement(source.replaceAll("\n", "\r\n"), {
+          ...proposal,
+          new_string: "npm ci\nnpm test",
+        }),
+      ).toEqual({
+        old_string: "npm run old",
+        new_string: "npm ci\r\nnpm test",
+      });
+    });
+  });
+
+  it.each([
+    ["review code changes in this repo", "agent", "review"],
+    ["Please review my uncommitted changes.", "agent", "review"],
+    ["review code changes in this repo", "agent", "disabled"],
+    ["review code changes in this repo", "chat", "normal"],
+    ["review changes in commit abc123", "agent", "normal"],
+  ] as const)("routes %s in %s mode (%s)", async (content, mode, route) => {
+    const state = getRootStateWithClaude();
+    state.session.mode = mode;
+    state.config.config.tools = [serializeTool(viewDiffTool), editTool];
+    if (route === "disabled") state.ui.toolSettings.view_diff = "disabled";
+    const store = createMockStore(state);
+    const messenger = store.mockIdeMessenger;
+    mockResolveEditorContent.mockResolvedValue({
+      selectedContextItems: [],
+      selectedCode: [],
+      content,
+      legacyCommandWithInput: undefined,
+    });
+    messenger.responseHandlers["llm/compileChat"] = async ({ messages }) => ({
+      compiledChatMessages: messages,
+      didPrune: false,
+      contextPercentage: 0,
+    });
+    messenger.responses["tools/call"] = {
+      contextItems: [
+        { name: "Diff", description: "", content: "+return a - b" },
+      ],
+    };
+    const request = vi.spyOn(messenger, "request");
+    const stream = vi.spyOn(messenger, "llmStreamChat");
+    await store.dispatch(
+      streamResponseThunk({
+        editorState: mockEditorState,
+        modifiers: mockModifiers,
+      }) as any,
+    );
+    const calls = request.mock.calls.filter(([type]) => type === "tools/call");
+    expect(calls).toHaveLength(route === "review" ? 1 : 0);
+    if (route === "disabled") {
+      expect(stream).not.toHaveBeenCalled();
+      expect(
+        (store.getState() as RootState).session.history.at(-1)?.message.content,
+      ).toContain("view_diff is unavailable");
+    } else if (route === "review") {
+      expect(calls[0][1]).toMatchObject({
+        toolCall: { function: { name: "view_diff", arguments: "{}" } },
+      });
+      expect(stream).toHaveBeenCalledOnce();
+      expect(stream.mock.calls[0][0].messages.at(-1)?.metadata).toMatchObject({
+        reviewDiff: true,
+      });
+      expect(JSON.stringify(stream.mock.calls[0][0].messages)).toContain(
+        "+return a - b",
+      );
+      expect(
+        stream.mock.calls[0][0].completionOptions?.tools,
+      ).not.toContainEqual(editTool);
+    }
   });
 
   it("should execute streaming flow with tool call execution", async () => {

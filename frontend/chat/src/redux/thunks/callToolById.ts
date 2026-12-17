@@ -94,10 +94,11 @@ export const callToolById = createAsyncThunk<
       sessionId: state.session.id,
       ...(delegate && { mode: state.session.mode }),
     });
+    const current = getState().session;
     if (
-      delegate &&
-      (state.session.streamAborter.signal.aborted ||
-        getState().session.id !== state.session.id)
+      state.session.streamAborter.signal.aborted ||
+      current.streamAborter !== state.session.streamAborter ||
+      current.id !== state.session.id
     ) {
       return;
     }
