@@ -3,6 +3,8 @@
 import type { Tool } from "../..";
 import { BUILT_IN_GROUP_NAME, BuiltInToolNames } from "../builtIn";
 
+export const MAX_DELEGATE_TASKS = 10;
+
 export const delegateTool: Tool = {
   type: "function",
   displayTitle: "Delegate to Subagents",
@@ -20,6 +22,8 @@ export const delegateTool: Tool = {
       properties: {
         tasks: {
           type: "array",
+          minItems: 1,
+          maxItems: MAX_DELEGATE_TASKS,
           description: "Tasks to run (in parallel up to the configured cap).",
           items: {
             type: "object",
@@ -34,12 +38,12 @@ export const delegateTool: Tool = {
                 type: "array",
                 items: { type: "string" },
                 description:
-                  "Workspace-relative file paths owned by this task. Omit for research.",
+                  'Workspace-relative files owned by this task. Use ["."] for the workspace root or ["folder/"] for a read-only directory listing, not edit ownership. Use exact names from ls.',
               },
               model: {
                 type: "string",
                 description:
-                  "Optional configured chat model title/id for this subagent; defaults to the parent model",
+                  "Optional configured chat model title/id. Omit or use default for the configured subagent model or parent model.",
               },
               tools: {
                 type: "array",
@@ -69,7 +73,7 @@ export const delegateTool: Tool = {
     exampleArgs: [
       [
         "tasks",
-        '[{"title":"Explore A","prompt":"..."},{"title":"Explore B","prompt":"..."}]',
+        '[{"title":"Explore A","prompt":"Summarize the supplied listing","files":["A/"],"tools":["ls"]},{"title":"Explore B","prompt":"Summarize the supplied listing","files":["B/"],"tools":["ls"]}]',
       ],
     ],
   },

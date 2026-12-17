@@ -293,17 +293,14 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
       awaiting.current.set(request.subagentId, request);
       // Preprocess args (e.g. resolved paths) like the parent loop, so
       // arg-dependent policies (file access, terminal) see the same inputs.
-      let processedArgs: Record<string, unknown> | undefined;
-      try {
-        const pre = await ideMessenger.request("tools/preprocessArgs", {
+      const pre = await ideMessenger
+        .request("tools/preprocessArgs", {
           toolName: request.toolName,
           args: request.args,
-        });
-        if (pre.status === "success") {
-          processedArgs = pre.content.preprocessedArgs;
-        }
-      } catch {
-        processedArgs = undefined;
+        })
+        .catch(() => undefined);
+      if (pre?.status !== "success" || pre.content.errorReason) {
+        return { approved: false, reason: "Tool preprocessing failed" };
       }
       const { policy } = await evaluateToolPolicy(
         ideMessenger,
@@ -320,7 +317,7 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
           },
           status: "generated",
           parsedArgs: request.args,
-          processedArgs,
+          processedArgs: pre.content.preprocessedArgs,
         },
         state.ui.toolSettings,
         state.config.config.tools,

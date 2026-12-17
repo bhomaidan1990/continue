@@ -153,6 +153,126 @@ function makeExtras(overrides: any = {}) {
 }
 
 describe("delegate subagents", () => {
+  it("shares only the approved directory listing with each worker and reviewer", async () => {
+    const approve = vi.fn(async ({ args }) => ({
+      approved: args.dirPath !== "private/",
+    }));
+    const execute = vi.fn(async (_tool, call) => ({
+      contextItems: [
+        { content: `${JSON.parse(call.function.arguments).dirPath}index.ts` },
+      ],
+    }));
+    const { extras, llm } = makeExtras({
+      requestSubagentApproval: approve,
+      subagentToolExecutor: execute,
+    });
+    extras.config.tools = [
+      ...configTools,
+      fakeTool("ls", true, "allowedWithPermission"),
+    ];
+    const stream = vi.spyOn(llm, "streamChat");
+    const tasks = ["backend/", ".claude/", "private/"].map((directory) => ({
+      title: directory,
+      prompt: "Investigate",
+      files: [directory],
+      tools: ["ls"],
+    }));
+    const [item] = await delegateImpl({ tasks: JSON.stringify(tasks) }, extras);
+    expect(approve).toHaveBeenCalledTimes(3);
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(stream).toHaveBeenCalledTimes(4);
+    for (const directory of ["backend/", ".claude/"]) {
+      expect(approve).toHaveBeenCalledWith(
+        expect.objectContaining({
+          toolName: "ls",
+          args: { dirPath: directory, recursive: false },
+        }),
+      );
+      expect(
+        stream.mock.calls.filter(([messages]) =>
+          JSON.stringify(messages).includes(`${directory}index.ts`),
+        ),
+      ).toHaveLength(2);
+    }
+    expect(item.content).toContain("2/3 folder reports");
+    expect(item.content).toContain("denied ls");
+    expect(item.content).not.toContain("private/index.ts");
+    expect(parseSubagentTasks({ tasks: ["check"] })[0].prompt).toBe("check");
+    expect(
+      parseSubagentTasks({ prompt: "x", files: ["src/", "src/a.ts"] })[0],
+    ).toMatchObject({
+      files: ["src/a.ts"],
+      directories: ["src/"],
+    });
+    for (const path of [
+      "../",
+      "nested/../",
+      "/etc/",
+      "C:\\outside\\",
+      "a/../../outside/",
+      "~/",
+    ]) {
+      expect(() => parseSubagentTasks({ prompt: "x", files: [path] })).toThrow(
+        /workspace-relative/,
+      );
+    }
+  });
+
+  it("treats the workspace root as read-only context and default as the configured subagent model", async () => {
+    const { extras, state } = makeExtras();
+    const configured = mockLlm("configured");
+    extras.config.modelsByRole.chat.push(configured.llm);
+    extras.config.experimental.subagentModelTitle = configured.llm.title;
+    extras.config.tools = [
+      ...configTools,
+      fakeTool("ls", true, "allowedWithoutPermission"),
+    ];
+    const execute = vi.fn(async (_tool, call) => ({
+      contextItems: [
+        {
+          content:
+            call.function.name === "ls"
+              ? "package.json\nsrc/"
+              : '{"scripts":{"test":"vitest run"}}',
+        },
+      ],
+    }));
+    const stream = vi.spyOn(configured.llm, "streamChat");
+    extras.subagentToolExecutor = execute;
+    const [item] = await delegateImpl(
+      {
+        tasks: [
+          {
+            prompt: "Summarize the project structure",
+            files: ["."],
+            model: "read-only",
+          },
+          {
+            prompt: "Identify how to run the tests",
+            files: ["./"],
+            model: "default",
+          },
+        ],
+      },
+      extras,
+    );
+    expect(execute).toHaveBeenCalledTimes(3);
+    expect(
+      stream.mock.calls.filter(([messages]) =>
+        JSON.stringify(messages).includes("vitest run"),
+      ),
+    ).toHaveLength(2);
+    expect(execute.mock.calls[2][1].function).toEqual({
+      name: "read_file",
+      arguments: JSON.stringify({ filepath: "package.json" }),
+    });
+    expect(item.content).toContain("2/2");
+    expect(item.content).toContain("package.json");
+    expect(item.content).toContain("vitest run");
+    expect(configured.state.peak).toBe(2);
+    expect(state.calls).toBe(0);
+  });
+
   it("returns findings to the owner and rechecks the revised draft in isolation", async () => {
     const events: SubagentEvent[] = [];
     const turns: any[][] = [];

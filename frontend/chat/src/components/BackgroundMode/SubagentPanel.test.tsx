@@ -1,5 +1,6 @@
 import type { SubagentCardRecord } from "@continuedev/shared";
 import { serializeTool } from "@continuedev/shared/tools";
+import { ContinueErrorReason } from "@continuedev/shared/util/errors";
 import {
   createNewFileTool,
   delegateTool,
@@ -223,6 +224,25 @@ test("requires a live manual decision and clears a cancelled reviewer prompt", a
     expect(screen.queryByTestId("subagent-approval")).toBeNull();
     expect(screen.queryByText(/lexer.ts/)).toBeNull();
   }
+
+  ideMessenger.responseHandlers["tools/preprocessArgs"] = async () => ({
+    errorReason: ContinueErrorReason.Unspecified,
+    errorMessage: "Tool is unavailable",
+  });
+  await act(async () => {
+    ideMessenger.mockMessageToWebview("subagent/event", {
+      ...request,
+      role: "reviewer",
+      status: "awaiting_approval",
+    });
+    ideMessenger.mockMessageToWebview("subagent/requestApproval", request);
+  });
+  expect(respond).toHaveBeenLastCalledWith(
+    "subagent/requestApproval",
+    { approved: false, reason: "Tool preprocessing failed" },
+    expect.any(String),
+  );
+  expect(screen.queryByTestId("subagent-approval")).toBeNull();
 });
 
 test.each([false, true])(
