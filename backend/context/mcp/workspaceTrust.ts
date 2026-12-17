@@ -1,5 +1,10 @@
 import { ConfigValidationError } from "../../config/yaml-schema";
 import { createHash } from "node:crypto";
+import {
+  classifyMcpServerOrigin,
+  isIncompleteMcpServer,
+  isWorkspaceMcpOrigin,
+} from "@continuedev/shared/context/mcp/mcpServerInput";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { IDE, InternalMcpOptions, McpTrustState } from "../..";
@@ -293,10 +298,8 @@ export function isWorkspaceMcpServer(
   workspaceDirs: string[],
   globalDirUri: string = localPathToUri(getContinueGlobalPath()),
 ): boolean {
-  return (
-    !!server.sourceFile &&
-    !server.sourceFile.startsWith(globalDirUri) &&
-    workspaceDirs.some((dir) => server.sourceFile!.startsWith(dir))
+  return isWorkspaceMcpOrigin(
+    classifyMcpServerOrigin(server.sourceFile, globalDirUri, workspaceDirs),
   );
 }
 
@@ -373,6 +376,9 @@ export function getMcpTrustState(
 ): McpTrustState {
   if (!isWorkspaceMcpServer(server, workspaceDirs)) {
     return "not-required";
+  }
+  if (isIncompleteMcpServer(server)) {
+    return "untrusted";
   }
   return isTrustedAndMigrate(server, storePath) ? "trusted" : "untrusted";
 }
@@ -528,7 +534,12 @@ async function askToTrust(
     "Allow",
     "Don't allow",
   );
-  if (choice !== "Allow") {
+  const pending = untrustedServers.get(server.id);
+  if (
+    choice !== "Allow" ||
+    !pending ||
+    promptedKey(pending) !== promptedKey(server)
+  ) {
     return;
   }
   trustWorkspaceServer(server, storePath);
@@ -538,12 +549,17 @@ async function askToTrust(
 export async function filterUntrustedWorkspaceServers(
   ide: IDE,
   servers: InternalMcpOptions[],
-  errors: ConfigValidationError[],
+  _errors: ConfigValidationError[],
   storePath: string = trustStorePath(),
 ) {
   const workspaceDirs = await ide.getWorkspaceDirs();
   const seenUntrusted = new Set<string>();
   const allowed = servers.filter((server) => {
+    if (isIncompleteMcpServer(server)) {
+      seenUntrusted.add(server.id);
+      untrustedServers.set(server.id, server);
+      return false;
+    }
     if (
       !isWorkspaceMcpServer(server, workspaceDirs) ||
       isTrustedAndMigrate(server, storePath)
@@ -553,20 +569,10 @@ export async function filterUntrustedWorkspaceServers(
     }
     seenUntrusted.add(server.id);
     untrustedServers.set(server.id, server);
-    const diff = getMcpTrustDiff(server, storePath);
-    errors.push({
-      fatal: false,
-      message: diff
-        ? `MCP server "${server.name}" from ${server.sourceFile} was not started because its definition changed since it was trusted (${diff
-            .map((line) => line.split(":")[0])
-            .join(", ")}); review the change and trust it again to start it`
-        : `MCP server "${server.name}" from ${server.sourceFile} was not started because it is not trusted yet`,
-      uri: server.sourceFile,
-    });
     const key = promptedKey(server);
     if (!promptedServers.has(key)) {
       promptedServers.add(key);
-      void askToTrust(ide, server, storePath);
+      void askToTrust(ide, server, storePath).catch(() => undefined);
     }
     return false;
   });

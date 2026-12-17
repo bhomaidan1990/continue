@@ -49,8 +49,9 @@ vi.mock("../markdown/loadCodebaseRules", () => ({
 vi.mock("../selectedModels", () => ({
   rectifySelectedModelsFromGlobalContext: (c: any) => c,
 }));
+const getStatuses = vi.fn().mockReturnValue([]);
 vi.mock("../../context/mcp/MCPManagerSingleton", () => ({
-  MCPManagerSingleton: { getInstance: () => ({ getStatuses: () => [] }) },
+  MCPManagerSingleton: { getInstance: () => ({ getStatuses }) },
 }));
 vi.mock("../../tools", () => ({
   getConfigDependentToolDefinitions: vi.fn().mockResolvedValue([]),
@@ -106,6 +107,21 @@ const mockIde = {
 } as any;
 
 const mockLlmLogger = {} as any;
+
+it("keeps MCP process failures in server status without duplicating them as configuration errors", async () => {
+  const failure = { status: "error", errors: ["Server process exited."] };
+  getStatuses.mockReturnValueOnce([failure]);
+  const result = await doLoadConfig({
+    ide: mockIde,
+    llmLogger: mockLlmLogger,
+    profileId: "test-profile",
+    overrideConfigYamlByPath: undefined,
+    packageIdentifier: { uriType: "file", fileUri: "file:///test/config.yaml" },
+  });
+  expect(result.configLoadInterrupted).toBe(false);
+  expect(result.config?.mcpServerStatuses).toEqual([failure]);
+  expect(result.errors).toEqual([]);
+});
 
 describe("doLoadConfig pre-read content bypass", () => {
   it("should use YAML loading when packageIdentifier has pre-read content, even if file does not exist on disk", async () => {

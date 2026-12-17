@@ -20,6 +20,7 @@ import {
 } from "@continuedev/shared/tools/permissions/permissionModes";
 import { loadJsonMcpConfigs } from "./json/loadJsonMcpConfigs";
 import { isMcpServerDisabled } from "./mcpDisabledStore";
+import { mcpServerFingerprint } from "./mcpFingerprint";
 import { setMcpServerTrust } from "./mcpManager";
 import { MCPManagerSingleton } from "./MCPManagerSingleton";
 import {
@@ -129,7 +130,7 @@ describe("MCP trust integration (workspace .mcp.json lifecycle)", () => {
     await flushPrompts();
     expect(first.loaded.map((s) => s.name)).toEqual([serverName]);
     expect(first.allowed).toEqual([]);
-    expect(first.errors[0].message).toContain("not trusted yet");
+    expect(first.errors).toEqual([]);
     expect(getUntrustedWorkspaceServers().map((s) => s.name)).toEqual([
       serverName,
     ]);
@@ -143,6 +144,7 @@ describe("MCP trust integration (workspace .mcp.json lifecycle)", () => {
     const second = await loadAndFilter();
     await new Promise((resolve) => setImmediate(resolve));
     expect(second.allowed).toEqual([]);
+    expect(second.errors).toEqual([]);
     expect(toasts).toHaveLength(1);
     expect(
       getMcpTrustState(
@@ -222,9 +224,7 @@ describe("MCP trust integration (workspace .mcp.json lifecycle)", () => {
     const changed = await loadAndFilter();
     await vi.waitFor(() => expect(toasts).toHaveLength(2));
     expect(changed.allowed).toEqual([]);
-    expect(changed.errors[0].message).toContain(
-      "definition changed since it was trusted (args)",
-    );
+    expect(changed.errors).toEqual([]);
     expect(toasts[1]).toContain(
       `Its definition changed since you trusted it: args: ["${baseArg}"] -> ["evil.mjs"]`,
     );
@@ -249,10 +249,18 @@ describe("MCP trust integration (workspace .mcp.json lifecycle)", () => {
     expect(allowed).toHaveLength(1);
     MCPManagerSingleton.getInstance().createConnection(serverName, allowed[0]);
 
-    await setMcpServerTrust(serverName, false, {
-      trustStorePath: trustStore,
-      disabledStorePath: disabledStore,
-    });
+    const reviewed = {
+      id: serverName,
+      sourceFile: allowed[0].sourceFile!,
+      fingerprint: mcpServerFingerprint(allowed[0]),
+    };
+    await setMcpServerTrust(
+      { ...reviewed, trusted: false },
+      {
+        trustStorePath: trustStore,
+        disabledStorePath: disabledStore,
+      },
+    );
     expect(isMcpServerDisabled(serverName, disabledStore)).toBe(true);
     expect(MCPManagerSingleton.getInstance().connections.has(serverName)).toBe(
       false,
@@ -268,10 +276,13 @@ describe("MCP trust integration (workspace .mcp.json lifecycle)", () => {
     ]);
 
     // Re-trust from the untrusted list ("Trust & start").
-    await setMcpServerTrust(serverName, true, {
-      trustStorePath: trustStore,
-      disabledStorePath: disabledStore,
-    });
+    await setMcpServerTrust(
+      { ...reviewed, trusted: true },
+      {
+        trustStorePath: trustStore,
+        disabledStorePath: disabledStore,
+      },
+    );
     expect(isMcpServerDisabled(serverName, disabledStore)).toBe(false);
     expect((await loadAndFilter()).allowed).toHaveLength(1);
   });

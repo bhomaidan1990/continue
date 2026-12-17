@@ -36,10 +36,7 @@ describe("getFileContent", () => {
     expect(promptsResult).toContain("thorough suite of unit tests");
     expect(promptsResult).toContain("---"); // Should be markdown with frontmatter
 
-    const mcpResult = getFileContent("mcpServers");
-    expect(mcpResult).toContain("name: New MCP server");
-    expect(mcpResult).toContain("mcpServers:");
-    expect(mcpResult).toContain("command: npx");
+    expect(() => getFileContent("mcpServers")).toThrow(/MCP manager/);
   });
 });
 

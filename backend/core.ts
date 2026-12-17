@@ -703,7 +703,7 @@ export class Core {
       return listManagedMcpServers(this.ide);
     });
     on("mcp/setServerTrust", async (msg) => {
-      await setMcpServerTrust(msg.data.id, msg.data.trusted);
+      await setMcpServerTrust(msg.data);
       await this.configHandler.reloadConfig("MCP server trust changed");
       return listManagedMcpServers(this.ide);
     });

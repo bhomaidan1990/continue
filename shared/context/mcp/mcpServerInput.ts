@@ -138,15 +138,37 @@ function cleanRecord(
     .filter(([key]) => key.length > 0);
   for (const [key] of entries) {
     if (/\s|=/.test(key)) {
-      throw new Error(`Invalid ${label} name "${key}"`);
+      throw new Error(`Invalid ${label} name: spaces and "=" are not allowed`);
     }
   }
   return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
+export function isIncompleteMcpServer({
+  command,
+  args,
+  url,
+}: Pick<McpServerInput, "command" | "args" | "url">): boolean {
+  return (
+    (!command?.trim() && !url?.trim()) ||
+    [command, url, ...(args ?? [])].some((value) =>
+      value?.includes("<your-mcp-server>"),
+    ) ||
+    (command?.trim() === "npx" &&
+      (args ?? []).every(
+        (arg) => !arg.trim() || ["-y", "--yes"].includes(arg.trim()),
+      ))
+  );
+}
+
 /** Validate and normalize a server definition from the form or JSON paste. */
 export function normalizeMcpServerInput(input: McpServerInput): McpServerInput {
   const name = validateMcpServerName(input.name ?? "");
+  if (isIncompleteMcpServer(input)) {
+    throw new Error(
+      `MCP server "${name}" needs either a command (stdio) or a URL (http/sse). Replace placeholders and supply the package for npx.`,
+    );
+  }
   // Accept Claude-style ${VAR} in env and normalize to the secret template
   // used everywhere else in Continue config.
   const env = cleanRecord(
@@ -173,6 +195,11 @@ export function normalizeMcpServerInput(input: McpServerInput): McpServerInput {
         `MCP server "${name}" has both a command and a URL; keep only one`,
       );
     }
+    if ((input.type && input.type !== "stdio") || headers) {
+      throw new Error(
+        "A local command requires stdio and cannot use HTTP headers.",
+      );
+    }
     return {
       name,
       type: "stdio",
@@ -183,31 +210,30 @@ export function normalizeMcpServerInput(input: McpServerInput): McpServerInput {
     };
   }
 
-  if (input.url?.trim()) {
-    const url = input.url.trim();
-    let parsed: URL;
-    try {
-      parsed = new URL(url);
-    } catch {
-      throw new Error(`MCP server "${name}" has an invalid URL: ${url}`);
-    }
-    if (!["http:", "https:", "ws:", "wss:"].includes(parsed.protocol)) {
-      throw new Error(
-        `MCP server "${name}" URL must start with http://, https://, ws:// or wss://`,
-      );
-    }
-    return {
-      name,
-      type: input.type === "sse" ? "sse" : "streamable-http",
-      url,
-      headers,
-      apiKey: input.apiKey?.trim() || undefined,
-    };
+  if (input.type === "stdio" || input.args?.length || input.cwd || env) {
+    throw new Error(
+      "URL servers cannot use stdio, arguments, cwd or environment variables.",
+    );
   }
-
-  throw new Error(
-    `MCP server "${name}" needs either a command (stdio) or a URL (http/sse)`,
-  );
+  const url = input.url!.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error(`MCP server "${name}" has an invalid URL`);
+  }
+  if (!["http:", "https:"].includes(parsed.protocol)) {
+    throw new Error(
+      `MCP server "${name}" URL must start with http:// or https://`,
+    );
+  }
+  return {
+    name,
+    type: input.type === "sse" ? "sse" : "streamable-http",
+    url,
+    headers,
+    apiKey: input.apiKey?.trim() || undefined,
+  };
 }
 
 /**
@@ -277,6 +303,18 @@ function inputFromJsonEntry(name: string, entry: unknown): McpServerInput {
     throw new Error(`MCP server "${name}" must be a JSON object`);
   }
   const record = entry as Record<string, unknown>;
+  if (
+    record.args !== undefined &&
+    (!Array.isArray(record.args) ||
+      record.args.some((arg) => typeof arg !== "string"))
+  ) {
+    throw new Error("MCP server arguments must be an array of strings");
+  }
+  for (const field of ["command", "url", "cwd", "apiKey"]) {
+    if (record[field] !== undefined && typeof record[field] !== "string") {
+      throw new Error(`MCP server ${field} must be a string`);
+    }
+  }
   const stringRecord = (
     value: unknown,
     label: string,
@@ -287,12 +325,10 @@ function inputFromJsonEntry(name: string, entry: unknown): McpServerInput {
     if (!value || typeof value !== "object" || Array.isArray(value)) {
       throw new Error(`MCP server "${name}": ${label} must be an object`);
     }
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([k, v]) => [
-        k,
-        String(v),
-      ]),
-    );
+    if (Object.values(value).some((v) => typeof v !== "string")) {
+      throw new Error(`MCP server ${label} values must be strings`);
+    }
+    return value as Record<string, string>;
   };
   const type =
     record.type === "sse"
@@ -300,19 +336,17 @@ function inputFromJsonEntry(name: string, entry: unknown): McpServerInput {
       : record.type === "http" || record.type === "streamable-http"
         ? "streamable-http"
         : record.type === "stdio" || record.type === undefined
-          ? undefined
+          ? record.type
           : (() => {
               throw new Error(
-                `MCP server "${name}": unsupported type "${String(record.type)}" (use stdio, http or sse)`,
+                `MCP server "${name}": unsupported type (use stdio, http or sse)`,
               );
             })();
   return normalizeMcpServerInput({
     name,
     type,
     command: typeof record.command === "string" ? record.command : undefined,
-    args: Array.isArray(record.args)
-      ? record.args.map((arg) => String(arg))
-      : undefined,
+    args: record.args as string[] | undefined,
     cwd: typeof record.cwd === "string" ? record.cwd : undefined,
     env: stringRecord(record.env, "env"),
     url: typeof record.url === "string" ? record.url : undefined,
@@ -332,10 +366,8 @@ export function parseMcpServerJsonPaste(
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
-  } catch (e) {
-    throw new Error(
-      `Invalid JSON: ${e instanceof Error ? e.message : String(e)}`,
-    );
+  } catch {
+    throw new Error("Invalid JSON: check quotes, commas and braces.");
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("Pasted MCP configuration must be a JSON object");
@@ -380,7 +412,7 @@ export function parseKeyValueLines(
     }
     const eq = line.indexOf("=");
     if (eq <= 0) {
-      throw new Error(`Invalid ${label} line "${line}": expected KEY=VALUE`);
+      throw new Error(`Invalid ${label} line: expected KEY=VALUE`);
     }
     record[line.slice(0, eq).trim()] = line.slice(eq + 1).trim();
   }

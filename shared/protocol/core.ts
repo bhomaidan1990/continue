@@ -220,7 +220,10 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     { servers: ManagedMcpServer[]; update: McpServerUpdateResult },
   ];
   "mcp/removeServer": [{ id: string }, ManagedMcpServer[]];
-  "mcp/setServerTrust": [{ id: string; trusted: boolean }, ManagedMcpServer[]];
+  "mcp/setServerTrust": [
+    { id: string; trusted: boolean; sourceFile: string; fingerprint: string },
+    ManagedMcpServer[],
+  ];
   "mcp/getPrompt": [
     {
       serverName: string;

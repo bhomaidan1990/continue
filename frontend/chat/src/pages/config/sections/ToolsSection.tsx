@@ -19,6 +19,7 @@ import {
   MCPConnectionStatus,
   MCPServerStatus,
 } from "@continuedev/shared";
+import { isIncompleteMcpServer } from "@continuedev/shared/context/mcp/mcpServerInput";
 import { BUILT_IN_GROUP_NAME } from "@continuedev/shared/tools/builtIn";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -36,8 +37,7 @@ import {
 } from "../../../components/ui";
 import { useAuth } from "../../../context/Auth";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
-import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
-import { updateConfig } from "../../../redux/slices/configSlice";
+import { useAppSelector } from "../../../redux/hooks";
 import { ConfigHeader } from "../components/ConfigHeader";
 import { ToolPoliciesGroup } from "../components/ToolPoliciesGroup";
 import { mcpOAuthAction } from "./mcpOAuth";
@@ -77,25 +77,19 @@ function MCPServerPreview({
     [key: string]: boolean;
   }>({});
   const ideMessenger = useContext(IdeMessengerContext);
-  const config = useAppSelector((store) => store.config.config);
   const editBlock = useEditBlock();
-
-  const dispatch = useAppDispatch();
-  const updateMCPServerStatus = (status: MCPServerStatus["status"]) => {
-    // optimistic config update
-    dispatch(
-      updateConfig({
-        ...config,
-        mcpServerStatuses: config.mcpServerStatuses.map((s) =>
-          s.id === server.id
-            ? {
-                ...s,
-                status,
-              }
-            : s,
-        ),
-      }),
-    );
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const run = async (request: Promise<{ status: string }>) => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      setFailed((await request).status === "error");
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
   };
 
   // Same decision as the MCP manager tab (shared helper, slice 3B).
@@ -107,50 +101,50 @@ function MCPServerPreview({
 
   const onAuthenticate = async () => {
     if ("url" in server) {
-      updateMCPServerStatus("authenticating");
-      await ideMessenger.request("mcp/startAuthentication", {
-        serverId: server.id,
-        serverUrl: server.url,
-      });
+      await run(
+        ideMessenger.request("mcp/startAuthentication", {
+          serverId: server.id,
+          serverUrl: server.url,
+        }),
+      );
     }
   };
 
   const onRemoveAuth = async () => {
     if ("url" in server) {
-      updateMCPServerStatus("authenticating");
-      await ideMessenger.request("mcp/removeAuthentication", {
-        serverId: server.id,
-        serverUrl: server.url,
-      });
+      await run(
+        ideMessenger.request("mcp/removeAuthentication", {
+          serverId: server.id,
+          serverUrl: server.url,
+        }),
+      );
     }
   };
 
   const onRefresh = async () => {
-    updateMCPServerStatus("connecting");
     if (server.status === "disabled") {
-      await ideMessenger.request("mcp/setServerEnabled", {
-        id: server.id,
-        enabled: true,
-      });
+      await run(
+        ideMessenger.request("mcp/setServerEnabled", {
+          id: server.id,
+          enabled: true,
+        }),
+      );
     } else {
-      await ideMessenger.request("mcp/reloadServer", {
-        id: server.id,
-      });
+      await run(
+        ideMessenger.request("mcp/reloadServer", {
+          id: server.id,
+        }),
+      );
     }
   };
 
   const onDisconnect = async () => {
-    updateMCPServerStatus("disabled");
-    dispatch(
-      updateConfig({
-        ...config,
-        tools: config.tools.filter((tool) => tool.group !== server.id),
+    await run(
+      ideMessenger.request("mcp/setServerEnabled", {
+        id: server.id,
+        enabled: false,
       }),
     );
-    await ideMessenger.request("mcp/setServerEnabled", {
-      id: server.id,
-      enabled: false,
-    });
   };
 
   const toggleSection = (section: string) => {
@@ -238,6 +232,9 @@ function MCPServerPreview({
           <div className="flex-1">
             <div className="flex items-center gap-3">
               <h3 className="my-0 text-sm font-medium">{server.name}</h3>
+              <span className="text-xs text-description" role="status">
+                {busy ? "Updating..." : ServerStatusTooltip[server.status]}
+              </span>
               <ToolTip content={ServerStatusTooltip[server.status] ?? "Error"}>
                 <div
                   className={`h-2 w-2 flex-shrink-0 rounded-full ${ServerStatusColor[server.status] ?? "bg-error"}`}
@@ -269,7 +266,7 @@ function MCPServerPreview({
                 variant="ghost"
                 size="sm"
                 className="my-0 h-6 w-6 p-0 pt-0.5 text-description-muted hover:enabled:text-foreground"
-                disabled={server.status === "authenticating"}
+                disabled={busy || server.status === "authenticating"}
               >
                 {server.status === "authenticating" ? (
                   <GlobeAltIcon className="h-4 w-4 flex-shrink-0 animate-spin-slow" />
@@ -279,8 +276,8 @@ function MCPServerPreview({
               </Button>
             </ToolTip>
           )}
-          <Listbox>
-            <ListboxButton>
+          <Listbox disabled={busy}>
+            <ListboxButton aria-label={`Manage ${server.name}`}>
               <EllipsisVerticalIcon className="h-4 w-4 flex-shrink-0" />
             </ListboxButton>
             <ListboxOptions className="min-w-fit" anchor="bottom end">
@@ -337,7 +334,7 @@ function MCPServerPreview({
                   ) : (
                     <ArrowPathIcon className="h-4 w-4 flex-shrink-0" />
                   )}
-                  Reload
+                  {server.status === "error" ? "Retry" : "Reload"}
                 </ListboxOption>
               )}
             </ListboxOptions>
@@ -378,6 +375,11 @@ function MCPServerPreview({
       </div>
 
       {/* Error display below expandable section */}
+      {failed && (
+        <Alert type="error" size="sm" role="alert">
+          Could not update this server. Open MCP Servers to refresh and retry.
+        </Alert>
+      )}
       {server.errors && server.errors.length > 0 && (
         <div className="mt-3 space-y-2">
           {server.errors.map((error, errorIndex) => (
@@ -440,16 +442,20 @@ export function ToolsSection() {
   // manager list (same source as the MCP tab) so untrusted servers show up
   // here with a path to trust them.
   const [managedServers, setManagedServers] = useState<ManagedMcpServer[]>([]);
+  const [managerFailed, setManagerFailed] = useState(false);
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
         const result = await ideMessenger.request("mcp/listServers", {});
-        if (!cancelled && result.status === "success") {
-          setManagedServers(result.content ?? []);
+        if (!cancelled) {
+          setManagerFailed(result.status === "error");
+          setManagedServers(
+            result.status === "success" ? (result.content ?? []) : [],
+          );
         }
       } catch {
-        // Manager unavailable: fall back to statuses only.
+        if (!cancelled) setManagerFailed(true);
       }
     })();
     return () => {
@@ -463,7 +469,9 @@ export function ToolsSection() {
     );
     return managedServers.filter(
       (server) =>
-        (server.trust === "untrusted" || server.status === "untrusted") &&
+        (isIncompleteMcpServer(server) ||
+          server.trust === "untrusted" ||
+          server.status === "untrusted") &&
         !known.has(server.id) &&
         !known.has(server.name),
     );
@@ -504,12 +512,6 @@ export function ToolsSection() {
     }));
   }, [servers, selectedProfile]);
 
-  const handleAddMcpServer = () => {
-    void ideMessenger.request("config/addLocalWorkspaceBlock", {
-      blockType: "mcpServers",
-    });
-  };
-
   const allToolsOff = useMemo(() => {
     return mode === "chat";
   }, [mode]);
@@ -543,14 +545,14 @@ export function ToolsSection() {
           allToolsOff={allToolsOff}
           duplicateDetection={duplicateDetection}
         />
-        <ConfigHeader
-          className="pr-2"
-          title="MCP Servers"
-          variant="sm"
-          onAddClick={handleAddMcpServer}
-          addButtonTooltip="Add MCP server"
-          showAddButton={!disableMcp}
-        />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="my-0 text-sm font-semibold">MCP Servers</h3>
+          {!disableMcp && (
+            <Button size="sm" onClick={() => navigate("/config?tab=mcp&add=1")}>
+              Add MCP server
+            </Button>
+          )}
+        </div>
         {disableMcp ? (
           <Card>
             <EmptyState message="MCP servers are disabled in your organization" />
@@ -574,34 +576,47 @@ export function ToolsSection() {
                 duplicateDetection={duplicateDetection}
               />
             ))}
-            {untrustedServers.map((server) => (
-              <Card key={server.id}>
-                <div
-                  className="flex flex-wrap items-center gap-3"
-                  data-testid={`tools-untrusted-mcp-${server.name}`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <h3 className="my-0 text-sm font-medium">{server.name}</h3>
-                    <p className="my-0 text-xs text-description">
-                      Not trusted — not started. This workspace MCP server will
-                      not run, and its tools will not appear here, until you
-                      review and trust it.
-                    </p>
-                  </div>
-                  <Button
-                    size="sm"
-                    aria-label={`Review and trust ${server.name} in MCP servers`}
-                    onClick={() => navigate("/config?tab=mcp")}
+            {untrustedServers.map((server) => {
+              const draft = isIncompleteMcpServer(server);
+              return (
+                <Card key={server.id}>
+                  <div
+                    className="flex flex-wrap items-center gap-3"
+                    data-testid={`tools-untrusted-mcp-${server.name}`}
                   >
-                    Review & trust
-                  </Button>
-                </div>
-              </Card>
-            ))}
-            {mergedBlocks.length === 0 && untrustedServers.length === 0 && (
-              <Card>
-                <EmptyState message="No MCP servers configured. Click the + button to add your first server." />
-              </Card>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="my-0 text-sm font-medium">
+                        {server.name}
+                      </h3>
+                      <p className="my-0 text-xs text-description">
+                        {draft
+                          ? "Incomplete server. Edit or remove this definition in MCP Servers."
+                          : "Awaiting trust. Review this workspace server before starting it."}
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      aria-label={`${draft ? "Edit or remove" : "Review and trust"} ${server.name} in MCP servers`}
+                      onClick={() => navigate("/config?tab=mcp")}
+                    >
+                      {draft ? "Edit or remove" : "Review & trust"}
+                    </Button>
+                  </div>
+                </Card>
+              );
+            })}
+            {managerFailed ? (
+              <Alert type="error" size="sm" role="alert">
+                Could not load all servers. Open MCP Servers to refresh and
+                retry.
+              </Alert>
+            ) : (
+              mergedBlocks.length === 0 &&
+              untrustedServers.length === 0 && (
+                <Card>
+                  <EmptyState message="No MCP servers configured. Select Add MCP server to set one up." />
+                </Card>
+              )
             )}
           </>
         )}
