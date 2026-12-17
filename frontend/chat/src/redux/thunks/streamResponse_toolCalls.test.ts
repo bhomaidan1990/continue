@@ -31,6 +31,7 @@ import { serializeTool } from "@continuedev/shared/tools";
 import {
   editFileTool,
   grepSearchTool,
+  lsTool,
   runTerminalCommandTool,
 } from "@continuedev/shared/tools/definitions";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/utils/resolveEditorContent";
@@ -88,6 +89,48 @@ beforeEach(() => {
 });
 
 describe("streamResponseThunk - tool calls", () => {
+  it.each([
+    ["list files and folders here", false],
+    ["show the folder tree", true],
+  ] as const)("lists the open workspace for %s", async (content, recursive) => {
+    const state = getRootStateWithClaude();
+    state.session.mode = "plan";
+    state.config.config.tools = [serializeTool(lsTool)];
+    state.ui.toolSettings = { ls: "allowedWithoutPermission" };
+    const store = createMockStore(state);
+    const messenger = store.mockIdeMessenger;
+    mockResolveEditorContent.mockResolvedValue({
+      selectedContextItems: [],
+      selectedCode: [],
+      content,
+      legacyCommandWithInput: undefined,
+    });
+    messenger.responses["llm/compileChat"] = {
+      compiledChatMessages: [{ role: "user", content }],
+      didPrune: false,
+      contextPercentage: 0.1,
+    };
+    const entries = recursive ? "src/\nsrc/main.ts" : "src/";
+    messenger.responses["tools/call"] = {
+      contextItems: [{ name: "Files", description: ".", content: entries }],
+    };
+    await store.dispatch(
+      streamResponseThunk({
+        editorState: mockEditorState,
+        modifiers: mockModifiers,
+      }) as any,
+    );
+    const { history } = (store.getState() as RootState).session;
+    expect(
+      history
+        .flatMap((item) => item.toolCallStates ?? [])
+        .map((call) => call.parsedArgs),
+    ).toEqual([{ dirPath: ".", recursive }]);
+    expect(history.at(-1)?.message.content).toBe(
+      `Workspace files and folders:\n\n    ${entries.replace("\n", "\n    ")}`,
+    );
+  });
+
   it("should execute streaming flow with tool call execution", async () => {
     // Set up auto-approved tool setting for our test tool
     const initialState = getRootStateWithClaude();

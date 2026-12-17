@@ -300,6 +300,11 @@ export function managedConfigYaml(
       }
     }
   }
-  lines.push("context:", "  - provider: folder", "  - provider: web");
+  lines.push(
+    "context:",
+    "  - provider: folder",
+    "  - provider: tree",
+    "  - provider: web",
+  );
   return lines.join("\n") + "\n";
 }

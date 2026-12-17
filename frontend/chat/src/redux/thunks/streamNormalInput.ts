@@ -1,4 +1,5 @@
 import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
+import { v4 as uuidv4 } from "uuid";
 import {
   LLMFullCompletionOptions,
   ModelDescription,
@@ -178,6 +179,34 @@ export const streamNormalInput = createAsyncThunk<
         : [];
     const question =
       parts.length === 1 && parts[0].type === "text" ? parts[0].text : "";
+    const listWorkspace =
+      !legacySlashCommandData &&
+      activeTools.some(
+        (tool) => tool.function.name === BuiltInToolNames.LSTool,
+      ) &&
+      /^(?:please )?(?:show|list)(?: me)? (?:the )?(?:files and folders|files and directories|(?:file|folder|directory) tree)(?: here| in (?:this|the) (?:repo(?:sitory)?|workspace|project))?[?.!]?$/i.test(
+        question.trim(),
+      );
+    if (listWorkspace && depth > 0) {
+      const [listing] = selectCurrentToolCalls(state);
+      if (
+        listing?.toolCall.function.name === BuiltInToolNames.LSTool &&
+        listing.status === "done" &&
+        listing.output?.length
+      ) {
+        const entries = listing.output.map((item) => item.content).join("\n");
+        dispatch(
+          streamUpdate([
+            {
+              role: "assistant",
+              content: `Workspace files and folders:\n\n${entries.replace(/^/gm, "    ")}`,
+            },
+          ]),
+        );
+        dispatch(setInactive());
+        return;
+      }
+    }
     if (
       !legacySlashCommandData &&
       /\b(today|yesterday|tonight|tomorrow|last night|latest|currently|recent|right now|search the web)\b/i.test(
@@ -270,8 +299,32 @@ export const streamNormalInput = createAsyncThunk<
         );
       }
 
-      let next = await gen.next();
-      while (!next.done) {
+      const requestListing = listWorkspace && depth === 0;
+      if (requestListing) {
+        dispatch(
+          streamUpdate([
+            {
+              role: "assistant",
+              content: "",
+              toolCalls: [
+                {
+                  id: uuidv4(),
+                  type: "function",
+                  function: {
+                    name: BuiltInToolNames.LSTool,
+                    arguments: JSON.stringify({
+                      dirPath: ".",
+                      recursive: /\btree\b/i.test(question),
+                    }),
+                  },
+                },
+              ],
+            },
+          ]),
+        );
+      }
+      let next = requestListing ? undefined : await gen.next();
+      while (next && !next.done) {
         if (!getState().session.isStreaming) {
           dispatch(abortStream());
           break;
@@ -282,7 +335,7 @@ export const streamNormalInput = createAsyncThunk<
       }
 
       // Attach prompt log and end thinking for reasoning models
-      if (next.done && next.value) {
+      if (next?.done && next.value) {
         dispatch(addPromptCompletionPair([next.value]));
 
         try {
