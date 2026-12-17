@@ -1138,7 +1138,16 @@ export interface Prediction {
       }[];
 }
 
-export interface SubagentEvent {
+interface SubagentProgress {
+  sessionId?: string;
+  role?: "lead" | "worker" | "reviewer";
+  ownerId?: string;
+  phase?:
+    "work" | "review" | "findings" | "revision" | "escalation" | "synthesis";
+  revision?: number;
+}
+
+export interface SubagentEvent extends SubagentProgress {
   subagentId: string;
   parentToolCallId?: string;
   title: string;
@@ -1162,10 +1171,9 @@ export interface SubagentEvent {
  * in a non-terminal state is reconciled to "cancelled" and is inert -
  * it never resumes execution or an approval.
  */
-export interface SubagentCardRecord {
+export interface SubagentCardRecord extends SubagentProgress {
   id: string;
   parentToolCallId?: string;
-  sessionId?: string;
   title: string;
   model?: string;
   status: SubagentEvent["status"];
@@ -1176,6 +1184,7 @@ export interface SubagentCardRecord {
 
 export interface SubagentApprovalRequest {
   subagentId: string;
+  sessionId?: string;
   title: string;
   toolName: string;
   displayTitle?: string;

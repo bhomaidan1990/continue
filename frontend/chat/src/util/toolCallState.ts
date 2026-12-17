@@ -1,4 +1,8 @@
-import { ToolCallDelta, ToolCallState } from "@continuedev/shared";
+import {
+  ChatHistoryItem,
+  ToolCallDelta,
+  ToolCallState,
+} from "@continuedev/shared";
 import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { incrementalParseJson } from "@continuedev/shared/util/incrementalParseJson";
 
@@ -76,4 +80,25 @@ const editToolNames: string[] = [
 ];
 export function isEditTool(toolName: string) {
   return editToolNames.includes(toolName);
+}
+
+export function isDelegatedTurn(
+  history: ChatHistoryItem[],
+  toolCallId?: string,
+) {
+  const end = toolCallId
+    ? history.findLastIndex((item) =>
+        item.toolCallStates?.some((call) => call.toolCallId === toolCallId),
+      )
+    : history.length - 1;
+  for (let i = end; i >= 0 && history[i].message.role !== "user"; i--) {
+    if (
+      history[i].toolCallStates?.some(
+        (call) => call.toolCall.function.name === BuiltInToolNames.Delegate,
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
 }

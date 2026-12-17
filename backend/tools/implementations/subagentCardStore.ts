@@ -193,8 +193,12 @@ export class SubagentCardStore {
       const card: SubagentCardRecord = {
         id: event.subagentId,
         parentToolCallId: event.parentToolCallId,
-        sessionId: opts.sessionId,
-        title: event.title,
+        sessionId: opts.sessionId ?? event.sessionId,
+        role: event.role,
+        ownerId: event.ownerId,
+        phase: event.phase,
+        revision: event.revision,
+        title: redactCardLine(event.title),
         model: event.model,
         status: event.status,
         lines: [line],
@@ -208,11 +212,14 @@ export class SubagentCardStore {
     if (!SUBAGENT_CARD_TRANSITIONS[existing.status].includes(event.status)) {
       return undefined;
     }
-    existing.title = event.title;
+    existing.title = redactCardLine(event.title);
     existing.model = event.model ?? existing.model;
     existing.parentToolCallId =
       event.parentToolCallId ?? existing.parentToolCallId;
-    existing.sessionId = opts.sessionId ?? existing.sessionId;
+    existing.sessionId =
+      opts.sessionId ?? event.sessionId ?? existing.sessionId;
+    existing.phase = event.phase ?? existing.phase;
+    existing.revision = event.revision ?? existing.revision;
     existing.status = event.status;
     existing.lines = [
       ...existing.lines.slice(-(MAX_SUBAGENT_CARD_LINES - 1)),

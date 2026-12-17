@@ -47,6 +47,7 @@ import type {
   IdeSettings,
   LLMFullCompletionOptions,
   McpUiState,
+  MessageModes,
   MessageOption,
   ModelDescription,
   PromptLog,
@@ -403,7 +404,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
 
   "auth/getAuthUrl": [{ useOnboarding: boolean }, { url: string }];
   "tools/call": [
-    { toolCall: ToolCall; sessionId?: string },
+    { toolCall: ToolCall; sessionId?: string; mode?: MessageModes },
     {
       contextItems: ContextItem[];
       errorMessage?: string;
@@ -432,7 +433,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   // this core (or one tree by parent tool-call id); persisted cards are
   // restored across restart, non-terminal ones reconciled to cancelled.
   "subagent/cancel": [
-    { parentToolCallId?: string } | undefined,
+    { sessionId: string; parentToolCallId?: string },
     { cancelled: number },
   ];
   "subagent/cards": [{ sessionId?: string } | undefined, SubagentCardRecord[]];

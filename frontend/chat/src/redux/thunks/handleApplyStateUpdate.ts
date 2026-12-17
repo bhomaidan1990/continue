@@ -3,6 +3,7 @@ import { ApplyState, ApplyToFilePayload } from "@continuedev/shared";
 import { EDIT_MODE_STREAM_ID } from "@continuedev/shared/edit/constants";
 import { isDesktopShell } from "../../util";
 import { logAgentModeEditOutcome } from "../../util/editOutcomeLogger";
+import { isDelegatedTurn } from "../../util/toolCallState";
 import {
   selectApplyStateByToolCallId,
   selectToolCallById,
@@ -67,7 +68,8 @@ export const handleApplyStateUpdate = createAsyncThunk<
           !applyState.restored &&
           toolCallState?.toolCall.function.name &&
           getState().ui.toolSettings[toolCallState.toolCall.function.name] ===
-            "allowedWithoutPermission"
+            "allowedWithoutPermission" &&
+          !isDelegatedTurn(getState().session.history, applyState.toolCallId)
         ) {
           // Auto-accept still settles through the durable
           // transaction path (auditable, conflict-checked).

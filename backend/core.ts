@@ -31,10 +31,13 @@ import { createConfigExecutor, createMockExecutor } from "./scheduler/runner";
 import { SchedulerStore } from "./scheduler/store";
 import { deleteRecipe, listRecipes, saveRecipe } from "./recipes/loadRecipes";
 import { sessionToRecipe } from "./recipes/sessionToRecipe";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { callTool } from "./tools/callTool";
 import {
   cancelSubagentTrees,
   getActiveSubagentIds,
+  raceAbort,
+  registerSubagentTree,
 } from "./tools/implementations/delegate";
 import { getSubagentCardStore } from "./tools/implementations/subagentCardStore";
 import { ChatDescriber, pickTitleModel } from "./util/chatDescriber";
@@ -59,6 +62,7 @@ import {
   ContextItemId,
   ContextItemWithId,
   IdeSettings,
+  MessageModes,
   ModelDescription,
   Position,
   RangeInFile,
@@ -1323,8 +1327,8 @@ export class Core {
       return { url: "" };
     });
 
-    on("tools/call", async ({ data: { toolCall, sessionId } }) =>
-      this.handleToolCall(toolCall, sessionId),
+    on("tools/call", async ({ data: { toolCall, sessionId, mode } }) =>
+      this.handleToolCall(toolCall, sessionId, mode),
     );
 
     // Subagents (3F): GUI Stop cannot abort an in-flight tools/call,
@@ -1332,9 +1336,7 @@ export class Core {
     // and restore (non-terminal -> cancelled, never resumed).
     on("subagent/cancel", (msg) => {
       return {
-        cancelled: cancelSubagentTrees({
-          parentToolCallId: msg.data?.parentToolCallId,
-        }),
+        cancelled: msg.data?.sessionId ? cancelSubagentTrees(msg.data) : 0,
       };
     });
     on("subagent/cards", (msg) => {
@@ -1449,8 +1451,29 @@ export class Core {
     });
   }
 
-  private async handleToolCall(toolCall: ToolCall, sessionId?: string) {
-    const { config } = await this.configHandler.loadConfig();
+  private async handleToolCall(
+    toolCall: ToolCall,
+    sessionId?: string,
+    mode?: MessageModes,
+  ) {
+    const delegate = toolCall.function.name === BuiltInToolNames.Delegate;
+    if (delegate && (mode !== "agent" || !sessionId?.trim())) {
+      throw new Error("Delegation requires an active Agent mode session");
+    }
+    const pending = delegate
+      ? registerSubagentTree(toolCall.id, sessionId)
+      : undefined;
+    const abortSignal = pending?.tree.controller.signal;
+    let loaded;
+    try {
+      const loading = this.configHandler.loadConfig();
+      loaded = abortSignal
+        ? await raceAbort(loading, abortSignal)
+        : await loading;
+    } finally {
+      pending?.close();
+    }
+    const { config } = loaded;
     if (!config) {
       throw new Error("Config not loaded");
     }
@@ -1490,6 +1513,7 @@ export class Core {
       // which applies the parent's exact mode/tool policy (never more
       // permissive) and asks the user in Manual mode.
       subagentDepth: 0,
+      abortSignal,
       sessionId,
       subagentCardSink: getSubagentCardStore(),
       onSubagentEvent: (event) => {

@@ -3,8 +3,12 @@ import { v4 as uuidv4 } from "uuid";
 import {
   LLMFullCompletionOptions,
   ModelDescription,
+  Tool,
 } from "@continuedev/shared";
-import { sanitizePermissionMode } from "@continuedev/shared/tools/permissions/permissionModes";
+import {
+  classifyToolRisk,
+  sanitizePermissionMode,
+} from "@continuedev/shared/tools/permissions/permissionModes";
 import { getRuleId } from "@continuedev/shared/llm/rules/getSystemMessageWithRules";
 import { ToCoreProtocol } from "@continuedev/shared/protocol";
 import {
@@ -12,6 +16,7 @@ import {
   BuiltInToolNames,
 } from "@continuedev/shared/tools/builtIn";
 import { normalizeToMessageParts } from "@continuedev/shared/util/messageContent";
+import { isDelegatedTurn, isEditTool } from "../../util/toolCallState";
 import { selectActiveTools } from "../selectors/selectActiveTools";
 import { selectSelectedChatModel } from "../slices/configSlice";
 import {
@@ -46,6 +51,16 @@ import { callToolById } from "./callToolById";
 import { evaluateToolPolicies } from "./evaluateToolPolicies";
 import { preprocessToolCalls } from "./preprocessToolCallArgs";
 import { streamResponseAfterToolCall } from "./streamResponseAfterToolCall";
+
+function isLeadTool(tool: Tool) {
+  const name = tool.function.name;
+  return (
+    !tool.uri &&
+    (name === BuiltInToolNames.Delegate ||
+      isEditTool(name) ||
+      (tool.readonly && classifyToolRisk(name) === "read"))
+  );
+}
 
 /**
  * Builds completion options with reasoning configuration based on session state and model capabilities.
@@ -118,6 +133,9 @@ export const streamNormalInput = createAsyncThunk<
           console.warn(`Tool override warning: ${error.message}`);
         }
       }
+    }
+    if (isDelegatedTurn(state.session.history)) {
+      activeTools = activeTools.filter(isLeadTool);
     }
 
     // Use the centralized selector to determine if system message tools should be used
@@ -435,6 +453,15 @@ export const streamNormalInput = createAsyncThunk<
       return;
     }
     const generatedCalls3 = selectPendingToolCalls(state3);
+    if (
+      originalToolCalls.some(
+        (call) => call.toolCall.function.name === BuiltInToolNames.Delegate,
+      )
+    ) {
+      activeTools = activeTools.filter(
+        (tool) => isLeadTool(tool) && !isEditTool(tool.function.name),
+      );
+    }
     const toolPolicies = state3.ui.toolSettings;
     const policies = await evaluateToolPolicies(
       dispatch,
@@ -496,17 +523,16 @@ export const streamNormalInput = createAsyncThunk<
     } else {
       // auto stream cases increase thunk depth by 1 for debugging
       const state4 = getState();
-      const generatedCalls4 = selectPendingToolCalls(state4);
       if (streamAborter.signal.aborted || !state4.session.isStreaming) {
         return;
       }
-      if (generatedCalls4.length > 0) {
+      if (autoApprovedPolicies.length > 0) {
         await Promise.all(
-          generatedCalls4.map(async ({ toolCallId }) => {
+          autoApprovedPolicies.map(async ({ toolCallState }) => {
             unwrapResult(
               await dispatch(
                 callToolById({
-                  toolCallId,
+                  toolCallId: toolCallState.toolCallId,
                   isAutoApproved: true,
                   depth: depth + 1,
                 }),

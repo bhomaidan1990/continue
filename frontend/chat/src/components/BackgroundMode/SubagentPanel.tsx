@@ -24,13 +24,9 @@ import { findToolCallById } from "../../redux/util";
 import { CONFIG_ROUTES } from "../../util/navigation";
 import { useMainEditor } from "../mainInput/TipTapEditor/MainEditorProvider";
 
-interface SubagentCard {
-  id: string;
-  title: string;
-  model?: string;
-  status: SubagentEvent["status"];
-  lines: string[];
-}
+type SubagentCard = Omit<SubagentCardRecord, "createdAt" | "updatedAt"> & {
+  restored?: boolean;
+};
 
 interface PendingApproval {
   key: string;
@@ -46,6 +42,21 @@ const STATUS_LABEL: Record<SubagentEvent["status"], string> = {
   done: "done",
   error: "error",
   cancelled: "cancelled",
+};
+
+const ROLE_LABEL = {
+  lead: "Lead",
+  worker: "Worker",
+  reviewer: "Read-only reviewer",
+};
+
+const PHASE_LABEL = {
+  work: "Work",
+  review: "Independent review",
+  findings: "Findings",
+  revision: "Revision",
+  escalation: "Escalation",
+  synthesis: "Synthesis",
 };
 
 function SubagentSetup() {
@@ -74,7 +85,8 @@ function SubagentSetup() {
       <section className="mx-auto max-w-sm px-3 py-5 text-center text-sm">
         <strong>{title}</strong>
         <p className="text-description">
-          Subagents work on separate tasks and follow your tool permissions.
+          Workers propose changes. A read-only reviewer can request one
+          revision. You decide which edits to accept in Review.
         </p>
         <button
           type="button"
@@ -149,7 +161,7 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
   const [cards, setCards] = useState<SubagentCard[]>([]);
   const [pending, setPending] = useState<PendingApproval[]>([]);
   const pendingRef = useRef<PendingApproval[]>([]);
-  const awaiting = useRef(new Set<string>());
+  const awaiting = useRef(new Map<string, string | SubagentApprovalRequest>());
 
   // Restore persisted cards across restart (3F). Core reconciles any
   // card left non-terminal by the previous process to "cancelled";
@@ -164,20 +176,30 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
           return;
         }
         setCards((prev) => {
-          const liveIds = new Set(prev.map((c) => c.id));
-          const restored = result.content
-            .filter(
-              (c: SubagentCardRecord) =>
-                c.sessionId === sessionId && !liveIds.has(c.id),
-            )
-            .map((c: SubagentCardRecord) => ({
-              id: c.id,
-              title: c.title,
-              model: c.model,
-              status: c.status,
-              lines: c.lines,
-            }));
-          return [...restored, ...prev].slice(-12);
+          const restored = new Map(
+            result.content
+              .filter((c) => c.sessionId === sessionId)
+              .map((c) => [c.id, { ...c, restored: true }]),
+          );
+          const live = prev.map((card) => {
+            const saved = restored.get(card.id);
+            if (!saved) return card;
+            restored.delete(card.id);
+            const overlap = saved.lines.findIndex((_, start) =>
+              saved.lines
+                .slice(start)
+                .every((line, i) => line === card.lines[i]),
+            );
+            const earlier =
+              overlap < 0 ? saved.lines : saved.lines.slice(0, overlap);
+            return {
+              ...saved,
+              ...card,
+              model: card.model ?? saved.model,
+              lines: [...earlier, ...card.lines].slice(-50),
+            };
+          });
+          return [...restored.values(), ...live].slice(-50);
         });
       })
       .catch(() => {});
@@ -193,7 +215,7 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
   useWebviewListener("subagent/event", async (event) => {
     const session = store.getState().session;
     if (session.id !== sessionId) return;
-    if ("sessionId" in event && event.sessionId) {
+    if (event.sessionId) {
       if (event.sessionId !== sessionId) return;
     } else if (
       !event.parentToolCallId ||
@@ -202,12 +224,12 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
     ) {
       return;
     }
-    if (event.status === "awaiting_approval") {
-      awaiting.current.add(event.subagentId);
+    if (event.status === "awaiting_approval" && event.toolName) {
+      awaiting.current.set(event.subagentId, event.toolName);
     } else {
       awaiting.current.delete(event.subagentId);
     }
-    if (event.status === "cancelled" || event.status === "error") {
+    if (pendingRef.current.length) {
       // Tree cleanup in the GUI: a stopped/finished subagent must not
       // leave an approval prompt hanging (core already denied it
       // fail-closed; this resolves the local promise the same way).
@@ -222,7 +244,7 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
         orphaned.forEach((p) =>
           p.resolve({
             approved: false,
-            reason: "Subagent cancelled by parent Stop",
+            reason: "Subagent is no longer waiting for approval",
           }),
         );
       }
@@ -230,39 +252,27 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
     setCards((prev) => {
       const line = `${event.status}${event.toolName ? ` ${event.toolName}` : ""}${event.message ? `: ${event.message}` : ""}`;
       const existing = prev.find((c) => c.id === event.subagentId);
-      if (!existing) {
-        return [
-          ...prev.slice(-11),
-          {
-            id: event.subagentId,
-            title: event.title,
-            model: event.model,
-            status: event.status,
-            lines: [line],
-          },
-        ];
-      }
-      return prev.map((c) =>
-        c.id === event.subagentId
-          ? {
-              ...c,
-              title: event.title,
-              model: event.model ?? c.model,
-              status: event.status,
-              lines: [...c.lines.slice(-49), line],
-            }
-          : c,
-      );
+      const card: SubagentCard = {
+        ...existing,
+        ...event,
+        id: event.subagentId,
+        restored: false,
+        model: event.model ?? existing?.model,
+        lines: [...(existing?.lines.slice(-49) ?? []), line],
+      };
+      return existing
+        ? prev.map((c) => (c === existing ? card : c))
+        : [...prev.slice(-49), card];
     });
   });
 
-  const canApprove = (request: SubagentApprovalRequest) => {
+  const canApprove = (request: SubagentApprovalRequest, claim = false) => {
     const current = store.getState();
     return (
-      awaiting.current.has(request.subagentId) &&
-      (!("sessionId" in request) ||
-        !request.sessionId ||
-        request.sessionId === sessionId) &&
+      request.readonly &&
+      awaiting.current.get(request.subagentId) ===
+        (claim ? request.toolName : request) &&
+      (!request.sessionId || request.sessionId === sessionId) &&
       current.session.id === sessionId &&
       current.session.mode === "agent" &&
       current.config.config.experimental?.enableSubagents
@@ -274,12 +284,13 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
     async (request): Promise<{ approved: boolean; reason?: string }> => {
       const state = store.getState();
       const mode = state.session.mode ?? "agent";
-      if (!canApprove(request)) {
+      if (!canApprove(request, true)) {
         return {
           approved: false,
           reason: "No active delegation in this session",
         };
       }
+      awaiting.current.set(request.subagentId, request);
       // Preprocess args (e.g. resolved paths) like the parent loop, so
       // arg-dependent policies (file access, terminal) see the same inputs.
       let processedArgs: Record<string, unknown> | undefined;
@@ -365,20 +376,30 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
   if (cards.length === 0 && pending.length === 0) {
     return expanded ? <SubagentSetup /> : null;
   }
-  const running = cards.filter(
+  const active = cards.filter(
     (c) =>
       c.status !== "done" && c.status !== "error" && c.status !== "cancelled",
   ).length;
+  const queued = cards.filter((card) => card.status === "queued").length;
+  const cardsById = new Map(cards.map((card) => [card.id, card]));
+  function ownerLabel(id?: string) {
+    if (!id) return;
+    const owner = cardsById.get(id);
+    return owner ? `Owner: ${owner.title} (${id.slice(0, 8)})` : `Owner: ${id}`;
+  }
 
   return (
-    <div className="px-2 py-1" data-testid="subagent-panel">
-      {expanded && !running && !pending.length && <SubagentSetup />}
+    <div
+      className="px-2 py-1 [overflow-wrap:anywhere]"
+      data-testid="subagent-panel"
+    >
       <div className="flex items-center justify-between text-xs text-description">
-        <span role="status">
-          Subagents: {running} running, {cards.length - running} finished
+        <span role="status" aria-atomic="true">
+          Subagents: {active - queued} running
+          {queued > 0 && `, ${queued} queued`}, {cards.length - active} finished
           {pending.length > 0 ? `, ${pending.length} approval(s) needed` : ""}
         </span>
-        {running === 0 && pending.length === 0 && (
+        {active === 0 && pending.length === 0 && (
           <button
             className="underline"
             onClick={() => setCards([])}
@@ -391,25 +412,30 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
       {pending.map((p) => (
         <div
           key={p.key}
-          className="my-1 rounded border border-yellow-500/60 px-2 py-1 text-xs"
+          role="group"
+          aria-label={`Approval for ${p.request.title}`}
+          className="my-2 rounded border border-solid border-vsc-input-border px-3 py-2 text-sm"
           data-testid="subagent-approval"
         >
           <div>
             <strong>{p.request.title}</strong> wants to run{" "}
             <strong>{p.request.displayTitle ?? p.request.toolName}</strong>
           </div>
+          {ownerLabel(cardsById.get(p.request.subagentId)?.ownerId)}
           <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-all">
-            {JSON.stringify(p.request.args, null, 2).slice(0, 2000)}
+            {JSON.stringify(p.request.args, null, 2)}
           </pre>
           <div className="flex gap-2 py-1">
             <button
-              className="rounded bg-blue-600 px-2 py-0.5 text-white"
+              type="button"
+              className="cursor-pointer rounded bg-vsc-input-background px-3 py-2 text-foreground hover:underline"
               onClick={() => decide(p.key, true)}
             >
               Approve
             </button>
             <button
-              className="rounded border px-2 py-0.5"
+              type="button"
+              className="cursor-pointer rounded border border-solid border-vsc-input-border px-3 py-2 text-foreground hover:underline"
               onClick={() => decide(p.key, false)}
             >
               Reject
@@ -421,19 +447,44 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
         cards.map((card) => (
           <details
             key={card.id}
-            className="my-1 rounded border px-2 py-1 text-xs"
+            className="my-2 rounded border border-solid border-vsc-input-border px-3 py-2 text-sm"
             data-testid="subagent-card"
           >
             <summary className="cursor-pointer">
-              {card.title}
-              {card.model ? ` (${card.model})` : ""} ·{" "}
+              <strong>
+                {card.role && ROLE_LABEL[card.role] !== card.title
+                  ? `${ROLE_LABEL[card.role]}: `
+                  : ""}
+                {card.title}
+              </strong>
+              {" - "}
               {STATUS_LABEL[card.status]}
+              {card.restored && " (restored)"}
+              <span className="block text-xs text-description">
+                {[
+                  card.phase && PHASE_LABEL[card.phase],
+                  ownerLabel(card.ownerId),
+                  card.revision !== undefined &&
+                    `Revision ${card.revision} of 1`,
+                  card.model,
+                ]
+                  .filter(Boolean)
+                  .join(" | ")}
+              </span>
+              <span className="block whitespace-pre-wrap">
+                {card.lines
+                  .at(-1)
+                  ?.replace(/^\w+(?::? |$)/, (prefix) =>
+                    prefix.startsWith(card.status) ? "" : prefix,
+                  )}
+              </span>
             </summary>
             <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
               {card.lines.join("\n")}
             </pre>
           </details>
         ))}
+      {expanded && !active && !pending.length && <SubagentSetup />}
     </div>
   );
 }

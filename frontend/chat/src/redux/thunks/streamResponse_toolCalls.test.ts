@@ -89,6 +89,57 @@ beforeEach(() => {
 });
 
 describe("streamResponseThunk - tool calls", () => {
+  it("sends delegation mode and session, and ignores a late result after Stop", async () => {
+    const { callToolById } = await import("./callToolById");
+    const { cancelStream } = await import("./cancelStream");
+    const state = getRootStateWithClaude();
+    state.session.id = "owner-session";
+    state.session.mode = "agent";
+    const toolCall = {
+      id: "delegate-1",
+      type: "function" as const,
+      function: { name: "delegate", arguments: '{"prompt":"check"}' },
+    };
+    state.session.history = [
+      {
+        message: {
+          role: "assistant",
+          content: "",
+          id: "a",
+          toolCalls: [toolCall],
+        },
+        contextItems: [],
+        toolCallStates: [
+          {
+            toolCallId: toolCall.id,
+            toolCall,
+            status: "generated",
+            parsedArgs: { prompt: "check" },
+          },
+        ],
+      },
+    ];
+    const store = createMockStore(state);
+    const request = vi.spyOn(store.mockIdeMessenger, "request");
+    const post = vi.spyOn(store.mockIdeMessenger, "post");
+    const pending = store.dispatch(
+      callToolById({ toolCallId: toolCall.id }) as any,
+    );
+    expect(request).toHaveBeenCalledWith("tools/call", {
+      toolCall,
+      sessionId: "owner-session",
+      mode: "agent",
+    });
+    await store.dispatch(cancelStream() as any);
+    await pending;
+    expect(post).toHaveBeenCalledWith("subagent/cancel", {
+      sessionId: "owner-session",
+    });
+    expect(store.getActions().map((action) => action.type)).not.toContain(
+      "chat/streamAfterToolCall/pending",
+    );
+  });
+
   it.each([
     ["list files and folders here", false],
     ["show the folder tree", true],

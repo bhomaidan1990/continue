@@ -14,7 +14,7 @@ export const delegateTool: Tool = {
   function: {
     name: BuiltInToolNames.Delegate,
     description:
-      "Delegate one or more independent tasks to isolated subagents that run in parallel (bounded by the user's parallel cap, default 3) and return reports. Each subagent has its own fresh context, may use a different configured chat model, and gets a restricted tool subset (no further delegation). Subagent tool calls inherit the parent's approval policy and are never more permissive: writes/shell still ask in Manual mode. Use for parallelizable research or independent subtasks; write self-contained prompts because subagents do not see this conversation.",
+      "Delegate self-contained tasks to read-only workers in parallel. Assign all affected files for edit proposals. Overlapping files run serially. Each proposal receives independent read-only review, one owner revision if needed and a recheck. As lead, synthesize reviewed results, escalate unresolved findings and present proposed edits for human Review. Workers cannot write, run shell commands or delegate.",
     parameters: {
       type: "object",
       properties: {
@@ -30,6 +30,12 @@ export const delegateTool: Tool = {
                 type: "string",
                 description: "Self-contained task instructions",
               },
+              files: {
+                type: "array",
+                items: { type: "string" },
+                description:
+                  "Workspace-relative file paths owned by this task. Omit for research.",
+              },
               model: {
                 type: "string",
                 description:
@@ -39,14 +45,15 @@ export const delegateTool: Tool = {
                 type: "array",
                 items: { type: "string" },
                 description:
-                  "Optional tool-name subset (intersected with subagent-eligible tools; delegate/client-edit/MCP tools are always excluded)",
+                  "Optional subset of read-only built-ins. Use [] for text-only tasks.",
               },
             },
           },
         },
         prompt: {
           type: "string",
-          description: "Shorthand for a single task instead of `tasks`",
+          description:
+            "Shorthand for a single research task instead of `tasks`",
         },
         maxSteps: {
           type: "number",
