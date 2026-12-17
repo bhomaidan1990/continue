@@ -1724,6 +1724,7 @@ async function commandsFor(): Promise<Command[]> {
               chatCommand("navigateTo", { path: "/history", toggle: true }),
           },
           ...Object.entries({
+            providers: "Providers",
             recipes: "Recipes",
             schedules: "Schedules",
             tools: "Tools",

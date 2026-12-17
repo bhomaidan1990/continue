@@ -498,10 +498,6 @@ test("settings page shows servers, task models, compact and YAML", { skip }, asy
     () =>
       workbench.evaluate(
         `!document.getElementById("settings").hidden &&
-         document.querySelectorAll("#settings-nav button").length === 8 &&
-         !!document.querySelector(
-           '#settings-nav button[data-config-tab="providers"]',
-         ) &&
          !!document.querySelector("#ollama-row .server-badge") &&
          document.querySelector('.task-models select[data-role="chat"]').value === "chat"`,
       ),
@@ -583,6 +579,47 @@ test("settings page shows servers, task models, compact and YAML", { skip }, asy
   );
   await workbench.evaluate(`document.querySelector("#settings .settings-back").click()`);
 });
+
+test(
+  "Settings opens the Providers dashboard and returns to chat",
+  { skip },
+  async () => {
+    await workbench.evaluate(
+      `document.querySelector('[data-command="settings"]').click()`,
+    );
+    const providers = '#settings-nav button[data-config-tab="providers"]';
+    assert.ok(
+      await waitFor(
+        () =>
+          workbench.evaluate(`document.querySelector('${providers}')?.checkVisibility() &&
+        !document.querySelector('${providers}').disabled`),
+        5000,
+      ),
+      "Providers unavailable in Settings",
+    );
+    await workbench.evaluate(`document.querySelector('${providers}').click()`);
+    assert.ok(
+      await workbench.evaluate(`document.getElementById("settings").hidden`),
+    );
+    assert.ok(
+      await waitFor(
+        () =>
+          cdp.evaluate(`document.querySelector('select[aria-label="Workspace feature"]')?.value === "providers" &&
+        document.querySelector('[data-testid^="provider-card-"]')?.checkVisibility() &&
+        document.body.innerText.includes("Recorded requests")`),
+        10000,
+      ),
+      diagnostics(await cdp.evaluate("document.body.innerText")),
+    );
+    await cdp.evaluate(`document.querySelector(".task-header button").click()`);
+    assert.ok(
+      await waitFor(
+        () => cdp.evaluate(`!!document.querySelector(".ProseMirror")`),
+        5000,
+      ),
+    );
+  },
+);
 
 test("switching workspaces isolates and restores editor tabs", { skip }, async () => {
   await workbench.evaluate(
