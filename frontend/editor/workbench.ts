@@ -7,6 +7,7 @@ import type {
   PlaintextSecretInfo,
   ProjectState,
   ProviderInfo,
+  ReviewState,
   ShellOutcome,
   SshConnection,
 } from "@continuedev/shared/editor";
@@ -15,13 +16,17 @@ import * as monaco from "monaco-editor";
 import "./workbench.css";
 import { fileIcon, folderIcon } from "./icons";
 import { sidebarModelLocation } from "./modelLocation";
+import {
+  reconcileReview,
+  removeReview,
+  reviewKey,
+  saveTab,
+  selectReview,
+  sessionReviews,
+  type Tab,
+  visibleReview,
+} from "./review";
 import { parseArgvInput, parseRecipeParams } from "./shellPanelInput";
-
-interface Tab {
-  path: string;
-  model: monaco.editor.ITextModel;
-  savedVersion: number;
-}
 
 const desktop = (window as unknown as { desktop: Desktop }).desktop;
 const byId = <T extends HTMLElement>(id: string) =>
@@ -88,9 +93,18 @@ const editorOptions: monaco.editor.IStandaloneEditorConstructionOptions = {
 };
 
 const app = byId<HTMLDivElement>("app");
+const chatSlot = byId("chat-slot");
+const chatResizer = byId("chat-resizer");
 const editorHost = byId<HTMLDivElement>("editor");
 const tabsEl = byId<HTMLDivElement>("tabs");
 const reviewBar = byId<HTMLDivElement>("review-bar");
+const settings = byId("settings");
+const settingsMain = byId("settings-main");
+const settingsButtons = Array.from(
+  document.querySelectorAll<HTMLButtonElement>("#settings-nav button"),
+);
+let settingsChannel: BroadcastChannel | undefined;
+let settingsOpener: HTMLElement | null = null;
 let tabs: Tab[] = [];
 let workspacePath = "";
 let activeTab: Tab | undefined;
@@ -102,6 +116,7 @@ const projectTabs = new Map<string, { tabs: Tab[]; activeTab?: Tab }>();
  * in the UI while both transactions sit proposed in the DB.
  */
 let reviewQueue: ApplyState[] = [];
+let reviewScope: ReviewState | undefined;
 let review: ApplyState | undefined;
 let editor: monaco.editor.IStandaloneCodeEditor | undefined;
 let diffEditor: monaco.editor.IStandaloneDiffEditor | undefined;
@@ -115,13 +130,62 @@ function syncChatBounds() {
     button.setAttribute("aria-expanded", String(expanded));
     button.setAttribute("aria-pressed", String(expanded));
   }
-  const rect = byId("chat-slot").getBoundingClientRect();
+  const slot = settingsMain.dataset.tab ? settingsMain : chatSlot;
+  const rect = slot.getBoundingClientRect();
+  if (slot === chatSlot && byId("editor-pane").checkVisibility()) {
+    const style = getComputedStyle(chatSlot);
+    const min = parseFloat(style.minWidth);
+    const max = Math.max(min, parseFloat(style.maxWidth));
+    chatResizer.ariaValueMin = String(Math.round(min));
+    chatResizer.ariaValueMax = String(Math.round(max));
+    chatResizer.ariaValueNow = String(Math.round(rect.width));
+    chatResizer.hidden = chatResizer.ariaValueMin === chatResizer.ariaValueMax;
+  }
+  if (!byId("palette").hidden) renderPalette();
   desktop.layout({
     x: Math.round(rect.x),
     y: Math.round(rect.y),
     width: Math.round(rect.width),
     height: Math.round(rect.height),
   });
+}
+
+function setChatWidth(width: number) {
+  const min = Number(chatResizer.ariaValueMin);
+  const max = Number(chatResizer.ariaValueMax);
+  chatSlot.style.setProperty(
+    "--chat-width",
+    `${Math.max(min, Math.min(max, width))}px`,
+  );
+}
+
+function stepChatWidth(direction: number) {
+  setChatWidth(chatSlot.offsetWidth + direction * 32);
+}
+
+function wireChatResizer() {
+  let offset = 0;
+  chatResizer.onpointerdown = (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    offset = chatSlot.getBoundingClientRect().left - event.clientX;
+    chatResizer.setPointerCapture(event.pointerId);
+  };
+  chatResizer.onpointermove = (event) => {
+    if (chatResizer.hasPointerCapture(event.pointerId)) {
+      setChatWidth(window.innerWidth - event.clientX - offset);
+    }
+  };
+  chatResizer.ondblclick = () => chatSlot.style.removeProperty("--chat-width");
+  chatResizer.onkeydown = (event) => {
+    if (event.key === "ArrowLeft") stepChatWidth(1);
+    else if (event.key === "ArrowRight") stepChatWidth(-1);
+    else if (event.key === "Home")
+      setChatWidth(Number(chatResizer.ariaValueMin));
+    else if (event.key === "End")
+      setChatWidth(Number(chatResizer.ariaValueMax));
+    else return;
+    event.preventDefault();
+  };
 }
 
 function setEditorVisible(visible: boolean) {
@@ -171,6 +235,10 @@ function renderTabs() {
       name.textContent = tab.path.split("/").pop()!;
       const icon = element("span", "icon");
       icon.innerHTML = fileIcon(name.textContent);
+      if (tab.savedVersion === null) {
+        name.textContent = `Conflict: ${name.textContent}`;
+        el.title = `${tab.path} changed on disk. Saving will ask before overwriting.`;
+      }
       const close = document.createElement("button");
       close.className = "close";
       close.setAttribute("aria-label", `Close ${name.textContent}`);
@@ -217,11 +285,26 @@ function closeTab(tab: Tab) {
   renderTabs();
 }
 
-async function openFile(path: string) {
-  const relative = toRelative(path);
+async function openFile(path: string, txId?: string) {
+  const pending = txId
+    ? selectReview(sessionReviews(reviewQueue, reviewScope), txId)
+    : undefined;
+  if (pending) {
+    setEditorVisible(true);
+    renderReview(pending);
+    if (pending.kind === "create") return;
+  } else {
+    if (review) renderReview();
+    if (txId) {
+      alert("This edit is no longer pending.");
+      return;
+    }
+  }
+  const relative = toRelative(pending?.filepath ?? path);
   let tab = tabs.find((t) => t.path === relative);
   if (!tab) {
-    const content = await desktop.read(relative);
+    const content =
+      pending?.originalFileContent ?? (await desktop.read(relative));
     const model = monaco.editor.createModel(
       content,
       languageFor(relative),
@@ -236,17 +319,13 @@ async function openFile(path: string) {
   }
   setEditorVisible(true);
   activate(tab);
-  if (review) {
-    renderReview();
-  }
 }
 
 async function saveActive() {
-  if (!activeTab) {
+  if (!activeTab || diffEditor) {
     return;
   }
-  await desktop.write(activeTab.path, activeTab.model.getValue());
-  activeTab.savedVersion = activeTab.model.getAlternativeVersionId();
+  await saveTab(activeTab, desktop, confirm);
   renderTabs();
 }
 
@@ -264,10 +343,8 @@ function renderStats(changes: monaco.editor.ILineChange[]) {
     `<span class="added">+${added}</span><span class="removed">-${removed}</span>`;
 }
 
-const reviewKey = (state: ApplyState) => state.txId ?? state.streamId;
-
-function renderReview() {
-  review = reviewQueue[0];
+function renderReview(selected?: ApplyState) {
+  review = selected;
   if (!review) {
     const models = diffEditor?.getModel();
     diffEditor?.dispose();
@@ -312,10 +389,14 @@ function renderReview() {
     modified: monaco.editor.createModel(state.fileContent ?? "", language),
   });
   byId("review-file").title = path;
+  const pending = sessionReviews(reviewQueue, reviewScope);
+  const pendingFiles = new Set(pending.map((item) => item.filepath)).size;
   byId("review-file").textContent =
     path +
     (state.kind === "create" ? " (new file)" : "") +
-    (reviewQueue.length > 1 ? ` · ${reviewQueue.length} pending` : "");
+    (pending.length > 1
+      ? ` (${pending.length} edits in ${pendingFiles} pending ${pendingFiles === 1 ? "file" : "files"})`
+      : "");
   byId("review-stats").replaceChildren();
   diffEditor.onDidUpdateDiff(() =>
     renderStats(diffEditor?.getLineChanges() ?? []),
@@ -325,42 +406,36 @@ function renderReview() {
   renderTabs();
 }
 
+function syncReviews(scope?: ReviewState) {
+  const next = visibleReview(reviewQueue, reviewScope, scope, review);
+  reviewScope = scope;
+  if (review || (next && !editor?.hasTextFocus())) renderReview(next);
+}
+
 function showReview(state: ApplyState) {
   // Replay (restore/activate) re-emits pending states; dedupe by tx.
   const key = reviewKey(state);
   const existing = reviewQueue.findIndex((s) => reviewKey(s) === key);
   if (existing >= 0) {
     reviewQueue[existing] = state;
-    if (existing === 0) {
-      renderReview();
+    if (review && reviewKey(review) === key) {
+      renderReview(state);
     }
     return;
   }
   reviewQueue.push(state);
-  if (reviewQueue.length === 1) {
-    renderReview();
-  } else if (review) {
-    // Refresh the pending count on the visible review.
-    renderReview();
-  }
 }
 
-async function closeReview(state: ApplyState) {
-  const key = reviewKey(state);
-  const index = reviewQueue.findIndex((s) => reviewKey(s) === key);
-  if (index < 0) {
+function closeReview(state: ApplyState) {
+  const remaining = removeReview(reviewQueue, state, review);
+  if (!remaining) {
     return;
   }
-  const wasVisible = index === 0;
-  reviewQueue.splice(index, 1);
   const path = toRelative(state.filepath ?? "");
   const open = tabs.find((tab) => tab.path === path);
-  if (open && state.txOutcome !== "rejected") {
-    open.model.setValue(await desktop.read(path).catch(() => ""));
-    open.savedVersion = open.model.getAlternativeVersionId();
-  }
-  if (wasVisible) {
-    renderReview();
+  if (open) reconcileReview(open, state);
+  if (review) {
+    renderReview(remaining.visible);
   } else {
     renderTabs();
   }
@@ -607,13 +682,78 @@ function setYamlStatus(ok: boolean, error = "") {
   status.title = error;
 }
 
-function showSettingsSection(section: string) {
+function leaveConfigTab() {
+  if (!settingsMain.dataset.tab) return;
+  desktop.setChatVisible(false);
+  delete settingsMain.dataset.tab;
+  desktop.sendToChat("navigateTo", { path: "/" });
+}
+
+function showSettingsSection(button: HTMLButtonElement, fromChat = false) {
+  const { section, configTab } = button.dataset;
+  for (const other of settingsButtons) {
+    other.removeAttribute("aria-current");
+    other.tabIndex = other === button ? 0 : -1;
+  }
+  button.setAttribute("aria-current", "true");
+  button.scrollIntoView({ block: "nearest" });
+  void showYaml(false);
+  const search = byId<HTMLInputElement>("settings-search");
+  if (search.value) {
+    search.value = "";
+    applySettingsSearch("");
+  }
+  search.disabled = !!configTab;
+  byId<HTMLButtonElement>("settings-yaml-toggle").disabled = !!configTab;
+  settingsMain.scrollTop = 0;
+  if (configTab) {
+    settingsMain.dataset.tab = configTab;
+    syncChatBounds();
+    if (!fromChat) {
+      desktop.sendToChat("navigateTo", { path: `/config?tab=${configTab}` });
+    }
+    return;
+  }
+  leaveConfigTab();
   for (const block of document.querySelectorAll<HTMLElement>(
     "#settings-form .setting-block",
   )) {
     block.hidden = block.dataset.section !== section;
   }
-  byId("settings-main").scrollTop = 0;
+}
+
+function connectSettings(projectId: string) {
+  const channel = new BroadcastChannel(`settings:${projectId}`);
+  channel.onmessage = ({ data }) => {
+    if (data === "back") {
+      if (settingsMain.dataset.tab) {
+        delete settingsMain.dataset.tab;
+        closeOverlays();
+      }
+      return;
+    }
+    if (data === "navigation" && settingsMain.dataset.tab) {
+      desktop.sendToChat("desktop/focusSettings", "navigation");
+      byId("settings-nav")
+        .querySelector<HTMLElement>("[aria-current]")
+        ?.focus();
+      return;
+    }
+    const button = settingsButtons.find(
+      (item) => item.dataset.configTab && item.dataset.configTab === data?.tab,
+    );
+    if (!button) return;
+    if (!data.fromWorkbench) {
+      if (settings.hidden) void openSettings(button, true);
+      else showSettingsSection(button, true);
+    }
+    if (settingsMain.dataset.tab === data.tab) {
+      desktop.setChatVisible(true);
+      if (!data.fromWorkbench)
+        desktop.sendToChat("desktop/focusSettings", "content");
+    }
+  };
+  return channel;
 }
 
 function wireSettingsPage() {
@@ -659,24 +799,39 @@ function wireSettingsPage() {
     desktop.sendToChat("desktop/updateSharedConfig", {
       autoCompactThresholdPercent: Number(threshold.value),
     });
-  byId("server-add").onclick = () => {
+  byId("server-add").onclick = byId("server-ssh").onclick = (event) => {
     const add = byId<HTMLDetailsElement>("provider-add");
     resetProviderForm();
     add.open = true;
+    if (event.currentTarget === byId("server-ssh")) {
+      add.querySelector<HTMLButtonElement>('[data-connection="ssh"]')!.click();
+      byId("ssh-host").focus();
+    }
     add.scrollIntoView({ block: "nearest" });
   };
-  for (const button of document.querySelectorAll<HTMLButtonElement>(
-    "#settings-nav [data-section]",
-  )) {
-    button.onclick = () => {
-      void showYaml(false);
-      for (const other of document.querySelectorAll("#settings-nav button")) {
-        other.removeAttribute("aria-current");
-      }
-      button.setAttribute("aria-current", "true");
-      showSettingsSection(button.dataset.section!);
-    };
+  for (const button of settingsButtons) {
+    button.onclick = () => showSettingsSection(button);
   }
+  byId("settings-nav").onkeydown = (event) => {
+    const buttons = settingsButtons.filter((button) => !button.disabled);
+    const index = buttons.indexOf(event.target as HTMLButtonElement);
+    if (event.key === "Tab" && !event.shiftKey && settingsMain.dataset.tab) {
+      event.preventDefault();
+      desktop.sendToChat("desktop/focusSettings", "content");
+      settingsChannel?.postMessage("content");
+      return;
+    }
+    const next = {
+      ArrowDown: (index + 1) % buttons.length,
+      ArrowUp: (index + buttons.length - 1) % buttons.length,
+      Home: 0,
+      End: buttons.length - 1,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    buttons[next].focus();
+    buttons[next].click();
+  };
   byId<HTMLInputElement>("settings-search").oninput = (event) =>
     applySettingsSearch((event.target as HTMLInputElement).value);
   byId("settings-yaml-toggle").onclick = () =>
@@ -799,11 +954,32 @@ function element<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
-function setOverlay(overlay: HTMLElement | undefined) {
+function setOverlay(
+  overlay: HTMLElement | undefined,
+  switchingProject = false,
+) {
+  const leavingSettings = !settings.hidden && overlay !== settings;
+  if (switchingProject && settingsMain.dataset.tab) {
+    settingsChannel?.postMessage("dismiss");
+    delete settingsMain.dataset.tab;
+  } else if (leavingSettings) {
+    leaveConfigTab();
+  }
   for (const el of overlays) {
     el.hidden = el !== overlay;
   }
+  app.inert = overlay === settings;
+  if (leavingSettings) syncChatBounds();
   desktop.setChatVisible(!overlay);
+  if (leavingSettings && !overlay && !switchingProject) {
+    if (settingsOpener) {
+      desktop.sendToChat("desktop/focusSettings", "navigation");
+      settingsOpener.focus({ preventScroll: true });
+    } else {
+      desktop.sendToChat("desktop/focusSettings", "content");
+      desktop.sendToChat("focusContinueInputWithoutClear", undefined);
+    }
+  }
 }
 
 function closeOverlays() {
@@ -923,8 +1099,10 @@ function renderProjectTabs(state: ProjectState) {
 
 async function switchProject(state: ProjectState) {
   if (state.activeId === activeProjectId) {
+    syncReviews(state.reviewState);
     return;
   }
+  if (!settings.hidden) setOverlay(undefined, true);
   if (activeProjectId) {
     projectTabs.set(activeProjectId, { tabs, activeTab });
   }
@@ -936,9 +1114,14 @@ async function switchProject(state: ProjectState) {
     }
   }
   activeProjectId = state.activeId;
+  settingsChannel?.close();
+  settingsChannel = activeProjectId
+    ? connectSettings(activeProjectId)
+    : undefined;
   // Reviews belong to the previous project; main replays the new
   // active project's pending transactions on activate (PR-2.1).
   reviewQueue = [];
+  reviewScope = state.reviewState;
   const restored = activeProjectId
     ? projectTabs.get(activeProjectId)
     : undefined;
@@ -994,11 +1177,13 @@ function startEditProvider(provider: ProviderInfo) {
   const ssh = provider.ssh;
   if (ssh) {
     byId<HTMLInputElement>("ssh-name").value = provider.title;
-    byId<HTMLSelectElement>("ssh-mode").value = ssh.mode;
+    byId<HTMLSelectElement>("ssh-mode").value =
+      ssh.mode === "managed" && ssh.startOllama ? "start" : ssh.mode;
     byId<HTMLInputElement>("ssh-local").value = String(ssh.localPort ?? "");
     if (ssh.mode === "managed") {
-      byId<HTMLInputElement>("ssh-host").value = ssh.host;
-      byId<HTMLInputElement>("ssh-user").value = ssh.user ?? "";
+      byId<HTMLInputElement>("ssh-host").value = ssh.user
+        ? `${ssh.user}@${ssh.host}`
+        : ssh.host;
       byId<HTMLInputElement>("ssh-port").value = String(ssh.sshPort ?? "");
       byId<HTMLInputElement>("ssh-remote").value = String(ssh.remotePort);
       byId<HTMLSelectElement>("ssh-port-mode").value = ssh.localPort
@@ -1117,7 +1302,7 @@ async function renderProviders() {
         subline.textContent =
           ssh.mode === "existing"
             ? `Existing tunnel · 127.0.0.1:${port}`
-            : `Managed · ${ssh.localPort ? "Manual" : "Automatic"}${port ? ` · 127.0.0.1:${port}` : ""} → ${ssh.host}:${ssh.remotePort}`;
+            : `${ssh.startOllama ? "Start Ollama" : "Tunnel only"} · ${port ? `127.0.0.1:${port}` : "Automatic"} → ${ssh.host}:${ssh.remotePort}`;
         key.textContent = sshStatus?.detail ?? "Disconnected";
         status.setAttribute("role", "status");
         dot.style.background =
@@ -1210,11 +1395,13 @@ async function renderProviders() {
       provider.apiBase?.toLowerCase() ===
         info.ollamaUrl.replace(/\/+$/, "").toLowerCase(),
   );
-  const addServer = byId<HTMLButtonElement>("server-add");
-  addServer.disabled = !info.managesConfig;
-  addServer.title = info.managesConfig
-    ? ""
-    : "Config is maintained by hand; edit config.yaml instead";
+  for (const id of ["server-add", "server-ssh"]) {
+    const addServer = byId<HTMLButtonElement>(id);
+    addServer.disabled = !info.managesConfig;
+    addServer.title = info.managesConfig
+      ? ""
+      : "Config is maintained by hand; edit config.yaml instead";
+  }
   return info;
 }
 
@@ -1286,15 +1473,19 @@ async function renderPlaintextSecrets() {
   }
 }
 
-async function openSettings(addServer = false) {
-  setOverlay(byId("settings"));
-  showSettingsSection("models");
-  for (const other of document.querySelectorAll("#settings-nav button")) {
-    other.removeAttribute("aria-current");
+async function openSettings(
+  button = settingsButtons.find((item) => item.dataset.section === "models")!,
+  fromChat = false,
+) {
+  if (settings.hidden) {
+    settingsOpener =
+      !fromChat &&
+      document.hasFocus() &&
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setOverlay(settings);
   }
-  document
-    .querySelector('#settings-nav button[data-section="models"]')
-    ?.setAttribute("aria-current", "true");
   // Chat-dependent controls are dead without an open folder; say so
   // instead of silently dropping the change.
   const chatReady = Boolean(modelState);
@@ -1314,10 +1505,11 @@ async function openSettings(addServer = false) {
   }
   byId<HTMLButtonElement>("auto-compact").disabled = !chatReady;
   byId<HTMLInputElement>("compact-threshold").disabled = !chatReady;
-  if (addServer) {
-    byId("server-add").click();
+  showSettingsSection(button, fromChat);
+  if (!fromChat) {
+    desktop.sendToChat("desktop/focusSettings", "navigation");
+    button.focus();
   }
-  void showYaml(false);
   renderSettingsState();
   const info = await renderProviders();
   byId<HTMLInputElement>("ollama-url").value = info.ollamaUrl;
@@ -1374,11 +1566,20 @@ function wireSettings() {
   const buttons = form.querySelectorAll<HTMLButtonElement>("[data-connection]");
   const syncSsh = () => {
     const existing = mode.value === "existing";
+    const start = mode.value === "start";
     const auto = !existing && portMode.value === "auto";
     managed.disabled = managed.hidden = existing;
     byId("ssh-auth").hidden = existing;
     local.disabled = byId("ssh-local-label").hidden = auto;
     saveOnly.hidden = existing || fields.disabled;
+    byId<HTMLInputElement>("ssh-name").placeholder = existing
+      ? "Defaults to local port"
+      : "Defaults to SSH host";
+    if (!fields.disabled) {
+      byId("provider-submit").textContent = start
+        ? "Save & start Ollama"
+        : "Save & connect";
+    }
     const localRoute = auto
       ? "Automatic · free local port"
       : `127.0.0.1:${local.value || "port"}`;
@@ -1390,22 +1591,29 @@ function wireSettings() {
       ? "Port 11434 is reserved for local Ollama. Choose another port."
       : existing
         ? `${localRoute} · Start and stop this tunnel yourself.`
-        : `${localRoute} → ${host.value.trim() || "SSH host"}:${remote.value || "port"} · :11434 reserved for local Ollama`;
+        : `${localRoute} → ${host.value.trim() || "SSH host"}:${remote.value || "port"}` +
+          (start
+            ? " · Runs ollama serve on the remote machine for this SSH session."
+            : "");
   };
   fields.oninput = syncSsh;
   saveOnly.onclick = () => form.requestSubmit();
-  const readSsh = (): SshConnection =>
-    mode.value === "existing"
-      ? { mode: "existing", localPort: local.valueAsNumber }
-      : {
-          mode: "managed",
-          host: host.value.trim(),
-          user: byId<HTMLInputElement>("ssh-user").value.trim() || undefined,
-          sshPort: sshPort.value ? sshPort.valueAsNumber : undefined,
-          remotePort: remote.valueAsNumber,
-          localPort: local.disabled ? undefined : local.valueAsNumber,
-          autoConnect: byId<HTMLInputElement>("ssh-startup").checked,
-        };
+  const readSsh = (): SshConnection => {
+    if (mode.value === "existing")
+      return { mode: "existing", localPort: local.valueAsNumber };
+    const target = host.value.trim();
+    const at = target.indexOf("@");
+    return {
+      mode: "managed",
+      host: target.slice(at + 1),
+      user: at < 0 ? undefined : target.slice(0, at),
+      sshPort: sshPort.value ? sshPort.valueAsNumber : undefined,
+      remotePort: remote.valueAsNumber,
+      localPort: local.disabled ? undefined : local.valueAsNumber,
+      autoConnect: byId<HTMLInputElement>("ssh-startup").checked,
+      startOllama: mode.value === "start",
+    };
+  };
   const syncKind = () => {
     const ssh = kind.value === "ssh";
     const ollama = kind.value === "ollama" || ssh;
@@ -1420,9 +1628,8 @@ function wireSettings() {
       ssh;
     fields.disabled = fields.hidden = !ssh;
     syncSsh();
-    byId("provider-submit").textContent = ssh
-      ? "Save & connect"
-      : editingProvider
+    if (!ssh)
+      byId("provider-submit").textContent = editingProvider
         ? "Save changes"
         : "Connect";
     models.placeholder = modelPlaceholders[ollama ? "ollama" : kind.value];
@@ -1483,7 +1690,8 @@ function wireSettings() {
             ? "openai"
             : kind.value,
         title: ssh
-          ? byId<HTMLInputElement>("ssh-name").value.trim()
+          ? byId<HTMLInputElement>("ssh-name").value.trim() ||
+            (ssh.mode === "managed" ? ssh.host : `Tunnel ${ssh.localPort}`)
           : (editingProvider?.title ?? providerLabels[kind.value]),
         ssh,
         connect: event.submitter !== null,
@@ -1525,7 +1733,7 @@ function toggleExplorer() {
 function toggleEditor() {
   setEditorVisible(app.classList.contains("no-editor"));
   if (review && !app.classList.contains("no-editor")) {
-    renderReview();
+    renderReview(review);
   }
 }
 
@@ -1723,20 +1931,12 @@ async function commandsFor(): Promise<Command[]> {
             run: () =>
               chatCommand("navigateTo", { path: "/history", toggle: true }),
           },
-          ...Object.entries({
-            recipes: "Recipes",
-            schedules: "Schedules",
-            tools: "Tools",
-            mcp: "MCP servers",
-            rules: "Rules",
-            memory: "Memory",
-            indexing: "Context and indexing",
-            permissions: "Permissions",
-          }).map(([tab, label]) => ({
-            label,
-            run: () =>
-              chatCommand("navigateTo", { path: `/config?tab=${tab}` }),
-          })),
+          ...settingsButtons
+            .filter((button) => button.dataset.configTab)
+            .map((button) => ({
+              label: button.textContent!.trim(),
+              run: () => openSettings(button),
+            })),
           { label: "Toggle Explorer", hint: "Ctrl B", run: toggleExplorer },
           { label: "Toggle Editor", hint: "Ctrl E", run: toggleEditor },
         ]
@@ -1766,7 +1966,14 @@ async function commandsFor(): Promise<Command[]> {
 
 function renderPalette() {
   const query = byId<HTMLInputElement>("palette-input").value.toLowerCase();
-  const matches = paletteCommands.filter((c) =>
+  const commands = [...paletteCommands];
+  if (chatResizer.checkVisibility()) {
+    if (chatSlot.offsetWidth < Number(chatResizer.ariaValueMax))
+      commands.push({ label: "Widen Chat", run: () => stepChatWidth(1) });
+    if (chatSlot.offsetWidth > Number(chatResizer.ariaValueMin))
+      commands.push({ label: "Narrow Chat", run: () => stepChatWidth(-1) });
+  }
+  const matches = commands.filter((c) =>
     `${c.label} ${c.hint ?? ""}`.toLowerCase().includes(query),
   );
   paletteIndex = Math.min(paletteIndex, Math.max(0, matches.length - 1));
@@ -1832,9 +2039,16 @@ function wirePalette() {
 function runShortcut(command: string) {
   const inProject = !!activeProjectId;
   const actions: Record<string, () => unknown> = {
-    "open-folder": () => desktop.openFolder(),
+    "open-folder": () => {
+      closeOverlays();
+      return desktop.openFolder();
+    },
     palette: openPalette,
     settings: openSettings,
+    "ollama-ssh": () => {
+      void openSettings();
+      byId("server-ssh").click();
+    },
     "toggle-theme": () => desktop.toggleTheme(),
     "new-chat": () => inProject && chatCommand("newSession"),
     history: () =>
@@ -1855,16 +2069,19 @@ async function init() {
     button.onclick = () => runShortcut(button.dataset.command!);
   }
   for (const button of document.querySelectorAll<HTMLButtonElement>(
-    "[data-config-tab]",
+    "#workspace-nav [data-config-tab]",
   )) {
     button.onclick = () =>
-      chatCommand("navigateTo", {
-        path: `/config?tab=${button.dataset.configTab}`,
-      });
+      void openSettings(
+        settingsButtons.find(
+          (item) => item.dataset.configTab === button.dataset.configTab,
+        )!,
+      );
   }
   wireSettings();
   wirePalette();
   wireShellPanel();
+  wireChatResizer();
   byId("home").onclick = () => void desktop.activate(null);
   byId("welcome-open").onclick = () => void desktop.openFolder();
   byId("welcome-settings").onclick = () => void openSettings();
@@ -1886,27 +2103,33 @@ async function init() {
   });
 
   const settleReview = (accept: boolean) => {
-    if (!review) {
+    if (
+      !review?.txId ||
+      !reviewScope?.txIds.includes(review.txId) ||
+      !activeProjectId
+    ) {
       return;
     }
     desktop.settleDiff(accept, {
-      streamId: review.streamId,
+      sessionId: reviewScope.sessionId,
       txId: review.txId,
-      workspaceId: review.workspaceId ?? activeProjectId ?? undefined,
-      engineGeneration: review.engineGeneration,
+      workspaceId: activeProjectId,
     });
   };
   byId("accept").onclick = () => settleReview(true);
   byId("reject").onclick = () => settleReview(false);
 
-  desktop.onOpenFile((path) => void openFile(path));
+  desktop.onOpenFile(({ filepath, txId }) => void openFile(filepath, txId));
   desktop.onModelState((state) => {
     modelState = state;
     void renderChatModels(state.roles.chat);
     renderSettingsState();
   });
   wireSettingsPage();
-  byId("models-add").onclick = () => void openSettings(true);
+  byId("models-add").onclick = () => {
+    void openSettings();
+    byId("server-add").click();
+  };
   const menubar = byId("menubar");
   if (desktop.platform === "darwin") {
     menubar.hidden = true;
@@ -1935,7 +2158,7 @@ async function init() {
     if (state.status === "done") {
       showReview(state);
     } else if (state.status === "closed") {
-      void closeReview(state);
+      closeReview(state);
     }
   });
   desktop.onCommand(runShortcut);
@@ -1944,7 +2167,10 @@ async function init() {
     void switchProject(state);
   });
 
-  new ResizeObserver(syncChatBounds).observe(byId("chat-slot"));
+  const boundsObserver = new ResizeObserver(syncChatBounds);
+  boundsObserver.observe(app);
+  boundsObserver.observe(chatSlot);
+  boundsObserver.observe(settingsMain);
   const state = await desktop.projects();
   renderProjectTabs(state);
   activeProjectId = "";

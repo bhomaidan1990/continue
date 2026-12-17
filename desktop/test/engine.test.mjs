@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -117,8 +118,7 @@ class EngineClient {
     const lastConfig = [...this.events]
       .reverse()
       .find((m) => m.messageType === "configUpdate");
-    const statuses =
-      lastConfig?.data?.result?.config?.mcpServerStatuses ?? [];
+    const statuses = lastConfig?.data?.result?.config?.mcpServerStatuses ?? [];
     const counts = {};
     for (const event of this.events) {
       counts[event.messageType] = (counts[event.messageType] ?? 0) + 1;
@@ -265,9 +265,12 @@ class EngineClient {
     });
   }
 
-  close() {
+  async close() {
+    if (this.exit) return;
+    const exited = once(this.child, "exit");
     this.child.stdin.end();
     this.child.kill();
+    await exited;
   }
 }
 
@@ -353,12 +356,16 @@ before(async () => {
         "  - name: chat",
         "    provider: ollama",
         `    model: ${chatModel}`,
+        ...(/^lfm3-vl\b/.test(chatModel)
+          ? ["    capabilities: [image_input, tool_use]"]
+          : []),
         "    roles: [chat]",
       ]
     : [
         "  - name: chat",
         "    provider: mock",
         "    model: mock",
+        "    capabilities: [image_input, tool_use]",
         "    roles: [chat]",
         "    contextLength: 8192",
         "    requestOptions:",
@@ -384,14 +391,15 @@ before(async () => {
       "models:",
       ...chatLines,
       ...embedLines,
+      ...(process.env.TEST_WEB_SEARCH ? ["context:", "  - provider: web"] : []),
       "",
     ].join("\n"),
   );
   client = new EngineClient(workspace, globalDir);
 });
 
-after(() => {
-  client?.close();
+after(async () => {
+  await client?.close();
   if (root) {
     rmSync(root, { recursive: true, force: true });
   }
@@ -400,6 +408,158 @@ after(() => {
 test("engine answers ping", { skip, timeout: 60_000 }, async () => {
   assert.deepEqual(await client.request("ping", "ping"), ["pong"]);
 });
+
+test("unavailable tools do not interrupt the engine", { skip }, async () => {
+  const toolName = "code_browse";
+  const [preprocessed] = await client.request("tools/preprocessArgs", {
+    toolName,
+    args: {},
+  });
+  assert.match(preprocessed.errorMessage, /code_browse.*unavailable/);
+  const [result] = await client.request("tools/call", toolCall(toolName, {}));
+  assert.equal(result.errorMessage, preprocessed.errorMessage);
+  assert.deepEqual(result.contextItems, []);
+  const [listing] = await client.request(
+    "tools/call",
+    toolCall("ls", { dirPath: "." }),
+  );
+  assert.match(
+    listing.contextItems.map((item) => item.content).join("\n"),
+    /calc\.py/,
+  );
+  assert.doesNotMatch(client.stderr, /Error running handler for "tools\//);
+});
+
+test(
+  "web preset survives restart and serves both search entry points",
+  { skip: skip || !process.env.TEST_WEB_SEARCH, timeout: 60_000 },
+  async () => {
+    const preset = process.env.TEST_WEB_SEARCH;
+    assert.equal(process.env.CONTINUE_WEB_SEARCH_PROVIDER, undefined);
+    assert.equal(process.env.CONTINUE_DDGS_ENGINES, undefined);
+    const globalDir = join(root, "global");
+    const query = "TypeScript";
+    await client.request("config/updateSharedConfig", {
+      webSearchPreset: preset,
+    });
+    await client.close();
+    client = new EngineClient(workspace, globalDir);
+    const [web] = await client.request("context/getContextItems", {
+      name: "web",
+      fullInput: query,
+      query,
+      selectedCode: [],
+      isInAgentMode: false,
+    });
+    const [tool] = await client.request(
+      "tools/call",
+      toolCall("search_web", { query }),
+    );
+    const audit = readFileSync(
+      join(globalDir, "audit", "permission-audit.jsonl"),
+      "utf8",
+    )
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line))
+      .filter((row) => row.reason === "web-search");
+    const provider = preset === "exa" ? "exa" : "ddgs";
+    const requests = audit.filter((row) =>
+      row.argSummary.includes(`provider=${provider}`),
+    );
+    console.log(
+      "Search audit",
+      audit.map((row) => row.argSummary),
+    );
+    assert.equal(requests.length, 2);
+    if (provider === "ddgs") {
+      const engines =
+        preset === "ddgs-duckduckgo"
+          ? "duckduckgo"
+          : "duckduckgo,brave,wikipedia";
+      for (const row of requests) {
+        assert.ok(row.argSummary.includes(`engines=${engines} `));
+      }
+    }
+    let fallbacks = 0;
+    for (const items of [web, tool.contextItems]) {
+      const fallback = items?.some((item) =>
+        item.content.includes("Used the configured Exa fallback."),
+      );
+      if (fallback) {
+        assert.equal(process.env.CONTINUE_DDGS_FALLBACK, "exa");
+        fallbacks++;
+      }
+      const results = (items ?? []).filter((item) =>
+        /^https?:\/\//.test(item.description),
+      );
+      console.log(
+        preset,
+        results.map((item) => [item.content.split("\n")[0], item.description]),
+      );
+      assert.ok(results.length, tool.errorMessage || "No live results");
+      for (const item of results) {
+        assert.match(
+          item.content,
+          fallback || preset === "exa"
+            ? /^Source: Exa/
+            : preset === "ddgs-duckduckgo"
+              ? /^Source: DDGS \(duckduckgo\)/
+              : /^Source: DDGS/,
+        );
+      }
+    }
+    assert.equal(audit.length, 2 + fallbacks);
+  },
+);
+
+test(
+  "image reads handle denied paths, oversized results and mistaken text edits",
+  { skip: skip || (chatModel && !/^lfm3-vl\b/.test(chatModel)) },
+  async () => {
+    const read = (filepath) =>
+      client.request("tools/call", toolCall("read_image", { filepath }), 10000);
+    const denied = read(join(root, "photos", "missing.jpeg"));
+    const prompt = await client.waitForEvent(
+      (m) =>
+        m.messageType === "showToast" && m.data[1]?.includes("missing.jpeg"),
+      { label: "external image approval", timeoutMs: 5000 },
+    );
+    client.send("showToast", "Deny", prompt.messageId);
+    assert.match(
+      (await denied)[0].errorMessage,
+      /outside every registered root/,
+    );
+    assert.ok(
+      !client.events.some(
+        (m) => m.messageType === "showToast" && m.data[0] === "D",
+      ),
+    );
+
+    const filepath = "photo.JPEG";
+    const file = join(workspace, filepath);
+    const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xda, 0, 2, 0xff, 0xd9]);
+    writeFileSync(file, bytes);
+    const [readResult] = await read(`./${filepath}`);
+    assert.equal(readResult.errorMessage, undefined);
+    assert.match(
+      readResult.contextItems[0].imageUrl,
+      /^data:image\/jpeg;base64,/,
+    );
+    await assert.rejects(
+      client.request(
+        "applyToFile",
+        { streamId: "image", filepath, text: "new.jpeg" },
+        5000,
+      ),
+      /cannot modify or rename images/,
+    );
+    assert.deepEqual(readFileSync(file), bytes);
+    writeFileSync(file, Buffer.concat([bytes, Buffer.alloc(7 * 1024 * 1024)]));
+    await assert.rejects(read(filepath), /IPC limit/);
+    rmSync(file);
+  },
+);
 
 test(
   "engine refreshes capabilities after an instruction change",
@@ -475,9 +635,73 @@ test(
       "tools/call",
       toolCall("codebase", { query: "function that adds two numbers" }),
     );
+    assert.ok(
+      retrieved.contextItems.some((item) =>
+        item.uri?.value.endsWith("/calc.py"),
+      ),
+    );
     assert.match(
       retrieved.contextItems.map((c) => c.name + c.content).join("\n"),
       /calc\.py/,
+    );
+  },
+);
+
+test(
+  "live codebase and folder search respect the indexing toggle",
+  { skip, timeout: 30000 },
+  async () => {
+    await client.waitForEvent((event) => event.messageType === "configUpdate");
+    const inside = join(workspace, "src", "live.py");
+    const outside = join(workspace, "other.py");
+    const folderSearch = async () => {
+      const [items] = await client.request("context/getContextItems", {
+        name: "folder",
+        query: pathToFileURL(join(workspace, "src")).href,
+        fullInput: "Where is liveMarker?",
+        selectedCode: [],
+        isInAgentMode: false,
+      });
+      return items.map((item) => item.content).join("\n");
+    };
+    try {
+      await client.request("index/forceReIndex", undefined);
+      writeFileSync(inside, "liveMarker = 'inside'\n");
+      writeFileSync(outside, "liveMarker = 'outside'\n");
+      const unindexed = await folderSearch();
+      assert.match(unindexed, /Live keyword matches/);
+      assert.match(unindexed, /inside/);
+      assert.doesNotMatch(unindexed, /outside/);
+      await client.request("config/updateSharedConfig", {
+        disableIndexing: true,
+      });
+      const [result] = await client.request(
+        "tools/call",
+        toolCall("codebase", { query: "Where is liveMarker?" }),
+      );
+      const text = result.contextItems.map((item) => item.content).join("\n");
+      assert.match(text, /Live keyword matches/);
+      assert.match(text, /inside/);
+      assert.match(text, /outside/);
+      const scoped = await folderSearch();
+      assert.match(scoped, /inside/);
+      assert.doesNotMatch(scoped, /outside/);
+      rmSync(inside);
+      assert.equal(await folderSearch(), "");
+    } finally {
+      rmSync(inside, { force: true });
+      rmSync(outside, { force: true });
+    }
+    const previous = new Set(client.events);
+    await client.request("config/updateSharedConfig", {
+      disableIndexing: false,
+    });
+    await client.waitForEvent(
+      (event) =>
+        !previous.has(event) &&
+        event.messageType === "indexProgress" &&
+        event.data.status === "done",
+      { label: "re-index after enabling", timeoutMs: 15000 },
     );
   },
 );
@@ -558,6 +782,18 @@ test(
       diff.contextItems.map((c) => c.content).join("\n"),
       /calc\.py/,
     );
+    const calc = join(workspace, "calc.py");
+    const original = readFileSync(calc, "utf8");
+    try {
+      writeFileSync(calc, original.replace("a - b", "a + b"));
+      const [updated] = await client.request(
+        "tools/call",
+        toolCall("view_diff", {}),
+      );
+      assert.match(updated.contextItems[0].content, /^\+    return a \+ b$/m);
+    } finally {
+      writeFileSync(calc, original);
+    }
 
     const [command] = await client.request(
       "tools/call",
@@ -650,10 +886,7 @@ test(
         `expected exactly one trust prompt for "${name}"\n${client.diagnostics()}`,
       );
       const [prompt] = prompts;
-      assert.deepEqual(prompt.message.data.slice(2), [
-        "Allow",
-        "Don't allow",
-      ]);
+      assert.deepEqual(prompt.message.data.slice(2), ["Allow", "Don't allow"]);
       assert.ok(prompt.message.data[1].includes("mcp-echo.mjs"));
       assert.ok(
         prompt.notStartedAtArrival,

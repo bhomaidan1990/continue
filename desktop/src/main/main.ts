@@ -15,6 +15,7 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { ReviewState } from "@continuedev/shared/editor";
 import { parse as parseYaml } from "yaml";
 
 import {
@@ -39,6 +40,10 @@ import {
   writeAuthorizedText,
 } from "../security/safeFs.ts";
 import { createWorkspaceFsPolicy } from "../security/workspaceFsPolicy";
+import {
+  createContextApprovals,
+  forgetContextApprovals,
+} from "./contextApprovals";
 import { loopbackPort, sshEndpoint, watchOllamaSsh } from "./ollamaSsh";
 import {
   SecretStore,
@@ -88,6 +93,7 @@ interface Settings {
   ollamaUrl: string;
   recent: string[];
   providers: Provider[];
+  contextApprovals?: Record<string, number>;
   theme?: "dark" | "light";
   /** Set when config.yaml was hand-edited in Settings > Edit as YAML:
    *  managed regeneration must never overwrite those edits. */
@@ -96,6 +102,8 @@ interface Settings {
 
 interface Project {
   id: string;
+  consent: ReturnType<typeof createContextApprovals>;
+  reviewState?: ReviewState;
   /** Canonical (realpath) workspace path; dedupe key for engines. */
   path: string;
   view: WebContentsView;
@@ -391,6 +399,11 @@ function requestPendingEdits(project: Project) {
  * request/stream thunks terminate instead of hanging (PR-2.2).
  */
 function forwardToEngine(project: Project, msg: Message) {
+  if (msg.messageType === "abort") {
+    project.consent.cancel(msg.data ?? msg.messageId);
+  } else if (msg.messageType === "subagent/cancel") {
+    project.consent.cancelDelegates(msg.data);
+  }
   if (!sendEngine(project, msg)) {
     sendGui(project, {
       ...msg,
@@ -403,6 +416,9 @@ function forwardToEngine(project: Project, msg: Message) {
     return;
   }
   const pending = project.manager.trackRequest(msg);
+  if (pending && project === active && chatVisible) {
+    project.consent.track(msg, pending);
+  }
   pending?.catch((error: Error) => {
     sendGui(project, {
       ...msg,
@@ -467,6 +483,40 @@ function handleEngineMessage(
   project: Project,
   msg: EngineMessage,
 ) {
+  if (msg.messageType === "desktop/cancelContextGrowth") {
+    project.consent.cancel(msg.messageId);
+    return;
+  }
+  if (msg.messageType === "desktop/requestContextGrowth") {
+    const currentEngine = () =>
+      msg.engineGeneration === project.manager.engineGeneration &&
+      msg.workspaceId === project.id &&
+      (project.manager.state === "busy" || project.manager.state === "ready");
+    const interactive = () =>
+      currentEngine() &&
+      project === active &&
+      projects.includes(project) &&
+      chatVisible &&
+      !window.isDestroyed() &&
+      window.isVisible() &&
+      !window.isMinimized() &&
+      !window.webContents.isDestroyed() &&
+      !window.webContents.isCrashed() &&
+      !project.view.webContents.isDestroyed() &&
+      !project.view.webContents.isCrashed();
+    void project.consent
+      .request(
+        msg.messageId,
+        msg.data,
+        interactive,
+        !window.isDestroyed() && window.isFocused(),
+      )
+      .then((approved) => {
+        if (currentEngine())
+          sendEngine(project, { ...msg, data: approved && interactive() });
+      });
+    return;
+  }
   if (msg.messageType === "captureScreenshot") {
     const generation = project.manager.engineGeneration;
     void captureScreens(
@@ -567,6 +617,7 @@ function createEngineManager(
 function projectState() {
   return {
     activeId: active?.id ?? null,
+    reviewState: active?.reviewState,
     projects: projects.map((p) => ({
       id: p.id,
       path: p.path,
@@ -601,9 +652,26 @@ function hostHandlers(
     toggleDevTools: () => project.view.webContents.toggleDevTools(),
     reloadWindow: () => project.view.webContents.reload(),
     toggleFullScreen: () => window.setFullScreen(!window.isFullScreen()),
-    showFile: ({ filepath }: { filepath: string }) =>
-      window.webContents.send("open-file", filepath.replace(/^file:\/\//, "")),
+    showFile: ({ filepath, txId }: { filepath: string; txId?: string }) => {
+      if (project === active) {
+        window.webContents.send("open-file", { filepath, txId });
+      }
+    },
     focusEditor: () => undefined,
+    "desktop/reviewState": (state: ReviewState) => {
+      if (
+        typeof state?.sessionId !== "string" ||
+        !Array.isArray(state.txIds) ||
+        !state.txIds.every((id) => typeof id === "string")
+      )
+        return;
+      const initial = !project.reviewState;
+      project.reviewState = state;
+      if (project === active) {
+        window.webContents.send("projects", projectState());
+      }
+      if (initial) requestPendingEdits(project);
+    },
     "desktop/modelState": (data: unknown) => {
       // Only the active project's models may drive the sidebar/Settings;
       // a background project's state would mislabel the active one.
@@ -659,6 +727,7 @@ function createWindow() {
   };
 
   const activate = (project: Project | undefined) => {
+    if (active !== project) active?.consent.cancel();
     active = project;
     applyChatLayout();
     publish();
@@ -708,7 +777,13 @@ function createWindow() {
       ),
     );
     const id = manager.workspaceId;
-    project = { id, path, view, manager };
+    const consent = createContextApprovals(
+      settings,
+      currentProviders,
+      (options) => dialog.showMessageBox(window, options),
+      saveSettings,
+    );
+    project = { id, path, view, manager, consent };
     projects.push(project);
     void manager.start().catch((error: Error) => {
       // Crash dialog is onCrash's job (final crash only); a start
@@ -720,7 +795,12 @@ function createWindow() {
       () => void view.webContents.insertCSS(guiTheme),
     );
     // GUI (re)loaded: replay pending edit reviews it may have missed.
-    view.webContents.on("did-finish-load", () => requestPendingEdits(project));
+    view.webContents.on("did-start-navigation", (event) => {
+      if (!event.isMainFrame || event.isSameDocument) return;
+      project.consent.cancel();
+      project.reviewState = undefined;
+      if (project === active) publish();
+    });
     void view.webContents.loadFile(join(outDir, "gui", "index.html"));
     activate(project);
   };
@@ -731,6 +811,7 @@ function createWindow() {
       return;
     }
     const [project] = projects.splice(index, 1);
+    project.consent.cancel();
     window.contentView.removeChildView(project.view);
     project.view.webContents.close();
     if (active === project) {
@@ -906,6 +987,19 @@ function createWindow() {
           accelerator: "CmdOrCtrl+,",
           click: sendCommand("settings"),
         },
+        {
+          label: "Forget context approvals",
+          click: () => {
+            try {
+              forgetContextApprovals(settings, projects, saveSettings);
+            } catch {
+              dialog.showErrorBox(
+                "Continue",
+                "Could not save the change to context approvals.",
+              );
+            }
+          },
+        },
         { type: "separator" },
         { label: "Exit", accelerator: "CmdOrCtrl+Q", role: "quit" },
       ],
@@ -1011,6 +1105,11 @@ function createWindow() {
       return;
     }
     let msg: Message = checked.message;
+    if (
+      msg.messageType === "desktop/requestContextGrowth" ||
+      msg.messageType === "desktop/cancelContextGrowth"
+    )
+      return;
     // PR-1.3: strip plaintext provider secrets in main, before anything
     // reaches the engine or a config file. Config gets a secretRef only.
     let intercepted;
@@ -1046,6 +1145,9 @@ function createWindow() {
       return;
     }
     msg = intercepted.message;
+    if (msg.messageType === "applyToFile" && !msg.data?.sessionId) {
+      msg.data = { ...msg.data, sessionId: project.reviewState?.sessionId };
+    }
     const handler = hostHandlers(window, project)[msg.messageType];
     if (!handler) {
       forwardToEngine(project, msg);
@@ -1070,10 +1172,17 @@ function createWindow() {
     applyChatLayout();
   });
   ipcMain.on("chat:visible", (_event, visible: boolean) => {
+    if (!visible) active?.consent.cancel();
     chatVisible = visible;
     applyChatLayout();
   });
-  ipcMain.on("gui:send", (_event, messageType: string, data: unknown) => {
+  ipcMain.on("gui:send", (event, messageType: string, data: unknown) => {
+    if (messageType === "desktop/focusSettings") {
+      if (event.sender !== window.webContents) return;
+      if (data === "navigation") window.webContents.focus();
+      if (data === "content" && chatVisible) active?.view.webContents.focus();
+      return;
+    }
     if (active) {
       sendGui(active, { messageType, messageId: randomUUID(), data });
     }
@@ -1388,30 +1497,23 @@ function createWindow() {
     (
       _event,
       accept: boolean,
-      settle: {
-        streamId?: string;
-        txId?: string;
-        workspaceId?: string;
-        engineGeneration?: number;
-        idempotencyKey?: string;
-      },
+      settle: { sessionId: string; txId: string; workspaceId: string },
     ) => {
       // Route by the transaction's workspace (PR-2.1), not whichever
       // project happens to be active; the engine re-verifies
       // workspace + generation before writing anything.
-      const project = settle?.workspaceId
-        ? projects.find((p) => p.id === settle.workspaceId)
-        : active;
-      if (!project) {
-        console.error(
-          `diff:settle for unknown workspace ${settle?.workspaceId}; dropped`,
-        );
+      if (
+        !active ||
+        active.id !== settle?.workspaceId ||
+        active.reviewState?.sessionId !== settle.sessionId ||
+        !active.reviewState?.txIds.includes(settle.txId)
+      ) {
         return;
       }
-      sendEngine(project, {
-        messageType: accept ? "acceptDiff" : "rejectDiff",
+      sendGui(active, {
+        messageType: "desktop/settleReview",
         messageId: randomUUID(),
-        data: { ...settle, workspaceId: project.id },
+        data: { ...settle, accept },
       });
     },
   );
@@ -1566,10 +1668,13 @@ async function main() {
   await app.whenReady();
   settings = loadSettings();
   nativeTheme.themeSource = settings.theme ?? "dark";
-  secretStore = new SecretStore(
-    join(app.getPath("userData"), "secrets.json"),
-    safeStorage,
-  );
+  secretStore = new SecretStore(join(app.getPath("userData"), "secrets.json"), {
+    encryptionAvailable: await safeStorage
+      .isAsyncEncryptionAvailable()
+      .catch(() => false),
+    encryptString: (value) => safeStorage.encryptString(value),
+    decryptString: (value) => safeStorage.decryptString(value),
+  });
   // Import legacy provider ciphertext into SecretStore and strip it
   // from settings.json; settings then holds only a secretRef.
   let strippedLegacy = false;
@@ -1608,6 +1713,7 @@ async function main() {
   }
 }
 
+app.disableHardwareAcceleration();
 if (process.platform === "linux") {
   app.commandLine.appendSwitch("xdg-portal-required-version", "99");
 }

@@ -1,14 +1,15 @@
 // Design adapted from aaif-goose/goose (Apache-2.0), memory extension and
 // chatrecall. Reimplemented in TypeScript for Continue; no goose branding.
 import { ToolImpl } from ".";
-import { getMemoryStore } from "../../memory/memoryStore";
+import { MAX_INJECTED_MEMORY_CHARS } from "../../memory/contextAssembly";
+import { detectSecret, getMemoryStore } from "../../memory/memoryStore";
 import historyManager from "../../util/history";
 import { getOptionalStringArg, getStringArg } from "../parseArgs";
 
-export const rememberFactImpl: ToolImpl = async (args) => {
+export const rememberFactImpl: ToolImpl = async (args, { ide }) => {
   const fact = getStringArg(args, "fact");
   // Throws MemorySecretError for secret-looking facts: nothing is stored.
-  const stored = getMemoryStore().add(fact, "tool");
+  const stored = (await getMemoryStore(ide)).add(fact, "tool");
   return [
     {
       name: "Memory",
@@ -18,9 +19,9 @@ export const rememberFactImpl: ToolImpl = async (args) => {
   ];
 };
 
-export const recallMemoryImpl: ToolImpl = async (args) => {
+export const recallMemoryImpl: ToolImpl = async (args, { ide }) => {
   const query = getOptionalStringArg(args, "query");
-  const facts = getMemoryStore().list(query);
+  const facts = (await getMemoryStore(ide)).recall(query);
   return [
     {
       name: "Memory",
@@ -28,14 +29,19 @@ export const recallMemoryImpl: ToolImpl = async (args) => {
       content:
         facts.length === 0
           ? "No matching facts in memory."
-          : facts.map((fact) => `- [${fact.id}] ${fact.text}`).join("\n"),
+          : facts
+              .map((fact) => `- [${fact.id}] ${fact.text}`)
+              .join("\n")
+              .slice(0, MAX_INJECTED_MEMORY_CHARS),
     },
   ];
 };
 
-export const forgetFactImpl: ToolImpl = async (args) => {
+export const forgetFactImpl: ToolImpl = async (args, { ide }) => {
   const id = getStringArg(args, "id");
-  const deleted = getMemoryStore().delete(id);
+  const store = await getMemoryStore(ide);
+  store.requireEnabled();
+  const deleted = store.delete(id);
   return [
     {
       name: "Memory",
@@ -47,9 +53,13 @@ export const forgetFactImpl: ToolImpl = async (args) => {
   ];
 };
 
-export const searchSessionsImpl: ToolImpl = async (args) => {
+export const searchSessionsImpl: ToolImpl = async (args, { ide }) => {
   const query = getStringArg(args, "query");
-  const results = historyManager.search(query, 20);
+  const store = await getMemoryStore(ide);
+  store.requireEnabled();
+  const results = historyManager
+    .search(query, 20, store.workspaceKey)
+    .filter((result) => !detectSecret(`${result.title} ${result.snippet}`));
   return [
     {
       name: "Past sessions",

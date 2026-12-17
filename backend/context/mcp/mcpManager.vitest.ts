@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as YAML from "yaml";
 import { IDE, InternalMcpOptions } from "../..";
 import { MCPManagerSingleton } from "./MCPManagerSingleton";
 import {
@@ -26,6 +27,7 @@ import {
   mcpFingerprintFields,
   mcpFingerprintFieldsV1,
   mcpFingerprintFromFieldsV1,
+  mcpServerFingerprint,
 } from "./mcpFingerprint";
 import {
   resolveMcpSecretRecord,
@@ -54,9 +56,100 @@ describe("mcpManager", () => {
     (MCPManagerSingleton as any).instance = undefined;
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await filterUntrustedWorkspaceServers(ide, [], []);
     fs.rmSync(workspaceDir, { recursive: true, force: true });
     vi.restoreAllMocks();
+  });
+
+  it("preflights every definition and loaded filename before writing any files", async () => {
+    const first = { name: "a b", command: "node" };
+    for (const second of [
+      { name: "a-b", command: "node" },
+      { name: "draft", command: "npx", args: ["-y", "<your-mcp-server>"] },
+      {
+        name: "remote",
+        url: "https://localhost",
+        apiKey: "x",
+        headers: { Authorization: "y" },
+      },
+    ]) {
+      await expect(
+        addMcpServers(ide, [first, second], "workspace"),
+      ).rejects.toThrow();
+      expect(fs.existsSync(path.join(workspaceDir, ".continue"))).toBe(false);
+    }
+  });
+
+  it("withholds even approved templates without mutating trust, and permits explicit correction or removal", async () => {
+    const file = path.join(workspaceDir, "new-mcp-server.yaml");
+    const name = "New MCP server";
+    const entry = {
+      name,
+      command: "npx",
+      args: ["-y", "<your-mcp-server>"],
+      env: {},
+    };
+    const other = { name: "keep", command: "other" };
+    const content = YAML.stringify({
+      name,
+      version: "0.0.1",
+      schema: "v1",
+      mcpServers: [entry, other],
+    });
+    fs.writeFileSync(file, content);
+    const draft = {
+      ...entry,
+      id: name,
+      sourceFile: pathToFileURL(file).toString(),
+    };
+    const trustStorePath = path.join(workspaceDir, "trust.json");
+    const disabledStorePath = path.join(workspaceDir, "disabled.json");
+    const stores = { trustStorePath, disabledStorePath };
+    const toast = vi.spyOn(ide, "showToast");
+    expect(
+      await filterUntrustedWorkspaceServers(ide, [draft], [], trustStorePath),
+    ).toEqual([]);
+    expect(toast).not.toHaveBeenCalled();
+    expect(await listManagedMcpServers(ide)).toMatchObject([
+      { name, enabled: false, editable: true },
+    ]);
+    await expect(
+      setMcpServerTrust(
+        {
+          id: name,
+          sourceFile: draft.sourceFile,
+          fingerprint: mcpServerFingerprint(draft),
+          trusted: true,
+        },
+        stores,
+      ),
+    ).rejects.toThrow(/incomplete/i);
+    expect(fs.existsSync(trustStorePath)).toBe(false);
+    trustWorkspaceServer(draft, trustStorePath);
+    const originalTrust = fs.readFileSync(trustStorePath, "utf8");
+    expect(
+      await filterUntrustedWorkspaceServers(ide, [draft], [], trustStorePath),
+    ).toEqual([]);
+    expect(fs.readFileSync(trustStorePath, "utf8")).toBe(originalTrust);
+    expect(fs.readFileSync(file, "utf8")).toBe(content);
+    const updated = await updateMcpServer(
+      ide,
+      name,
+      { name, command: "node", args: ["echo.mjs"] },
+      stores,
+    );
+    expect(updated.requiresReconsent).toBe(true);
+    expect(YAML.parse(fs.readFileSync(file, "utf8")).mcpServers).toEqual([
+      { name, command: "node", args: ["echo.mjs"], type: "stdio" },
+      other,
+    ]);
+    await expect(removeMcpServer(ide, name, stores)).rejects.toThrow(/changed/);
+    fs.writeFileSync(file, content);
+    await removeMcpServer(ide, name, stores);
+    expect(YAML.parse(fs.readFileSync(file, "utf8")).mcpServers).toEqual([
+      other,
+    ]);
   });
 
   it("adds a workspace server as a JSON file without starting it", async () => {
@@ -205,15 +298,61 @@ describe("mcpManager", () => {
       errors,
     );
     expect(allowed).toEqual([]);
-    expect(errors[0].message).toContain("not trusted");
+    expect(errors).toEqual([]);
 
     const listed = await listManagedMcpServers(ide);
     const echo = listed.find((entry) => entry.name === "echo");
     expect(echo?.status).toBe("untrusted");
+    expect(echo?.errors).toEqual([]);
     expect(echo?.trust).toBe("untrusted");
     expect(echo?.origin).toBe("workspace-mcp-json");
     expect(echo?.env?.API_KEY).toBe(MASKED_MCP_VALUE);
     expect(echo?.env?.TOKEN).toBe("${{ secrets.MY_TOKEN }}");
+  });
+
+  it("rejects approval after a source change even when id and fingerprint match", async () => {
+    const stores = {
+      trustStorePath: path.join(workspaceDir, "trust.json"),
+      disabledStorePath: path.join(workspaceDir, "disabled.json"),
+    };
+    const server = {
+      id: "echo",
+      name: "echo",
+      command: "node",
+      sourceFile: pathToFileURL(
+        path.join(workspaceDir, ".mcp.json"),
+      ).toString(),
+    };
+    await filterUntrustedWorkspaceServers(
+      ide,
+      [server],
+      [],
+      stores.trustStorePath,
+    );
+    const approval = {
+      id: server.id,
+      sourceFile: server.sourceFile,
+      fingerprint: mcpServerFingerprint(server),
+      trusted: true,
+    };
+    const moved = {
+      ...server,
+      sourceFile: pathToFileURL(
+        path.join(workspaceDir, ".cursor", "mcp.json"),
+      ).toString(),
+    };
+    await filterUntrustedWorkspaceServers(
+      ide,
+      [moved],
+      [],
+      stores.trustStorePath,
+    );
+    setMcpServerDisabled(server.id, true, stores.disabledStorePath);
+    await expect(setMcpServerTrust(approval, stores)).rejects.toThrow(
+      /definition changed/,
+    );
+    expect(fs.existsSync(stores.trustStorePath)).toBe(false);
+    expect(isMcpServerDisabled(server.id, stores.disabledStorePath)).toBe(true);
   });
 });
 
@@ -393,10 +532,18 @@ describe("workspace trust store", () => {
     MCPManagerSingleton.getInstance().createConnection("echo", server);
     trustWorkspaceServer(server, trustStore);
 
-    await setMcpServerTrust("echo", false, {
-      trustStorePath: trustStore,
-      disabledStorePath: disabledStore,
-    });
+    const reviewed = {
+      id: server.id,
+      sourceFile: server.sourceFile!,
+      fingerprint: mcpServerFingerprint(server),
+    };
+    await setMcpServerTrust(
+      { ...reviewed, trusted: false },
+      {
+        trustStorePath: trustStore,
+        disabledStorePath: disabledStore,
+      },
+    );
     expect(getMcpTrustState(server, workspaceDirs, trustStore)).toBe(
       "untrusted",
     );
@@ -408,10 +555,13 @@ describe("workspace trust store", () => {
     // The untrusted server is still findable via the trust filter cache
     // in the real flow; here re-create the connection to trust again.
     MCPManagerSingleton.getInstance().createConnection("echo", server);
-    await setMcpServerTrust("echo", true, {
-      trustStorePath: trustStore,
-      disabledStorePath: disabledStore,
-    });
+    await setMcpServerTrust(
+      { ...reviewed, trusted: true },
+      {
+        trustStorePath: trustStore,
+        disabledStorePath: disabledStore,
+      },
+    );
     expect(getMcpTrustState(server, workspaceDirs, trustStore)).toBe("trusted");
     expect(isMcpServerDisabled("echo", disabledStore)).toBe(false);
     fs.rmSync(dir, { recursive: true, force: true });

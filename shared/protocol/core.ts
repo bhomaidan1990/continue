@@ -47,6 +47,7 @@ import type {
   IdeSettings,
   LLMFullCompletionOptions,
   McpUiState,
+  MessageModes,
   MessageOption,
   ModelDescription,
   PromptLog,
@@ -59,7 +60,7 @@ import type {
   SubagentCardRecord,
   ToolCall,
 } from "../index";
-import type { MemoryFact } from "../contracts/memory";
+import type { MemoryFact, MemoryScope } from "../contracts/memory";
 import type {
   AuditAppendInput,
   AuditListResult,
@@ -109,10 +110,18 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     { id: string; format: SessionExportFormat },
     { filename: string; content: string },
   ];
-  "memory/list": [{ query?: string } | undefined, MemoryFact[]];
-  "memory/add": [{ text: string; source?: string }, MemoryFact];
-  "memory/update": [{ id: string; text: string }, MemoryFact];
-  "memory/delete": [{ id: string }, boolean];
+  "memory/enabled": [undefined, boolean];
+  "memory/setEnabled": [{ enabled: boolean }, boolean];
+  "memory/list": [
+    { query?: string; scope?: MemoryScope } | undefined,
+    MemoryFact[],
+  ];
+  "memory/add": [{ text: string; scope?: MemoryScope }, MemoryFact];
+  "memory/update": [
+    { id: string; text: string; scope?: MemoryScope },
+    MemoryFact,
+  ];
+  "memory/delete": [{ id: string; scope?: MemoryScope }, boolean];
   "memory/clear": [undefined, void];
   // Durable permission audit (slice 3D). Append is allowlist-validated and
   // re-redacted in core; there is deliberately no audit/clear message.
@@ -220,7 +229,10 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     { servers: ManagedMcpServer[]; update: McpServerUpdateResult },
   ];
   "mcp/removeServer": [{ id: string }, ManagedMcpServer[]];
-  "mcp/setServerTrust": [{ id: string; trusted: boolean }, ManagedMcpServer[]];
+  "mcp/setServerTrust": [
+    { id: string; trusted: boolean; sourceFile: string; fingerprint: string },
+    ManagedMcpServer[],
+  ];
   "mcp/getPrompt": [
     {
       serverName: string;
@@ -248,16 +260,13 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   ];
   // Recipes (explicit list/save only; listing never executes a recipe)
   "recipes/list": [undefined, RecipeListResult];
-  "recipes/save": [
-    { recipe: Recipe; scope: RecipeSource; overwrite?: boolean },
-    { path: string },
-  ];
+  "recipes/delete": [{ revision: string }, void];
+  "recipes/save": [{ recipe: Recipe; scope: RecipeSource }, { path: string }];
   "recipes/saveSession": [
     {
       session: SessionLike;
       name?: string;
       scope?: RecipeSource;
-      overwrite?: boolean;
     },
     { path: string; recipe: Recipe },
   ];
@@ -316,6 +325,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   "llm/streamChat": [
     {
       messages: ChatMessage[];
+      composerText?: string;
       completionOptions: LLMFullCompletionOptions;
       title: string;
       messageOptions?: MessageOption;
@@ -332,7 +342,11 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   streamDiffLines: [StreamDiffLinesPayload, AsyncGenerator<DiffLine>];
   getDiffLines: [{ oldContent: string; newContent: string }, DiffLine[]];
   "llm/compileChat": [
-    { messages: ChatMessage[]; options: LLMFullCompletionOptions },
+    {
+      messages: ChatMessage[];
+      options: LLMFullCompletionOptions;
+      composerText?: string;
+    },
     CompiledMessagesResult,
   ];
   "chatDescriber/describe": [
@@ -390,7 +404,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
 
   "auth/getAuthUrl": [{ useOnboarding: boolean }, { url: string }];
   "tools/call": [
-    { toolCall: ToolCall; sessionId?: string },
+    { toolCall: ToolCall; sessionId?: string; mode?: MessageModes },
     {
       contextItems: ContextItem[];
       errorMessage?: string;
@@ -419,7 +433,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   // this core (or one tree by parent tool-call id); persisted cards are
   // restored across restart, non-terminal ones reconciled to cancelled.
   "subagent/cancel": [
-    { parentToolCallId?: string } | undefined,
+    { sessionId: string; parentToolCallId?: string },
     { cancelled: number },
   ];
   "subagent/cards": [{ sessionId?: string } | undefined, SubagentCardRecord[]];

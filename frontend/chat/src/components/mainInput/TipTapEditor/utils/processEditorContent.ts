@@ -39,7 +39,9 @@ function resolveParagraph(p: JSONContent): [string, GetContextRequest[]] {
               attrs.itemType === "contextProvider" ? attrs.id : attrs.itemType!,
             query: attrs.query,
           });
-          return child.attrs?.renderInlineAs ?? child.attrs?.label;
+          return attrs.itemType === "folder"
+            ? ""
+            : (child.attrs?.renderInlineAs ?? child.attrs?.label);
 
         default:
           console.warn("Unexpected child type", child.type);

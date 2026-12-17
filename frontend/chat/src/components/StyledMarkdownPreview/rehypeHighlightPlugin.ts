@@ -13,7 +13,7 @@ import verilog from "highlight.js/lib/languages/verilog";
 import { common } from "lowlight";
 import rehypeHighlight, { Options } from "rehype-highlight";
 
-export function rehypeHighlightPlugin() {
+export function rehypeHighlightPlugin(): [typeof rehypeHighlight, Options] {
   return [
     rehypeHighlight,
     {

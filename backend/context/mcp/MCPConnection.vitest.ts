@@ -7,6 +7,7 @@ import {
 } from "../..";
 import * as ideUtils from "@continuedev/shared/util/ideUtils";
 import MCPConnection from "./MCPConnection";
+import { MCPManagerSingleton } from "./MCPManagerSingleton";
 
 // Mock the shell path utility
 vi.mock("../../util/shellPath", () => ({
@@ -115,7 +116,7 @@ describe("MCPConnection", () => {
       await conn.connectClient(false, abortController.signal);
 
       expect(conn.status).toBe("error");
-      expect(conn.errors[0]).toContain("Unsupported transport type: invalid");
+      expect(conn.errors[0]).toContain("Unsupported transport type");
     });
   });
 
@@ -318,6 +319,45 @@ describe("MCPConnection", () => {
       expect(mockConnect).toHaveBeenCalled();
     });
 
+    it("publishes the discovered tools once when a second refresh joins pending discovery", async () => {
+      const manager = MCPManagerSingleton.getInstance();
+      manager.createConnection(options.id, options);
+      const publish = vi.fn(() => manager.getStatuses()[0]);
+      manager.onConnectionsRefreshed = publish;
+      const started = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const connect = vi
+        .spyOn(Client.prototype, "connect")
+        .mockResolvedValue(undefined);
+      vi.spyOn(Client.prototype, "getServerCapabilities").mockReturnValue({
+        tools: {},
+      });
+      vi.spyOn(Client.prototype, "request").mockImplementation(async () => {
+        started.resolve();
+        await release.promise;
+        return { tools: [{ name: "echo", inputSchema: { type: "object" } }] };
+      });
+      try {
+        const first = manager.refreshConnections(false);
+        await started.promise;
+        const second = manager.refreshConnections(false);
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(publish).not.toHaveBeenCalled();
+        release.resolve();
+        await Promise.all([first, second]);
+        expect(connect).toHaveBeenCalledOnce();
+        expect(publish).toHaveBeenCalledOnce();
+        expect(publish.mock.results[0].value).toMatchObject({
+          status: "connected",
+          tools: [{ name: "echo" }],
+        });
+      } finally {
+        release.resolve();
+        manager.onConnectionsRefreshed = undefined;
+        await manager.shutdown();
+      }
+    });
+
     it("should handle custom connection timeout", async () => {
       const conn = new MCPConnection({ ...options, timeout: 1500 });
       const mockConnect = vi
@@ -383,38 +423,20 @@ describe("MCPConnection", () => {
       await conn.connectClient(false, abortController.signal);
 
       expect(conn.status).toBe("error");
-      expect(conn.errors[0]).toContain('command "test-cmd" not found');
+      expect(conn.errors[0]).toContain(
+        "Command or working directory not found",
+      );
       expect(mockConnect).toHaveBeenCalled();
     });
 
-    it.skip("should include stderr output in error message when stdio command fails", async () => {
-      // Clear any existing mocks to ensure we get real behavior
-      vi.restoreAllMocks();
-
-      // Use a command that will definitely fail and produce stderr output
-      const failingOptions: InternalStdioMcpOptions = {
-        name: "failing-mcp",
-        id: "failing-id",
-        type: "stdio",
-        command: "node",
-        args: [
-          "-e",
-          "console.error('Custom error message from stderr'); process.exit(1);",
-        ],
-        timeout: 5000, // Give enough time for the command to run and fail
-      };
-
-      const conn = new MCPConnection(failingOptions);
-      const abortController = new AbortController();
-
-      await conn.connectClient(false, abortController.signal);
-
-      expect(conn.status).toBe("error");
-      expect(conn.errors).toHaveLength(1);
-      expect(conn.errors[0]).toContain("Failed to connect");
-      expect(conn.errors[0]).toContain("Process output:");
-      expect(conn.errors[0]).toContain("STDERR:");
-      expect(conn.errors[0]).toContain("Custom error message from stderr");
+    it("does not forward arbitrary transport errors to the UI", async () => {
+      const conn = new MCPConnection(options);
+      vi.spyOn(Client.prototype, "connect").mockRejectedValue(
+        new Error("Authorization: Bearer private-value"),
+      );
+      await conn.connectClient(false, new AbortController().signal);
+      expect(conn.errors).toEqual([expect.stringMatching(/retry/)]);
+      expect(conn.errors[0]).not.toContain("private-value");
     });
   });
 

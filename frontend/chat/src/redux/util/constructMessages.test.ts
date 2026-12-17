@@ -385,57 +385,92 @@ describe("constructMessages", () => {
     expect(toolMessage.content).toContain("Search result content");
   });
 
-  test("should follow tool messages with a user message carrying tool output images", () => {
-    const toolCall = {
-      id: "tool-call-1",
-      type: "function" as const,
-      function: { name: BuiltInToolNames.TakeScreenshot, arguments: "{}" },
-    };
-    mockHistory = [
-      {
-        message: { role: "user", content: "What is on my screen?" },
-        contextItems: [],
-      },
-      {
-        message: { role: "assistant", content: "", toolCalls: [toolCall] },
-        contextItems: [],
-        toolCallStates: [
-          {
-            toolCallId: "tool-call-1",
-            toolCall,
-            status: "done",
-            parsedArgs: {},
-            output: [
-              {
-                ...createContextItem("screenshot", "Screenshot attached"),
-                name: "Screenshot",
-                imageUrl: "data:image/jpeg;base64,AAAA",
-              },
-            ],
+  test.each(["native", "system"])(
+    "delivers only completed screenshots with %s tools",
+    (mode) => {
+      const toolCall = {
+        id: "tool-call-1",
+        type: "function" as const,
+        function: { name: BuiltInToolNames.TakeScreenshot, arguments: "{}" },
+      };
+      const denied = { ...toolCall, id: "denied" };
+      mockHistory = [
+        {
+          message: { role: "user", content: "What is on my screen?" },
+          contextItems: [],
+        },
+        {
+          message: {
+            role: "assistant",
+            content: "",
+            toolCalls: [toolCall, denied],
           },
-        ],
-      },
-    ];
+          contextItems: [],
+          toolCallStates: [
+            {
+              toolCallId: "tool-call-1",
+              toolCall,
+              status: "done",
+              parsedArgs: {},
+              output: [
+                {
+                  ...createContextItem("screenshot", "Screenshot attached"),
+                  name: "Screenshot",
+                  imageUrl: "data:image/jpeg;base64,AAAA",
+                },
+                {
+                  ...createContextItem("second", "Screenshot attached"),
+                  name: "Second screen",
+                  imageUrl: "data:image/jpeg;base64,BBBB",
+                },
+              ],
+            },
+            {
+              toolCallId: denied.id,
+              toolCall: denied,
+              status: "canceled",
+              parsedArgs: {},
+              output: [
+                {
+                  ...createContextItem("denied", "Denied"),
+                  imageUrl: "data:image/jpeg;base64,CCCC",
+                },
+              ],
+            },
+          ],
+        },
+      ];
 
-    const { messages } = constructMessages(
-      mockHistory,
-      undefined,
-      mockRules,
-      {},
-    );
+      const { messages } = constructMessages(
+        mockHistory,
+        undefined,
+        mockRules,
+        {},
+        mode === "system"
+          ? new SystemMessageToolCodeblocksFramework()
+          : undefined,
+      );
 
-    const toolIndex = messages.findIndex((m) => m.role === "tool");
-    expect(messages[toolIndex + 1]).toEqual({
-      role: "user",
-      content: [
+      const result = messages.at(-1)!;
+      expect(result.role).toBe("user");
+      expect(messages.filter((m) => m.role === "tool")).toHaveLength(
+        mode === "native" ? 2 : 0,
+      );
+      expect(result.content.slice(-4)).toEqual([
         { type: "text", text: "Screenshot:" },
         {
           type: "imageUrl",
           imageUrl: { url: "data:image/jpeg;base64,AAAA" },
         },
-      ],
-    });
-  });
+        { type: "text", text: "Second screen:" },
+        {
+          type: "imageUrl",
+          imageUrl: { url: "data:image/jpeg;base64,BBBB" },
+        },
+      ]);
+      expect(JSON.stringify(messages)).not.toContain("CCCC");
+    },
+  );
 
   test("should show cancelled message for cancelled tool calls", () => {
     const assistantWithToolCall: AssistantChatMessage = {

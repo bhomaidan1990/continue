@@ -27,6 +27,11 @@ export const lsTool: Tool = {
           description:
             "If true, lists files and folders recursively. To prevent unexpected large results, use this sparingly",
         },
+        directoriesOnly: {
+          type: "boolean",
+          description:
+            "Only list folders, excluding files from the result limit.",
+        },
       },
     },
   },

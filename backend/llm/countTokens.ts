@@ -11,7 +11,6 @@ import { autodetectTemplateType } from "./autodetect.js";
 import {
   addSpaceToAnyEmptyMessages,
   chatMessageIsEmpty,
-  isUserOrToolMsg,
   messageHasToolCallId,
 } from "@continuedev/shared/llm/messages";
 
@@ -134,47 +133,12 @@ function countTokens(
 
 // https://community.openai.com/t/how-to-calculate-the-tokens-when-using-function-call/266573/10
 function countToolsTokens(tools: Tool[], modelName: string): number {
-  const count = (value: string) =>
-    encodingForModel(modelName).encode(value).length;
-
-  let numTokens = 12;
-
-  for (const tool of tools) {
-    let functionTokens = count(tool.function.name);
-    if (tool.function.description) {
-      functionTokens += count(tool.function.description);
-    }
-    const props = tool.function.parameters?.properties;
-    if (props) {
-      for (const key in props) {
-        functionTokens += count(key);
-        const fields = props[key];
-        if (fields) {
-          const fieldType = fields["type"];
-          const fieldDesc = fields["description"];
-          const fieldEnum = fields["enum"];
-          if (fieldType && typeof fieldType === "string") {
-            functionTokens += 2;
-            functionTokens += count(fieldType);
-          }
-          if (fieldDesc && typeof fieldDesc === "string") {
-            functionTokens += 2;
-            functionTokens += count(fieldDesc);
-          }
-          if (fieldEnum && Array.isArray(fieldEnum)) {
-            functionTokens -= 3;
-            for (const e of fieldEnum) {
-              functionTokens += 3;
-              functionTokens += typeof e === "string" ? count(e) : 5;
-            }
-          }
-        }
-      }
-    }
-    numTokens += functionTokens;
-  }
-
-  return numTokens + 12;
+  if (!tools.length) return 0;
+  const definitions = tools.map(({ type, function: fn }) => ({
+    type,
+    function: fn,
+  }));
+  return countTokens(JSON.stringify(definitions), modelName);
 }
 
 function countChatMessageTokens(
@@ -375,8 +339,6 @@ export function getTokenCountingBufferSafety(contextLength: number) {
   );
 }
 
-const MIN_RESPONSE_TOKENS = 1000;
-
 function pruneRawPromptFromTop(
   modelName: string,
   contextLength: number,
@@ -388,6 +350,133 @@ function pruneRawPromptFromTop(
     tokensForCompletion -
     getTokenCountingBufferSafety(contextLength);
   return pruneStringFromTop(modelName, maxTokens, prompt);
+}
+
+interface ChatRequest {
+  modelName: string;
+  msgs: ChatMessage[];
+  knownContextLength: number | undefined;
+  maxTokens: number;
+  supportsImages: boolean;
+  tools?: Tool[];
+  responseSchema?: Record<string, unknown>;
+}
+
+function prepareChatRequest({
+  msgs,
+  modelName,
+  knownContextLength,
+  maxTokens,
+  supportsImages,
+  tools,
+  responseSchema,
+}: ChatRequest) {
+  const contextLength = knownContextLength ?? DEFAULT_PRUNING_LENGTH;
+  const safetyTokens = getTokenCountingBufferSafety(contextLength);
+  const availableTokens = contextLength - safetyTokens - maxTokens;
+  const messages = msgs.map((message) => {
+    const copy = { ...message };
+    if (!supportsImages && Array.isArray(copy.content)) {
+      copy.content = renderChatMessage(copy);
+    }
+    return copy;
+  });
+  const system = messages.filter((message) => message.role === "system");
+  const pending = addSpaceToAnyEmptyMessages(
+    messages.filter(
+      (message) => message.role !== "system" && !chatMessageIsEmpty(message),
+    ),
+  );
+  const last = pending.at(-1);
+  const reviewDiff =
+    (last?.role === "tool" || last?.role === "user") &&
+    last.metadata?.reviewDiff === true;
+  const groups = [];
+  do {
+    const sequence = extractToolSequence(pending);
+    if (sequence[0].role === "tool") {
+      throw new Error(
+        `Error parsing chat history: no tool call found to match tool output for id "${sequence[0].toolCallId}"`,
+      );
+    }
+    groups.push({ messages: sequence, summarized: 0 });
+  } while (pending.length);
+  groups.reverse();
+  let start = groups.findLastIndex(
+    ({ messages: [m] }) =>
+      m.role === "user" && m.metadata?.contextStart === true,
+  );
+  if (start < 0) {
+    start = groups.findLastIndex(
+      ({ messages: [m] }) => m.role === "user" && !(reviewDiff && m === last),
+    );
+  }
+  if (start < 0) start = groups.length - 1;
+
+  const counts = new Map<ChatMessage, number>();
+  const countMessageTokens = (message: ChatMessage) => {
+    const cached = counts.get(message);
+    if (cached !== undefined) return cached;
+    const tokens = countChatMessageTokens(modelName, message);
+    counts.set(message, tokens);
+    return tokens;
+  };
+  const countGroup = (group: ChatMessage[]) =>
+    group.reduce((sum, message) => sum + countMessageTokens(message), 0);
+  const accounting = {
+    counters: {
+      countMessageTokens,
+      countTextTokens: (text: string) => countTokens(text, modelName),
+      countToolDefinitionTokens: (definitions: Tool[]) =>
+        countToolsTokens(definitions, modelName),
+    },
+    tools,
+    responseSchema,
+    contextLength,
+    availableTokens,
+  };
+  const original = computeContextTokenBreakdown({
+    ...accounting,
+    messages: [...system, ...groups.flatMap((group) => group.messages)],
+  });
+  const demandTokens = original.totalTokens;
+  const requiredTokens =
+    demandTokens -
+    groups
+      .slice(0, start)
+      .reduce((sum, group) => sum + countGroup(group.messages), 0);
+  const candidates = reviewDiff
+    ? []
+    : groups
+        .slice(start, -1)
+        .filter(
+          (group) =>
+            !group.messages.some(
+              (m) => m.role === "user" || m.metadata?.contextRequired === true,
+            ),
+        );
+  return {
+    system,
+    groups,
+    candidates,
+    start,
+    reviewDiff,
+    last,
+    original,
+    accounting,
+    countGroup,
+    safetyTokens,
+    demand: { demandTokens, requiredTokens, outputReserve: maxTokens },
+  };
+}
+
+export function measureChatDemand(request: ChatRequest) {
+  const { demand, candidates, countGroup } = prepareChatRequest(request);
+  const minimumTokens = candidates.reduce(
+    (tokens, group) => tokens - countGroup(group.messages),
+    demand.requiredTokens,
+  );
+  return { ...demand, minimumTokens };
 }
 
 /**
@@ -420,157 +509,117 @@ function pruneRawPromptFromTop(
  * @returns Processed array of chat messages that fit within context constraints
  * @throws Error if non-negotiable elements exceed available context
  */
-function compileChatMessages({
-  modelName,
-  msgs,
-  knownContextLength,
-  maxTokens,
-  supportsImages,
-  tools,
-}: {
-  modelName: string;
-  msgs: ChatMessage[];
-  knownContextLength: number | undefined;
-  maxTokens: number;
-  supportsImages: boolean;
-  tools?: Tool[];
-}): CompiledMessagesResult {
-  let didPrune = false;
-
-  let msgsCopy: ChatMessage[] = msgs.map((m) => ({ ...m }));
+function compileChatMessages(request: ChatRequest): CompiledMessagesResult {
+  const { modelName, knownContextLength, maxTokens } = request;
+  const {
+    system,
+    groups,
+    candidates,
+    start,
+    reviewDiff,
+    last,
+    original,
+    accounting,
+    countGroup,
+    safetyTokens,
+    demand,
+  } = prepareChatRequest(request);
+  let inputTokensAvailable = accounting.availableTokens - demand.demandTokens;
+  for (let i = 0; i < start && inputTokensAvailable < 0; i++) {
+    inputTokensAvailable += countGroup(groups[i].messages);
+    groups[i].messages = [];
+  }
 
   // Summarize older tool outputs in the request copy only; chat history
   // keeps the originals (visible/reversible in the GUI).
-  const summarized = summarizeOldToolOutputs(msgsCopy);
-  msgsCopy = summarized.messages;
+  for (const group of candidates) {
+    if (inputTokensAvailable >= 0) break;
+    const summary = summarizeOldToolOutputs(group.messages, { keepRecent: 0 });
+    if (!summary.summarizedCount) continue;
+    const saved = countGroup(group.messages) - countGroup(summary.messages);
+    if (saved <= 0) continue;
+    inputTokensAvailable += saved;
+    group.messages = summary.messages;
+    group.summarized = summary.summarizedCount;
+  }
+  for (const group of candidates) {
+    if (inputTokensAvailable >= 0) break;
+    inputTokensAvailable += countGroup(group.messages);
+    group.messages = [];
+    group.summarized = 0;
+  }
 
-  // If images not supported, convert MessagePart[] to string
-  if (!supportsImages) {
-    for (const msg of msgsCopy) {
-      if ("content" in msg && Array.isArray(msg.content)) {
-        const content = renderChatMessage(msg);
-        msg.content = content;
-      }
+  if (reviewDiff && last && inputTokensAvailable < 0) {
+    const originalTokens = accounting.counters.countMessageTokens(last);
+    const warning =
+      "\n\nGit diff truncated to fit the context. Report that the review is partial.";
+    const text = renderChatMessage(last);
+    const remaining =
+      originalTokens +
+      inputTokensAvailable -
+      countChatMessageTokens(modelName, {
+        ...last,
+        content: warning,
+      });
+    if (remaining > 0) {
+      const multiplier =
+        getAdjustedTokenCountFromModel(remaining, modelName) / remaining;
+      const limit = Math.floor(remaining / multiplier);
+      const partial = {
+        ...last,
+        content: pruneStringFromBottom(modelName, limit, text) + warning,
+      };
+      const sequence = groups.at(-1)!.messages;
+      sequence[sequence.length - 1] = partial;
+      inputTokensAvailable +=
+        originalTokens - accounting.counters.countMessageTokens(partial);
     }
   }
-
-  // Extract system message
-  const systemMsg = msgsCopy.find((msg) => msg.role === "system");
-  msgsCopy = msgsCopy.filter((msg) => msg.role !== "system");
-
-  // Remove any empty messages or non-user/tool trailing messages
-  msgsCopy = msgsCopy.filter((msg) => !chatMessageIsEmpty(msg));
-
-  msgsCopy = addSpaceToAnyEmptyMessages(msgsCopy);
-
-  // Extract the tool sequence from the end of the message array
-  const toolSequence = extractToolSequence(msgsCopy);
-
-  // Count tokens for all messages in the tool sequence
-  let lastMessagesTokens = 0;
-  for (const msg of toolSequence) {
-    lastMessagesTokens += countChatMessageTokens(modelName, msg);
-  }
-
-  // System message
-  let systemMsgTokens = 0;
-  if (systemMsg) {
-    systemMsgTokens = countChatMessageTokens(modelName, systemMsg);
-  }
-
-  // Tools
-  let toolTokens = 0;
-  if (tools) {
-    toolTokens = countToolsTokens(tools, modelName);
-  }
-
-  const contextLength = knownContextLength ?? DEFAULT_PRUNING_LENGTH;
-  const countingSafetyBuffer = getTokenCountingBufferSafety(contextLength);
-  const minOutputTokens = Math.min(MIN_RESPONSE_TOKENS, maxTokens);
-
-  let inputTokensAvailable = contextLength;
-
-  // Leave space for output/safety
-  inputTokensAvailable -= countingSafetyBuffer;
-  inputTokensAvailable -= minOutputTokens;
-
-  // Non-negotiable messages
-  inputTokensAvailable -= toolTokens;
-  inputTokensAvailable -= systemMsgTokens;
-  inputTokensAvailable -= lastMessagesTokens;
 
   // Make sure there's enough context for the non-excludable items
   if (knownContextLength !== undefined && inputTokensAvailable < 0) {
     throw new Error(
-      `Not enough context available to include the system message, last user message, and tools.
-        There must be at least ${minOutputTokens} tokens remaining for output.
+      `Not enough context available to include the system message, user request, required evidence, and tools.
+        There must be at least ${demand.outputReserve} tokens remaining for output.
         Request had the following token counts:
         - contextLength: ${knownContextLength}
-        - counting safety buffer: ${countingSafetyBuffer}
-        - tools: ~${toolTokens}
-        - system message: ~${systemMsgTokens}
+        - counting safety buffer: ${safetyTokens}
+        - tools: ~${original.categories.toolDefinitions}
+        - system message: ~${original.categories.system}
+        - required input: ~${accounting.availableTokens - inputTokensAvailable}
         - max output tokens: ${maxTokens}`,
     );
   }
 
-  // Now remove messages till we're under the limit
-  let currentTotal = 0;
-  const historyWithTokens = msgsCopy.map((message) => {
-    const tokens = countChatMessageTokens(modelName, message);
-    currentTotal += tokens;
-    return {
-      ...message,
-      tokens,
-    };
-  });
-
-  let prunedTokens = 0;
-  while (historyWithTokens.length > 0 && currentTotal > inputTokensAvailable) {
-    const message = historyWithTokens.shift()!;
-    currentTotal -= message.tokens;
-    prunedTokens += message.tokens;
-    didPrune = true;
-
-    // At this point make sure no latent tool response without corresponding call
-    while (historyWithTokens[0]?.role === "tool") {
-      const message = historyWithTokens.shift()!;
-      currentTotal -= message.tokens;
-      prunedTokens += message.tokens;
-    }
-  }
-
   // Now reassemble
-  const reassembled: ChatMessage[] = [];
-  if (systemMsg) {
-    reassembled.push(systemMsg);
+  const reassembled: ChatMessage[] = [
+    ...system,
+    ...groups.flatMap((group) => group.messages),
+  ];
+  for (const message of reassembled) {
+    if (!message.metadata) continue;
+    const { contextStart, contextRequired, reviewDiff, ...metadata } =
+      message.metadata;
+    if (Object.keys(metadata).length) message.metadata = metadata;
+    else delete message.metadata;
   }
-  reassembled.push(...historyWithTokens.map(({ tokens, ...rest }) => rest));
-  reassembled.push(...toolSequence);
-
-  const inputTokens =
-    currentTotal + systemMsgTokens + toolTokens + lastMessagesTokens;
-  const availableTokens =
-    contextLength - countingSafetyBuffer - minOutputTokens;
-  const contextPercentage = inputTokens / availableTokens;
-  const breakdown = computeContextTokenBreakdown({
-    counters: {
-      countMessageTokens: (message) =>
-        countChatMessageTokens(modelName, message),
-      countTextTokens: (text) => countTokens(text, modelName),
-      countToolDefinitionTokens: (t) => countToolsTokens(t, modelName),
-    },
-    messages: reassembled,
-    tools,
-    contextLength,
-    availableTokens,
-    prunedTokens,
-    summarizedToolOutputs: summarized.summarizedCount,
-  });
+  const breakdown =
+    demand.demandTokens > accounting.availableTokens
+      ? computeContextTokenBreakdown({
+          ...accounting,
+          messages: reassembled,
+          summarizedToolOutputs: groups.reduce(
+            (sum, group) => sum + group.summarized,
+            0,
+          ),
+        })
+      : original;
+  breakdown.prunedTokens = demand.demandTokens - breakdown.totalTokens;
   return {
     compiledChatMessages: reassembled,
-    didPrune,
-    contextPercentage,
-    breakdown,
+    didPrune: breakdown.prunedTokens > 0,
+    contextPercentage: breakdown.contextPercentage,
+    breakdown: { ...breakdown, ...demand, safetyTokens },
   };
 }
 

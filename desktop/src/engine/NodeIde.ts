@@ -1,11 +1,12 @@
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { rgPath } from "@vscode/ripgrep";
 import type {
   FileStatsMap,
   FileType,
+  IDE,
   IdeInfo,
   Range,
   Screenshot,
@@ -14,6 +15,7 @@ import type {
 import { defaultIgnoresGlob, FileSystemIde } from "core/engine";
 import ignore from "ignore";
 
+import { IpcRequestError } from "../ipc/envelope";
 import { getOrCreateInstallationId } from "../security/installationId";
 import {
   executeArgv,
@@ -86,6 +88,7 @@ export class NodeIde extends FileSystemIde {
   readonly userSkillFs: SkillFs;
 
   captureScreenshot?: () => Promise<Screenshot[]>;
+  requestContextGrowth?: IDE["requestContextGrowth"];
 
   constructor(private readonly workspaceUri: string) {
     super(workspaceUri);
@@ -145,7 +148,18 @@ export class NodeIde extends FileSystemIde {
           `The agent wants to read ${path}, which is outside this project. Allow read-only access to it and everything inside it until the app restarts? Secrets such as .ssh, .env and key files stay blocked.`,
           "Allow",
           "Deny",
-        ).then((choice: unknown) => choice === "Allow");
+        ).then(
+          (choice: unknown) => choice === "Allow",
+          (cause: unknown) => {
+            this.readApprovals.delete(path);
+            if (cause instanceof IpcRequestError && cause.code === "timeout") {
+              throw new Error(
+                `Read approval timed out for "${path}" outside the project. List the workspace with ls (dirPath ".") and use the exact path, or ask the user to approve the external read.`,
+              );
+            }
+            throw cause;
+          },
+        );
         this.readApprovals.set(path, approval);
       }
       if (!(await approval)) {
@@ -266,11 +280,29 @@ export class NodeIde extends FileSystemIde {
 
   async getDiff(includeUnstaged: boolean): Promise<string[]> {
     const cwd = fileURLToPath(this.workspaceUri);
-    const diffs = [(await run("git", ["diff", "--cached"], cwd)).stdout];
-    if (includeUnstaged) {
-      diffs.push((await run("git", ["diff"], cwd)).stdout);
-    }
-    return diffs.flatMap(splitDiff);
+    const diff = async (...options: string[]) => {
+      const { code, stdout, stderr } = await run(
+        "git",
+        [
+          "diff",
+          ...options,
+          "--no-ext-diff",
+          "--no-textconv",
+          "--relative",
+          "--",
+          ".",
+        ],
+        cwd,
+      );
+      if (code !== 0) {
+        if (!(await this.getGitRootPath(this.workspaceUri)))
+          throw new Error("No Git repository is available for this workspace.");
+        throw new Error(stderr.trim() || "Unable to read Git changes");
+      }
+      return splitDiff(stdout);
+    };
+    const staged = await diff("--cached");
+    return includeUnstaged ? staged.concat(await diff()) : staged;
   }
 
   async getBranch(dir: string): Promise<string> {
@@ -354,9 +386,26 @@ export class NodeIde extends FileSystemIde {
     throw new Error(`ripgrep exited with code ${code}: ${stderr}`);
   }
 
-  getSearchResults(query: string, maxResults?: number): Promise<string> {
+  async getSearchResults(
+    query: string,
+    maxResults?: number,
+    directoryUri?: string,
+  ): Promise<string> {
+    let target = ".";
+    if (directoryUri !== undefined) {
+      const dir = this.fsPolicy.authorize(directoryUri, "list");
+      const path = relative(fileURLToPath(this.workspaceUri), dir);
+      if (isAbsolute(path) || path.split(sep)[0] === "..") {
+        throw new Error("Search directory must be inside the workspace");
+      }
+      if (path) {
+        target = `./${path}/`;
+      }
+    }
     return this.ripgrep([
       "-i",
+      "--path-separator",
+      "/",
       "--ignore-file",
       ".continueignore",
       "--ignore-file",
@@ -369,7 +418,7 @@ export class NodeIde extends FileSystemIde {
       ...(maxResults ? ["-m", String(maxResults)] : []),
       "-e",
       query,
-      ".",
+      target,
     ]);
   }
 

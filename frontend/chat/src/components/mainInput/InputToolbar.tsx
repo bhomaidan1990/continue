@@ -94,7 +94,7 @@ function InputToolbar(props: InputToolbarProps) {
           fontSize: smallFont,
         }}
       >
-        <div className="flex flex-row items-center gap-1 xs:gap-1.5">
+        <div className="flex min-w-0 flex-row items-center gap-1 xs:gap-1.5">
           {!isInEdit && (
             <ToolTip place="top" content="Select Mode">
               <HoverItem className="!p-0">
@@ -102,13 +102,7 @@ function InputToolbar(props: InputToolbarProps) {
               </HoverItem>
             </ToolTip>
           )}
-          {!props.toolbarOptions?.hideSelectModel && (
-            <ToolTip place="top" content="Select Model">
-              <HoverItem className="!p-0">
-                <ModelSelect />
-              </HoverItem>
-            </ToolTip>
-          )}
+          {!props.toolbarOptions?.hideSelectModel && <ModelSelect />}
           <div className="-mb-1 hidden items-center text-description transition-colors duration-200 xs:flex">
             {props.toolbarOptions?.hideImageUpload ||
               (supportsImages && (

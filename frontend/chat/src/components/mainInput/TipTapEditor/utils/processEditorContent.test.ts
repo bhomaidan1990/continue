@@ -156,6 +156,29 @@ describe("processEditorContent", () => {
     ]);
   });
 
+  test("a folder mention scopes retrieval without adding a search term", () => {
+    const query = "file:///workspace/src";
+    const result = processEditorContent({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "mention",
+              attrs: { itemType: "folder", label: "src", query },
+            },
+            { type: "text", text: " Where is liveMarker?" },
+          ],
+        },
+      ],
+    });
+    expect(result.contextRequests).toEqual([{ provider: "folder", query }]);
+    expect(result.parts).toEqual([
+      { type: "text", text: "Where is liveMarker?" },
+    ]);
+  });
+
   test("processEditorContent should handle code blocks", () => {
     const codeItem = createContextItem(
       "function test() {\n  return 'hello';\n}",

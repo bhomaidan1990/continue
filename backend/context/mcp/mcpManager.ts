@@ -10,6 +10,7 @@ import {
   MCPServerStatus,
 } from "../..";
 import { walkDirCache } from "../../indexing/walkDir";
+import type { ToCoreProtocol } from "../../protocol";
 import { getContinueGlobalPath } from "../../util/paths";
 import { localPathToUri } from "../../util/pathToUri";
 import { joinPathsToUri } from "@continuedev/shared/util/uri";
@@ -23,6 +24,7 @@ import {
 import { mcpServerFingerprint } from "./mcpFingerprint";
 import {
   classifyMcpServerOrigin,
+  isIncompleteMcpServer,
   maskMcpRecord,
   maskMcpValue,
   mcpServerFileSlug,
@@ -148,7 +150,6 @@ export async function listManagedMcpServers(
       resources: server.resources,
       errors: server.errors,
       infos: server.infos,
-      lastStderr: server.lastStderr,
       isProtectedResource: server.isProtectedResource,
     }),
   );
@@ -156,12 +157,23 @@ export async function listManagedMcpServers(
   const known = new Set(managed.map((server) => server.id));
   for (const server of getUntrustedWorkspaceServers()) {
     if (!known.has(server.id)) {
+      const draft = isIncompleteMcpServer(server);
       managed.push(
-        toManaged(server, "untrusted", workspaceDirs, globalDirUri, disabled, {
-          errors: [
-            `Not started: this workspace server is not trusted yet. Review the command/URL, then choose Trust to allow it.`,
-          ],
-        }),
+        toManaged(
+          server,
+          draft ? "not-connected" : "untrusted",
+          workspaceDirs,
+          globalDirUri,
+          disabled,
+          {
+            enabled: false,
+            errors: draft
+              ? [
+                  "Incomplete server. Edit the command and arguments or remove this definition. It will not start.",
+                ]
+              : [],
+          },
+        ),
       );
     }
   }
@@ -169,9 +181,7 @@ export async function listManagedMcpServers(
   return managed.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-async function findServerOptions(
-  id: string,
-): Promise<InternalMcpOptions | undefined> {
+function findServerOptions(id: string): InternalMcpOptions | undefined {
   const connection = MCPManagerSingleton.getInstance().getConnection(id);
   if (connection) {
     return connection.options;
@@ -204,20 +214,6 @@ export async function addMcpServers(
   if (inputs.length === 0) {
     throw new Error("No MCP servers to add");
   }
-  const normalized = inputs.map(normalizeMcpServerInput);
-  const names = new Set<string>();
-  for (const input of normalized) {
-    if (names.has(input.name)) {
-      throw new Error(`Duplicate MCP server name "${input.name}"`);
-    }
-    names.add(input.name);
-    if (await findServerOptions(input.name)) {
-      throw new Error(
-        `An MCP server named "${input.name}" already exists; edit it instead of adding a duplicate`,
-      );
-    }
-  }
-
   let dirUri: string;
   if (scope === "global") {
     dirUri = localPathToUri(path.join(getContinueGlobalPath(), "mcpServers"));
@@ -229,28 +225,39 @@ export async function addMcpServers(
     dirUri = joinPathsToUri(workspaceDirs[0], ".continue", "mcpServers");
   }
 
-  const written: string[] = [];
-  for (const input of normalized) {
-    const fileUri = joinPathsToUri(
-      dirUri,
-      `${mcpServerFileSlug(input.name)}.json`,
-    );
+  const files = new Map<string, string>();
+  for (const input of inputs.map(normalizeMcpServerInput)) {
+    const slug = mcpServerFileSlug(input.name);
+    const fileUri = joinPathsToUri(dirUri, `${slug}.json`);
+    if (files.has(fileUri)) {
+      throw new Error(`Duplicate MCP server name "${slug}"`);
+    }
+    if (
+      findServerOptions(slug) ||
+      (slug !== input.name && findServerOptions(input.name))
+    ) {
+      throw new Error(
+        `An MCP server named "${input.name}" already exists; edit it instead of adding a duplicate`,
+      );
+    }
     if (await ide.fileExists(fileUri)) {
       throw new Error(
         `${fileUri} already exists; refusing to overwrite it. Rename the server or edit that file.`,
       );
     }
-    ensureParentDir(fileUri);
-    await ide.writeFile(
+    files.set(
       fileUri,
       JSON.stringify(mcpServerInputToJsonConfig(input), null, 2) + "\n",
     );
-    written.push(fileUri);
+  }
+  for (const [fileUri, content] of files) {
+    ensureParentDir(fileUri);
+    await ide.writeFile(fileUri, content);
   }
   // loadJsonMcpConfigs walks the mcpServers dirs through a 30s directory
   // cache; without this a just-added server is invisible on reload.
   walkDirCache.invalidate();
-  return written;
+  return [...files.keys()];
 }
 
 interface JsonFileEntry {
@@ -270,10 +277,8 @@ function locateJsonEntry(
   let parsed: unknown;
   try {
     parsed = JSONC.parse(content);
-  } catch (e) {
-    throw new Error(
-      `Cannot edit ${sourceFile}: invalid JSON (${e instanceof Error ? e.message : String(e)})`,
-    );
+  } catch {
+    throw new Error(`Cannot edit ${sourceFile}: invalid JSON`);
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error(`Cannot edit ${sourceFile}: expected a JSON object`);
@@ -331,14 +336,13 @@ interface YamlFileEntry {
 
 function locateYamlEntry(
   content: string,
-  serverName: string,
+  options: InternalMcpOptions,
   sourceFile: string,
 ): YamlFileEntry {
+  const serverName = options.name;
   const doc = YAML.parseDocument(content);
   if (doc.errors.length > 0) {
-    throw new Error(
-      `Cannot edit ${sourceFile}: invalid YAML (${doc.errors[0].message})`,
-    );
+    throw new Error(`Cannot edit ${sourceFile}: invalid YAML`);
   }
   const seq = doc.get("mcpServers", true);
   if (!YAML.isSeq(seq)) {
@@ -352,12 +356,26 @@ function locateYamlEntry(
       continue;
     }
     if (item.get("name") === serverName) {
+      const previous = item.toJSON() as Record<string, unknown>;
+      if (
+        isIncompleteMcpServer(options) &&
+        "command" in options &&
+        (previous.command !== options.command ||
+          previous.cwd !== options.cwd ||
+          JSON.stringify(previous.env ?? {}) !==
+            JSON.stringify(options.env ?? {}) ||
+          JSON.stringify(previous.args) !== JSON.stringify(options.args))
+      ) {
+        throw new Error(
+          "This definition changed on disk. Refresh before editing or removing it.",
+        );
+      }
       return {
         doc,
         entry: item,
         seq,
         index,
-        previous: item.toJSON() as Record<string, unknown>,
+        previous,
       };
     }
     // Hub block reference: name lives in the override, definition
@@ -451,7 +469,7 @@ export async function updateMcpServer(
   input: McpServerInput,
   stores?: McpManagerStores,
 ): Promise<McpServerUpdateResult> {
-  const options = await findServerOptions(id);
+  const options = findServerOptions(id);
   if (!options) {
     throw new Error(`MCP server "${id}" not found`);
   }
@@ -463,7 +481,7 @@ export async function updateMcpServer(
   const sourceFile = options.sourceFile!;
   const normalized = normalizeMcpServerInput(input);
   const renaming = normalized.name !== options.name;
-  if (renaming && (await findServerOptions(normalized.name))) {
+  if (renaming && findServerOptions(normalized.name)) {
     throw new Error(
       `An MCP server named "${normalized.name}" already exists; rename refused`,
     );
@@ -477,7 +495,7 @@ export async function updateMcpServer(
   let withSecrets: McpServerInput;
 
   if (isYamlSourceFile(sourceFile)) {
-    const located = locateYamlEntry(content, options.name, sourceFile);
+    const located = locateYamlEntry(content, options, sourceFile);
     const previousRequestOptions =
       located.previous.requestOptions &&
       typeof located.previous.requestOptions === "object"
@@ -676,7 +694,7 @@ export async function removeMcpServer(
   id: string,
   stores?: McpManagerStores,
 ): Promise<void> {
-  const options = await findServerOptions(id);
+  const options = findServerOptions(id);
   if (!options) {
     throw new Error(`MCP server "${id}" not found`);
   }
@@ -688,7 +706,7 @@ export async function removeMcpServer(
   const sourceFile = options.sourceFile!;
   const content = await ide.readFile(sourceFile);
   if (isYamlSourceFile(sourceFile)) {
-    const located = locateYamlEntry(content, options.name, sourceFile);
+    const located = locateYamlEntry(content, options, sourceFile);
     located.seq.delete(located.index);
     await ide.writeFile(sourceFile, located.doc.toString());
   } else {
@@ -721,15 +739,31 @@ export async function removeMcpServer(
  * Trusting clears that disabled flag again ("Trust & start").
  */
 export async function setMcpServerTrust(
-  id: string,
-  trusted: boolean,
+  {
+    id,
+    trusted,
+    sourceFile,
+    fingerprint,
+  }: ToCoreProtocol["mcp/setServerTrust"][0],
   stores?: McpManagerStores,
 ): Promise<void> {
-  const options = await findServerOptions(id);
-  if (!options) {
-    throw new Error(`MCP server "${id}" not found`);
+  const options = findServerOptions(id);
+  if (
+    !options ||
+    !sourceFile ||
+    options.sourceFile !== sourceFile ||
+    mcpServerFingerprint(options) !== fingerprint
+  ) {
+    throw new Error(
+      "MCP server definition changed. Refresh and review it again before changing trust.",
+    );
   }
   if (trusted) {
+    if (isIncompleteMcpServer(options)) {
+      throw new Error(
+        "Edit this incomplete MCP definition before trusting it.",
+      );
+    }
     trustWorkspaceServer(options, stores?.trustStorePath);
     setMcpServerDisabled(id, false, stores?.disabledStorePath);
   } else {

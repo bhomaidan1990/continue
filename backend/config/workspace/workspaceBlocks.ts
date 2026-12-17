@@ -71,15 +71,7 @@ function getContentsForNewBlock(blockType: BlockType): ConfigYaml {
       ];
       break;
     case "mcpServers":
-      configYaml.mcpServers = [
-        {
-          name: "New MCP server",
-          command: "npx",
-          args: ["-y", "<your-mcp-server>"],
-          env: {},
-        },
-      ];
-      break;
+      throw new Error("Use the MCP manager in Settings to add a server.");
   }
 
   return configYaml;

@@ -114,6 +114,25 @@ describe("Changes panel grouping", () => {
 });
 
 describe("diffApplyState", () => {
+  it("does not count a phantom blank line for creations or deletions", async () => {
+    const { diffApplyState, diffStats } = await import("./changes");
+    const state = {
+      streamId: "edit",
+      originalFileContent: "",
+      fileContent: "line",
+    };
+    expect(diffStats(diffApplyState(state))).toEqual({ added: 1, removed: 0 });
+    expect(
+      diffStats(
+        diffApplyState({
+          ...state,
+          originalFileContent: "line",
+          fileContent: "",
+        }),
+      ),
+    ).toEqual({ added: 0, removed: 1 });
+  });
+
   it("computes added/removed lines with line numbers", async () => {
     const { diffApplyState, diffStats, trimDiffContext } =
       await import("./changes");

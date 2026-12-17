@@ -29,18 +29,21 @@ import { createNewPromptFileV2 } from "./promptFiles/createNewPromptFile";
 import { Scheduler } from "./scheduler/scheduler";
 import { createConfigExecutor, createMockExecutor } from "./scheduler/runner";
 import { SchedulerStore } from "./scheduler/store";
-import { listRecipes, saveRecipe } from "./recipes/loadRecipes";
+import { deleteRecipe, listRecipes, saveRecipe } from "./recipes/loadRecipes";
 import { sessionToRecipe } from "./recipes/sessionToRecipe";
+import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { callTool } from "./tools/callTool";
 import {
   cancelSubagentTrees,
   getActiveSubagentIds,
+  raceAbort,
+  registerSubagentTree,
 } from "./tools/implementations/delegate";
 import { getSubagentCardStore } from "./tools/implementations/subagentCardStore";
 import { ChatDescriber, pickTitleModel } from "./util/chatDescriber";
 import { compactConversation } from "./util/conversationCompaction";
 import { GlobalContext } from "./util/GlobalContext";
-import { assembleChatContext } from "./memory/contextAssembly";
+import { assembleChatContext, recalledMemory } from "./memory/contextAssembly";
 import { getMemoryStore } from "./memory/memoryStore";
 import { getDurableAuditLog } from "./audit/durableAuditLog";
 import historyManager from "./util/history";
@@ -59,6 +62,7 @@ import {
   ContextItemId,
   ContextItemWithId,
   IdeSettings,
+  MessageModes,
   ModelDescription,
   Position,
   RangeInFile,
@@ -117,6 +121,13 @@ import {
 } from "@continuedev/shared/util/errors";
 import { shareSession } from "./util/historyUtils";
 import { Logger } from "./util/Logger.js";
+
+function unavailableTool(name: string) {
+  return {
+    errorReason: ContinueErrorReason.Unspecified,
+    errorMessage: `Tool "${name}" is unavailable. Use only the tools provided for this request.`,
+  };
+}
 
 export class Core {
   configHandler: ConfigHandler;
@@ -401,8 +412,9 @@ export class Core {
       return historyManager.load(msg.data.id);
     });
 
-    on("history/save", (msg) => {
-      historyManager.save(msg.data);
+    on("history/save", async (msg) => {
+      const store = await getMemoryStore(this.ide).catch(() => undefined);
+      historyManager.save({ ...msg.data, workspaceKey: store?.workspaceKey });
     });
 
     on("history/share", async (msg) => {
@@ -425,24 +437,43 @@ export class Core {
     });
 
     // Memory (persistent facts, ~/.continue/memory.json)
-    on("memory/list", (msg) => {
-      return getMemoryStore().list(msg.data?.query);
+    on("memory/enabled", async () => (await getMemoryStore(this.ide)).enabled);
+    on("memory/setEnabled", async (msg) =>
+      (await getMemoryStore(this.ide)).setEnabled(msg.data.enabled),
+    );
+
+    on("memory/list", async (msg) => {
+      return (await getMemoryStore(this.ide)).list(
+        msg.data?.query,
+        msg.data?.scope,
+      );
     });
 
-    on("memory/add", (msg) => {
-      return getMemoryStore().add(msg.data.text, msg.data.source ?? "gui");
+    on("memory/add", async (msg) => {
+      return (await getMemoryStore(this.ide)).add(
+        msg.data.text,
+        "gui",
+        msg.data.scope,
+      );
     });
 
-    on("memory/update", (msg) => {
-      return getMemoryStore().update(msg.data.id, msg.data.text);
+    on("memory/update", async (msg) => {
+      return (await getMemoryStore(this.ide)).update(
+        msg.data.id,
+        msg.data.text,
+        msg.data.scope,
+      );
     });
 
-    on("memory/delete", (msg) => {
-      return getMemoryStore().delete(msg.data.id);
+    on("memory/delete", async (msg) => {
+      return (await getMemoryStore(this.ide)).delete(
+        msg.data.id,
+        msg.data.scope,
+      );
     });
 
-    on("memory/clear", () => {
-      getMemoryStore().clear();
+    on("memory/clear", async () => {
+      (await getMemoryStore(this.ide)).clear();
     });
 
     // Durable permission audit (slice 3D): append-only, hash-chained,
@@ -648,15 +679,13 @@ export class Core {
     // Recipes: list/save are inert; launching happens in the GUI through
     // the normal chat/agent path after an explicit user action.
     on("recipes/list", async () => {
-      return listRecipes(this.ide);
+      return listRecipes(this.ide, true);
+    });
+    on("recipes/delete", (msg) => {
+      deleteRecipe(msg.data.revision);
     });
     on("recipes/save", async (msg) => {
-      const path = await saveRecipe(
-        this.ide,
-        msg.data.recipe,
-        msg.data.scope,
-        msg.data.overwrite ?? false,
-      );
+      const path = await saveRecipe(this.ide, msg.data.recipe, msg.data.scope);
       return { path };
     });
     on("recipes/saveSession", async (msg) => {
@@ -665,7 +694,6 @@ export class Core {
         this.ide,
         recipe,
         msg.data.scope ?? "global",
-        msg.data.overwrite ?? false,
       );
       return { path, recipe };
     });
@@ -703,7 +731,7 @@ export class Core {
       return listManagedMcpServers(this.ide);
     });
     on("mcp/setServerTrust", async (msg) => {
-      await setMcpServerTrust(msg.data.id, msg.data.trusted);
+      await setMcpServerTrust(msg.data);
       await this.configHandler.reloadConfig("MCP server trust changed");
       return listManagedMcpServers(this.ide);
     });
@@ -802,6 +830,11 @@ export class Core {
       };
     });
 
+    this.registerModelAndWorkspaceHandlers();
+  }
+
+  private registerModelAndWorkspaceHandlers() {
+    const on = this.messenger.on.bind(this.messenger);
     on("llm/streamChat", (msg) => {
       const abortController = this.addMessageAbortController(msg.messageId);
       return llmStreamChat(
@@ -839,9 +872,35 @@ export class Core {
         throw new Error("No chat model selected");
       }
 
-      // One context-assembly API: capped, secret-screened memory is
-      // injected before pruning/accounting, so X-Ray counts it.
-      return model.compileChatMessages(assembleChatContext(messages), options);
+      const { signal } = this.addMessageAbortController(msg.messageId);
+      try {
+        const window =
+          model instanceof Ollama
+            ? await model.resolveChatWindow(messages, options, signal, this.ide)
+            : undefined;
+        // One context-assembly API: capped, secret-screened memory is
+        // injected before pruning/accounting, so X-Ray counts it.
+        const assembled = await assembleChatContext(
+          messages,
+          this.ide,
+          model,
+          options,
+          msg.data.composerText,
+          "compile",
+          window,
+        );
+        signal.throwIfAborted();
+        const result = model.compileChatMessages(assembled, options, window);
+        if (window && model instanceof Ollama)
+          result.contextPlanId = model.saveChatWindow(window);
+        if (result.breakdown)
+          result.breakdown.recalledMemory = recalledMemory(
+            result.compiledChatMessages,
+          );
+        return result;
+      } finally {
+        this.messageAbortControllers.delete(msg.messageId);
+      }
     });
 
     // Provide messenger to utils so they can interact with GUI + state
@@ -1294,8 +1353,8 @@ export class Core {
       return { url: "" };
     });
 
-    on("tools/call", async ({ data: { toolCall, sessionId } }) =>
-      this.handleToolCall(toolCall, sessionId),
+    on("tools/call", async ({ data: { toolCall, sessionId, mode } }) =>
+      this.handleToolCall(toolCall, sessionId, mode),
     );
 
     // Subagents (3F): GUI Stop cannot abort an in-flight tools/call,
@@ -1303,9 +1362,7 @@ export class Core {
     // and restore (non-terminal -> cancelled, never resumed).
     on("subagent/cancel", (msg) => {
       return {
-        cancelled: cancelSubagentTrees({
-          parentToolCallId: msg.data?.parentToolCallId,
-        }),
+        cancelled: msg.data?.sessionId ? cancelSubagentTrees(msg.data) : 0,
       };
     });
     on("subagent/cards", (msg) => {
@@ -1358,9 +1415,9 @@ export class Core {
         throw new Error("Config not loaded");
       }
 
-      const tool = config?.tools.find((t) => t.function.name === toolName);
+      const tool = config.tools.find((t) => t.function.name === toolName);
       if (!tool) {
-        throw new Error(`Tool ${toolName} not found`);
+        return unavailableTool(toolName);
       }
 
       try {
@@ -1420,8 +1477,29 @@ export class Core {
     });
   }
 
-  private async handleToolCall(toolCall: ToolCall, sessionId?: string) {
-    const { config } = await this.configHandler.loadConfig();
+  private async handleToolCall(
+    toolCall: ToolCall,
+    sessionId?: string,
+    mode?: MessageModes,
+  ) {
+    const delegate = toolCall.function.name === BuiltInToolNames.Delegate;
+    if (delegate && (mode !== "agent" || !sessionId?.trim())) {
+      throw new Error("Delegation requires an active Agent mode session");
+    }
+    const pending = delegate
+      ? registerSubagentTree(toolCall.id, sessionId)
+      : undefined;
+    const abortSignal = pending?.tree.controller.signal;
+    let loaded;
+    try {
+      const loading = this.configHandler.loadConfig();
+      loaded = abortSignal
+        ? await raceAbort(loading, abortSignal)
+        : await loading;
+    } finally {
+      pending?.close();
+    }
+    const { config } = loaded;
     if (!config) {
       throw new Error("Config not loaded");
     }
@@ -1431,7 +1509,7 @@ export class Core {
     );
 
     if (!tool) {
-      throw new Error(`Tool ${toolCall.function.name} not found`);
+      return { contextItems: [], ...unavailableTool(toolCall.function.name) };
     }
 
     if (!config.selectedModelByRole.chat) {
@@ -1461,6 +1539,7 @@ export class Core {
       // which applies the parent's exact mode/tool policy (never more
       // permissive) and asks the user in Manual mode.
       subagentDepth: 0,
+      abortSignal,
       sessionId,
       subagentCardSink: getSubagentCardStore(),
       onSubagentEvent: (event) => {

@@ -120,9 +120,23 @@ export const streamResponseThunk = createAsyncThunk<
           }),
         );
 
+        const paragraph = editorState.content?.[0];
+        const input = paragraph?.content?.[0];
+        const composerText =
+          state.ui.memoryEnabled &&
+          modifiers.fromComposer &&
+          !legacyCommandWithInput &&
+          editorState.content?.length === 1 &&
+          paragraph?.type === "paragraph" &&
+          paragraph.content?.length === 1 &&
+          input?.type === "text" &&
+          !input.marks?.length
+            ? input.text?.trim()
+            : undefined;
         unwrapResult(
           await dispatch(
             streamNormalInput({
+              ...(composerText ? { composerText } : {}),
               legacySlashCommandData: legacyCommandWithInput
                 ? {
                     command: legacyCommandWithInput.command,

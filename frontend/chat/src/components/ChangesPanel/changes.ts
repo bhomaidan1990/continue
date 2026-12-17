@@ -39,7 +39,7 @@ export function groupPendingFileChanges(
         (total, state) => total + (state.numDiffs ?? 1),
         0,
       ),
-      created: false,
+      created: states.some((state) => state.kind === "create"),
     }))
     .sort((a, b) => a.filepath.localeCompare(b.filepath));
 }
@@ -116,11 +116,16 @@ const MAX_DIFF_LINES = 4000;
  * too large to diff in the renderer; callers then show counts only.
  */
 export function diffApplyState(state: ApplyState): DiffLine[] | null {
-  if (state.originalFileContent === undefined || !state.fileContent) {
+  if (
+    state.originalFileContent === undefined ||
+    state.fileContent === undefined
+  ) {
     return null;
   }
-  const before = state.originalFileContent.split("\n");
-  const after = state.fileContent.split("\n");
+  const before = state.originalFileContent
+    ? state.originalFileContent.split("\n")
+    : [];
+  const after = state.fileContent ? state.fileContent.split("\n") : [];
   if (before.length + after.length > MAX_DIFF_LINES) {
     return null;
   }

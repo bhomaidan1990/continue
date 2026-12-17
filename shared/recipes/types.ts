@@ -62,6 +62,7 @@ export interface LoadedRecipe extends Recipe {
   source: RecipeSource;
   /** Absolute path (global) or URI (workspace) the recipe was read from. */
   path: string;
+  revision?: string;
   /**
    * True when another recipe with the same name takes precedence for
    * name-based lookup (global wins over workspace, so a workspace recipe

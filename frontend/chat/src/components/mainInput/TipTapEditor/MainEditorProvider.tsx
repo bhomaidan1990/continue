@@ -58,9 +58,11 @@ export const MainEditorProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   useEffect(() => {
-    if (mainEditor && mainEditorContentTrigger) {
+    if (mainEditor && !mainEditor.isDestroyed && mainEditorContentTrigger) {
       queueMicrotask(() => {
-        mainEditor.commands.setContent(mainEditorContentTrigger);
+        if (!mainEditor.isDestroyed) {
+          mainEditor.commands.setContent(mainEditorContentTrigger);
+        }
       });
       // Clear the trigger after using it
       dispatch(setMainEditorContentTrigger(undefined));

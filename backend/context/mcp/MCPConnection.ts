@@ -130,10 +130,7 @@ class MCPConnection implements McpServerAdapter {
   private transport?: Transport;
   private oauthAccessToken?: string;
   private connectionPromise: Promise<unknown> | null = null;
-  private stdioOutput: { stdout: string; stderr: string } = {
-    stdout: "",
-    stderr: "",
-  };
+  public onUnexpectedClose?: () => void;
 
   constructor(
     public options: InternalMcpOptions,
@@ -169,13 +166,12 @@ class MCPConnection implements McpServerAdapter {
     this.serverInfo = undefined;
     this.negotiatedProtocolVersion = undefined;
     this.updatedResourceUris = [];
-    if (disable) {
-      // A disabled server must not keep advertising tools/prompts.
-      this.tools = [];
-      this.prompts = [];
-      this.resources = [];
-      this.resourceTemplates = [];
-    }
+    this.tools = [];
+    this.prompts = [];
+    this.resources = [];
+    this.resourceTemplates = [];
+    this.errors = [];
+    this.infos = [];
     // A closed MCP Client cannot be reused when the user re-enables or refreshes
     // this server. Create a fresh client after every disconnect.
     this.client = this.createClient();
@@ -195,9 +191,6 @@ class MCPConnection implements McpServerAdapter {
       status: this.status,
       isProtectedResource: this.isProtectedResource,
       ...(this.serverInfo && { serverInfo: this.serverInfo }),
-      lastStderr: this.stdioOutput.stderr
-        ? this.stdioOutput.stderr.slice(-8000)
-        : undefined,
     };
   }
 
@@ -235,7 +228,6 @@ class MCPConnection implements McpServerAdapter {
     this.serverInfo = undefined;
     this.negotiatedProtocolVersion = undefined;
     this.updatedResourceUris = [];
-    this.stdioOutput = { stdout: "", stderr: "" };
 
     this.abortController.abort();
     this.abortController = new AbortController();
@@ -250,12 +242,21 @@ class MCPConnection implements McpServerAdapter {
       // An explicit apiKey outranks the OAuth token in getRequestHeaders,
       // so don't spend a network refresh on a token that won't be sent.
       const apiKeyWins = "apiKey" in this.options && !!this.options.apiKey;
-      const token = await getOauthToken(this.options.url, ide, {
-        refreshExpired: !apiKeyWins,
-      });
-      if (connectionSignal.aborted || externalSignal.aborted) return;
-      this.oauthAccessToken = token;
-      this.isProtectedResource = !!this.oauthAccessToken;
+      try {
+        const token = await getOauthToken(this.options.url, ide, {
+          refreshExpired: !apiKeyWins,
+        });
+        if (connectionSignal.aborted || externalSignal.aborted) return;
+        this.oauthAccessToken = token;
+        this.isProtectedResource = !!token;
+      } catch {
+        if (connectionSignal.aborted) return;
+        this.status = "error";
+        this.errors = [
+          "Could not load authentication. Check the server URL and retry.",
+        ];
+        return;
+      }
     }
 
     // ${{ secrets.X }} in env/args/headers is resolved at connect time
@@ -275,20 +276,16 @@ class MCPConnection implements McpServerAdapter {
       .filter((name) => lookup(name) === undefined);
 
     if (unrendered.length > 0) {
+      this.status = "error";
       this.errors.push(
         `${this.options.name} MCP Server has unresolved secrets: ${unrendered.join(", ")}.
 Set them in ~/.continue/.env or the process environment.
 Org-level secrets can only be used for MCP by Background Agents (https://docs.continue.dev/hub/agents/overview) when \"Include in Env\" is enabled.`,
       );
+      return;
     }
 
     this.connectionPromise = Promise.race([
-      // If aborted by a refresh or other, cancel and don't do anything
-      new Promise((resolve) => {
-        externalSignal.addEventListener("abort", () => {
-          resolve(undefined);
-        });
-      }),
       new Promise((resolve) => {
         connectionSignal.addEventListener("abort", () => {
           resolve(undefined);
@@ -385,6 +382,17 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
               }
 
               if (listSignal.aborted) return;
+              this.client.onclose = () => {
+                if (listSignal.aborted || !this.transport) return;
+                void this.disconnect();
+                this.status = "error";
+                this.errors = [
+                  "command" in this.options
+                    ? "Server process exited. Check the command, arguments and working directory, then retry."
+                    : "Server connection closed. Check the URL and network, then retry.",
+                ];
+                this.onUnexpectedClose?.();
+              };
               // Negotiated identity (display/diagnostics only).
               const serverVersion = this.client.getServerVersion();
               if (serverVersion) {
@@ -405,9 +413,9 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
                   const resources = await this.listAllResources(listSignal);
                   if (listSignal.aborted) return;
                   this.resources = resources;
-                } catch (e) {
+                } catch {
                   if (listSignal.aborted) return;
-                  this.errors.push(this.listErrorMessage("resources", e));
+                  this.errors.push(this.listErrorMessage("resources"));
                 }
 
                 // Resource templates
@@ -416,11 +424,9 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
                     await this.listAllResourceTemplates(listSignal);
                   if (listSignal.aborted) return;
                   this.resourceTemplates = templates;
-                } catch (e) {
+                } catch {
                   if (listSignal.aborted) return;
-                  this.errors.push(
-                    this.listErrorMessage("resource templates", e),
-                  );
+                  this.errors.push(this.listErrorMessage("resource templates"));
                 }
               }
 
@@ -428,9 +434,9 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
               if (capabilities?.tools) {
                 try {
                   await this.loadTools(listSignal);
-                } catch (e) {
+                } catch {
                   if (listSignal.aborted) return;
-                  this.errors.push(this.listErrorMessage("tools", e));
+                  this.errors.push(this.listErrorMessage("tools"));
                 }
               }
 
@@ -440,9 +446,9 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
                   const prompts = await this.listAllPrompts(listSignal);
                   if (listSignal.aborted) return;
                   this.prompts = prompts;
-                } catch (e) {
+                } catch {
                   if (listSignal.aborted) return;
-                  this.errors.push(this.listErrorMessage("prompts", e));
+                  this.errors.push(this.listErrorMessage("prompts"));
                 }
               }
 
@@ -461,47 +467,40 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
           // Otherwise it's a connection error.
           await this.resetClientAfterError();
           if (connectionSignal.aborted) return;
-          let errorMessage = `Failed to connect to "${this.options.name}"\n`;
-          if (error instanceof Error) {
-            const msg = error.message.toLowerCase();
-            if (msg.includes("spawn") && msg.includes("enoent")) {
-              const command = msg.split(" ")[1];
-              errorMessage += `Error: command "${command}" not found. To use this MCP server, install the ${command} CLI.`;
-              if (["uv", "uvx"].includes(command)) {
-                this.infos.push(
-                  'Please install uv by following the installation guide: <a href="https://docs.astral.sh/uv/getting-started/installation/">https://docs.astral.sh/uv/getting-started/installation/</a>',
-                );
-              }
-              if (["node", "npx"].includes(command)) {
-                this.infos.push(
-                  'Please install npx by following the installation guide: <a href="https://docs.npmjs.com/downloading-and-installing-node-js-and-npm">https://docs.npmjs.com/downloading-and-installing-node-js-and-npm</a>',
-                );
-              }
+          let reason: string;
+          if (timeoutController.signal.aborted) {
+            reason = "Connection timed out. Check the server and retry.";
+          } else if ("command" in this.options) {
+            if (error instanceof Error && error.message.includes("ENOENT")) {
+              reason =
+                "Command or working directory not found. Check the executable path and working directory, then retry.";
+            } else if (
+              error instanceof McpError &&
+              error.code === ErrorCode.ConnectionClosed
+            ) {
+              reason =
+                "Server process exited before initialization. Check the command and arguments, then retry.";
             } else {
-              errorMessage += "Error: " + error.message;
+              reason =
+                "Check the command, arguments and executable permissions, then retry.";
             }
-          }
-
-          if (is401Error(error)) {
+          } else if (is401Error(error)) {
             this.isProtectedResource = true;
-          }
-
-          // Include stdio output if available for stdio transport
-          if (
-            this.options.type === "stdio" &&
-            (this.stdioOutput.stdout || this.stdioOutput.stderr)
+            reason =
+              "Authentication required. Check credentials or authenticate and retry.";
+          } else if (
+            error instanceof Error &&
+            error.message.startsWith("Unsupported transport type:")
           ) {
-            errorMessage += "\n\nProcess output:";
-            if (this.stdioOutput.stdout) {
-              errorMessage += `\nSTDOUT:\n${this.stdioOutput.stdout}`;
-            }
-            if (this.stdioOutput.stderr) {
-              errorMessage += `\nSTDERR:\n${this.stdioOutput.stderr}`;
-            }
+            reason = "Unsupported transport type. Edit the server and retry.";
+          } else {
+            reason = "Check the URL, transport and network, then retry.";
           }
 
           this.status = "error";
-          this.errors.push(errorMessage);
+          this.errors = [
+            `Failed to connect to "${this.options.name}". ${reason}`,
+          ];
         } finally {
           if (!connectionSignal.aborted) this.connectionPromise = null;
           clearTimeout(connectionTimeout);
@@ -693,23 +692,13 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
 
     const cwd = await this.resolveCwd(options.cwd);
 
-    const transport = new StdioClientTransport({
+    return new StdioClientTransport({
       command,
       args,
       env,
       cwd,
-      stderr: "pipe",
+      stderr: "ignore",
     });
-
-    // Capture stdio output for better error reporting (tail only, so a
-    // chatty server cannot grow this without bound).
-    transport.stderr?.on("data", (data: Buffer) => {
-      this.stdioOutput.stderr = (
-        this.stdioOutput.stderr + data.toString()
-      ).slice(-16384);
-    });
-
-    return transport;
   }
 
   private async connectTransport(transport: Transport): Promise<void> {
@@ -937,7 +926,12 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
   private setRefreshError(kind: McpListChangeKind, e: unknown): void {
     const prefix = this.refreshErrorPrefix(kind);
     this.errors = this.errors.filter((err) => !err.startsWith(prefix));
-    this.errors.push(e instanceof Error ? `${prefix}: ${e.message}` : prefix);
+    this.errors.push(
+      e instanceof Error &&
+        e.message === "MCP pagination returned a repeated cursor"
+        ? `${prefix}: ${e.message}`
+        : `${prefix}. Check the server and retry.`,
+    );
   }
 
   private clearRefreshError(kind: McpListChangeKind): void {
@@ -945,12 +939,8 @@ Org-level secrets can only be used for MCP by Background Agents (https://docs.co
     this.errors = this.errors.filter((err) => !err.startsWith(prefix));
   }
 
-  private listErrorMessage(what: string, e: unknown): string {
-    let message = `Error loading ${what} for MCP Server ${this.options.name}`;
-    if (e instanceof Error) {
-      message += `: ${e.message}`;
-    }
-    return message;
+  private listErrorMessage(what: string): string {
+    return `Error loading ${what} for MCP Server ${this.options.name}. Check the server and retry.`;
   }
 
   private async loadTools(signal: AbortSignal): Promise<void> {

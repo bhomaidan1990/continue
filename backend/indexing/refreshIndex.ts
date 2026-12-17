@@ -6,7 +6,7 @@ import { open, type Database } from "sqlite";
 import * as sqlite3 from "@vscode/sqlite3";
 
 import { FileStatsMap, IndexTag, IndexingProgressUpdate } from "../index.js";
-import { getIndexSqlitePath } from "../util/paths.js";
+import { getIndexSqlitePath, migrate } from "../util/paths.js";
 
 import {
   CodebaseIndex,
@@ -107,6 +107,31 @@ export class SqliteDb {
       `CREATE UNIQUE INDEX IF NOT EXISTS idx_global_cache_unique 
      ON global_cache(cacheKey, dir, branch, artifactId)`,
     );
+    await db.exec(
+      `CREATE INDEX IF NOT EXISTS idx_tag_catalog_file ON tag_catalog(cacheKey, artifactId, path)`,
+    );
+    await migrate("retry_missing_file_chunks", async () => {
+      const tables = await db.all(
+        "SELECT name FROM sqlite_master WHERE type = 'table'",
+      );
+      if (tables.some((table) => table.name === "chunks")) {
+        await db.exec(`
+          DELETE FROM tag_catalog
+          WHERE artifactId IN ('chunks', 'sqliteFts')
+            AND (cacheKey, path) NOT IN (SELECT cacheKey, path FROM chunks)
+        `);
+      }
+      if (tables.some((table) => table.name === "lance_db_cache")) {
+        await db.exec(`
+          DELETE FROM global_cache
+          WHERE artifactId LIKE 'vectordb::%'
+            AND (cacheKey, artifactId) NOT IN (SELECT cacheKey, artifact_id FROM lance_db_cache);
+          DELETE FROM tag_catalog
+          WHERE artifactId LIKE 'vectordb::%'
+            AND (cacheKey, artifactId) NOT IN (SELECT cacheKey, artifact_id FROM lance_db_cache)
+        `);
+      }
+    });
   }
 
   private static indexSqlitePath = getIndexSqlitePath();
@@ -426,8 +451,15 @@ async function getAddRemoveForTag(
 async function getTagsFromGlobalCache(
   cacheKey: string,
   artifactId: string,
+  path: string,
 ): Promise<IndexTag[]> {
   const db = await SqliteDb.get();
+  if (artifactId === "chunks" || artifactId === "sqliteFts") {
+    return db.all(
+      "SELECT dir, branch, artifactId FROM tag_catalog WHERE cacheKey = ? AND artifactId = ? AND path = ?",
+      [cacheKey, artifactId, path],
+    );
+  }
   const stmt = await db.prepare(
     "SELECT dir, branch, artifactId FROM global_cache WHERE cacheKey = ? AND artifactId = ?",
   );
@@ -477,7 +509,11 @@ export async function getComputeDeleteAddRemove(
   const removeTag: PathAndCacheKey[] = [];
 
   for (const { path, cacheKey } of add) {
-    const existingTags = await getTagsFromGlobalCache(cacheKey, tag.artifactId);
+    const existingTags = await getTagsFromGlobalCache(
+      cacheKey,
+      tag.artifactId,
+      path,
+    );
     if (existingTags.length > 0) {
       addTag.push({ path, cacheKey });
     } else {
@@ -486,7 +522,11 @@ export async function getComputeDeleteAddRemove(
   }
 
   for (const { path, cacheKey } of remove) {
-    const existingTags = await getTagsFromGlobalCache(cacheKey, tag.artifactId);
+    const existingTags = await getTagsFromGlobalCache(
+      cacheKey,
+      tag.artifactId,
+      path,
+    );
     if (existingTags.length > 1) {
       removeTag.push({ path, cacheKey });
     } else {

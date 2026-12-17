@@ -124,6 +124,7 @@ export function StepContainerPreToolbar({
     relativeFilepath && /\.[0-9a-z]+$/i.test(relativeFilepath);
 
   const isStreaming = useAppSelector((store) => store.session.isStreaming);
+  const sessionId = useAppSelector((store) => store.session.id);
 
   const isLastItem = useMemo(() => {
     return itemIndex === history.length - 1;
@@ -140,7 +141,7 @@ export function StepContainerPreToolbar({
   useWebviewListener(
     "applyCodeFromChat",
     async () => onClickApply(),
-    [isNextCodeBlock, codeBlockContent],
+    [isNextCodeBlock, codeBlockContent, sessionId],
     !isNextCodeBlock,
   );
 
@@ -190,6 +191,7 @@ export function StepContainerPreToolbar({
     // applyToFile will create the file if it doesn't exist
     ideMessenger.post("applyToFile", {
       streamId: codeBlockStreamId,
+      sessionId,
       filepath: fileUri,
       text: codeBlockContent,
     });

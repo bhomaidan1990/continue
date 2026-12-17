@@ -41,6 +41,7 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
   "history/search": [],
   "history/export": { filename: "session.md", content: "# Session\n" },
   "memory/list": [],
+  "memory/enabled": false,
   "audit/list": {
     entries: [],
     total: 0,

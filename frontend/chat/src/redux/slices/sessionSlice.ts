@@ -266,7 +266,10 @@ export const INITIAL_SESSION_STATE: SessionState = {
 
 export const sessionSlice = createSlice({
   name: "session",
-  initialState: INITIAL_SESSION_STATE,
+  initialState: () => ({
+    ...INITIAL_SESSION_STATE,
+    streamAborter: new AbortController(),
+  }),
   reducers: {
     addPromptCompletionPair: (
       state,
@@ -730,6 +733,7 @@ export const sessionSlice = createSlice({
         states: state.applyStatesBySession[nextSessionId] ?? [],
         curIndex: 0,
       };
+      delete state.applyStatesBySession[nextSessionId];
 
       state.lastSessionId = state.id;
 
@@ -861,13 +865,26 @@ export const sessionSlice = createSlice({
       state.history[state.history.length - 1].contextItems = contextItems;
     },
     updateApplyState: (state, { payload }: PayloadAction<ApplyState>) => {
-      const applyState = state.codeBlockApplyStates.states.find(
-        (state) => state.streamId === payload.streamId,
-      );
+      const matches = (item: ApplyState) =>
+        item.txId && payload.txId
+          ? item.txId === payload.txId
+          : item.streamId === payload.streamId;
+      const current = state.codeBlockApplyStates.states;
+      let states = current;
+      if (payload.sessionId && payload.sessionId !== state.id) {
+        states = state.applyStatesBySession[payload.sessionId] ??= [];
+      } else if (!payload.sessionId && !current.some(matches)) {
+        states =
+          Object.values(state.applyStatesBySession).find((items) =>
+            items.some(matches),
+          ) ?? current;
+      }
+      const applyState = states.find(matches);
 
       if (!applyState) {
-        state.codeBlockApplyStates.states.push(payload);
+        states.push(payload);
       } else {
+        applyState.sessionId = payload.sessionId ?? applyState.sessionId;
         applyState.status = payload.status ?? applyState.status;
         applyState.numDiffs = payload.numDiffs ?? applyState.numDiffs;
         applyState.filepath = payload.filepath ?? applyState.filepath;
@@ -876,13 +893,16 @@ export const sessionSlice = createSlice({
           payload.originalFileContent ?? applyState.originalFileContent;
         applyState.toolCallId = payload.toolCallId ?? applyState.toolCallId;
         applyState.txId = payload.txId ?? applyState.txId;
+        applyState.workspaceId = payload.workspaceId ?? applyState.workspaceId;
+        applyState.engineGeneration =
+          payload.engineGeneration ?? applyState.engineGeneration;
         applyState.txStatus = payload.txStatus ?? applyState.txStatus;
         applyState.txOutcome = payload.txOutcome ?? applyState.txOutcome;
         applyState.kind = payload.kind ?? applyState.kind;
         applyState.restored = payload.restored ?? applyState.restored;
       }
 
-      if (payload.status === "done") {
+      if (payload.status === "done" && states === current) {
         state.codeBlockApplyStates.curIndex++;
       }
     },

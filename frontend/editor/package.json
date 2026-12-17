@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "tsc:check": "tsc --noEmit",
-    "test": "node --test shellPanelInput.test.ts modelLocation.test.ts"
+    "test": "node --test shellPanelInput.test.ts modelLocation.test.ts review.test.ts"
   },
   "dependencies": {
     "@continuedev/shared": "1.0.0",

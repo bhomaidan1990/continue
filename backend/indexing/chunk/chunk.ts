@@ -42,10 +42,12 @@ export async function* chunkDocumentWithoutId(
     !NON_CODE_EXTENSIONS.includes(extension)
   ) {
     try {
+      let found = false;
       for await (const chunk of codeChunker(fileUri, contents, maxChunkSize)) {
+        found = true;
         yield chunk;
       }
-      return;
+      if (found) return;
     } catch (e: any) {
       // falls back to basicChunker
     }
@@ -67,6 +69,7 @@ export async function* chunkDocument({
     contents,
     maxChunkSize,
   )) {
+    if (!chunkWithoutId.content) continue;
     chunkPromises.push(
       new Promise((resolve) => {
         void (async () => {

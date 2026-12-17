@@ -379,7 +379,8 @@ describe("MCP protocol features (P0.6)", () => {
     await vi.waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1));
     expect(connection.resources).toEqual(state.resources);
     expect(connection.resourceTemplates).toEqual(state.templates);
-    expect(connection.errors[0]).toContain("template failure");
+    expect(connection.errors[0]).toContain("Error refreshing resources");
+    expect(connection.errors[0]).not.toContain("template failure");
   });
 
   it("tracks resources/updated and notifies listeners", async () => {

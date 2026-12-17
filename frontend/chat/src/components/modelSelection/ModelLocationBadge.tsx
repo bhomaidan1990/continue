@@ -26,6 +26,7 @@ const KIND_ICONS: Record<ModelLocationKind, typeof ComputerDesktopIcon> = {
 export interface ModelLocationBadgeProps {
   provider?: string | null;
   apiBase?: string | null;
+  modelTitle?: string;
   className?: string;
 }
 
@@ -37,9 +38,10 @@ export interface ModelLocationBadgeProps {
 export function ModelLocationBadge({
   provider,
   apiBase,
+  modelTitle,
   className = "",
 }: ModelLocationBadgeProps) {
-  const location = classifyModelLocation(provider, apiBase);
+  const location = classifyModelLocation(provider, apiBase, modelTitle);
   const Icon = KIND_ICONS[location.kind];
   return (
     <span

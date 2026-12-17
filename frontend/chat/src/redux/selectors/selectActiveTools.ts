@@ -14,6 +14,7 @@ export const selectActiveTools = createSelector(
     (store: RootState) => store.ui.toolGroupSettings,
     (store: RootState) => store.session.plan,
     (store: RootState) => store.ui.activeRecipeMcpServers,
+    (store: RootState) => store.ui.memoryEnabled,
     selectSelectedChatModel,
   ],
   (
@@ -23,12 +24,21 @@ export const selectActiveTools = createSelector(
     groupPolicies,
     plan,
     recipeMcpServers,
+    memoryEnabled,
     chatModel,
   ): Tool[] => {
     if (mode === "chat") {
       return [];
     } else {
       const enabledTools = tools.filter((tool) => {
+        if (
+          !memoryEnabled &&
+          (tool.function.name === BuiltInToolNames.RememberFact ||
+            tool.function.name === BuiltInToolNames.RecallMemory ||
+            tool.function.name === BuiltInToolNames.ForgetFact ||
+            tool.function.name === BuiltInToolNames.SearchSessions)
+        )
+          return false;
         // MCP tools remain in config for individual permission controls, but
         // their full schemas are discovered on demand instead of sent each turn.
         if (tool.uri?.startsWith("mcp://")) return false;

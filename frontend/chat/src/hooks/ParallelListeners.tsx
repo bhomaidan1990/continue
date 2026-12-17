@@ -6,10 +6,12 @@ import {
 import { ModelRole } from "@continuedev/shared/config/yaml-schema/browser";
 import { resolveAutoCompactSettings } from "@continuedev/shared/util/compactionPolicy";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useStore } from "react-redux";
 import { IdeMessengerContext } from "../context/IdeMessenger";
 
 import { FromCoreProtocol } from "@continuedev/shared/protocol";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
+import { selectDoneApplyStates } from "../redux/selectors/selectToolCalls";
 import { RootState } from "../redux/store";
 import {
   setConfigLoading,
@@ -90,6 +92,8 @@ const selectDesktopModelState = createSelector(
 
 function ParallelListeners() {
   const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
+  const pending = useAppSelector(selectDoneApplyStates);
   const ideMessenger = useContext(IdeMessengerContext);
   const history = useAppSelector((store) => store.session.history);
   const isInEdit = useAppSelector((store) => store.session.isInEdit);
@@ -304,6 +308,35 @@ function ParallelListeners() {
     },
     [],
   );
+
+  useWebviewListener(
+    "desktop/settleReview",
+    async ({ sessionId, workspaceId, txId, accept }) => {
+      const state = store.getState();
+      if (!isDesktopShell() || sessionId !== state.session.id) return;
+      const edit = selectDoneApplyStates(state).find(
+        (item) => item.txId === txId && item.workspaceId === workspaceId,
+      );
+      if (!edit) return;
+      ideMessenger.post(accept ? "acceptDiff" : "rejectDiff", {
+        txId,
+        workspaceId,
+        streamId: edit.streamId,
+        engineGeneration: edit.engineGeneration,
+        filepath: edit.filepath,
+      });
+    },
+    [store],
+  );
+
+  useEffect(() => {
+    if (isDesktopShell()) {
+      ideMessenger.post("desktop/reviewState", {
+        sessionId,
+        txIds: pending.flatMap((edit) => (edit.txId ? [edit.txId] : [])),
+      });
+    }
+  }, [ideMessenger, sessionId, pending]);
 
   useEffect(() => {
     if (!isInEdit) {

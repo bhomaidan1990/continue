@@ -165,7 +165,12 @@ export function summarizeOldToolOutputs(
   let originalChars = 0;
   let summarizedChars = 0;
   const out = messages.map((message, i) => {
-    if (!summarizable.has(i) || typeof message.content !== "string") {
+    if (
+      !summarizable.has(i) ||
+      message.metadata?.contextRequired === true ||
+      message.metadata?.reviewDiff === true ||
+      typeof message.content !== "string"
+    ) {
       return message;
     }
     if (message.content.length <= maxChars) {

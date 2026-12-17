@@ -22,7 +22,7 @@ import {
   useState,
 } from "react";
 import { ErrorBoundary } from "react-error-boundary";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import styled from "styled-components";
 import { Button, lightGray, vscBackground } from "../../components";
 import { useFindWidget } from "../../components/find/FindWidget";
@@ -82,6 +82,7 @@ import { setDialogMessage, setShowDialog } from "../../redux/slices/uiSlice";
 import { RootState } from "../../redux/store";
 import { cancelStream } from "../../redux/thunks/cancelStream";
 import { getLocalStorage, setLocalStorage } from "../../util/localStorage";
+import { ROUTES } from "../../util/navigation";
 import { EmptyChatBody } from "./EmptyChatBody";
 import { ExploreDialogWatcher } from "./ExploreDialogWatcher";
 import { useAutoScroll } from "./useAutoScroll";
@@ -119,13 +120,14 @@ type TaskPanel = "Task" | "Review" | "Context" | "Agents";
 function DesktopChatHeader({
   panel,
   onSelect,
+  pendingFiles,
 }: {
   panel: TaskPanel;
   onSelect: (panel: TaskPanel) => void;
+  pendingFiles: number;
 }) {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const pending = useAppSelector(selectDoneApplyStates);
   const title = useAppSelector((state) => state.session.title);
   const isStreaming = useAppSelector((state) => state.session.isStreaming);
   const toolBusy = useAppSelector((state) =>
@@ -190,12 +192,17 @@ function DesktopChatHeader({
             key={name}
             type="button"
             aria-pressed={panel === name}
+            aria-label={
+              name === "Review" && pendingFiles > 0
+                ? `Review ${pendingFiles}`
+                : undefined
+            }
             onClick={() => onSelect(name)}
           >
             <Icon aria-hidden="true" className={color} />
             {name}
-            {name === "Review" && pending.length > 0 && (
-              <span>{pending.length}</span>
+            {name === "Review" && pendingFiles > 0 && (
+              <span>{pendingFiles}</span>
             )}
           </button>
         ))}
@@ -234,6 +241,7 @@ export function Chat() {
   );
   const isStreaming = useAppSelector((state) => state.session.isStreaming);
   const desktop = isDesktopShell();
+  const inSettings = useLocation().pathname === ROUTES.CONFIG;
   const [stepsOpen] = useState<(boolean | undefined)[]>([]);
   const mainTextInputRef = useRef<HTMLInputElement>(null);
   const stepsDivRef = useRef<HTMLDivElement>(null);
@@ -264,6 +272,25 @@ export function Chat() {
   const currentSessionMode = useAppSelector((state) => state.session.mode);
   const currentPlan = useAppSelector((state) => state.session.plan);
   const composerDraft = useAppSelector((state) => state.session.composerDraft);
+  const pending = useAppSelector(selectDoneApplyStates);
+  const pendingFiles = new Set(pending.map((state) => state.filepath)).size;
+  const previousPending = useRef(0);
+  useEffect(() => {
+    const needsReview = previousPending.current === 0 && pendingFiles > 0;
+    previousPending.current = pendingFiles;
+    if (
+      needsReview &&
+      desktop &&
+      panel === "Task" &&
+      !isInEdit &&
+      !inSettings &&
+      !hasComposerDraft(composerDraft) &&
+      !document.activeElement?.matches("input, textarea") &&
+      !stepsDivRef.current?.contains(document.activeElement)
+    ) {
+      setPanel("Review");
+    }
+  }, [desktop, panel, pendingFiles, isInEdit, inSettings, composerDraft]);
 
   // Save incrementally while a response is streaming. The short debounce keeps
   // disk writes bounded while preserving recent messages/context on reload.
@@ -290,6 +317,7 @@ export function Chat() {
   ]);
 
   useEffect(() => {
+    if (inSettings) return;
     // Cmd + Backspace to delete current step
     const listener = (e: KeyboardEvent) => {
       if (
@@ -305,7 +333,7 @@ export function Chat() {
     return () => {
       window.removeEventListener("keydown", listener);
     };
-  }, [isStreaming, jetbrains, isInEdit]);
+  }, [dispatch, inSettings, jetbrains]);
 
   const [pendingSend, setPendingSend] = useState<{
     editorState: JSONContent;
@@ -336,6 +364,15 @@ export function Chat() {
       editorToClearOnSend?: Editor,
     ) => {
       const stateSnapshot = reduxStore.getState();
+      const latestPendingApplyStates = selectDoneApplyStates(stateSnapshot);
+      if (
+        desktop &&
+        !stateSnapshot.session.isInEdit &&
+        latestPendingApplyStates.length
+      ) {
+        setPanel("Review");
+        return;
+      }
       if (
         stateSnapshot.ui.showDialog &&
         index === undefined &&
@@ -346,7 +383,6 @@ export function Chat() {
         return;
       }
       const latestPendingToolCalls = selectPendingToolCalls(stateSnapshot);
-      const latestPendingApplyStates = selectDoneApplyStates(stateSnapshot);
       const isCurrentlyInEdit = stateSnapshot.session.isInEdit;
       const codeToEditSnapshot = stateSnapshot.editModeState.codeToEdit;
       const selectedModelByRole =
@@ -407,7 +443,7 @@ export function Chat() {
         setLocalStorage("mainTextEntryCounter", 1);
       }
     },
-    [dispatch, ideMessenger, reduxStore],
+    [desktop, dispatch, ideMessenger, reduxStore],
   );
 
   useEffect(() => {
@@ -600,7 +636,11 @@ export function Chat() {
   return (
     <>
       {desktop && !isInEdit && (
-        <DesktopChatHeader panel={panel} onSelect={setPanel} />
+        <DesktopChatHeader
+          panel={panel}
+          onSelect={setPanel}
+          pendingFiles={pendingFiles}
+        />
       )}
       {!desktop && showSessionTabs !== false && !isInEdit && (
         <TabBar ref={tabsRef} />
@@ -660,7 +700,7 @@ export function Chat() {
                   </div>
                 </div>
               ))}
-              {desktop && history.length > 0 && !editedBeforeLast && (
+              {desktop && !editedBeforeLast && (
                 <EditedFilesCard onReview={() => setPanel("Review")} />
               )}
             </>
@@ -675,15 +715,28 @@ export function Chat() {
               : "thin-scrollbar max-h-[25vh] overflow-auto"
           }
         >
-          <SubagentPanel expanded={panel === "Agents"} />
+          <SubagentPanel key={currentSessionId} expanded={panel === "Agents"} />
         </div>
       )}
       <div className="relative mx-auto w-full max-w-[808px] shrink-0">
-        {!desktop && <SubagentPanel />}
+        {!desktop && <SubagentPanel key={currentSessionId} />}
+        {desktop && !isInEdit && panel !== "Review" && pendingFiles > 0 && (
+          <div role="status" className="px-3 py-1">
+            <button
+              type="button"
+              className="w-full cursor-pointer rounded border border-solid border-vsc-input-border bg-vsc-input-background px-3 py-2 text-sm font-medium text-foreground hover:underline"
+              onClick={() => setPanel("Review")}
+            >
+              Review {pendingFiles} pending{" "}
+              {pendingFiles === 1 ? "file" : "files"}
+            </button>
+          </div>
+        )}
         {desktop && !isInEdit && <ToolRail />}
         <AgentActivityBar waitingForModel={!!pendingSend} />
         <ContinueInputBox
           isMainInput
+          editorState={composerDraft}
           isLastUserInput={false}
           onEnter={(editorState, modifiers, editor) => {
             setPanel("Task");

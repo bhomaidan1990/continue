@@ -34,7 +34,10 @@ export function SimpleToolCallUI({
   const ideMessenger = useContext(IdeMessengerContext);
   const shownContextItems = useMemo(() => {
     const contextItems = toolCallStateToContextItems(toolCallState);
-    return contextItems.filter((item) => !item.hidden);
+    return contextItems.filter(
+      (item) =>
+        !item.hidden && (!item.imageUrl || toolCallState.status === "done"),
+    );
   }, [toolCallState]);
 
   const [open, setOpen] = useState<boolean>();
@@ -46,6 +49,7 @@ export function SimpleToolCallUI({
   const isSingleItem = shownContextItems.length === 1;
   const shouldShowContent = isToggleable ? (open ?? hasImages) : false;
   const isClickable = isToggleable || isSingleItem;
+  const Header = hasImages ? "button" : "div";
 
   function handleClick() {
     if (isToggleable) {
@@ -61,14 +65,16 @@ export function SimpleToolCallUI({
       data-testid="tool-call-card"
     >
       <div className="flex min-w-0 flex-row items-center justify-between gap-2">
-        <div
+        <Header
           className={`flex min-w-0 flex-row items-center gap-2 text-[13px] text-foreground transition-colors duration-200 ease-in-out ${
             isClickable ? "cursor-pointer hover:brightness-125" : ""
-          }`}
+          } ${hasImages ? "border-0 bg-transparent p-0 text-left" : ""}`}
+          type={hasImages ? "button" : undefined}
+          aria-expanded={hasImages ? shouldShowContent : undefined}
           onClick={isClickable ? handleClick : undefined}
           data-testid="context-items-peek"
         >
-          {desktop && toolCallState.status === "done" ? (
+          {desktop && toolCallState.status === "done" && !hasImages ? (
             <CheckIcon
               className="h-4 w-4 flex-shrink-0 text-success"
               aria-hidden="true"
@@ -86,7 +92,7 @@ export function SimpleToolCallUI({
             />
           )}
           <ToolCallStatusMessage tool={tool} toolCallState={toolCallState} />
-        </div>
+        </Header>
 
         <div className="flex flex-shrink-0 items-center gap-1.5">
           <ToolCallMeta toolCallState={toolCallState} />
@@ -104,6 +110,7 @@ export function SimpleToolCallUI({
 
       {isToggleable && (
         <div
+          hidden={hasImages && !shouldShowContent}
           className={`mt-2 overflow-y-auto transition-all duration-300 ease-in-out ${
             shouldShowContent ? "max-h-[50vh] opacity-100" : "max-h-0 opacity-0"
           }`}

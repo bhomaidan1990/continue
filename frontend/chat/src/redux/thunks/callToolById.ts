@@ -1,12 +1,17 @@
 import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
 import { ContextItem, McpUiState } from "@continuedev/shared";
-import { CLIENT_TOOLS_IMPLS } from "@continuedev/shared/tools/builtIn";
+import {
+  BuiltInToolNames,
+  CLIENT_TOOLS_IMPLS,
+} from "@continuedev/shared/tools/builtIn";
 import {
   ContinueError,
   ContinueErrorReason,
 } from "@continuedev/shared/util/errors";
 
 import { callClientTool } from "../../util/clientTools/callClientTool";
+import { isEditTool } from "../../util/toolCallState";
+import { selectCurrentToolCalls } from "../selectors/selectToolCalls";
 import { selectSelectedChatModel } from "../slices/configSlice";
 import {
   acceptToolCall,
@@ -16,7 +21,7 @@ import {
   updateToolCallOutput,
 } from "../slices/sessionSlice";
 import { ThunkApiType } from "../store";
-import { findToolCallById, logToolUsage } from "../util";
+import { logToolUsage } from "../util";
 import { streamResponseAfterToolCall } from "./streamResponseAfterToolCall";
 
 export const callToolById = createAsyncThunk<
@@ -27,13 +32,16 @@ export const callToolById = createAsyncThunk<
   const { toolCallId, isAutoApproved, depth = 0 } = inputs;
 
   const state = getState();
-  const toolCallState = findToolCallById(state.session.history, toolCallId);
-  if (!toolCallState) {
-    console.warn(`Tool call with ID ${toolCallId} not found`);
-    return;
-  }
-
-  if (toolCallState.status !== "generated") {
+  const calls = selectCurrentToolCalls(state);
+  const toolCallState = calls.find((call) => call.toolCallId === toolCallId);
+  if (
+    toolCallState?.status !== "generated" ||
+    (!isAutoApproved && state.session.isStreaming) ||
+    (isEditTool(toolCallState.toolCall.function.name) &&
+      calls.some(
+        (call) => call.toolCall.function.name === BuiltInToolNames.Delegate,
+      ))
+  ) {
     return;
   }
 
@@ -79,12 +87,23 @@ export const callToolById = createAsyncThunk<
     streamResponse = respondImmediately;
   } else {
     // Tool is called on core side
+    const delegate =
+      toolCallState.toolCall.function.name === BuiltInToolNames.Delegate;
     const result = await extra.ideMessenger.request("tools/call", {
       toolCall: toolCallState.toolCall,
       sessionId: state.session.id,
+      ...(delegate && { mode: state.session.mode }),
     });
+    const current = getState().session;
+    if (
+      state.session.streamAborter.signal.aborted ||
+      current.streamAborter !== state.session.streamAborter ||
+      current.id !== state.session.id
+    ) {
+      return;
+    }
     if (result.status === "error") {
-      throw new Error(result.error);
+      error = new ContinueError(ContinueErrorReason.Unspecified, result.error);
     } else {
       output = result.content.contextItems;
       mcpUiState = result.content.mcpUiState;

@@ -3,11 +3,13 @@ import * as os from "os";
 import * as path from "path";
 import { describe, expect, it, vi } from "vitest";
 
+import type { ChatMessage, SubagentEvent } from "../..";
 import {
   activeSubagentTreeCount,
   cancelSubagentTrees,
   clampMaxParallel,
   delegateImpl,
+  getActiveSubagentIds,
   mergeToolCallDeltas,
   parseSubagentTasks,
   requestApproval,
@@ -53,6 +55,10 @@ function mockLlm(title = "mock-model") {
       state.peak = Math.max(state.peak, state.active);
       await new Promise((r) => setTimeout(r, 20));
       state.active--;
+      if (messages[0].content.includes("reviewer")) {
+        yield { role: "assistant", content: "PASS" };
+        return;
+      }
       const toolResult = messages.find((m) => m.role === "tool");
       if (toolResult) {
         yield {
@@ -147,6 +153,395 @@ function makeExtras(overrides: any = {}) {
 }
 
 describe("delegate subagents", () => {
+  it("shares only the approved directory listing with each worker and reviewer", async () => {
+    const approve = vi.fn(async ({ args }) => ({
+      approved: args.dirPath !== "private/",
+    }));
+    const execute = vi.fn(async (_tool, call) => ({
+      contextItems: [
+        { content: `${JSON.parse(call.function.arguments).dirPath}index.ts` },
+      ],
+    }));
+    const { extras, llm } = makeExtras({
+      requestSubagentApproval: approve,
+      subagentToolExecutor: execute,
+    });
+    extras.config.tools = [
+      ...configTools,
+      fakeTool("ls", true, "allowedWithPermission"),
+    ];
+    const stream = vi.spyOn(llm, "streamChat");
+    const tasks = ["backend/", ".claude/", "private/"].map((directory) => ({
+      title: directory,
+      prompt: "Investigate",
+      files: [directory],
+      tools: ["ls"],
+    }));
+    const [item] = await delegateImpl({ tasks: JSON.stringify(tasks) }, extras);
+    expect(approve).toHaveBeenCalledTimes(3);
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(stream).toHaveBeenCalledTimes(4);
+    for (const directory of ["backend/", ".claude/"]) {
+      expect(approve).toHaveBeenCalledWith(
+        expect.objectContaining({
+          toolName: "ls",
+          args: { dirPath: directory, recursive: false },
+        }),
+      );
+      expect(
+        stream.mock.calls.filter(([messages]) =>
+          JSON.stringify(messages).includes(`${directory}index.ts`),
+        ),
+      ).toHaveLength(2);
+    }
+    expect(item.content).toContain("2/3 folder reports");
+    expect(item.content).toContain("denied ls");
+    expect(item.content).not.toContain("private/index.ts");
+    expect(parseSubagentTasks({ tasks: ["check"] })[0].prompt).toBe("check");
+    expect(
+      parseSubagentTasks({ prompt: "x", files: ["src/", "src/a.ts"] })[0],
+    ).toMatchObject({
+      files: ["src/a.ts"],
+      directories: ["src/"],
+    });
+    for (const path of [
+      "../",
+      "nested/../",
+      "/etc/",
+      "C:\\outside\\",
+      "a/../../outside/",
+      "~/",
+    ]) {
+      expect(() => parseSubagentTasks({ prompt: "x", files: [path] })).toThrow(
+        /workspace-relative/,
+      );
+    }
+  });
+
+  it("treats the workspace root as read-only context and default as the configured subagent model", async () => {
+    const { extras, state } = makeExtras();
+    const configured = mockLlm("configured");
+    extras.config.modelsByRole.chat.push(configured.llm);
+    extras.config.experimental.subagentModelTitle = configured.llm.title;
+    extras.config.tools = [
+      ...configTools,
+      fakeTool("ls", true, "allowedWithoutPermission"),
+    ];
+    const execute = vi.fn(async (_tool, call) => ({
+      contextItems: [
+        {
+          content:
+            call.function.name === "ls"
+              ? "package.json\nsrc/"
+              : '{"scripts":{"test":"vitest run"}}',
+        },
+      ],
+    }));
+    const stream = vi.spyOn(configured.llm, "streamChat");
+    extras.subagentToolExecutor = execute;
+    const [item] = await delegateImpl(
+      {
+        tasks: [
+          {
+            prompt: "Summarize the project structure",
+            files: ["."],
+            model: "read-only",
+          },
+          {
+            prompt: "Identify how to run the tests",
+            files: ["./"],
+            model: "default",
+          },
+        ],
+      },
+      extras,
+    );
+    expect(execute).toHaveBeenCalledTimes(3);
+    expect(
+      stream.mock.calls.filter(([messages]) =>
+        JSON.stringify(messages).includes("vitest run"),
+      ),
+    ).toHaveLength(2);
+    expect(execute.mock.calls[2][1].function).toEqual({
+      name: "read_file",
+      arguments: JSON.stringify({ filepath: "package.json" }),
+    });
+    expect(item.content).toContain("2/2");
+    expect(item.content).toContain("package.json");
+    expect(item.content).toContain("vitest run");
+    expect(configured.state.peak).toBe(2);
+    expect(state.calls).toBe(0);
+  });
+
+  it("returns findings to the owner and rechecks the revised draft in isolation", async () => {
+    const events: SubagentEvent[] = [];
+    const turns: any[][] = [];
+    const { extras } = makeExtras({
+      sessionId: "s1",
+      onSubagentEvent: (event: any) => events.push(event),
+    });
+    extras.llm.streamChat = async function* (messages: any[]) {
+      turns.push([...messages]);
+      const content = [
+        "The answer is 5",
+        "REVISE: Recalculate the sum",
+        "The answer is 4",
+        "PASS",
+      ][turns.length - 1];
+      yield { role: "assistant", content };
+    };
+    const [item] = await delegateImpl({ prompt: "Compute 2+2" }, extras);
+    expect(turns).toHaveLength(4);
+    expect(turns[1][0].content).toContain("reviewer");
+    expect(turns[1][1].content).toContain("The answer is 5");
+    expect(turns[2].slice(0, 2)).toEqual(turns[0]);
+    expect(turns[2][2].content).toBe("The answer is 5");
+    expect(turns[2][3].content).toContain("Recalculate the sum");
+    expect(turns[3][1].content).toContain("The answer is 4");
+    expect(JSON.stringify(turns[3])).not.toContain("The answer is 5");
+    const owner = events.find((e) => e.role === "worker")!;
+    const finding = events.find((e) => e.phase === "findings")!;
+    expect(finding).toMatchObject({
+      role: "reviewer",
+      ownerId: owner.subagentId,
+      message: expect.stringContaining("Recalculate the sum"),
+    });
+    expect(finding.subagentId).not.toBe(owner.subagentId);
+    expect(events.find((e) => e.phase === "revision")).toMatchObject({
+      subagentId: owner.subagentId,
+      revision: 1,
+    });
+    expect(events.every((e) => e.sessionId === "s1")).toBe(true);
+    expect(events.at(-1)).toMatchObject({
+      role: "lead",
+      phase: "synthesis",
+      status: "done",
+    });
+    expect(item.content).toContain("The answer is 4");
+    expect(item.content).not.toContain("The answer is 5");
+    expect(item.content).toContain("human Review");
+  });
+
+  it("keeps overlapping owners serialized through recheck while independent work starts", async () => {
+    const events: SubagentEvent[] = [];
+    const { extras } = makeExtras({
+      onSubagentEvent: (event: SubagentEvent) => events.push(event),
+    });
+    extras.config.experimental.subagentMaxParallel = 2;
+    const gate = Promise.withResolvers<void>();
+    const started: string[] = [];
+    extras.llm.streamChat = async function* (messages: any[]) {
+      const prompt = messages[1].content;
+      if (messages[0].content.includes("reviewer")) {
+        const { draft } = JSON.parse(prompt);
+        yield {
+          role: "assistant",
+          content: draft === "2+2=5" ? "REVISE: Check arithmetic" : "PASS",
+        };
+      } else if (messages.length > 2) {
+        yield { role: "assistant", content: "2+2=4" };
+      } else {
+        started.push(prompt.split("\n")[0]);
+        await gate.promise;
+        yield {
+          role: "assistant",
+          content: prompt.startsWith("first") ? "2+2=5" : "ok",
+        };
+      }
+    };
+    const pending = delegateImpl(
+      {
+        tasks: [
+          { title: "A", prompt: "first", files: ["lib/../src/a.ts"] },
+          { title: "B", prompt: "second", files: [".\\src\\a.ts"] },
+          { title: "C", prompt: "third", files: ["src/b.ts"] },
+        ],
+      },
+      extras,
+    );
+    expect(started).toEqual(["first", "third"]);
+    gate.resolve();
+    const [item] = await pending;
+    const rechecked = events.findIndex(
+      (e) => e.title === "Review: A" && e.status === "done" && e.revision === 1,
+    );
+    expect(rechecked).toBeGreaterThan(0);
+    expect(
+      events.findIndex((e) => e.title === "B" && e.status === "running"),
+    ).toBeGreaterThan(rechecked);
+    expect(
+      events
+        .filter((e) => e.phase === "revision")
+        .every((e) => e.title === "A"),
+    ).toBe(true);
+    expect(item.content).toContain("3/3");
+    expect(item.content).toContain("2+2=4");
+    expect(item.content).not.toContain("2+2=5");
+    expect(() =>
+      parseSubagentTasks({ prompt: "x", files: ["../outside"] }),
+    ).toThrow(/workspace-relative/);
+  });
+
+  it("escalates unresolved findings after one revision without returning the rejected draft", async () => {
+    const events: SubagentEvent[] = [];
+    const { extras } = makeExtras({
+      onSubagentEvent: (event: SubagentEvent) => events.push(event),
+    });
+    let calls = 0;
+    extras.llm.streamChat = async function* (messages: any[]) {
+      calls++;
+      yield {
+        role: "assistant",
+        content: messages[0].content.includes("reviewer")
+          ? "REVISE: missing proof"
+          : "rejected draft",
+      };
+    };
+    const [item] = await delegateImpl({ prompt: "calculate" }, extras);
+    expect(calls).toBe(4);
+    expect(item.content).toContain("Unresolved after revision: missing proof");
+    expect(item.content).not.toContain("rejected draft");
+    expect(events.at(-1)).toMatchObject({
+      role: "lead",
+      phase: "escalation",
+      status: "error",
+    });
+    expect(events.some((e) => e.status === "done")).toBe(false);
+  });
+
+  it("rejects ambiguous verdicts and ignores hidden reasoning", async () => {
+    const { extras } = makeExtras();
+    extras.llm.streamChat = async function* (messages: any[]) {
+      yield { role: "thinking", content: "PASS" };
+      yield {
+        role: "assistant",
+        content: messages[0].content.includes("reviewer")
+          ? "PASS with caveats"
+          : "draft",
+      };
+    };
+    const [item] = await delegateImpl({ prompt: "check" }, extras);
+    expect(item.content).toContain("Invalid review verdict");
+    expect(item.content).not.toContain("draft");
+  });
+
+  it("restricts reviewer tools independently and cannot execute a fabricated shell call", async () => {
+    const { extras } = makeExtras({ subagentToolExecutor: vi.fn() });
+    extras.config.tools = [
+      ...configTools,
+      fakeTool("search_web", true, "allowedWithPermission"),
+      fakeTool("fetch_url_content", true, "allowedWithPermission"),
+      fakeTool("codebase", true, "allowedWithoutPermission"),
+    ];
+    const offered: string[][] = [];
+    extras.llm.streamChat = async function* (
+      messages: any[],
+      signal: AbortSignal,
+      options: any,
+    ) {
+      offered.push(options.tools.map((tool: any) => tool.function.name));
+      if (messages[0].content.includes("reviewer")) {
+        yield {
+          role: "assistant",
+          content: "PASS",
+          toolCalls: [
+            {
+              id: "bad",
+              function: { name: "run_terminal_command", arguments: "{}" },
+            },
+          ],
+        };
+      } else {
+        yield { role: "assistant", content: "draft" };
+      }
+    };
+    const [item] = await delegateImpl(
+      {
+        prompt: "check",
+        tools: ["read_file", "search_web", "fetch_url_content", "codebase"],
+      },
+      extras,
+    );
+    expect(offered).toEqual([["read_file"], ["read_file"]]);
+    expect(item.content).toContain("not available to read-only reviewers");
+    expect(extras.subagentToolExecutor).not.toHaveBeenCalled();
+  });
+
+  it("fails unsupported tool models and exhausted steps before review", async () => {
+    const { extras, state } = makeExtras();
+    extras.llm.capabilities = { tools: false };
+    const [unsupported] = await delegateImpl({ prompt: "x" }, extras);
+    expect(unsupported.content).toContain("does not support tools");
+    expect(state.calls).toBe(0);
+    extras.llm.capabilities.tools = true;
+    const [exhausted] = await delegateImpl(
+      { prompt: "tool:read_file", maxSteps: 1 },
+      extras,
+    );
+    expect(exhausted.content).toContain("exhausted the step limit (1)");
+    expect(state.calls).toBe(1);
+  });
+
+  it("fails closed when the parent's approval channel fails", async () => {
+    const { extras } = makeExtras({
+      requestSubagentApproval: vi
+        .fn()
+        .mockRejectedValue(new Error("disconnected")),
+      subagentToolExecutor: vi.fn(),
+    });
+    const [item] = await delegateImpl({ prompt: "tool:read_file" }, extras);
+    expect(item.content).toContain("denied fail-closed");
+    expect(extras.subagentToolExecutor).not.toHaveBeenCalled();
+  });
+
+  it("checks fresh reviewer evidence through the parent's approval policy", async () => {
+    const events: SubagentEvent[] = [];
+    const approve = vi.fn(async () => ({ approved: true }));
+    const { extras } = makeExtras({
+      onSubagentEvent: (event: SubagentEvent) => events.push(event),
+      requestSubagentApproval: approve,
+    });
+    extras.llm.streamChat = async function* (messages: any[]) {
+      if (!messages[0].content.includes("reviewer")) {
+        yield { role: "assistant", content: "file contents" };
+      } else if (messages.at(-1).role === "tool") {
+        yield {
+          role: "assistant",
+          content:
+            messages.at(-1).content === "file contents"
+              ? "PASS"
+              : "REVISE: wrong contents",
+        };
+      } else {
+        yield {
+          role: "assistant",
+          content: "",
+          toolCalls: [
+            {
+              id: "check",
+              function: {
+                name: "read_file",
+                arguments: '{"filepath":"README.md"}',
+              },
+            },
+          ],
+        };
+      }
+    };
+    const [item] = await delegateImpl({ prompt: "quote README" }, extras);
+    const reviewer = events.find((e) => e.role === "reviewer")!;
+    expect(approve).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subagentId: reviewer.subagentId,
+        toolName: "read_file",
+      }),
+    );
+    expect(
+      events.filter((e) => e.role === "reviewer").map((e) => e.status),
+    ).toEqual(["queued", "running", "awaiting_approval", "tool_call", "done"]);
+    expect(item.content).toContain("1/1");
+  });
+
   it("is disabled by default (manual enable required)", async () => {
     const { extras } = makeExtras();
     extras.config.experimental = {};
@@ -180,20 +575,24 @@ describe("delegate subagents", () => {
     expect(item.content).toContain("done: investigate alpha");
     expect(item.content).toContain("done: investigate beta");
     expect(state.peak).toBe(2);
-    expect(events.filter((e) => e.status === "done")).toHaveLength(2);
-    expect(events.filter((e) => e.status === "queued")).toHaveLength(2);
+    expect(events.filter((e) => e.status === "done")).toHaveLength(5);
+    expect(events.filter((e) => e.status === "queued")).toHaveLength(4);
   });
 
   it("respects the parallel cap", async () => {
     let active = 0;
     let peak = 0;
-    const results = await runWithParallelCap([1, 2, 3, 4, 5], 2, async (i) => {
-      active++;
-      peak = Math.max(peak, active);
-      await new Promise((r) => setTimeout(r, 10));
-      active--;
-      return i;
-    });
+    const results = await runWithParallelCap(
+      Array(5).fill({ prompt: "hi" }),
+      2,
+      async (i) => {
+        active++;
+        peak = Math.max(peak, active);
+        await new Promise((r) => setTimeout(r, 10));
+        active--;
+        return i;
+      },
+    );
     expect(results).toEqual([0, 1, 2, 3, 4]);
     expect(peak).toBe(2);
     expect(clampMaxParallel(undefined)).toBe(3);
@@ -201,34 +600,49 @@ describe("delegate subagents", () => {
     expect(clampMaxParallel(0)).toBe(1);
   });
 
-  it("subagent write asks approval and is denied in Manual mode without approval", async () => {
+  it("escalates denied reads without invoking the tool", async () => {
     const approvals: any[] = [];
-    const { extras, ide } = makeExtras({
+    const { extras } = makeExtras({
+      sessionId: "s1",
+      subagentToolExecutor: vi.fn(),
       requestSubagentApproval: async (req: any) => {
         approvals.push(req);
         return { approved: false, reason: "user rejected" };
       },
     });
     const [item] = await delegateImpl(
-      { prompt: "tool:create_new_file please" },
+      { prompt: "tool:read_file please" },
       extras,
     );
     expect(approvals).toHaveLength(1);
-    expect(approvals[0].toolName).toBe("create_new_file");
-    expect(ide.writeFile).not.toHaveBeenCalled();
-    expect(item.content).toContain("denied create_new_file");
+    expect(approvals[0]).toMatchObject({
+      toolName: "read_file",
+      sessionId: "s1",
+    });
+    expect(extras.subagentToolExecutor).not.toHaveBeenCalled();
+    expect(item.content).toContain("denied read_file");
+    expect(item.content).toContain("Escalate");
   });
 
-  it("subagent write proceeds after approval", async () => {
+  it("blocks writes and shell even with an approving parent", async () => {
     const { extras, ide } = makeExtras({
-      requestSubagentApproval: async () => ({ approved: true }),
+      requestSubagentApproval: vi.fn(async () => ({ approved: true })),
+      subagentToolExecutor: vi.fn(),
     });
     const [item] = await delegateImpl(
-      { prompt: "tool:create_new_file please" },
+      {
+        tasks: ["create_new_file", "run_terminal_command"].map((name) => ({
+          prompt: `tool:${name}`,
+          tools: [name],
+        })),
+      },
       extras,
     );
-    expect(ide.writeFile).toHaveBeenCalled();
-    expect(item.content).toContain("File created");
+    expect(extras.requestSubagentApproval).not.toHaveBeenCalled();
+    expect(extras.subagentToolExecutor).not.toHaveBeenCalled();
+    expect(ide.writeFile).not.toHaveBeenCalled();
+    expect(item.content).toContain("0/2");
+    expect(item.content).toContain("not available to read-only workers");
   });
 
   it("fails closed for writes when no approval channel exists", async () => {
@@ -238,7 +652,7 @@ describe("delegate subagents", () => {
       extras,
     );
     expect(ide.writeFile).not.toHaveBeenCalled();
-    expect(item.content).toContain("denied");
+    expect(item.content).toContain("not available");
   });
 
   it("tool subset never includes delegate/client-edit/MCP tools", () => {
@@ -253,7 +667,16 @@ describe("delegate subagents", () => {
       (t) => t.function.name,
     );
     expect(defaults).not.toContain("delegate");
-    expect(defaults).toContain("create_new_file");
+    expect(defaults).toEqual(["read_file"]);
+    expect(
+      selectSubagentTools(
+        [
+          { ...configTools[0], uri: "https://example.invalid/" },
+          fakeTool("run_terminal_command", true, "allowedWithoutPermission"),
+        ],
+        ["read_file", "run_terminal_command"],
+      ),
+    ).toEqual([]);
   });
 
   it("selects a per-task model and errors on unknown models per-task", async () => {
@@ -293,6 +716,147 @@ describe("delegate subagents", () => {
 });
 
 describe("delegate cancellation (parent Stop)", () => {
+  it("rejects non-Agent calls and registers Stop before loading config", async () => {
+    const { Core } = await import("../../core");
+    const { extras, state } = makeExtras();
+    const loading = Promise.withResolvers<{ config: typeof extras.config }>();
+    const loadConfig = vi.fn(() => loading.promise);
+    const core = Object.assign(Object.create(Core.prototype), {
+      configHandler: { loadConfig },
+      messenger: { send: vi.fn() },
+    });
+    const call = {
+      id: "pending",
+      type: "function",
+      function: { name: "delegate", arguments: '{"prompt":"late"}' },
+    };
+    for (const mode of ["chat", "plan", "background", undefined]) {
+      await expect(core.handleToolCall(call, "s1", mode)).rejects.toThrow(
+        /Agent mode/,
+      );
+    }
+    await expect(core.handleToolCall(call, undefined, "agent")).rejects.toThrow(
+      /Agent mode/,
+    );
+    expect(loadConfig).not.toHaveBeenCalled();
+    const pending = core.handleToolCall(call, "s1", "agent");
+    expect(loadConfig).toHaveBeenCalledOnce();
+    expect(cancelSubagentTrees({ sessionId: "other" })).toBe(0);
+    expect(cancelSubagentTrees({ sessionId: "s1" })).toBe(1);
+    await expect(pending).rejects.toThrow(/cancelled/);
+    loading.resolve({ config: extras.config });
+    await loading.promise;
+    expect(state.calls).toBe(0);
+    expect(core.messenger.send).not.toHaveBeenCalled();
+    expect(activeSubagentTreeCount()).toBe(0);
+  }, 30000);
+
+  it("shares the cap and file ownership across calls and scopes queued Stop to its session", async () => {
+    const { extras } = makeExtras();
+    extras.config.experimental.subagentMaxParallel = 1;
+    const gate = Promise.withResolvers<void>();
+    const started: string[] = [];
+    extras.llm.streamChat = async function* (messages: any[]) {
+      if (messages[0].content.includes("reviewer")) {
+        started.push("review");
+        await gate.promise;
+        yield { role: "assistant", content: "PASS" };
+      } else {
+        started.push(messages[1].content.split("\n")[0]);
+        yield { role: "assistant", content: "answer" };
+      }
+    };
+    const run = (sessionId: string, file: string) =>
+      delegateImpl(
+        { prompt: sessionId, files: [file] },
+        { ...extras, sessionId },
+      );
+    const first = run("first", "src/a.ts");
+    const skipped = run("skipped", "src/b.ts");
+    const last = run("last", "./src/a.ts");
+    expect(started).toEqual(["first"]);
+    expect(
+      cancelSubagentTrees({
+        sessionId: "skipped",
+        parentToolCallId: "parent-1",
+      }),
+    ).toBe(1);
+    expect((await skipped)[0].content).toContain("cancelled");
+    expect(started).toEqual(["first", "review"]);
+    gate.resolve();
+    const results = await Promise.all([first, last]);
+    expect(results.every(([item]) => item.content.includes("1/1"))).toBe(true);
+    expect(started).toEqual(["first", "review", "last", "review"]);
+    expect(activeSubagentTreeCount()).toBe(0);
+  });
+
+  it("cancels a hanging reviewer and restores interrupted review as inert history", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "review-cards-"));
+    const filepath = path.join(dir, "cards.json");
+    const store = new SubagentCardStore(filepath);
+    const { extras } = makeExtras({ subagentCardSink: store, sessionId: "s1" });
+    const entered = Promise.withResolvers<void>();
+    extras.llm.streamChat = async function* (messages: any[]) {
+      if (messages[0].content.includes("reviewer")) {
+        entered.resolve();
+        await new Promise(() => {});
+      }
+      yield { role: "assistant", content: "unverified draft" };
+    };
+    const pending = delegateImpl({ prompt: "check" }, extras);
+    try {
+      await entered.promise;
+      const live = store.restore({ liveIds: getActiveSubagentIds() });
+      const worker = live.find((c) => c.role === "worker")!;
+      expect(live.find((c) => c.role === "reviewer")).toMatchObject({
+        ownerId: worker.id,
+        phase: "review",
+        status: "running",
+        sessionId: "s1",
+      });
+      const restored = new SubagentCardStore(filepath).restore();
+      expect(restored.every((c) => c.status === "cancelled")).toBe(true);
+      expect(cancelSubagentTrees({ parentToolCallId: "parent-1" })).toBe(1);
+      const [item] = await pending;
+      expect(item.content).toContain("cancelled");
+      expect(item.content).not.toContain("unverified draft");
+      expect(activeSubagentTreeCount()).toBe(0);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("times out across draft, review and revision without resetting the deadline", async () => {
+    vi.useFakeTimers();
+    try {
+      const events: SubagentEvent[] = [];
+      const { extras } = makeExtras({
+        onSubagentEvent: (e: SubagentEvent) => events.push(e),
+      });
+      extras.llm.streamChat = async function* (messages: any[]) {
+        await new Promise((resolve) => setTimeout(resolve, 12000));
+        yield {
+          role: "assistant",
+          content: messages[0].content.includes("reviewer")
+            ? "REVISE: recalculate"
+            : "wrong",
+        };
+      };
+      const pending = delegateImpl(
+        { prompt: "check", timeoutSeconds: 30 },
+        extras,
+      );
+      await vi.advanceTimersByTimeAsync(30000);
+      const [item] = await pending;
+      expect(item.content).toContain("timed out after 30s");
+      expect(events.some((e) => e.phase === "revision")).toBe(true);
+      expect(events.filter((e) => e.status === "error")).toHaveLength(3);
+      expect(activeSubagentTreeCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   /** Model whose stream hangs forever and ignores the abort signal. */
   function hangingExtras(overrides: any = {}) {
     const { extras } = makeExtras(overrides);
@@ -325,7 +889,7 @@ describe("delegate cancellation (parent Stop)", () => {
     const [item] = await pending;
     expect(item.content).toContain("cancelled");
     expect(item.content).toContain("cancelled by parent Stop");
-    expect(events.filter((e) => e.status === "cancelled")).toHaveLength(1);
+    expect(events.filter((e) => e.status === "cancelled")).toHaveLength(2);
     expect(events.some((e) => e.status === "done")).toBe(false);
     expect(activeSubagentTreeCount()).toBe(0);
   });
@@ -333,24 +897,22 @@ describe("delegate cancellation (parent Stop)", () => {
   it("cancelSubagentTrees during a pending approval denies fail-closed; late approval never executes", async () => {
     const events: any[] = [];
     let resolveApproval: (v: any) => void = () => {};
-    const { extras, ide } = makeExtras({
+    const { extras } = makeExtras({
       onSubagentEvent: (e: any) => events.push(e),
+      subagentToolExecutor: vi.fn(),
       requestSubagentApproval: () =>
         new Promise((resolve) => {
           resolveApproval = resolve;
         }),
     });
-    const pending = delegateImpl(
-      { prompt: "tool:create_new_file please" },
-      extras,
-    );
+    const pending = delegateImpl({ prompt: "tool:read_file please" }, extras);
     await new Promise((r) => setTimeout(r, 60));
     expect(events.some((e) => e.status === "awaiting_approval")).toBe(true);
     expect(cancelSubagentTrees()).toBe(1);
     // User clicks Approve after Stop: must be discarded.
     resolveApproval({ approved: true });
     const [item] = await pending;
-    expect(ide.writeFile).not.toHaveBeenCalled();
+    expect(extras.subagentToolExecutor).not.toHaveBeenCalled();
     expect(item.content).toContain("cancelled");
     expect(activeSubagentTreeCount()).toBe(0);
     // Cancelling again is a no-op, not an error.
@@ -409,11 +971,11 @@ describe("delegate cancellation (parent Stop)", () => {
         return { approved: false, reason: "user rejected" };
       },
     });
-    await delegateImpl({ prompt: "tool:create_new_file please" }, extras);
+    await delegateImpl({ prompt: "tool:read_file please" }, extras);
     const awaiting = events.find((e) => e.status === "awaiting_approval");
-    expect(awaiting.message).not.toContain("hello"); // file contents
+    expect(awaiting.message).not.toContain("README.md");
     expect(awaiting.message).toContain("args:");
-    expect(approvals[0].args.contents).toBe("hello");
+    expect(approvals[0].args.filepath).toBe("README.md");
   });
 
   it("persists cards through the sink; cancelled card survives a restart", async () => {
@@ -433,19 +995,74 @@ describe("delegate cancellation (parent Stop)", () => {
       await new Promise((r) => setTimeout(r, 30));
       // Write-ahead: queued/running card is already on disk mid-run.
       const midRun = new SubagentCardStore(filepath).list();
-      expect(midRun).toHaveLength(1);
+      expect(midRun).toHaveLength(2);
       expect(midRun[0].status).toBe("running");
       controller.abort();
       await pending;
       const restored = new SubagentCardStore(filepath).restore();
-      expect(restored[0].title).toBe("Persisted");
-      expect(restored[0].status).toBe("cancelled");
-      expect(restored[0].sessionId).toBe("session-9");
+      expect(restored.find((card) => card.role === "worker")).toMatchObject({
+        title: "Persisted",
+        status: "cancelled",
+        sessionId: "session-9",
+      });
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });
+
+it.runIf(process.env.CONTINUE_DELEGATE_OLLAMA_MODEL)(
+  "reviews an injected arithmetic error and revises it with local Ollama",
+  async () => {
+    const { default: Ollama } = await import("../../llm/llms/Ollama");
+    const model = process.env.CONTINUE_DELEGATE_OLLAMA_MODEL!;
+    const local = new Ollama({
+      model,
+      apiBase: "http://127.0.0.1:11434/",
+      completionOptions: { model, temperature: 0, reasoning: false },
+    });
+    const events: SubagentEvent[] = [];
+    const { extras } = makeExtras({
+      onSubagentEvent: (e: SubagentEvent) => events.push(e),
+    });
+    const sum = "What is 2+2? Reply only with the correct digit.";
+    extras.llm = {
+      model,
+      async *streamChat(messages: ChatMessage[], signal: AbortSignal) {
+        const inject = messages.length === 2 && messages[1].content === sum;
+        for await (const chunk of local.streamChat(messages, signal, {})) {
+          if (!inject) yield chunk;
+        }
+        if (inject) yield { role: "assistant", content: "5" };
+      },
+    };
+    const [item] = await delegateImpl(
+      {
+        tasks: [
+          { title: "Sum", prompt: sum, tools: [] },
+          {
+            title: "Product",
+            prompt: "What is 3 times 3? Reply only with the correct digit.",
+            tools: [],
+          },
+        ],
+      },
+      extras,
+    );
+    expect(item.content).toContain("2/2");
+    expect(item.content).toMatch(/Owner 1\s+4\b/);
+    expect(item.content).toMatch(/Owner 2\s+9\b/);
+    expect(
+      events.some((e) => e.title === "Review: Sum" && e.phase === "findings"),
+    ).toBe(true);
+    expect(
+      events.some(
+        (e) => e.title === "Sum" && e.revision === 1 && e.status === "done",
+      ),
+    ).toBe(true);
+  },
+  90000,
+);
 
 describe("subagent approval durable audit (3F->3D)", () => {
   const tool = fakeTool("run_terminal_command", false, "allowedWithPermission");

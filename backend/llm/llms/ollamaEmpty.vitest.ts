@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { compileChatMessages } from "../countTokens";
 import Ollama, { emptyOllamaResponseError } from "./Ollama";
 
 function makeOllama(chunks: string[]) {
@@ -6,7 +7,7 @@ function makeOllama(chunks: string[]) {
   instance.model = "muse-glimmer:latest";
   instance.completionOptions = {};
   instance.ensureModelInfo = async () => {};
-  instance._getModel = () => "muse-glimmer:latest";
+  instance._getModel = () => instance.model;
   instance._getModelFileParams = () => ({});
   instance.getEndpoint = (p: string) => `http://localhost:11435/${p}`;
   instance.fetch = vi.fn(async () => ({
@@ -27,6 +28,53 @@ async function collect(gen: AsyncGenerator<any>) {
   }
   return out;
 }
+
+it.each([true, false])(
+  "sends screenshot bytes after pruning only with vision enabled (%s)",
+  async (supportsImages) => {
+    const ollama = makeOllama([
+      '{"message":{"role":"assistant","content":"ok"},"done":true}\n',
+    ]);
+    ollama.model = "lfm3-vl:latest";
+    const captures = [["QUFB", "QkJC"], ["Q0ND"]];
+    const { compiledChatMessages, didPrune } = compileChatMessages({
+      modelName: ollama.model,
+      knownContextLength: 8192,
+      maxTokens: 256,
+      supportsImages,
+      msgs: [
+        ...Array.from({ length: 100 }, () => ({
+          role: "user" as const,
+          content: "old ".repeat(150),
+        })),
+        ...captures.map((screens) => ({
+          role: "user" as const,
+          content: [
+            { type: "text" as const, text: "Screenshot:" },
+            ...screens.map((data) => ({
+              type: "imageUrl" as const,
+              imageUrl: { url: `data:image/jpeg;base64,${data}` },
+            })),
+          ],
+        })),
+      ],
+    });
+    expect(didPrune).toBe(true);
+    await collect(
+      ollama._streamChat(compiledChatMessages, new AbortController().signal, {
+        stream: true,
+      }),
+    );
+    const request = JSON.parse(ollama.fetch.mock.calls[0][1].body);
+    expect(request.model).toBe(ollama.model);
+    expect(
+      request.messages
+        .slice(-2)
+        .map((message: { images?: string[] }) => message.images),
+    ).toEqual(supportsImages ? captures : [undefined, undefined]);
+    expect(JSON.stringify(request)).not.toContain("base64,");
+  },
+);
 
 describe("Ollama empty response", () => {
   it("error message mentions maxTokens for length + thinking", () => {

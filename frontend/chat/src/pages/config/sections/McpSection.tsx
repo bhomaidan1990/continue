@@ -9,15 +9,23 @@ import {
 import type { ManagedMcpServer } from "@continuedev/shared";
 import {
   formatKeyValueLines,
+  isIncompleteMcpServer,
   McpServerInput,
   normalizeMcpServerInput,
   parseArgsLines,
   parseKeyValueLines,
   parseMcpServerJsonPaste,
 } from "@continuedev/shared/context/mcp/mcpServerInput";
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { useSearchParams } from "react-router-dom";
 import Alert from "../../../components/gui/Alert";
-import Switch from "../../../components/gui/Switch";
 import { ToolTip } from "../../../components/gui/Tooltip";
 import { Button, Card, EmptyState } from "../../../components/ui";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
@@ -51,8 +59,8 @@ const STATUS_LABELS: Record<ManagedMcpServer["status"], string> = {
   "not-connected": "Not connected",
   disabled: "Disabled",
   authenticating: "Authenticating",
-  error: "Error",
-  untrusted: "Not trusted — not started",
+  error: "Connection failed",
+  untrusted: "Awaiting trust",
 };
 
 const STATUS_COLORS: Record<ManagedMcpServer["status"], string> = {
@@ -66,7 +74,7 @@ const STATUS_COLORS: Record<ManagedMcpServer["status"], string> = {
 };
 
 const inputClassName =
-  "border-command-border bg-vsc-input-background text-foreground w-full rounded-md border border-solid px-2 py-1 text-sm outline-none";
+  "border-command-border bg-vsc-input-background text-foreground box-border w-full rounded-md border border-solid px-2 py-1 text-sm";
 const labelClassName = "text-description mb-1 block text-xs font-medium";
 
 type Scope = "global" | "workspace";
@@ -144,14 +152,18 @@ function ServerFormFields({
   setForm: (form: ServerFormState) => void;
   nameDisabled?: boolean;
 }) {
+  const id = useId();
   const set = (patch: Partial<ServerFormState>) =>
     setForm({ ...form, ...patch });
   return (
     <div className="space-y-3">
-      <div className="flex gap-3">
-        <div className="flex-1">
-          <label className={labelClassName}>Name</label>
+      <div className="flex flex-wrap gap-3">
+        <div className="min-w-0 flex-auto">
+          <label className={labelClassName} htmlFor={`${id}-name`}>
+            Name
+          </label>
           <input
+            id={`${id}-name`}
             className={inputClassName}
             value={form.name}
             disabled={nameDisabled}
@@ -160,8 +172,11 @@ function ServerFormFields({
           />
         </div>
         <div>
-          <label className={labelClassName}>Transport</label>
+          <label className={labelClassName} htmlFor={`${id}-transport`}>
+            Transport
+          </label>
           <select
+            id={`${id}-transport`}
             className={inputClassName}
             value={form.transport}
             onChange={(e) =>
@@ -177,8 +192,11 @@ function ServerFormFields({
       {form.transport === "stdio" ? (
         <>
           <div>
-            <label className={labelClassName}>Command</label>
+            <label className={labelClassName} htmlFor={`${id}-command`}>
+              Command
+            </label>
             <input
+              id={`${id}-command`}
               className={inputClassName}
               value={form.command}
               placeholder="node"
@@ -186,8 +204,11 @@ function ServerFormFields({
             />
           </div>
           <div>
-            <label className={labelClassName}>Arguments (one per line)</label>
+            <label className={labelClassName} htmlFor={`${id}-args`}>
+              Arguments (one per line)
+            </label>
             <textarea
+              id={`${id}-args`}
               className={inputClassName}
               rows={3}
               value={form.args}
@@ -196,20 +217,22 @@ function ServerFormFields({
             />
           </div>
           <div>
-            <label className={labelClassName}>
+            <label className={labelClassName} htmlFor={`${id}-cwd`}>
               Working directory (optional)
             </label>
             <input
+              id={`${id}-cwd`}
               className={inputClassName}
               value={form.cwd}
               onChange={(e) => set({ cwd: e.target.value })}
             />
           </div>
           <div>
-            <label className={labelClassName}>
+            <label className={labelClassName} htmlFor={`${id}-env`}>
               Environment variables (KEY=VALUE per line)
             </label>
             <textarea
+              id={`${id}-env`}
               className={inputClassName}
               rows={3}
               value={form.env}
@@ -221,8 +244,11 @@ function ServerFormFields({
       ) : (
         <>
           <div>
-            <label className={labelClassName}>URL</label>
+            <label className={labelClassName} htmlFor={`${id}-url`}>
+              URL
+            </label>
             <input
+              id={`${id}-url`}
               className={inputClassName}
               value={form.url}
               placeholder="https://example.com/mcp"
@@ -230,10 +256,11 @@ function ServerFormFields({
             />
           </div>
           <div>
-            <label className={labelClassName}>
+            <label className={labelClassName} htmlFor={`${id}-headers`}>
               Headers (KEY=VALUE per line)
             </label>
             <textarea
+              id={`${id}-headers`}
               className={inputClassName}
               rows={3}
               value={form.headers}
@@ -242,8 +269,12 @@ function ServerFormFields({
             />
           </div>
           <div>
-            <label className={labelClassName}>API key (optional)</label>
+            <label className={labelClassName} htmlFor={`${id}-apiKey`}>
+              API key (optional)
+            </label>
             <input
+              id={`${id}-apiKey`}
+              type="password"
               className={inputClassName}
               value={form.apiKey}
               placeholder={"${{ secrets.API_KEY }}"}
@@ -272,9 +303,32 @@ async function unwrap<T>(
     { status: "success"; content: T } | { status: "error"; error: string }
   >,
 ): Promise<T> {
-  const result = await request;
+  const result = await request.catch(() => {
+    throw new Error(
+      "The MCP manager is unavailable. Check the app connection and refresh before retrying.",
+    );
+  });
   if (result.status === "error") {
-    throw new Error(result.error);
+    if (result.error.includes("MCP server definition changed")) {
+      throw new Error(
+        "MCP server definition changed. Refresh and review it again before changing trust.",
+      );
+    }
+    if (
+      /already exists|duplicate MCP server|rename refused/i.test(result.error)
+    ) {
+      throw new Error(
+        "This server name or filename is already in use. Edit the existing server or choose another name.",
+      );
+    }
+    if (/No workspace folder is open/.test(result.error)) {
+      throw new Error(
+        "Open a workspace folder before adding a workspace server.",
+      );
+    }
+    throw new Error(
+      "Could not update MCP servers. Check the definition and file permissions, then refresh before retrying.",
+    );
   }
   return result.content;
 }
@@ -289,6 +343,7 @@ function Badge({ children }: { children: React.ReactNode }) {
 
 export function McpSection() {
   const ideMessenger = useContext(IdeMessengerContext);
+  const [searchParams] = useSearchParams();
   const dispatch = useAppDispatch();
   const toolSettings = useAppSelector((state) => state.ui.toolSettings);
   const approvedToolDefinitions = useAppSelector(
@@ -302,6 +357,8 @@ export function McpSection() {
     undefined,
   );
   const [error, setError] = useState<string | undefined>(undefined);
+  const [listFailed, setListFailed] = useState(false);
+  const errorRef = useRef<HTMLDivElement>(null);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState<string | undefined>(undefined);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -310,12 +367,16 @@ export function McpSection() {
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | undefined>(
     undefined,
   );
-  const [showAdd, setShowAdd] = useState(false);
+  const [showAdd, setShowAdd] = useState(searchParams.get("add") === "1");
   const [addMode, setAddMode] = useState<"form" | "json">("form");
   const [addForm, setAddForm] = useState<ServerFormState>(EMPTY_FORM);
   const [addJson, setAddJson] = useState("");
-  const [addScope, setAddScope] = useState<Scope>("global");
+  const [addScope, setAddScope] = useState<Scope>("workspace");
   const requestSeq = useRef(0);
+
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
 
   const refresh = useCallback(
     async (reload = false) => {
@@ -326,11 +387,12 @@ export function McpSection() {
         );
         if (requestSeq.current === seq) {
           setServers(result);
-          setError(undefined);
+          setListFailed(false);
         }
-      } catch (e) {
+      } catch {
         if (requestSeq.current === seq) {
-          setError(e instanceof Error ? e.message : String(e));
+          setListFailed(true);
+          setServers(undefined);
         }
       }
     },
@@ -349,10 +411,12 @@ export function McpSection() {
   ) => {
     setBusy(label);
     setError(undefined);
+    setNotice(undefined);
     try {
       const result = await action();
       if (result) {
         setServers(result);
+        setListFailed(false);
       } else {
         await refresh();
       }
@@ -374,30 +438,27 @@ export function McpSection() {
     });
 
   const onRestart = (server: ManagedMcpServer) =>
-    run(server.id, async () => {
-      if (!server.enabled) {
-        await unwrap(
-          ideMessenger.request("mcp/setServerEnabled", {
-            id: server.id,
-            enabled: true,
-          }),
-        );
-      } else {
-        await unwrap(
-          ideMessenger.request("mcp/reloadServer", { id: server.id }),
-        );
-      }
-    });
+    run(server.id, () =>
+      unwrap(ideMessenger.request("mcp/reloadServer", { id: server.id })),
+    );
 
   const onSetTrust = (server: ManagedMcpServer, trusted: boolean) =>
-    run(server.id, () =>
-      unwrap(
+    run(server.id, async () => {
+      const { id, sourceFile, fingerprint } = server;
+      if (!sourceFile || !fingerprint) {
+        throw new Error(
+          "Missing MCP server details. Refresh and review the definition again.",
+        );
+      }
+      return unwrap(
         ideMessenger.request("mcp/setServerTrust", {
-          id: server.id,
+          id,
           trusted,
+          sourceFile,
+          fingerprint,
         }),
-      ),
-    );
+      );
+    });
 
   const onRemove = (server: ManagedMcpServer) =>
     run(server.id, async () => {
@@ -489,6 +550,7 @@ export function McpSection() {
       setShowAdd(false);
       setAddForm(EMPTY_FORM);
       setAddJson("");
+      setAddScope("workspace");
       return result;
     });
 
@@ -503,7 +565,13 @@ export function McpSection() {
         <Button
           variant="secondary"
           size="sm"
-          onClick={() => setShowAdd(!showAdd)}
+          disabled={busy !== undefined}
+          aria-expanded={showAdd}
+          onClick={() => {
+            setError(undefined);
+            setAddScope("workspace");
+            setShowAdd(!showAdd);
+          }}
         >
           <PlusIcon className="mr-1 inline h-3 w-3" /> Add server
         </Button>
@@ -517,8 +585,15 @@ export function McpSection() {
         </Button>
       </div>
 
+      {listFailed && (
+        <Alert type="error" size="sm" role="alert" className="mb-4">
+          Could not load MCP servers. Check the app connection and select
+          Refresh to retry.
+        </Alert>
+      )}
+
       {error && (
-        <div className="mb-4">
+        <div className="mb-4" role="alert" tabIndex={-1} ref={errorRef}>
           <Alert type="error" size="sm">
             <span className="text-xs">{error}</span>
           </Alert>
@@ -535,7 +610,7 @@ export function McpSection() {
 
       {showAdd && (
         <Card className="mb-4">
-          <div className="mb-3 flex items-center gap-2">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
             <Button
               variant={addMode === "form" ? "secondary" : "ghost"}
               size="sm"
@@ -551,9 +626,12 @@ export function McpSection() {
               Paste JSON
             </Button>
             <div className="flex-1" />
-            <label className="text-xs text-description">Save to</label>
+            <label className="text-xs text-description" htmlFor="mcp-scope">
+              Save to
+            </label>
             <select
-              className="rounded-md border border-solid border-command-border bg-vsc-input-background px-2 py-1 text-sm text-foreground"
+              id="mcp-scope"
+              className="max-w-full rounded-md border border-solid border-command-border bg-vsc-input-background px-2 py-1 text-sm text-foreground"
               value={addScope}
               onChange={(e) => setAddScope(e.target.value as Scope)}
             >
@@ -568,10 +646,11 @@ export function McpSection() {
           ) : (
             <div className="space-y-3">
               <div>
-                <label className={labelClassName}>
+                <label className={labelClassName} htmlFor="mcp-json-name">
                   Name (only for a single-server object without one)
                 </label>
                 <input
+                  id="mcp-json-name"
                   className={inputClassName}
                   value={addForm.name}
                   placeholder="echo"
@@ -581,11 +660,12 @@ export function McpSection() {
                 />
               </div>
               <div>
-                <label className={labelClassName}>
+                <label className={labelClassName} htmlFor="mcp-json">
                   JSON (single server, or {"{"}"mcpServers": {"{"}...{"}"}
                   {"}"})
                 </label>
                 <textarea
+                  id="mcp-json"
                   className={`${inputClassName} font-mono`}
                   rows={8}
                   value={addJson}
@@ -597,17 +677,37 @@ export function McpSection() {
               </div>
             </div>
           )}
-          {addScope === "workspace" && (
+          {addScope === "workspace" ? (
             <p className="mt-3 text-xs text-description">
               Workspace servers are trust-gated: after adding, review the
               definition below and choose Trust before it will start.
             </p>
+          ) : (
+            <Alert type="warning" size="sm">
+              Global servers start immediately without a workspace trust prompt.
+              Only add commands and URLs you trust.
+            </Alert>
           )}
           <div className="mt-3 flex gap-2">
-            <Button size="sm" disabled={busy === "add"} onClick={onAdd}>
-              Add
+            <Button
+              size="sm"
+              disabled={busy !== undefined || servers === undefined}
+              onClick={onAdd}
+            >
+              {addScope === "workspace" ? "Add" : "Add & start globally"}
             </Button>
-            <Button variant="ghost" size="sm" onClick={() => setShowAdd(false)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy !== undefined}
+              onClick={() => {
+                setShowAdd(false);
+                setAddScope("workspace");
+                setAddForm(EMPTY_FORM);
+                setAddJson("");
+                setError(undefined);
+              }}
+            >
               Cancel
             </Button>
           </div>
@@ -615,9 +715,11 @@ export function McpSection() {
       )}
 
       {servers === undefined ? (
-        <Card>
-          <EmptyState message="Loading MCP servers..." />
-        </Card>
+        !listFailed && (
+          <Card>
+            <EmptyState message="Loading MCP servers..." />
+          </Card>
+        )
       ) : servers.length === 0 ? (
         <Card>
           <EmptyState message="No MCP servers configured. Add one above, or define servers in ~/.continue/mcpServers, workspace .continue/mcpServers, .mcp.json or .cursor/mcp.json." />
@@ -625,22 +727,39 @@ export function McpSection() {
       ) : (
         <div className="space-y-3">
           {servers.map((server) => {
-            const isExpanded = !!expanded[server.id];
-            const isEditing = editingId === server.id;
+            const draft = isIncompleteMcpServer(server);
+            const canRun =
+              !draft &&
+              server.trust !== "untrusted" &&
+              server.status !== "untrusted";
+            const definition = JSON.stringify([
+              server.id,
+              server.sourceFile,
+              server.fingerprint,
+            ]);
+            const isExpanded =
+              expanded[server.id] ??
+              (draft || !canRun || server.status === "error");
+            const isEditing = editingId === definition;
+            const status = draft ? "Incomplete" : STATUS_LABELS[server.status];
             return (
               <Card key={server.id}>
-                <div className="flex items-center gap-3">
-                  <ToolTip content={STATUS_LABELS[server.status]}>
+                <div className="flex flex-wrap items-center gap-3">
+                  <ToolTip content={status}>
                     <div
                       className={`h-2 w-2 flex-shrink-0 rounded-full ${STATUS_COLORS[server.status]}`}
                     />
                   </ToolTip>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-auto break-words">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="my-0 text-sm font-medium">
                         {server.name}
                       </h3>
-                      <Badge>{STATUS_LABELS[server.status]}</Badge>
+                      <Badge>
+                        <span role="status">
+                          {busy === server.id ? "Updating..." : status}
+                        </span>
+                      </Badge>
                       <Badge>{ORIGIN_LABELS[server.origin]}</Badge>
                       {server.trust === "trusted" && (
                         <Badge>
@@ -648,7 +767,7 @@ export function McpSection() {
                           Trusted workspace server
                         </Badge>
                       )}
-                      {server.trust === "untrusted" && (
+                      {!draft && server.trust === "untrusted" && (
                         <Badge>
                           <ShieldExclamationIcon className="mr-0.5 inline h-3 w-3" />
                           Untrusted workspace server
@@ -659,20 +778,20 @@ export function McpSection() {
                         {server.tools.length === 1 ? "" : "s"}
                       </Badge>
                     </div>
-                    <p className="my-0 truncate text-xs text-description">
+                    <p className="my-0 whitespace-pre-wrap break-all text-xs text-description">
                       {server.command
                         ? [server.command, ...(server.args ?? [])].join(" ")
                         : server.url}
-                      {server.sourceFile ? ` — ${server.sourceFile}` : ""}
+                      {server.sourceFile ? `\n${server.sourceFile}` : ""}
                     </p>
                   </div>
-                  {server.trust === "untrusted" && (
+                  {!draft && !isEditing && server.trust === "untrusted" && (
                     <Button
                       size="sm"
                       data-testid={`mcp-trust-${server.name}`}
                       aria-label={`Trust and start ${server.name}`}
                       title="Review the definition by expanding, then trust to start this workspace server"
-                      disabled={busy === server.id}
+                      disabled={busy !== undefined}
                       onClick={() => void onSetTrust(server, true)}
                     >
                       <ShieldCheckIcon className="mr-1 inline h-3 w-3" />
@@ -685,27 +804,23 @@ export function McpSection() {
                       size="sm"
                       data-testid={`mcp-revoke-trust-${server.name}`}
                       aria-label={`Revoke trust for ${server.name}`}
-                      disabled={busy === server.id}
+                      disabled={busy !== undefined}
                       onClick={() => void onSetTrust(server, false)}
                     >
                       Revoke trust
                     </Button>
                   )}
-                  <Switch
-                    isToggled={server.enabled}
-                    disabled={
-                      busy === server.id || server.status === "untrusted"
-                    }
-                    onToggle={() => void onToggleEnabled(server)}
-                    text=""
-                    tooltip={
-                      server.status === "untrusted"
-                        ? "Trust this server before enabling it"
-                        : server.enabled
-                          ? "Disable (tools are removed from the agent)"
-                          : "Enable"
-                    }
-                  />
+                  {canRun && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy !== undefined}
+                      aria-label={`${server.enabled ? "Disable" : "Enable and start"} ${server.name}`}
+                      onClick={() => void onToggleEnabled(server)}
+                    >
+                      {server.enabled ? "Disable" : "Enable & start"}
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="sm"
@@ -732,9 +847,7 @@ export function McpSection() {
                     {server.errors.map((message, index) => (
                       <Alert
                         key={index}
-                        type={
-                          server.status === "untrusted" ? "warning" : "error"
-                        }
+                        type={!canRun ? "warning" : "error"}
                         size="sm"
                       >
                         <span className="whitespace-pre-wrap text-xs">
@@ -748,24 +861,27 @@ export function McpSection() {
                 {isExpanded && (
                   <div className="mt-3 space-y-3">
                     <div className="flex flex-wrap gap-2">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={
-                          busy === server.id || server.status === "untrusted"
-                        }
-                        onClick={() => void onRestart(server)}
-                      >
-                        <ArrowPathIcon className="mr-1 inline h-3 w-3" />
-                        {server.enabled ? "Restart" : "Enable & start"}
-                      </Button>
+                      {canRun && server.enabled && !isEditing && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={
+                            busy !== undefined || server.status === "connecting"
+                          }
+                          onClick={() => void onRestart(server)}
+                        >
+                          <ArrowPathIcon className="mr-1 inline h-3 w-3" />
+                          {server.status === "error" ? "Retry" : "Restart"}
+                        </Button>
+                      )}
                       {server.editable && !isEditing && (
                         <Button
                           variant="ghost"
                           size="sm"
                           onClick={() => {
+                            setConfirmRemoveId(undefined);
                             setEditForm(formFromServer(server));
-                            setEditingId(server.id);
+                            setEditingId(definition);
                           }}
                         >
                           Edit
@@ -781,7 +897,7 @@ export function McpSection() {
                             variant="ghost"
                             size="sm"
                             disabled={
-                              busy === server.id || oauth === "authenticating"
+                              busy !== undefined || oauth === "authenticating"
                             }
                             onClick={() =>
                               void onOAuth(
@@ -799,12 +915,13 @@ export function McpSection() {
                         );
                       })()}
                       {server.editable &&
-                        (confirmRemoveId === server.id ? (
+                        !isEditing &&
+                        (confirmRemoveId === definition ? (
                           <>
                             <Button
                               variant="secondary"
                               size="sm"
-                              disabled={busy === server.id}
+                              disabled={busy !== undefined}
                               onClick={() => void onRemove(server)}
                             >
                               Confirm remove
@@ -821,7 +938,7 @@ export function McpSection() {
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => setConfirmRemoveId(server.id)}
+                            onClick={() => setConfirmRemoveId(definition)}
                           >
                             <TrashIcon className="mr-1 inline h-3 w-3" />
                             Remove
@@ -853,7 +970,7 @@ export function McpSection() {
                         </ul>
                       </Alert>
                     )}
-                    {server.trust !== "not-required" && (
+                    {!draft && server.trust !== "not-required" && (
                       <p className="text-xs text-description">
                         Workspace trust is pinned to the security-relevant
                         definition (command, args, cwd, URL, env names,
@@ -880,15 +997,21 @@ export function McpSection() {
                         <div className="mt-3 flex gap-2">
                           <Button
                             size="sm"
-                            disabled={busy === server.id}
+                            disabled={busy !== undefined}
                             onClick={() => void onSaveEdit(server)}
                           >
-                            Save & restart
+                            {server.trust === "not-required" &&
+                            server.status !== "disabled"
+                              ? "Save & restart"
+                              : "Save"}
                           </Button>
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => setEditingId(undefined)}
+                            onClick={() => {
+                              setEditingId(undefined);
+                              setError(undefined);
+                            }}
                           >
                             Cancel
                           </Button>
@@ -949,17 +1072,6 @@ export function McpSection() {
                         {server.resources.length} resource
                         {server.resources.length === 1 ? "" : "s"}
                       </p>
-                    )}
-
-                    {server.lastStderr && (
-                      <div>
-                        <h4 className="my-0 mb-1 text-xs font-semibold text-description">
-                          Last stderr
-                        </h4>
-                        <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-input p-2 text-xs">
-                          {server.lastStderr}
-                        </pre>
-                      </div>
                     )}
                   </div>
                 )}

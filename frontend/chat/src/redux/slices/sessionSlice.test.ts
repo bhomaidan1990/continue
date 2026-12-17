@@ -14,6 +14,17 @@ const mockUuidv4 = vi.mocked(uuidv4);
 const mockRenderChatMessage = vi.mocked(renderChatMessage);
 const mockAddToolCallDeltaToState = vi.mocked(addToolCallDeltaToState);
 
+it("isolates stream cancellation between session stores", () => {
+  const first = sessionSlice.getInitialState();
+  const second = sessionSlice.getInitialState();
+  sessionSlice.reducer(first, sessionSlice.actions.abortStream());
+  expect(first.streamAborter.signal.aborted).toBe(true);
+  expect(second.streamAborter.signal.aborted).toBe(false);
+  expect(sessionSlice.getInitialState().streamAborter.signal.aborted).toBe(
+    false,
+  );
+});
+
 describe("sessionSlice streamUpdate", () => {
   beforeEach(() => {
     // Reset mocks before each test

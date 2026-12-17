@@ -1,3 +1,4 @@
+import { assertTextEditTarget } from "@continuedev/shared/edit/searchAndReplace/validateArgs";
 import { resolveRelativePathInDir } from "@continuedev/shared/util/ideUtils";
 import { v4 as uuid } from "uuid";
 import { applyForEditTool } from "../../redux/thunks/handleApplyStateUpdate";
@@ -14,6 +15,7 @@ export const editToolImpl: ClientToolImpl = async (
     );
   }
   let filepath = args.filepath;
+  assertTextEditTarget(filepath);
   if (filepath.startsWith("./")) {
     filepath = filepath.slice(2);
   }

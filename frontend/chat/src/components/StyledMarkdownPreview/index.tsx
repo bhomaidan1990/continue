@@ -1,6 +1,6 @@
 import { ctxItemToRifWithContents } from "../../util/contextItemRange";
-import { lazy, memo, Suspense, useEffect, useMemo, useRef } from "react";
-import { useRemark } from "react-remark";
+import { isValidElement, lazy, memo, Suspense, useMemo, useRef } from "react";
+import Markdown, { type Components, type Options } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkMath from "remark-math";
 import styled from "styled-components";
@@ -12,7 +12,6 @@ import {
   vscEditorBackground,
   vscForeground,
 } from "..";
-import useUpdatingRef from "../../hooks/useUpdatingRef";
 import { useAppSelector } from "../../redux/hooks";
 import { selectUIConfig } from "../../redux/slices/configSlice";
 import { getContextItemsFromHistory } from "../../redux/thunks/updateFileSymbols";
@@ -188,10 +187,6 @@ function getCodeChildrenContent(children: any) {
 const StyledMarkdownPreview = memo(function StyledMarkdownPreview(
   props: StyledMarkdownPreviewProps,
 ) {
-  // The refs are a workaround because rehype options are stored on initiation
-  // So they won't use the most up-to-date state values
-  // So in this case we just put them in refs
-
   // The logic here is to get file names from
   // 1. Context items found in past messages
   // 2. Toolbar Codeblocks found in past messages
@@ -219,12 +214,9 @@ const StyledMarkdownPreview = memo(function StyledMarkdownPreview(
       rifs,
     };
   }, [props.itemIndex, history, allSymbols]);
-  const pastFileInfoRef = useUpdatingRef(pastFileInfo);
-  const itemIndexRef = useUpdatingRef(props.itemIndex);
-
   const codeblockStreamIds = useRef<string[]>([]);
 
-  const [reactContent, setMarkdownSource] = useRemark({
+  const options: Options = {
     remarkPlugins: [
       remarkTables,
       [
@@ -235,7 +227,7 @@ const StyledMarkdownPreview = memo(function StyledMarkdownPreview(
       ],
       () => (tree: any) => {
         const lastNode = tree.children[tree.children.length - 1];
-        const lastCodeNode = lastNode.type === "code" ? lastNode : null;
+        const lastCodeNode = lastNode?.type === "code" ? lastNode : null;
 
         visit(tree, "code", (node: any) => {
           if (!node.lang) {
@@ -259,13 +251,8 @@ const StyledMarkdownPreview = memo(function StyledMarkdownPreview(
       },
     ],
     rehypePlugins: [
-      rehypeKatex as any,
-      {},
+      rehypeKatex,
       rehypeHighlightPlugin(),
-      // Note: An empty obj is the default behavior, but leaving this here for scaffolding to
-      // add unsupported languages in the future. We will need to install the `lowlight` package
-      // to use the `common` language set in addition to unsupported languages.
-      // https://github.com/highlightjs/highlight.js/blob/main/SUPPORTED_LANGUAGES.md
       () => {
         let codeBlockIndex = 0;
         return (tree) => {
@@ -276,10 +263,9 @@ const StyledMarkdownPreview = memo(function StyledMarkdownPreview(
           });
         };
       },
-      {},
     ],
-    rehypeReactOptions: {
-      components: {
+    components: useMemo<Components>(
+      () => ({
         a: ({ ...aProps }) => {
           return (
             <ToolTip place="top" className="m-0 p-0" content={aProps.href}>
@@ -289,10 +275,16 @@ const StyledMarkdownPreview = memo(function StyledMarkdownPreview(
             </ToolTip>
           );
         },
-        pre: ({ ...preProps }) => {
-          const codeBlockIndex = preProps["data-codeblockindex"];
+        pre: ({ node, ...preProps }) => {
+          const codeBlockIndex = Number(
+            node?.properties["data-codeblockindex"],
+          );
 
-          const preChildProps = preProps?.children?.[0]?.props ?? {};
+          const preChildProps = isValidElement<Record<string, any>>(
+            preProps.children,
+          )
+            ? preProps.children.props
+            : {};
           const { className, range } = preChildProps;
 
           const relativeFilePath = preChildProps["data-relativefilepath"];
@@ -314,7 +306,7 @@ const StyledMarkdownPreview = memo(function StyledMarkdownPreview(
             <StepContainerPreToolbar
               showToolCallStatusIcon={props.showToolCallStatusIcon}
               codeBlockContent={codeBlockContent}
-              itemIndex={itemIndexRef.current}
+              itemIndex={props.itemIndex}
               codeBlockIndex={codeBlockIndex}
               language={language}
               relativeFilepath={relativeFilePath}
@@ -330,66 +322,75 @@ const StyledMarkdownPreview = memo(function StyledMarkdownPreview(
             </StepContainerPreToolbar>
           );
         },
-        code: ({ ...codeProps }) => {
-          const content = getCodeChildrenContent(codeProps.children);
-
-          if (content) {
-            const { symbols, rifs } = pastFileInfoRef.current;
-
-            const matchedSymbolOrFile = matchCodeToSymbolOrFile(
-              content,
-              symbols,
-              rifs,
-            );
-            if (matchedSymbolOrFile) {
-              if (isSymbolNotRif(matchedSymbolOrFile)) {
-                return (
-                  <SymbolLink content={content} symbol={matchedSymbolOrFile} />
-                );
-              } else {
-                return <FilenameLink rif={matchedSymbolOrFile} />;
-              }
-            }
-          }
-          if (codeProps.className?.includes("language-mermaid")) {
-            const codeText = String(codeProps.children || "");
-            return (
-              <Suspense
-                fallback={
-                  <div className="text-xs text-vsc-foreground">
-                    Loading Mermaid renderer...
-                  </div>
-                }
-              >
-                <MermaidBlock code={codeText} />
-              </Suspense>
-            );
-          }
-          return <code {...codeProps}>{codeProps.children}</code>;
-        },
         img: ({ ...imgProps }) => {
           return (
             <SecureImageComponent
-              src={imgProps.src}
+              src={typeof imgProps.src === "string" ? imgProps.src : undefined}
               alt={imgProps.alt}
               title={imgProps.title}
               className={imgProps.className}
             />
           );
         },
-      },
-    },
-  });
+      }),
+      [
+        props.isRenderingInStepContainer,
+        props.itemIndex,
+        props.showToolCallStatusIcon,
+        props.toolCallId,
+        props.expandCodeblocks,
+        props.disableManualApply,
+        props.collapsible,
+      ],
+    ),
+  };
 
-  useEffect(() => {
-    setMarkdownSource(
-      // some patches to source markdown are applied here:
-      fixDoubleDollarNewLineLatex(patchNestedMarkdown(props.source ?? "")),
-    );
-  }, [props.source, allSymbols]);
+  const code: Components["code"] = ({ node, ...codeProps }) => {
+    const content = getCodeChildrenContent(codeProps.children);
+
+    if (content) {
+      const { symbols, rifs } = pastFileInfo;
+
+      const matchedSymbolOrFile = matchCodeToSymbolOrFile(
+        content,
+        symbols,
+        rifs,
+      );
+      if (matchedSymbolOrFile) {
+        if (isSymbolNotRif(matchedSymbolOrFile)) {
+          return <SymbolLink content={content} symbol={matchedSymbolOrFile} />;
+        } else {
+          return <FilenameLink rif={matchedSymbolOrFile} />;
+        }
+      }
+    }
+    if (codeProps.className?.includes("language-mermaid")) {
+      const codeText = String(codeProps.children || "");
+      return (
+        <Suspense
+          fallback={
+            <div className="text-xs text-vsc-foreground">
+              Loading Mermaid renderer...
+            </div>
+          }
+        >
+          <MermaidBlock code={codeText} />
+        </Suspense>
+      );
+    }
+    return <code {...codeProps}>{codeProps.children}</code>;
+  };
 
   const uiConfig = useAppSelector(selectUIConfig);
   const codeWrapState = uiConfig?.codeWrap ? "pre-wrap" : "pre";
+  const preview = useMemo(
+    () => (
+      <Markdown {...options} components={{ ...options.components, code }}>
+        {fixDoubleDollarNewLineLatex(patchNestedMarkdown(props.source ?? ""))}
+      </Markdown>
+    ),
+    [props.source, allSymbols, options.components],
+  );
 
   return (
     <StyledMarkdown
@@ -397,7 +398,7 @@ const StyledMarkdownPreview = memo(function StyledMarkdownPreview(
       whiteSpace={codeWrapState}
       bgColor={props.useParentBackgroundColor ? "" : vscBackground}
     >
-      {reactContent}
+      {preview}
     </StyledMarkdown>
   );
 });

@@ -28,7 +28,7 @@ import { dirname } from "node:path";
  */
 
 export interface SafeStorageLike {
-  isEncryptionAvailable(): boolean;
+  encryptionAvailable: boolean;
   encryptString(plainText: string): Buffer;
   decryptString(encrypted: Buffer): string;
 }
@@ -172,11 +172,7 @@ export class SecretStore {
 
   /** Whether secrets can be persisted (OS keychain available). */
   get canPersist(): boolean {
-    try {
-      return this.safeStorage.isEncryptionAvailable();
-    } catch {
-      return false;
-    }
+    return this.safeStorage.encryptionAvailable;
   }
 
   private load(): void {

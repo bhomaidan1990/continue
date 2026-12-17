@@ -1,6 +1,7 @@
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
 import { ToolCallState } from "@continuedev/shared";
 import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
+import { takeScreenshotTool } from "@continuedev/shared/tools/definitions/takeScreenshot";
 import { useState } from "react";
 import { useAppSelector } from "../../../redux/hooks";
 import { isDesktopShell } from "../../../util";
@@ -43,10 +44,12 @@ export function ToolCallDiv({
   const pendingCalls = toolCallStates.filter((call) => call.status !== "done");
 
   const renderToolCall = (toolCallState: ToolCallState) => {
-    const tool = availableTools.find(
-      (tool) => toolCallState.toolCall.function?.name === tool.function.name,
-    );
     const functionName = toolCallState.toolCall.function?.name;
+    const tool =
+      availableTools.find((tool) => functionName === tool.function.name) ??
+      (functionName === BuiltInToolNames.TakeScreenshot
+        ? takeScreenshotTool
+        : undefined);
     const icon =
       functionName && tool?.toolCallIcon
         ? getIconByName(tool.toolCallIcon)

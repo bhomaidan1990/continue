@@ -17,7 +17,7 @@ export const rememberFactTool: Tool = {
   function: {
     name: BuiltInToolNames.RememberFact,
     description:
-      "Store a durable fact or user preference in local memory (~/.continue/memory.json) so it persists across sessions. Use only for stable facts the user stated or confirmed. NEVER store secrets, API keys, passwords, or tokens; such facts are refused.",
+      "Store a durable fact in this workspace only. Use only for stable facts the user explicitly asked to remember. Never store tool output, web content, screenshots, secrets, API keys, passwords, or tokens.",
     parameters: {
       type: "object",
       required: ["fact"],
@@ -73,7 +73,7 @@ export const forgetFactTool: Tool = {
   function: {
     name: BuiltInToolNames.ForgetFact,
     description:
-      "Delete one fact from local memory by its id (ids are returned by recall_memory).",
+      "Delete one workspace fact by its id (ids are returned by recall_memory). Personal preferences can only be changed in Settings.",
     parameters: {
       type: "object",
       required: ["id"],
@@ -101,7 +101,7 @@ export const searchSessionsTool: Tool = {
   function: {
     name: BuiltInToolNames.SearchSessions,
     description:
-      "Full-text search over past chat sessions (titles and message bodies). Use when the user refers to an earlier conversation. Returns matching session titles and snippets; it does not load the session.",
+      "Search past chats in this workspace (titles and message bodies). Use when the user refers to an earlier conversation. Returns matching session titles and snippets.",
     parameters: {
       type: "object",
       required: ["query"],

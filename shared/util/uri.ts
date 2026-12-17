@@ -98,6 +98,10 @@ export function getFileExtensionFromBasename(basename: string) {
   return (parts.slice(-1)[0] ?? "").toLowerCase();
 }
 
+export function hasBinaryImageExtension(filepath: string): boolean {
+  return /\.(?:jpe?g|png|gif|webp|heic|heif|avif|bmp|tiff?)$/i.test(filepath);
+}
+
 /*
   Returns the file extension of a URI
 */

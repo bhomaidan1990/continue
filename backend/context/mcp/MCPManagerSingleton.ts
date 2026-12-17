@@ -56,6 +56,11 @@ export class MCPManagerSingleton {
       return this.connections.get(id)!;
     } else {
       const connection = new MCPConnection(options, extras);
+      connection.onUnexpectedClose = () => {
+        if (this.connections.get(id) === connection) {
+          this.onConnectionsRefreshed?.();
+        }
+      };
       connection.onListChanged(() => {
         if (
           this.connections.get(id) === connection &&
@@ -228,6 +233,7 @@ export class MCPManagerSingleton {
       (async () => {
         await Promise.all(
           Array.from(this.connections.values()).map(async (connection) => {
+            if (!force && connection.status === "error") return;
             await connection.connectClient(force, signal);
           }),
         );

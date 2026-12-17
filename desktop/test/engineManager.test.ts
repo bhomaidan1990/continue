@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { MAX_MESSAGE_BYTES } from "../src/ipc/envelope.ts";
 import {
   EngineManager,
   EngineManagerRegistry,
@@ -140,6 +141,53 @@ test("busy while a tracked request is in flight; terminal frame settles it", asy
   assert.equal((await pending).data.content, "end");
   assert.equal(manager.state, "ready");
   assert.equal(messages.length, 2);
+  await manager.stop();
+});
+
+test("oversized chat history returns a terminal error without hanging or writing it", async () => {
+  const { manager, children, messages } = harness();
+  const started = manager.start();
+  children[0].ready(1);
+  await started;
+  const msg = {
+    messageType: "llm/streamChat",
+    messageId: "images",
+    data: { messages: ["a".repeat(MAX_MESSAGE_BYTES)] },
+  };
+  manager.send(msg);
+  const reply = await manager.trackRequest(msg)!;
+  assert.equal(reply.data.status, "error");
+  assert.equal(reply.data.done, true);
+  assert.match(reply.data.error, /IPC limit/);
+  assert.equal(messages[0].messageId, msg.messageId);
+  assert.equal(children[0].written.length, 0);
+  assert.equal(manager.state, "ready");
+  await manager.stop();
+});
+
+test("oversized screenshot replies return one bounded error to the engine without recapturing", async () => {
+  const { manager, children, messages } = harness();
+  const started = manager.start();
+  const child = children[0];
+  child.ready(1);
+  await started;
+  const request = { messageType: "captureScreenshot", messageId: "capture" };
+  child.emitLine(request);
+  const dataUrl = "data:image/jpeg;base64," + "A".repeat(MAX_MESSAGE_BYTES);
+  manager.send({ ...messages[0], data: [{ dataUrl }] });
+  await Promise.resolve();
+  assert.equal(messages.length, 1);
+  assert.equal(child.written.length, 1);
+  const [reply] = child.written;
+  assert.equal(reply.messageType, request.messageType);
+  assert.equal(reply.messageId, request.messageId);
+  assert.equal(reply.engineGeneration, 1);
+  assert.equal(reply.workspaceId, "ws-1");
+  assert.equal(reply.data.status, "error");
+  assert.equal(reply.data.done, true);
+  assert.match(reply.data.error, /IPC limit.*CONTINUE_SCREENSHOT_MAX_WIDTH/);
+  assert.ok(Buffer.byteLength(JSON.stringify(reply)) < MAX_MESSAGE_BYTES);
+  assert.equal(manager.state, "ready");
   await manager.stop();
 });
 

@@ -1,16 +1,14 @@
 import { execFile } from "child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { isAbsolute, join } from "node:path";
 
 import { getDurableAuditLog } from "../../audit/durableAuditLog";
-import { ContextItem, FetchFunction } from "../..";
+import { ContextItem, ExperimentalConfig, FetchFunction } from "../..";
 
 /**
  * Web search providers.
- *
- * Exa (keyless MCP) remains the default, exactly as before. DDGS is
- * strictly opt-in: it is only used when the user explicitly selects it
- * via the @web context-provider params (`searchProvider: ddgs`) or the
- * `CONTINUE_WEB_SEARCH_PROVIDER=ddgs` environment variable (the
- * `search_web` tool has no config plumbing, so env is its opt-in).
  *
  * DDGS is NOT bundled and no Python is shipped: the adapter spawns a
  * user-installed `ddgs` CLI (`pip install -U ddgs`) and only ever runs
@@ -74,10 +72,11 @@ export interface WebSearchAuditEntry {
 export type DdgsRunner = (
   command: string,
   args: string[],
-  opts: { timeoutMs: number; env: Record<string, string> },
+  opts: { timeoutMs: number; env: Record<string, string>; cwd: string },
 ) => Promise<{ stdout: string; stderr: string }>;
 
 export interface WebSearchOptions {
+  preset?: ExperimentalConfig["webSearchPreset"];
   /** "exa" (default) or "ddgs" (opt-in). Invalid values throw. */
   searchProvider?: string;
   /** DDGS engines: array or comma-separated string. */
@@ -156,9 +155,11 @@ export function resolveWebSearchConfig(
   options: WebSearchOptions = {},
 ): ResolvedWebSearchConfig {
   const env = options.env ?? process.env;
+  const providerOverride =
+    options.searchProvider ?? env.CONTINUE_WEB_SEARCH_PROVIDER;
   const rawProvider = (
-    options.searchProvider ??
-    env.CONTINUE_WEB_SEARCH_PROVIDER ??
+    providerOverride ??
+    (options.preset === "ddgs-duckduckgo" ? "ddgs" : options.preset) ??
     "exa"
   )
     .trim()
@@ -173,9 +174,9 @@ export function resolveWebSearchConfig(
     env.CONTINUE_DDGS_COMMAND ??
     "ddgs"
   ).trim();
-  if (!command || /\s/.test(command)) {
+  if (!isAbsolute(command) && !/^[\w.-]+$/.test(command)) {
     throw new Error(
-      `Invalid DDGS command "${command}": expected a single executable name or path, no arguments.`,
+      `Invalid DDGS command "${command}": expected an executable name or absolute path, no arguments.`,
     );
   }
   const safesearch = (
@@ -192,9 +193,17 @@ export function resolveWebSearchConfig(
       `Invalid DDGS region "${region}": expected e.g. "us-en" or "de-de".`,
     );
   }
+  let engines = options.engines ?? env.CONTINUE_DDGS_ENGINES;
+  if (engines === undefined) {
+    if (options.preset === "ddgs-duckduckgo") {
+      engines = ["duckduckgo"];
+    } else if (options.preset === "ddgs" && providerOverride === undefined) {
+      engines = ["duckduckgo", "brave", "wikipedia"];
+    }
+  }
   return {
     provider: rawProvider,
-    engines: parseDdgsEngines(options.engines ?? env.CONTINUE_DDGS_ENGINES),
+    engines: parseDdgsEngines(engines),
     command,
     timeoutMs: clampInt(
       options.timeoutMs ?? env.CONTINUE_WEB_SEARCH_TIMEOUT_MS,
@@ -254,6 +263,7 @@ const defaultRunner: DdgsRunner = (command, args, opts) =>
       command,
       args,
       {
+        cwd: opts.cwd,
         timeout: opts.timeoutMs,
         maxBuffer: MAX_DDGS_STDOUT_BYTES,
         shell: false,
@@ -335,6 +345,7 @@ async function fetchExaResults(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), config.timeoutMs);
   let resp: any;
+  let text: string;
   try {
     resp = await fetchFn(EXA_ENDPOINT, {
       method: "POST",
@@ -353,6 +364,7 @@ async function fetchExaResults(
       }),
       signal: controller.signal,
     });
+    text = await resp.text();
   } catch (e) {
     if (controller.signal.aborted) {
       throw new Error(
@@ -364,7 +376,6 @@ async function fetchExaResults(
     clearTimeout(timer);
   }
 
-  const text: string = await resp.text();
   if (!resp.ok) {
     if (resp.status === 403) {
       throw new Error(
@@ -401,25 +412,32 @@ async function fetchExaResults(
     .map((result) => ({
       name: result.match(/^Title: (.*)$/m)?.[1] ?? "Web result",
       description: result.match(/^URL: (.*)$/m)?.[1] ?? "",
-      content: result.trim(),
+      content: `Source: Exa\n${result.trim()}`,
     }));
   return dedupeAndCap(items, config.maxResults);
 }
 
-export function parseDdgsTextOutput(stdout: string): ContextItem[] {
+export function parseDdgsTextOutput(
+  stdout: string,
+  engine?: DdgsEngine,
+): ContextItem[] {
   const trimmed = stdout.trim();
   // ddgs prints "DDGSException: ..." to stdout and still exits 0.
   const start = trimmed.indexOf("[");
   if (start === -1) {
-    throw new Error(trimmed.slice(0, 300) || "ddgs returned no output");
+    throw new Error(
+      trimmed.startsWith("DDGSException:")
+        ? trimmed.slice(0, 300)
+        : trimmed
+          ? "ddgs returned unparseable output"
+          : "ddgs returned no output",
+    );
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(trimmed.slice(start));
   } catch {
-    throw new Error(
-      `ddgs returned unparseable output: ${trimmed.slice(0, 300)}`,
-    );
+    throw new Error("ddgs returned unparseable output");
   }
   if (!Array.isArray(parsed)) {
     throw new Error("ddgs returned unexpected output (expected a JSON array)");
@@ -427,9 +445,18 @@ export function parseDdgsTextOutput(stdout: string): ContextItem[] {
   const items: ContextItem[] = [];
   for (const row of parsed) {
     const title = typeof row?.title === "string" ? row.title.trim() : "";
-    const href = typeof row?.href === "string" ? row.href.trim() : "";
+    let href: string = typeof row?.href === "string" ? row.href.trim() : "";
     const body = typeof row?.body === "string" ? row.body.trim() : "";
-    if (!href || !/^https?:\/\//i.test(href)) {
+    const target =
+      /^(?:https?:)?\/\/duckduckgo\.com\/l\/\?uddg=(.*?)(?:&rut=.*)?$/i.exec(
+        href,
+      )?.[1];
+    if (target !== undefined) {
+      href = /^https?:\/\//i.test(target)
+        ? target
+        : (new URLSearchParams(`uddg=${target}`).get("uddg") ?? "");
+    }
+    if (!/^https?:\/\/\S+$/i.test(href) || !URL.canParse(href)) {
       continue;
     }
     const name = (title || href).slice(0, MAX_DDGS_TITLE_CHARS);
@@ -437,7 +464,7 @@ export function parseDdgsTextOutput(stdout: string): ContextItem[] {
     items.push({
       name,
       description: href,
-      content: `Title: ${name}\nURL: ${href}${snippet ? `\n${snippet}` : ""}`,
+      content: `Source: DDGS${engine ? ` (${engine})` : ""}\nTitle: ${name}\nURL: ${href}${snippet ? `\n${snippet}` : ""}`,
     });
   }
   return items;
@@ -447,12 +474,15 @@ async function fetchDdgsResults(
   query: string,
   config: ResolvedWebSearchConfig,
   options: WebSearchOptions,
+  fetchFn: FetchFunction,
 ): Promise<ContextItem[]> {
   const runner = options.runner ?? defaultRunner;
   const env = ddgsChildEnv(options.env ?? process.env);
   const perEngine = await Promise.all(
     config.engines.map(async (engine) => {
       // Text subcommand only — never books/images/news/videos/extract/mcp.
+      const dir = await mkdtemp(join(tmpdir(), "continue-ddgs-"));
+      const output = join(dir, "results.json");
       const args = [
         "text",
         "-q",
@@ -464,34 +494,105 @@ async function fetchDdgsResults(
         "-s",
         config.safesearch,
         "-o",
-        "json",
+        output,
         "-nc",
         ...(config.region ? ["-r", config.region] : []),
       ];
       try {
-        const { stdout } = await runner(config.command, args, {
+        const { stdout, stderr } = await runner(config.command, args, {
+          cwd: dir,
           timeoutMs: config.timeoutMs,
           env,
         });
-        return { engine, items: parseDdgsTextOutput(stdout), error: undefined };
+        const hasOutput = existsSync(output);
+        const diagnostic =
+          !hasOutput && /^\s*\[\s*(?:\{|\])/.test(stdout)
+            ? stderr
+            : `${stderr}\n${stdout}`;
+        if (
+          engine !== "auto" &&
+          /backends do not exist or are disabled|using\s+['"]?auto\b/i.test(
+            diagnostic,
+          )
+        ) {
+          throw new Error(
+            "Requested engine unavailable; discarded DDGS auto results.",
+          );
+        }
+        if (/TimeoutException|timed out/i.test(diagnostic)) {
+          throw new Error("Upstream request timed out.");
+        }
+        if (/captcha|rate.?limit|forbidden|\b(?:403|429)\b/i.test(diagnostic)) {
+          throw new Error("Upstream blocked or rate limited the request.");
+        }
+        let json = stdout;
+        if (hasOutput) {
+          if ((await stat(output)).size > MAX_DDGS_STDOUT_BYTES) {
+            throw new Error("DDGS result file exceeds the output limit");
+          }
+          json = await readFile(output, "utf8");
+        }
+        const text = json.trim();
+        if (
+          /^\[\s*\]$/.test(text) ||
+          /^(?:DDGSException:\s*)?No results found\.?$/i.test(text) ||
+          /^DDGSException: DDGSException\(['"]No results found\.?['"]\)$/i.test(
+            text,
+          )
+        ) {
+          return {
+            items: [],
+            empty: true,
+            error: `DDGS engine ${engine}: No results found.`,
+          };
+        }
+        const items = parseDdgsTextOutput(text, engine);
+        if (!items.length) {
+          throw new Error("No valid web URLs in DDGS results");
+        }
+        return { items, error: undefined };
       } catch (e: any) {
+        // ddgs errors embed the engine URL incl. the query; strip it.
+        const detail = String(e?.message ?? e)
+          .replace(/https?:\/\/\S+/g, "[engine-url]")
+          .replaceAll(query, "[query]")
+          .slice(0, 300);
         const message =
           e?.code === "ENOENT"
             ? `DDGS CLI not found ("${config.command}"). DDGS is not bundled: install it yourself (pip install -U ddgs) or set CONTINUE_DDGS_COMMAND to its path.`
             : e?.killed || e?.signal === "SIGTERM"
               ? `DDGS engine ${engine} timed out after ${config.timeoutMs}ms.`
-              : // ddgs errors embed the engine URL incl. the query; strip it.
-                `DDGS engine ${engine} failed: ${String(e?.message ?? e)
-                  .replace(/https?:\/\/\S+/g, "[engine-url]")
-                  .slice(0, 300)}`;
-        return { engine, items: [] as ContextItem[], error: message };
+              : `DDGS engine ${engine} failed: ${detail}`;
+        return { items: [] as ContextItem[], error: message };
+      } finally {
+        await rm(dir, { recursive: true, force: true });
       }
     }),
   );
 
   const failures = perEngine.filter((r) => r.error);
   if (failures.length === perEngine.length) {
-    throw new Error(failures.map((f) => f.error).join(" "));
+    const detail = failures.map((f) => f.error).join(" ");
+    if (!failures.every((f) => f.empty)) {
+      throw new Error(detail);
+    }
+    if ((options.env ?? process.env).CONTINUE_DDGS_FALLBACK === "exa") {
+      const exa = { ...config, provider: "exa" as const };
+      auditWebSearch(exa, query, options);
+      const items = await fetchExaResults(query, exa, fetchFn);
+      return [
+        ...items,
+        {
+          name: "Web search warning",
+          description: "",
+          content: `${detail} Used the configured Exa fallback.`,
+        },
+      ];
+    }
+    throw new Error(
+      `${detail} No matches or engine blocking (CAPTCHA/rate limit). ` +
+        `Try other engines (CONTINUE_DDGS_ENGINES) or use the default Exa provider.`,
+    );
   }
   // Round-robin merge so one engine cannot crowd out the others.
   const merged: ContextItem[] = [];
@@ -527,6 +628,6 @@ export async function fetchWebSearchResults(
   const config = resolveWebSearchConfig(n, options);
   auditWebSearch(config, trimmed, options);
   return config.provider === "ddgs"
-    ? fetchDdgsResults(trimmed, config, options)
+    ? fetchDdgsResults(trimmed, config, options, fetchFn)
     : fetchExaResults(trimmed, config, fetchFn);
 }

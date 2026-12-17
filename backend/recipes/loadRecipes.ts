@@ -1,7 +1,9 @@
+import { createHash } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 
 import type { FileType, IDE } from "..";
+import { resolveWithinRoot } from "../util/globalPathGuard";
 import { getContinueGlobalPath } from "../util/paths";
 import { localPathOrUriToPath } from "../util/pathToUri";
 import { joinPathsToUri } from "@continuedev/shared/util/uri";
@@ -64,33 +66,49 @@ function toLoadError(
   };
 }
 
+function globalFiles(): string[] {
+  const dir = getGlobalRecipesDir();
+  const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
+  if (!stat) return [];
+  if (!stat.isDirectory()) {
+    throw new Error(
+      "Global recipes must be in a regular directory, not a link.",
+    );
+  }
+  return fs.readdirSync(dir).filter(isRecipeFile).sort();
+}
+
+function globalRecipe(filePath: string): LoadedRecipe {
+  const stat = fs.lstatSync(filePath);
+  if (!stat.isFile()) throw new Error("Expected a regular recipe file.");
+  if (stat.size > MAX_RECIPE_BYTES) {
+    throw new Error(
+      `Recipe file is larger than ${MAX_RECIPE_BYTES / 1024} KB; skipped.`,
+    );
+  }
+  const content = fs.readFileSync(filePath, "utf8");
+  const recipe = parseRecipe(
+    content,
+    basenameWithoutExt(path.basename(filePath)),
+  );
+  const revision = createHash("sha256")
+    .update(filePath)
+    .update(`\0${stat.ino}:${stat.ctimeMs}\0`)
+    .update(content)
+    .digest("hex");
+  return { ...recipe, source: "global", path: filePath, revision };
+}
+
 function loadGlobalRecipes(
+  entries: string[],
   recipes: LoadedRecipe[],
   errors: RecipeLoadError[],
 ): void {
   const dir = getGlobalRecipesDir();
-  let entries: string[];
-  try {
-    entries = fs.readdirSync(dir).filter(isRecipeFile).sort();
-  } catch {
-    return; // No global recipes folder yet — normal, not an error.
-  }
   for (const entry of entries.slice(0, MAX_RECIPES_PER_DIR)) {
     const filePath = path.join(dir, entry);
     try {
-      const stat = fs.statSync(filePath);
-      if (!stat.isFile()) continue;
-      if (stat.size > MAX_RECIPE_BYTES) {
-        errors.push({
-          path: filePath,
-          source: "global",
-          message: `Recipe file is larger than ${MAX_RECIPE_BYTES / 1024} KB; skipped.`,
-        });
-        continue;
-      }
-      const content = fs.readFileSync(filePath, "utf8");
-      const recipe = parseRecipe(content, basenameWithoutExt(entry));
-      recipes.push({ ...recipe, source: "global", path: filePath });
+      recipes.push(globalRecipe(filePath));
     } catch (error) {
       errors.push(toLoadError(error, filePath, "global"));
     }
@@ -153,11 +171,76 @@ async function loadWorkspaceRecipes(
   }
 }
 
-export async function listRecipes(ide: IDE): Promise<RecipeListResult> {
+function reservedNames(entries: string[], recipes: LoadedRecipe[]) {
+  return new Set([
+    ...entries.map((entry) => slugifyRecipeName(basenameWithoutExt(entry))),
+    ...recipes.map((recipe) => slugifyRecipeName(recipe.name)),
+  ]);
+}
+
+function createGlobalRecipe(name: string, contents: string, entries: string[]) {
+  if (entries.length >= MAX_RECIPES_PER_DIR) {
+    throw new Error("Global recipes folder is full.");
+  }
+  const dir = getGlobalRecipesDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const filePath = path.join(dir, `${slugifyRecipeName(name)}.yaml`);
+  fs.writeFileSync(filePath, contents, { flag: "wx" });
+  return filePath;
+}
+
+function seedExample(entries: string[], recipes: LoadedRecipe[]) {
+  const marker = path.join(getContinueGlobalPath(), ".recipe-example-seeded");
+  if (fs.existsSync(marker)) return;
+  const names = reservedNames(entries, recipes);
+  let name = "Summarize notes";
+  for (let i = 2; names.has(slugifyRecipeName(name)); i++) {
+    name = `Summarize notes ${i}`;
+  }
+  const contents = serializeRecipe({
+    version: 1,
+    name,
+    description:
+      "Example: replace the sample notes to get a summary and action items. Chat only, no tools.",
+    mode: "chat",
+    mcpServers: [],
+    params: [
+      {
+        name: "notes",
+        type: "string",
+        required: true,
+        default:
+          "We agreed to ship on Friday. Sam will send the release notes by Thursday.",
+      },
+    ],
+    prompt:
+      "Summarize the following notes and list action items with owners and deadlines. Use only the supplied text.\n\n{{notes}}\n{{input}}",
+  });
+  fs.writeFileSync(marker, "", { flag: "wx" });
+  let filePath: string;
+  try {
+    filePath = createGlobalRecipe(name, contents, entries);
+  } catch (error) {
+    fs.unlinkSync(marker);
+    throw error;
+  }
+  recipes.push(globalRecipe(filePath));
+}
+
+export async function listRecipes(
+  ide: IDE,
+  includeExample = false,
+): Promise<RecipeListResult> {
   const recipes: LoadedRecipe[] = [];
   const errors: RecipeLoadError[] = [];
-  loadGlobalRecipes(recipes, errors);
   await loadWorkspaceRecipes(ide, recipes, errors);
+  try {
+    const entries = globalFiles();
+    loadGlobalRecipes(entries, recipes, errors);
+    if (includeExample) seedExample(entries, recipes);
+  } catch (error) {
+    errors.push(toLoadError(error, getGlobalRecipesDir(), "global"));
+  }
 
   // Mark name collisions: global wins name-based lookup, so a workspace
   // recipe cannot silently shadow the user's own recipe of the same name.
@@ -180,35 +263,55 @@ export async function listRecipes(ide: IDE): Promise<RecipeListResult> {
   return { recipes, errors };
 }
 
+export function deleteRecipe(revision: string): void {
+  const recipes: LoadedRecipe[] = [];
+  loadGlobalRecipes(globalFiles(), recipes, []);
+  const recipe = recipes.find((r) => r.revision === revision);
+  if (!recipe || globalRecipe(recipe.path).revision !== revision) {
+    throw new Error(
+      "Global recipe changed or not found. Refresh and try again.",
+    );
+  }
+  fs.unlinkSync(recipe.path);
+}
+
 /**
- * Save a recipe as YAML. Refuses to overwrite an existing file unless
- * `overwrite` is set, so create/save-session cannot clobber a recipe the
- * user already has. Returns the path/URI written.
+ * Save a recipe as YAML. Refuses to overwrite an existing file.
+ * Returns the path/URI written.
  */
 export async function saveRecipe(
   ide: IDE,
   recipe: Recipe,
   scope: RecipeSource,
-  overwrite = false,
 ): Promise<string> {
   // Re-validate through the parser so GUI-created recipes obey the schema.
-  const validated = parseRecipe(serializeRecipe(recipe), recipe.name);
-  const filename = `${slugifyRecipeName(validated.name)}.yaml`;
+  const validated = parseRecipe(serializeRecipe(recipe));
+  const slug = slugifyRecipeName(validated.name);
   const contents = serializeRecipe(validated);
-
-  if (scope === "global") {
-    const dir = getGlobalRecipesDir();
-    fs.mkdirSync(dir, { recursive: true });
-    const filePath = path.join(dir, filename);
-    if (!overwrite && fs.existsSync(filePath)) {
-      throw new Error(
-        `A global recipe already exists at ${filePath}. Rename the recipe or overwrite explicitly.`,
-      );
-    }
-    fs.writeFileSync(filePath, contents, "utf8");
-    return filePath;
+  if (Buffer.byteLength(contents) > MAX_RECIPE_BYTES) {
+    throw new Error(`Recipe exceeds ${MAX_RECIPE_BYTES / 1024} KB.`);
+  }
+  if (scope === "workspace" && (await ide.isWorkspaceRemote())) {
+    throw new Error(
+      "Remote workspace saves cannot guarantee that existing recipes are preserved. Choose Global to save locally.",
+    );
   }
 
+  const recipes: LoadedRecipe[] = [];
+  await loadWorkspaceRecipes(ide, recipes, []);
+  const entries = globalFiles();
+  loadGlobalRecipes(entries, recipes, []);
+  if (reservedNames(entries, recipes).has(slug)) {
+    throw new Error(
+      "A recipe with this name already exists. Choose another name.",
+    );
+  }
+  if (scope === "global") {
+    return createGlobalRecipe(validated.name, contents, entries);
+  }
+  if (scope !== "workspace") throw new Error("Invalid recipe scope.");
+
+  const filename = `${slug}.yaml`;
   const workspaceDirs = await ide.getWorkspaceDirs();
   if (workspaceDirs.length === 0) {
     throw new Error(
@@ -221,19 +324,17 @@ export async function saveRecipe(
     RECIPES_DIR_NAME,
   );
   const fileUri = joinPathsToUri(dirUri, filename);
-  if (!overwrite && (await ide.fileExists(fileUri))) {
+  if (await ide.fileExists(fileUri)) {
     throw new Error(
-      `A workspace recipe already exists at ${fileUri}. Rename the recipe or overwrite explicitly.`,
+      `A workspace recipe already exists at ${fileUri}. Choose another name.`,
     );
   }
-  if (await ide.isWorkspaceRemote()) {
-    // Remote: go through the IDE so the file lands on the remote host.
-    // (Parent dir creation is the IDE's responsibility in this path.)
-    await ide.writeFile(fileUri, contents);
-  } else {
-    const dirPath = localPathOrUriToPath(dirUri);
-    fs.mkdirSync(dirPath, { recursive: true });
-    fs.writeFileSync(path.join(dirPath, filename), contents, "utf8");
-  }
+  const dirPath = resolveWithinRoot(
+    localPathOrUriToPath(workspaceDirs[0]),
+    ".continue",
+    RECIPES_DIR_NAME,
+  );
+  fs.mkdirSync(dirPath, { recursive: true });
+  fs.writeFileSync(path.join(dirPath, filename), contents, { flag: "wx" });
   return fileUri;
 }

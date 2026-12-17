@@ -255,6 +255,7 @@ export function isSecurityConcern(filePathOrUri: string) {
     const basename = path.basename(filepath);
     filepath = `${dir ? dir + "/" : ""}${basename}`;
   }
+  filepath = filepath.replace(/^(?:\.[\\/])+/, "");
   if (!filepath) {
     return false;
   }

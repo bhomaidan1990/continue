@@ -19,6 +19,7 @@ export const sharedConfigSchema = z
     readResponseTTS: z.boolean(),
     promptPath: z.string(),
     useCurrentFileAsContext: z.boolean(),
+    webSearchPreset: z.enum(["exa", "ddgs", "ddgs-duckduckgo"]),
     enableExperimentalTools: z.boolean(),
     enableSubagents: z.boolean(),
     subagentMaxParallel: z.number(),
@@ -67,6 +68,14 @@ export function salvageSharedConfig(sharedConfig: object): SharedConfigSchema {
     const val = z.boolean().safeParse(sharedConfig.disableSessionTitles);
     if (val.success) {
       salvagedConfig.disableSessionTitles = val.data;
+    }
+  }
+  if ("webSearchPreset" in sharedConfig) {
+    const val = sharedConfigSchema.shape.webSearchPreset.safeParse(
+      sharedConfig.webSearchPreset,
+    );
+    if (val.success) {
+      salvagedConfig.webSearchPreset = val.data;
     }
   }
   if ("disableAutocompleteInFiles" in sharedConfig) {
@@ -166,6 +175,10 @@ export function modifyAnyConfigWithSharedConfig<
   configCopy.experimental = {
     ...configCopy.experimental,
   };
+
+  if (sharedConfig.webSearchPreset !== undefined) {
+    configCopy.experimental.webSearchPreset = sharedConfig.webSearchPreset;
+  }
 
   if (sharedConfig.enableExperimentalTools !== undefined) {
     configCopy.experimental.enableExperimentalTools =

@@ -12,6 +12,7 @@ import { selectSlashCommandComboBoxInputs } from "../../redux/selectors";
 import { isDesktopShell } from "../../util";
 import { ContextItemsPeek } from "./belowMainInput/ContextItemsPeek";
 import { RulesPeek } from "./belowMainInput/RulesPeek";
+import { MemoryToggle } from "./ContextStatus";
 import { GradientBorder } from "./GradientBorder";
 import { ToolbarOptions } from "./InputToolbar";
 import { Lump } from "./Lump";
@@ -138,7 +139,15 @@ function ContinueInputBox(props: ContinueInputBoxProps) {
           <Suspense fallback={<div className="min-h-12" />}>
             <TipTapEditor
               editorState={props.editorState}
-              onEnter={props.onEnter}
+              onEnter={(state, modifiers, editor) =>
+                props.onEnter(
+                  state,
+                  props.isMainInput
+                    ? { ...modifiers, fromComposer: true }
+                    : modifiers,
+                  editor,
+                )
+              }
               placeholder={placeholder}
               isMainInput={props.isMainInput ?? false}
               availableContextProviders={filteredContextProviders}
@@ -149,6 +158,9 @@ function ContinueInputBox(props: ContinueInputBoxProps) {
             />
           </Suspense>
         </GradientBorder>
+        {props.isMainInput && !isInEdit && !desktopMainInput && (
+          <MemoryToggle />
+        )}
       </div>
 
       {(appliedRules.length > 0 || contextItems.length > 0) && (

@@ -5,6 +5,7 @@ import type {
   PromptTemplates,
   ToolOverrideConfig,
 } from "./config/yaml-schema/browser";
+import type { SharedConfigSchema } from "./config/sharedConfig";
 import type { ToolPolicy } from "./tools/terminalSecurity";
 import type { TextResourceContents } from "@modelcontextprotocol/sdk/types.js";
 import type { OnboardingModes } from "./protocol/core";
@@ -82,6 +83,8 @@ export interface ILLM
 
   lastRequestId?: string;
 
+  currentContext?(): Promise<{ current: number }>;
+
   complete(
     prompt: string,
     signal: AbortSignal,
@@ -106,6 +109,7 @@ export interface ILLM
     signal: AbortSignal,
     options?: LLMFullCompletionOptions,
     messageOptions?: MessageOption,
+    ide?: Pick<IDE, "requestContextGrowth">,
   ): AsyncGenerator<ChatMessage, PromptLog>;
 
   chat(
@@ -117,6 +121,7 @@ export interface ILLM
   compileChatMessages(
     messages: ChatMessage[],
     options: LLMFullCompletionOptions,
+    window?: ChatContextWindow,
   ): CompiledMessagesResult;
 
   embed(chunks: string[]): Promise<number[][]>;
@@ -281,6 +286,7 @@ export interface Session {
   sessionId: string;
   title: string;
   workspaceDirectory: string;
+  workspaceKey?: string;
   history: ChatHistoryItem[];
   /** Optional: per-session UI mode (chat/agent/plan/background) */
   mode?: MessageModes;
@@ -484,6 +490,7 @@ export interface ContextItemWithId extends ContextItem {
 export interface InputModifiers {
   useCodebase: boolean;
   noContext: boolean;
+  fromComposer?: boolean;
 }
 
 export interface SymbolWithRange extends RangeInFile {
@@ -495,6 +502,7 @@ export interface SymbolWithRange extends RangeInFile {
 export type FileSymbolMap = Record<string, SymbolWithRange[]>;
 
 export interface PromptLog {
+  usage?: Usage;
   modelTitle: string;
   modelProvider: string;
   prompt: string;
@@ -724,6 +732,7 @@ export interface LLMOptions {
 
   sourceFile?: string;
   isFromAutoDetect?: boolean;
+  detectedContextLength?: number;
 
   /** Tool overrides for this model */
   toolOverrides?: ToolOverride[];
@@ -911,7 +920,11 @@ export interface IDE {
 
   getPinnedFiles(): Promise<string[]>;
 
-  getSearchResults(query: string, maxResults?: number): Promise<string>;
+  getSearchResults(
+    query: string,
+    maxResults?: number,
+    directoryUri?: string,
+  ): Promise<string>;
 
   getFileResults(pattern: string, maxResults?: number): Promise<string[]>;
 
@@ -924,6 +937,18 @@ export interface IDE {
   getTags(artifactId: string): Promise<IndexTag[]>;
 
   getRepoName(dir: string): Promise<string | undefined>;
+
+  requestContextGrowth?(
+    request: {
+      apiBase: string;
+      model: string;
+      current: number;
+      proposed: number;
+      required: number;
+      digest?: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<boolean>;
 
   showToast(
     type: ToastType,
@@ -1135,7 +1160,16 @@ export interface Prediction {
       }[];
 }
 
-export interface SubagentEvent {
+interface SubagentProgress {
+  sessionId?: string;
+  role?: "lead" | "worker" | "reviewer";
+  ownerId?: string;
+  phase?:
+    "work" | "review" | "findings" | "revision" | "escalation" | "synthesis";
+  revision?: number;
+}
+
+export interface SubagentEvent extends SubagentProgress {
   subagentId: string;
   parentToolCallId?: string;
   title: string;
@@ -1159,10 +1193,9 @@ export interface SubagentEvent {
  * in a non-terminal state is reconciled to "cancelled" and is inert -
  * it never resumes execution or an approval.
  */
-export interface SubagentCardRecord {
+export interface SubagentCardRecord extends SubagentProgress {
   id: string;
   parentToolCallId?: string;
-  sessionId?: string;
   title: string;
   model?: string;
   status: SubagentEvent["status"];
@@ -1173,6 +1206,7 @@ export interface SubagentCardRecord {
 
 export interface SubagentApprovalRequest {
   subagentId: string;
+  sessionId?: string;
   title: string;
   toolName: string;
   displayTitle?: string;
@@ -1272,6 +1306,7 @@ export interface BaseCompletionOptions {
   prediction?: Prediction;
   tools?: Tool[];
   toolChoice?: ToolChoice;
+  responseSchema?: Record<string, unknown>;
   reasoning?: boolean;
   reasoningBudgetTokens?: number;
   promptCaching?: boolean;
@@ -1634,6 +1669,7 @@ export type EditTxOutcome =
 
 export interface ApplyState {
   streamId: string;
+  sessionId?: string;
   status?: ApplyStateStatus;
   numDiffs?: number;
   filepath?: string;
@@ -1696,10 +1732,12 @@ export interface AcceptOrRejectDiffPayload {
 
 export interface ShowFilePayload {
   filepath: string;
+  txId?: string;
 }
 
 export interface ApplyToFilePayload {
   streamId: string;
+  sessionId?: string;
   filepath?: string;
   text: string;
   toolCallId?: string;
@@ -1824,6 +1862,7 @@ export interface ExperimentalConfig {
   modelRoles?: ExperimentalModelRoles;
   defaultContext?: DefaultContextProvider[];
   promptPath?: string;
+  webSearchPreset?: SharedConfigSchema["webSearchPreset"];
   enableExperimentalTools?: boolean;
   onlyUseSystemMessageTools?: boolean;
   /** Subagents (delegate tool). Default off; manual enable in Settings. */
@@ -2171,7 +2210,13 @@ export type ContextTokenCategory =
  * (Apache-2.0) context_xray; reimplemented for Continue.
  */
 export interface ContextTokenBreakdown {
+  demandTokens?: number;
+  requiredTokens?: number;
+  outputReserve?: number;
+  safetyTokens?: number;
+  providerUsage?: Usage;
   categories: Record<ContextTokenCategory, number>;
+  recalledMemory?: string[];
   totalTokens: number;
   /** Model context length used for the capacity meter, if known. */
   contextLength?: number;
@@ -2186,6 +2231,7 @@ export interface ContextTokenBreakdown {
 }
 
 export interface CompiledMessagesResult {
+  contextPlanId?: string;
   compiledChatMessages: ChatMessage[];
   didPrune: boolean;
   contextPercentage: number;
@@ -2202,7 +2248,15 @@ interface AddToChatPayloadItem {
   name: string;
 }
 
+export interface ChatContextWindow {
+  contextLength: number;
+  maxTokens: number;
+  numCtx?: number;
+  increased?: boolean;
+}
+
 export interface MessageOption {
+  contextPlanId?: string;
   precompiled: boolean;
 }
 

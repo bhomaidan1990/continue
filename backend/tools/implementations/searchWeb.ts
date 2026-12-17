@@ -1,5 +1,8 @@
 import { ToolImpl } from ".";
-import { fetchSearchResults } from "../../context/providers/WebContextProvider";
+import {
+  fetchSearchResults,
+  webSearchOptions,
+} from "../../context/providers/WebContextProvider";
 import { getStringArg } from "../parseArgs";
 
 const DEFAULT_WEB_SEARCH_CHAR_LIMIT = 8000;
@@ -7,7 +10,12 @@ const DEFAULT_WEB_SEARCH_CHAR_LIMIT = 8000;
 export const searchWebImpl: ToolImpl = async (args, extras) => {
   const query = getStringArg(args, "query");
 
-  const webResults = await fetchSearchResults(query, 5, extras.fetch);
+  const webResults = await fetchSearchResults(
+    query,
+    5,
+    extras.fetch,
+    webSearchOptions(extras.config),
+  );
 
   // Track truncated results
   const truncatedResults: string[] = [];

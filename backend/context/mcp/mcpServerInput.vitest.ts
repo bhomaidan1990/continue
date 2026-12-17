@@ -136,6 +136,34 @@ describe("parseMcpServerJsonPaste", () => {
     ).toThrow(/projects/);
     expect(() => parseMcpServerJsonPaste('{"mcpServers":{}}')).toThrow(/empty/);
   });
+
+  it("rejects incomplete or conflicting pasted definitions instead of dropping arguments", () => {
+    for (const server of [
+      { command: "npx", args: ["-y", "<your-mcp-server>"] },
+      { command: "npx", args: ["-y"] },
+      { command: "node", args: "echo.mjs" },
+      { command: "node", args: [{}] },
+      { command: "node", env: { TOKEN: null } },
+      { type: "http", command: "node" },
+      { type: "stdio", url: "https://localhost" },
+    ]) {
+      expect(() =>
+        parseMcpServerJsonPaste(JSON.stringify(server), "echo"),
+      ).toThrow();
+    }
+  });
+
+  it("does not echo sensitive input in validation errors", () => {
+    expect(() => parseMcpServerJsonPaste('{"private-value":}')).toThrow(
+      /^Invalid JSON: check quotes, commas and braces\.$/,
+    );
+    expect(() => parseKeyValueLines("private-value", "header")).toThrow(
+      /^Invalid header line: expected KEY=VALUE$/,
+    );
+    expect(() =>
+      normalizeMcpServerInput({ name: "echo", url: "private-value" }),
+    ).toThrow(/^MCP server "echo" has an invalid URL$/);
+  });
 });
 
 describe("masking", () => {

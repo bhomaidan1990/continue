@@ -13,7 +13,7 @@ export const codebaseTool: Tool = {
   function: {
     name: BuiltInToolNames.CodebaseTool,
     description:
-      "Use this tool to semantically search through the codebase and retrieve relevant code snippets based on a natural language query. This helps find relevant code context for understanding or working with the codebase.",
+      "Find relevant workspace code by natural language or symbol name. Uses indexed search when enabled and live keyword search when the index is off or has no matches.",
     parameters: {
       type: "object",
       required: ["query"],

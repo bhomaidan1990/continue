@@ -3,14 +3,15 @@
 // Continue's component style; no goose branding.
 import type { AuditListResult } from "@continuedev/shared/contracts/audit";
 import {
+  PERMISSION_MODES,
   PermissionMode,
   sanitizePermissionMode,
   validatePermissionRule,
 } from "@continuedev/shared/tools/permissions/permissionModes";
-import { useCallback, useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
 import Alert from "../../../components/gui/Alert";
-import { Button, Card, EmptyState } from "../../../components/ui";
+import { Button, Card } from "../../../components/ui";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
 import {
   addPermissionRule,
@@ -24,12 +25,17 @@ import { ConfigHeader } from "../components/ConfigHeader";
 
 const MODE_DESCRIPTIONS: Record<PermissionMode, string> = {
   manual:
-    "Ask before every tool call, including reads. Remembered allow rules still apply.",
+    "Ask before every tool call, including reads, unless a remembered rule applies.",
   smart:
-    "Auto-approve read-only tools (read_file, grep_search, …). Ask before writes, shell commands, network access and unknown/MCP tools. Tools you explicitly set to auto-approve in Tools settings are respected.",
+    "Allow reads. Ask before writes, shell commands and network access. Respect individual tool settings.",
   autonomous:
-    "Auto-approve built-in tools, including writes and shell commands, without asking. MCP tools still require their pinned per-tool approval. Requires explicit opt-in for each session.",
+    "Allow built-in tools, including writes and shell commands, after you opt in for this session.",
 };
+
+const field =
+  "mt-1 block box-border min-h-9 w-full min-w-0 rounded-lg border border-solid border-description bg-input px-2.5 py-1.5 text-sm font-normal text-input-foreground placeholder:text-description [&:not([type])]:!border-description";
+const primary =
+  "bg-primary-hover font-semibold hover:enabled:underline hover:enabled:brightness-100";
 
 export function PermissionsSection() {
   const dispatch = useAppDispatch();
@@ -37,7 +43,7 @@ export function PermissionsSection() {
     sanitizePermissionMode(store.ui.permissionMode),
   );
   const rules = useAppSelector((store) => store.ui.permissionRules ?? []);
-  const auditLog = useAppSelector((store) => store.ui.permissionAuditLog ?? []);
+  const auditLog = useAppSelector((store) => store.ui.permissionAuditLog);
   const sessionId = useAppSelector((store) => store.session.id);
   const optedIn = useAppSelector(
     (store) =>
@@ -50,9 +56,12 @@ export function PermissionsSection() {
     null,
   );
   const [auditError, setAuditError] = useState<string | undefined>();
+  const auditRequest = useRef(0);
   const refreshAudit = useCallback(async () => {
+    const current = ++auditRequest.current;
     try {
       const result = await ideMessenger.request("audit/list", { limit: 50 });
+      if (current !== auditRequest.current) return;
       if (result.status === "success") {
         setDurableAudit(result.content);
         setAuditError(undefined);
@@ -60,12 +69,17 @@ export function PermissionsSection() {
         setAuditError(result.error);
       }
     } catch (e) {
-      setAuditError(e instanceof Error ? e.message : String(e));
+      if (current === auditRequest.current)
+        setAuditError(e instanceof Error ? e.message : String(e));
     }
   }, [ideMessenger]);
   useEffect(() => {
     void refreshAudit();
-  }, [refreshAudit, auditLog.length]);
+  }, [refreshAudit, auditLog]);
+  const entries = (durableAudit?.entries ?? auditLog ?? [])
+    .slice(-50)
+    .reverse();
+  const auditVerified = !auditError && durableAudit?.verification.ok;
 
   const [toolName, setToolName] = useState("");
   const [decision, setDecision] = useState<"allow" | "deny">("allow");
@@ -96,217 +110,277 @@ export function PermissionsSection() {
   };
 
   return (
-    <>
-      <ConfigHeader
-        title="Permissions"
-        subtext="Approval mode, remembered rules and durable permission audit log"
-        className="mb-2"
-      />
-      <div className="mb-4 space-y-6">
-        <section>
-          <h3 className="my-0 text-sm font-medium">Permission mode</h3>
-          <div className="mt-2 flex gap-2">
-            {(["manual", "smart", "autonomous"] as PermissionMode[]).map(
-              (m) => (
-                <Button
-                  key={m}
-                  variant={mode === m ? "primary" : "ghost"}
-                  size="sm"
-                  onClick={() => dispatch(setPermissionMode(m))}
-                >
-                  {m === "manual"
-                    ? "Manual"
-                    : m === "smart"
-                      ? "Smart"
-                      : "Autonomous"}
-                </Button>
-              ),
-            )}
-          </div>
-          <p className="mt-2 text-xs text-description">
-            {MODE_DESCRIPTIONS[mode]}
-          </p>
-          {mode === "autonomous" && (
-            <Alert type="warning" size="sm">
-              <span className="text-xs">
-                Autonomous mode runs writes and shell commands without asking.
-                It is never enabled by default and must be opted into for each
-                session. MCP trust and tool-definition pinning are never
-                bypassed.
-              </span>
-              <div className="mt-2">
-                {optedIn ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => dispatch(clearAutonomousOptIn())}
-                  >
-                    Opted in for this session — click to revoke
-                  </Button>
-                ) : (
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => dispatch(optInAutonomous(sessionId))}
-                  >
-                    I understand — enable Autonomous for this session
-                  </Button>
-                )}
-              </div>
-            </Alert>
-          )}
-        </section>
-
-        <section>
-          <h3 className="my-0 text-sm font-medium">Remembered rules</h3>
-          <p className="mt-1 text-xs text-description">
-            Allow/deny per tool. For run_terminal_command an optional argument
-            pattern matches a command prefix (e.g. "git status") or glob (e.g.
-            "npm run *"). Deny rules win over allow rules and over Autonomous
-            mode. Rules persist across sessions.
-          </p>
-          {rules.length === 0 ? (
-            <Card>
-              <EmptyState message="No remembered rules. Use Always allow / Always deny on a pending tool call, or add one below." />
-            </Card>
-          ) : (
-            <div className="space-y-1">
-              {rules.map((rule) => (
-                <div
-                  key={rule.id}
-                  className="flex items-center gap-2 rounded bg-gray-50 bg-opacity-5 px-2 py-1 text-xs"
-                >
-                  <span
-                    className={
-                      rule.decision === "allow" ? "text-success" : "text-error"
-                    }
-                  >
-                    {rule.decision}
-                  </span>
-                  <code>{rule.toolName}</code>
-                  {rule.argPattern && <code>{rule.argPattern}</code>}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="ml-auto"
-                    onClick={() => dispatch(removePermissionRule(rule.id))}
-                  >
-                    Remove
-                  </Button>
-                </div>
-              ))}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => dispatch(clearPermissionRules())}
-              >
-                Clear all rules
-              </Button>
-            </div>
-          )}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <input
-              className="rounded border border-input bg-input px-2 py-1 text-xs"
-              placeholder="Tool name (e.g. run_terminal_command)"
-              value={toolName}
-              onChange={(e) => setToolName(e.target.value)}
-            />
-            <select
-              className="rounded border border-input bg-input px-2 py-1 text-xs"
-              value={decision}
-              onChange={(e) => setDecision(e.target.value as "allow" | "deny")}
+    <div className="mb-4 flex min-w-0 flex-col gap-6 text-sm leading-relaxed text-foreground [overflow-wrap:anywhere] [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-border-focus [&_button]:my-0 [&_button]:min-h-8 [&_button]:px-3 [&_code]:text-sm">
+      <ConfigHeader title="Permissions" className="mb-0" />
+      <section>
+        <h3 className="m-0 text-base font-semibold">Permission mode</h3>
+        <div
+          role="radiogroup"
+          aria-label="Permission mode"
+          className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-2"
+        >
+          {PERMISSION_MODES.map((m) => (
+            <label
+              key={m}
+              className={`cursor-pointer rounded-default border border-solid p-3 ${mode === m ? "border-accent bg-list-active text-list-active-foreground ring-1 ring-accent" : "border-description bg-input text-input-foreground hover:bg-list-hover"}`}
             >
-              <option value="allow">allow</option>
-              <option value="deny">deny</option>
-            </select>
-            <input
-              className="rounded border border-input bg-input px-2 py-1 text-xs"
-              placeholder="Shell arg pattern (optional)"
-              value={argPattern}
-              onChange={(e) => setArgPattern(e.target.value)}
-            />
-            <Button variant="primary" size="sm" onClick={addRule}>
-              Add rule
+              <span className="flex items-center gap-2 font-semibold">
+                <input
+                  className="m-0 h-4 w-4 shrink-0 accent-primary"
+                  type="radio"
+                  name="permission-mode"
+                  checked={mode === m}
+                  onChange={() => dispatch(setPermissionMode(m))}
+                  aria-labelledby={`mode-name-${m}`}
+                  aria-describedby={`mode-${m}`}
+                />
+                <span id={`mode-name-${m}`}>
+                  {m[0].toUpperCase() + m.slice(1)}
+                </span>
+              </span>
+              <span className="mt-1.5 block" id={`mode-${m}`}>
+                {MODE_DESCRIPTIONS[m]}
+              </span>
+            </label>
+          ))}
+        </div>
+        <p className="mb-0 mt-2 text-description">
+          All modes respect disabled tools, MCP trust and pinned tool approvals.
+        </p>
+        {mode === "autonomous" && (
+          <Alert type="warning" className="mt-3">
+            <strong role="status">
+              {optedIn
+                ? "Autonomous is active for this session."
+                : "Smart rules apply until you opt in."}
+            </strong>
+            <div>
+              Autonomous mode runs writes and shell commands without asking.
+            </div>
+            <div className="mt-2">
+              {optedIn ? (
+                <Button
+                  variant="outline"
+                  onClick={() => dispatch(clearAutonomousOptIn())}
+                >
+                  Revoke session access
+                </Button>
+              ) : (
+                <Button
+                  className={primary}
+                  onClick={() => dispatch(optInAutonomous(sessionId))}
+                >
+                  Enable Autonomous for this session
+                </Button>
+              )}
+            </div>
+          </Alert>
+        )}
+      </section>
+
+      <section>
+        <h3 className="m-0 text-base font-semibold">Remembered rules</h3>
+        <p className="mb-3 mt-1">
+          <strong>Deny takes priority</strong> over matching allow rules and
+          Autonomous mode. Rules persist across sessions. Adding the same tool
+          and pattern replaces its rule.
+        </p>
+        {rules.length === 0 ? (
+          <div className="text-description">
+            No remembered rules. Add one here or remember a decision during a
+            tool call.
+          </div>
+        ) : (
+          <div className="flex flex-col items-start gap-2">
+            {rules.map((rule) => (
+              <div
+                key={rule.id}
+                className="box-border flex w-full flex-wrap items-center gap-3 rounded-default border border-solid border-border bg-input px-3 py-2"
+              >
+                <span
+                  className={`rounded-md border-0 border-l-4 border-solid bg-badge px-2 py-1 font-semibold capitalize text-badge-foreground ${rule.decision === "allow" ? "border-success" : "border-error"}`}
+                >
+                  {rule.decision}
+                </span>
+                <div className="min-w-0 flex-[1_1_12rem]">
+                  <code>{rule.toolName}</code>
+                  {rule.argPattern && (
+                    <div className="text-description">
+                      Pattern:{" "}
+                      <code className="whitespace-pre-wrap">
+                        {rule.argPattern}
+                      </code>
+                    </div>
+                  )}
+                </div>
+                <Button
+                  variant="outline"
+                  aria-label={`Remove ${rule.toolName} ${rule.argPattern ?? ""}`.trim()}
+                  onClick={() => dispatch(removePermissionRule(rule.id))}
+                >
+                  Remove
+                </Button>
+              </div>
+            ))}
+            <Button
+              variant="outline"
+              onClick={() => dispatch(clearPermissionRules())}
+            >
+              Clear all rules
             </Button>
           </div>
-          {formError && <p className="mt-1 text-xs text-error">{formError}</p>}
-        </section>
-
-        <section>
-          <h3 className="my-0 text-sm font-medium">Permission audit log</h3>
-          <p className="mt-1 text-xs text-description">
-            Durable, append-only, hash-chained log in
-            ~/.continue/audit/permission-audit.jsonl (auto-approvals, asks and
-            denials). An auto-approval only runs after its entry is recorded; if
-            the log is unavailable it degrades to ask-first. Argument values are
-            never recorded; shell commands are redacted and truncated. There is
-            no clear button by design.
+        )}
+        <Card className="mt-3 border border-solid border-border bg-input">
+          <form
+            className="flex flex-wrap items-end gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              addRule();
+            }}
+            onChange={() => setFormError(undefined)}
+          >
+            <label className="min-w-0 flex-[2_1_12rem] font-medium">
+              Tool name
+              <input
+                className={field}
+                placeholder="run_terminal_command"
+                value={toolName}
+                onChange={(e) => setToolName(e.target.value)}
+              />
+            </label>
+            <label className="min-w-0 flex-[1_1_6rem] font-medium">
+              Decision
+              <select
+                className={field}
+                value={decision}
+                onChange={(e) =>
+                  setDecision(e.target.value as "allow" | "deny")
+                }
+              >
+                <option value="allow">Allow</option>
+                <option value="deny">Deny</option>
+              </select>
+            </label>
+            <label className="min-w-0 flex-[2_1_12rem] font-medium">
+              Shell pattern (optional)
+              <input
+                className={field}
+                placeholder="npm run *"
+                value={argPattern}
+                onChange={(e) => setArgPattern(e.target.value)}
+              />
+            </label>
+            <Button type="submit" className={`${primary} min-h-9`}>
+              Add rule
+            </Button>
+          </form>
+          <p className="mb-0 mt-2 text-description">
+            Only <code>run_terminal_command</code> accepts a command prefix or
+            glob. Leave blank to match every call.
           </p>
-          {auditError && (
-            <Alert type="warning" size="sm">
-              <span className="text-xs">
-                Durable audit unavailable ({auditError}). Auto-approvals will
-                ask first until it recovers.
-              </span>
+          {formError && (
+            <Alert role="alert" type="error" className="mt-2">
+              {formError}
             </Alert>
           )}
-          {durableAudit && !durableAudit.verification.ok && (
-            <Alert type="warning" size="sm">
-              <span className="text-xs">
-                Audit chain verification failed:{" "}
-                {durableAudit.verification.error}. Auto-approvals will ask
-                first; move the log file aside manually to recover.
-              </span>
-            </Alert>
-          )}
-          {durableAudit && (
-            <p className="mt-1 text-xs text-description">
-              {durableAudit.total} entries · chain{" "}
-              {durableAudit.verification.ok ? "verified" : "FAILED"} (
-              {durableAudit.verification.checked} checked)
+        </Card>
+      </section>
+
+      <section>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="m-0 text-base font-semibold">Permission audit log</h3>
+          <Button variant="outline" onClick={() => void refreshAudit()}>
+            Refresh
+          </Button>
+        </div>
+        <p className="mb-3 mt-1 text-description">
+          Auto-approvals require a recorded decision. The append-only log stores
+          redacted summaries in{" "}
+          <code>~/.continue/audit/permission-audit.jsonl</code>.
+        </p>
+        {auditError && (
+          <Alert role="alert" type="warning">
+            Durable audit unavailable ({auditError}). Auto-approvals will ask
+            first until it recovers.{" "}
+            {durableAudit
+              ? "Showing the last loaded entries."
+              : "Showing local entries only."}
+          </Alert>
+        )}
+        {durableAudit && !durableAudit.verification.ok && (
+          <Alert role="alert" type="warning">
+            Audit chain verification failed: {durableAudit.verification.error}.
+            Auto-approvals will ask first; move the log file aside manually to
+            recover.
+          </Alert>
+        )}
+        {durableAudit &&
+          !auditError &&
+          (auditVerified || entries.length > 0) && (
+            <p
+              className="my-2 flex flex-wrap items-center gap-x-3 gap-y-1"
+              role="status"
+            >
+              <strong>
+                {durableAudit.verification.ok
+                  ? "Chain verified"
+                  : "Chain failed"}
+              </strong>
+              {durableAudit.verification.checked} checked · Showing{" "}
+              {entries.length} of {durableAudit.total}, newest first
             </p>
           )}
-          {(() => {
-            const entries = durableAudit
-              ? [...durableAudit.entries].reverse()
-              : [...auditLog].reverse().slice(0, 50);
-            return entries.length === 0 ? (
-              <Card>
-                <EmptyState message="No permission decisions recorded yet." />
-              </Card>
-            ) : (
-              <div className="space-y-1">
-                {entries.map((entry, i) => (
-                  <div
-                    key={`${entry.timestamp}-${i}`}
-                    className="rounded bg-gray-50 bg-opacity-5 px-2 py-1 text-xs"
-                    data-testid="permission-audit-entry"
-                  >
-                    <span className="text-description">
+        {!durableAudit && !auditError ? (
+          <div role="status">Checking audit log...</div>
+        ) : entries.length === 0 ? (
+          <div className="text-description">
+            {auditVerified
+              ? "No permission decisions recorded yet."
+              : "Permission history unavailable. Refresh after the audit log recovers."}
+          </div>
+        ) : (
+          <Card className="mt-3 border border-solid border-border bg-input py-0">
+            {entries.map((entry, i) => (
+              <details
+                key={
+                  "seq" in entry
+                    ? `audit-${entry.seq}`
+                    : `local-${entry.timestamp}-${entries.length - i}`
+                }
+                className="border-0 border-b border-solid border-border py-2 last:border-b-0"
+                data-testid="permission-audit-entry"
+              >
+                <summary className="cursor-pointer rounded-md py-1 marker:text-accent hover:bg-list-hover">
+                  <span className="inline-flex w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-3 gap-y-1 align-middle">
+                    <span className="rounded bg-badge px-2 py-0.5 font-semibold capitalize text-badge-foreground">
+                      {entry.outcome ?? "Unknown"}
+                    </span>
+                    <code className="min-w-0 flex-[1_1_10rem]">
+                      {entry.toolName}
+                    </code>
+                    <span className="tabular-nums text-description">
                       {new Date(entry.timestamp).toLocaleString()}
-                    </span>{" "}
-                    <code>{entry.toolName}</code> {entry.outcome ?? ""} ·{" "}
-                    {entry.risk} · {entry.mode} · {entry.reason}
-                    {entry.argSummary && (
-                      <span className="text-description">
-                        {" "}
-                        — {entry.argSummary}
-                      </span>
-                    )}
+                    </span>
+                  </span>
+                </summary>
+                <div className="mt-1 rounded-md bg-editor px-3 py-2">
+                  <div>
+                    <strong>Reason:</strong> {entry.reason}
                   </div>
-                ))}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void refreshAudit()}
-                >
-                  Refresh
-                </Button>
-              </div>
-            );
-          })()}
-        </section>
-      </div>
-    </>
+                  <div>
+                    Risk: {entry.risk} · Mode: {entry.mode}
+                  </div>
+                  {entry.argSummary && (
+                    <code className="whitespace-pre-wrap">
+                      {entry.argSummary}
+                    </code>
+                  )}
+                </div>
+              </details>
+            ))}
+          </Card>
+        )}
+      </section>
+    </div>
   );
 }

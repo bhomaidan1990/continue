@@ -12,9 +12,11 @@ import { DevDataSqliteDb } from "../data/devdataSqlite.js";
 import { DataLogger } from "../data/log.js";
 import {
   CacheBehavior,
+  ChatContextWindow,
   ChatMessage,
   Chunk,
   CompletionOptions,
+  IDE,
   ILLM,
   ILLMInteractionLog,
   ILLMLogger,
@@ -240,7 +242,7 @@ export abstract class BaseLLM implements ILLM {
               // because it takes away from the context length
               this.contextLength / 4,
             )
-          : DEFAULT_MAX_TOKENS),
+          : Math.min(DEFAULT_MAX_TOKENS, Math.floor(this.contextLength / 4))),
     };
     this.requestOptions = options.requestOptions;
     this.promptTemplates = {
@@ -542,11 +544,9 @@ export abstract class BaseLLM implements ILLM {
   private _parseCompletionOptions(options: LLMFullCompletionOptions) {
     const log = options.log ?? true;
     const raw = options.raw ?? false;
-    options.log = undefined;
-
     const completionOptions: CompletionOptions = mergeJson(
       this.completionOptions,
-      options,
+      { ...options, log: undefined },
     );
 
     return { completionOptions, logEnabled: log, raw };
@@ -1001,21 +1001,43 @@ export abstract class BaseLLM implements ILLM {
     return { role: "assistant" as const, content: completion };
   }
 
-  compileChatMessages(
-    message: ChatMessage[],
+  protected chatParameters(
+    messages: ChatMessage[],
     options: LLMFullCompletionOptions,
+    window?: ChatContextWindow,
   ) {
-    let { completionOptions } = this._parseCompletionOptions(options);
-    completionOptions = this._modifyCompletionOptions(completionOptions);
+    const { completionOptions } = this._parseCompletionOptions(options);
+    const tools =
+      this.toolOverrides?.length && completionOptions.tools?.length
+        ? applyToolOverrides(completionOptions.tools, this.toolOverrides).tools
+        : completionOptions.tools;
 
-    return compileChatMessages({
+    return {
       modelName: completionOptions.model,
-      msgs: message,
-      knownContextLength: this._contextLength,
-      maxTokens: completionOptions.maxTokens ?? DEFAULT_MAX_TOKENS,
+      msgs: messages,
+      knownContextLength: window?.contextLength ?? this._contextLength,
+      maxTokens:
+        window?.maxTokens ?? completionOptions.maxTokens ?? DEFAULT_MAX_TOKENS,
       supportsImages: this.supportsImages(),
-      tools: options.tools,
-    });
+      tools,
+      responseSchema: completionOptions.responseSchema,
+    };
+  }
+
+  protected resolveChatWindow?(
+    messages: ChatMessage[],
+    options: LLMFullCompletionOptions,
+    signal: AbortSignal,
+    ide?: Pick<IDE, "requestContextGrowth">,
+    planId?: string,
+  ): Promise<ChatContextWindow>;
+
+  compileChatMessages(
+    messages: ChatMessage[],
+    options: LLMFullCompletionOptions,
+    window?: ChatContextWindow,
+  ) {
+    return compileChatMessages(this.chatParameters(messages, options, window));
   }
 
   protected modifyChatBody(
@@ -1146,14 +1168,24 @@ export abstract class BaseLLM implements ILLM {
     yield msg as ChatMessage;
   }
 
-  // Update the streamChat method:
-  async *streamChat(
+  private async prepareChatRequest(
     _messages: ChatMessage[],
     signal: AbortSignal,
-    options: LLMFullCompletionOptions = {},
+    options: LLMFullCompletionOptions,
     messageOptions?: MessageOption,
-  ): AsyncGenerator<ChatMessage, PromptLog> {
-    this.lastRequestId = undefined;
+    ide?: Pick<IDE, "requestContextGrowth">,
+  ) {
+    const window = await this.resolveChatWindow?.(
+      _messages,
+      options,
+      signal,
+      ide,
+      messageOptions?.contextPlanId,
+    );
+    if (messageOptions?.contextPlanId && !window)
+      throw new Error(
+        "The model changed after preparing this request. Please resend.",
+      );
 
     // Apply per-model tool overrides if configured
     let effectiveTools = options.tools;
@@ -1176,27 +1208,21 @@ export abstract class BaseLLM implements ILLM {
 
     let { completionOptions, logEnabled } =
       this._parseCompletionOptions(optionsWithOverrides);
-    const interaction = logEnabled
-      ? this.logger?.createInteractionLog()
-      : undefined;
-    let status: InteractionStatus = "in_progress";
-
     completionOptions = this._modifyCompletionOptions(completionOptions);
+    if (window) completionOptions.maxTokens = window.maxTokens;
 
     let messages = _messages;
 
     // If not precompiled, compile the chat messages
-    if (!messageOptions?.precompiled) {
-      const { compiledChatMessages } = compileChatMessages({
-        modelName: completionOptions.model,
-        msgs: _messages,
-        knownContextLength: this._contextLength,
-        maxTokens: completionOptions.maxTokens ?? DEFAULT_MAX_TOKENS,
-        supportsImages: this.supportsImages(),
-        tools: optionsWithOverrides.tools,
-      });
-
-      messages = compiledChatMessages;
+    if (
+      !messageOptions?.precompiled ||
+      (window && !messageOptions.contextPlanId)
+    ) {
+      messages = this.compileChatMessages(
+        _messages,
+        options,
+        window,
+      ).compiledChatMessages;
     }
 
     const messagesCopy = [...messages]; // templateMessages may modify messages.
@@ -1204,6 +1230,30 @@ export abstract class BaseLLM implements ILLM {
     const prompt = this.templateMessages
       ? this.templateMessages(messagesCopy)
       : this._formatChatMessages(messagesCopy);
+    return { messages, window, prompt, completionOptions, logEnabled };
+  }
+
+  // Update the streamChat method:
+  async *streamChat(
+    _messages: ChatMessage[],
+    signal: AbortSignal,
+    options: LLMFullCompletionOptions = {},
+    messageOptions?: MessageOption,
+    ide?: Pick<IDE, "requestContextGrowth">,
+  ): AsyncGenerator<ChatMessage, PromptLog> {
+    this.lastRequestId = undefined;
+    const { messages, window, prompt, completionOptions, logEnabled } =
+      await this.prepareChatRequest(
+        _messages,
+        signal,
+        options,
+        messageOptions,
+        ide,
+      );
+    const interaction = logEnabled
+      ? this.logger?.createInteractionLog()
+      : undefined;
+    let status: InteractionStatus = "in_progress";
 
     if (logEnabled) {
       interaction?.logItem({
@@ -1232,6 +1282,7 @@ export abstract class BaseLLM implements ILLM {
           prompt,
           signal,
           completionOptions,
+          window,
         )) {
           completion.push(chunk);
           interaction?.logItem({
@@ -1308,6 +1359,7 @@ export abstract class BaseLLM implements ILLM {
             messages,
             signal,
             completionOptions,
+            window,
           )) {
             const result = this.processChatChunk(chunk, interaction);
             completion.push(...result.completion);
@@ -1409,6 +1461,7 @@ export abstract class BaseLLM implements ILLM {
       modelProvider: this.underlyingProviderName,
       prompt,
       completion: completion.join(""),
+      ...(usage && { usage }),
     };
   }
 
@@ -1482,6 +1535,7 @@ export abstract class BaseLLM implements ILLM {
     prompt: string,
     signal: AbortSignal,
     options: CompletionOptions,
+    window?: ChatContextWindow,
   ): AsyncGenerator<string> {
     throw new Error("Not implemented");
   }
@@ -1490,6 +1544,7 @@ export abstract class BaseLLM implements ILLM {
     messages: ChatMessage[],
     signal: AbortSignal,
     options: CompletionOptions,
+    window?: ChatContextWindow,
   ): AsyncGenerator<ChatMessage> {
     if (!this.templateMessages) {
       throw new Error(

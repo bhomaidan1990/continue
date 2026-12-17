@@ -2,6 +2,16 @@ import { describe, expect, it } from "vitest";
 import { classifyModelLocation } from "./modelLocation";
 
 describe("classifyModelLocation", () => {
+  it("distinguishes SSH Ollama from a local server on a forwarded port", () => {
+    expect(
+      classifyModelLocation(
+        "ollama",
+        "http://127.0.0.1:11435",
+        "qwen (SSH: GPU)",
+      ),
+    ).toMatchObject({ kind: "remote", badgeLabel: "SSH·Ollama" });
+  });
+
   describe("local", () => {
     it.each([
       ["ollama", "http://localhost:11434"],

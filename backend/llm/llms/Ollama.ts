@@ -4,9 +4,12 @@ import { v4 as uuidv4 } from "uuid";
 
 import { streamResponse } from "../openai-adapters/fetch";
 import {
+  ChatContextWindow,
   ChatMessage,
   ChatMessageRole,
   CompletionOptions,
+  IDE,
+  LLMFullCompletionOptions,
   LLMOptions,
   ModelInstaller,
   ThinkingChatMessage,
@@ -15,6 +18,10 @@ import { renderChatMessage } from "@continuedev/shared/util/messageContent";
 import { getRemoteModelInfo } from "../../util/ollamaHelper.js";
 import { extractBase64FromDataUrl } from "../../util/url.js";
 import { BaseLLM } from "../index.js";
+import {
+  getTokenCountingBufferSafety,
+  measureChatDemand,
+} from "../countTokens.js";
 import { parseXmlToolCalls } from "./parseXmlToolCalls.js";
 
 type OllamaChatMessage = {
@@ -69,7 +76,7 @@ interface OllamaModelFileParams {
 interface OllamaBaseOptions {
   model: string; // the model name
   options?: OllamaModelFileParams; // additional model parameters listed in the documentation for the Modelfile such as temperature
-  format?: "json"; // the format to return a response in. Currently, the only accepted value is json
+  format?: "json" | Record<string, unknown>;
   stream?: boolean; // if false the response will be returned as a single response object, rather than a stream of objects
   keep_alive?: number; // controls how long the model will stay loaded into memory following the request (default: 5m)
 }
@@ -194,11 +201,18 @@ class Ollama extends BaseLLM implements ModelInstaller {
   private fimSupported: boolean = false;
 
   private modelInfoPromise: Promise<void> | undefined = undefined;
-  private explicitContextLength: boolean;
+  private readonly configuredLimit?: number;
+  private readonly configuredOutput?: number;
+  private trainedLimit?: number;
+  private modelDefault?: number;
+  private readonly windows = new Map<string, ChatContextWindow>();
 
   constructor(options: LLMOptions) {
     super(options);
-    this.explicitContextLength = options.contextLength !== undefined;
+    this.configuredLimit = options.contextLength;
+    this.configuredOutput = options.completionOptions?.maxTokens;
+    this._contextLength =
+      options.contextLength ?? options.detectedContextLength;
   }
 
   private ensureModelInfo(): Promise<void> {
@@ -232,10 +246,8 @@ class Ollama extends BaseLLM implements ModelInstaller {
           return;
         }
         const body = await response.json();
-        if (!this.explicitContextLength) {
-          this._contextLength =
-            this.contextLengthFromShow(body) ?? this._contextLength;
-        }
+        this.trainedLimit = this.trainedContextLength(body.model_info);
+        this.modelDefault = this.contextLengthFromShow(body);
         if (body.parameters) {
           const params = [];
           for (const line of body.parameters.split("\n")) {
@@ -328,6 +340,153 @@ class Ollama extends BaseLLM implements ModelInstaller {
     return this.modelMap[this.model] ?? this.model;
   }
 
+  saveChatWindow(window: ChatContextWindow) {
+    const id = uuidv4();
+    this.windows.set(id, window);
+    setTimeout(() => this.windows.delete(id), 60_000).unref();
+    return id;
+  }
+
+  async resolveChatWindow(
+    messages: ChatMessage[],
+    options: LLMFullCompletionOptions,
+    signal: AbortSignal,
+    ide?: Pick<IDE, "requestContextGrowth">,
+    planId?: string,
+  ): Promise<ChatContextWindow> {
+    signal.throwIfAborted();
+    if (planId) {
+      const window = this.windows.get(planId);
+      this.windows.delete(planId);
+      if (!window)
+        throw new Error(
+          "The Ollama request expired or the model changed. Please resend.",
+        );
+      return window;
+    }
+    const { current, loaded, limit, digest } =
+      await this.currentContext(signal);
+    signal.throwIfAborted();
+    const params = this.chatParameters(messages, options);
+    const maxTokens =
+      options.maxTokens ??
+      this.configuredOutput ??
+      Math.min(params.maxTokens, Math.floor(current / 4));
+    const window: ChatContextWindow = {
+      contextLength: current,
+      maxTokens,
+      numCtx: loaded ? current : undefined,
+    };
+    if (
+      loaded &&
+      (!this.trainedLimit || limit <= current || !ide?.requestContextGrowth)
+    )
+      return window;
+    const { requiredTokens, minimumTokens } = measureChatDemand({
+      ...params,
+      knownContextLength: current,
+      maxTokens,
+    });
+    if (!loaded) {
+      if (
+        !this.modelDefault &&
+        (messages.some((message) => message.metadata?.contextRequired) ||
+          requiredTokens + maxTokens + getTokenCountingBufferSafety(current) >
+            current)
+      )
+        throw new Error(
+          "Ollama did not report its current context. Load the model and retry or shorten this request.",
+        );
+      return window;
+    }
+    if (!ide?.requestContextGrowth) return window;
+    const required =
+      requiredTokens + maxTokens + getTokenCountingBufferSafety(limit) <= limit
+        ? requiredTokens + maxTokens
+        : minimumTokens + maxTokens;
+    if (required + getTokenCountingBufferSafety(current) <= current)
+      return window;
+    let proposed = current;
+    while (
+      proposed < limit &&
+      required + getTokenCountingBufferSafety(proposed) > proposed
+    ) {
+      proposed = Math.min(proposed * 2, limit);
+    }
+    if (required + getTokenCountingBufferSafety(proposed) > proposed)
+      return window;
+    const approved = await ide.requestContextGrowth(
+      {
+        apiBase: this.apiBase!,
+        model: this._getModel(),
+        current,
+        proposed,
+        required: Math.ceil(required + getTokenCountingBufferSafety(proposed)),
+        digest,
+      },
+      signal,
+    );
+    signal.throwIfAborted();
+    return approved
+      ? {
+          contextLength: proposed,
+          maxTokens,
+          numCtx: proposed,
+          increased: true,
+        }
+      : window;
+  }
+
+  async currentContext(signal?: AbortSignal) {
+    const model = this._getModel();
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (this.apiKey) headers.Authorization = `Bearer ${this.apiKey}`;
+    const runningModel = () =>
+      this.fetch(this.getEndpoint("api/ps"), { signal, headers })
+        .then(async (response) => {
+          const { models } = await response.json();
+          if (!Array.isArray(models)) return undefined;
+          return (
+            models.find(
+              (entry: { name?: string; model?: string }) =>
+                (entry.model ?? entry.name)?.replace(/:latest$/, "") ===
+                model.replace(/:latest$/, ""),
+            ) ?? null
+          );
+        })
+        .catch(() => undefined);
+    let [running] = await Promise.all([runningModel(), this.ensureModelInfo()]);
+    if (signal && running === null && this.trainedLimit) {
+      signal.throwIfAborted();
+      const load = await this.fetch(this.getEndpoint("api/chat"), {
+        signal,
+        method: "POST",
+        headers,
+        body: JSON.stringify({ model, messages: [], stream: false }),
+      });
+      await load.text();
+      running = await runningModel();
+    }
+    const loaded =
+      Number.isSafeInteger(running?.context_length) &&
+      running.context_length > 0
+        ? Number(running.context_length)
+        : undefined;
+    const limit = Math.min(
+      this.configuredLimit ?? Infinity,
+      this.trainedLimit ?? Infinity,
+    );
+    const current = Math.min(
+      loaded ?? this.modelDefault ?? this.contextLength,
+      limit,
+    );
+    const digest =
+      typeof running?.digest === "string" ? running.digest : undefined;
+    return { current, loaded, limit, digest };
+  }
+
   get contextLength() {
     const DEFAULT_OLLAMA_CONTEXT_LENGTH = 8192; // twice of https://github.com/ollama/ollama/blob/29ddfc2cab7f5a83a96c3133094f67b22e4f27d1/envconfig/config.go#L185
     return this._contextLength ?? DEFAULT_OLLAMA_CONTEXT_LENGTH;
@@ -335,6 +494,7 @@ class Ollama extends BaseLLM implements ModelInstaller {
 
   private _getModelFileParams(
     options: CompletionOptions,
+    window?: ChatContextWindow,
   ): OllamaModelFileParams {
     return {
       temperature: options.temperature,
@@ -342,7 +502,7 @@ class Ollama extends BaseLLM implements ModelInstaller {
       top_k: options.topK,
       num_predict: options.maxTokens,
       stop: options.stop,
-      num_ctx: this.contextLength,
+      num_ctx: window?.numCtx,
       mirostat: options.mirostat,
       num_thread: options.numThreads,
       use_mmap: options.useMmap,
@@ -422,13 +582,14 @@ class Ollama extends BaseLLM implements ModelInstaller {
     options: CompletionOptions,
     prompt: string,
     suffix?: string,
+    window?: ChatContextWindow,
   ): OllamaRawOptions {
     return {
       model: this._getModel(),
       prompt,
       suffix,
       raw: options.raw,
-      options: this._getModelFileParams(options),
+      options: this._getModelFileParams(options, window),
       keep_alive: options.keepAlive ?? 60 * 30, // 30 minutes
       stream: options.stream,
       // Not supported yet: context, images, system, template, format
@@ -448,6 +609,7 @@ class Ollama extends BaseLLM implements ModelInstaller {
     prompt: string,
     signal: AbortSignal,
     options: CompletionOptions,
+    window?: ChatContextWindow,
   ): AsyncGenerator<string> {
     await this.ensureModelInfo();
     const headers: Record<string, string> = {
@@ -460,7 +622,9 @@ class Ollama extends BaseLLM implements ModelInstaller {
     const response = await this.fetch(this.getEndpoint("api/generate"), {
       method: "POST",
       headers: headers,
-      body: JSON.stringify(this._getGenerateOptions(options, prompt)),
+      body: JSON.stringify(
+        this._getGenerateOptions(options, prompt, undefined, window),
+      ),
       signal,
     });
 
@@ -530,6 +694,7 @@ class Ollama extends BaseLLM implements ModelInstaller {
     messages: ChatMessage[],
     signal: AbortSignal,
     options: CompletionOptions,
+    window?: ChatContextWindow,
   ): AsyncGenerator<ChatMessage> {
     await this.ensureModelInfo();
     const ollamaMessages = this._reorderMessagesForToolCompat(
@@ -538,11 +703,11 @@ class Ollama extends BaseLLM implements ModelInstaller {
     const chatOptions: OllamaChatOptions = {
       model: this._getModel(),
       messages: ollamaMessages,
-      options: this._getModelFileParams(options),
+      options: this._getModelFileParams(options, window),
       think: options.reasoning,
       keep_alive: options.keepAlive ?? 60 * 30, // 30 minutes
       stream: options.stream,
-      // format: options.format, // Not currently in base completion options
+      format: options.responseSchema,
     };
     if (options.tools?.length) {
       chatOptions.tools = options.tools.map((tool) => ({
@@ -566,6 +731,11 @@ class Ollama extends BaseLLM implements ModelInstaller {
       headers: headers,
       body: JSON.stringify(chatOptions),
       signal,
+    }).catch((error) => {
+      if (!window?.increased || signal.aborted) throw error;
+      throw new Error(
+        `Ollama could not run with ${window.contextLength} tokens. Retry with Keep current or a smaller request. ${error}`,
+      );
     });
     let isThinking: boolean = false;
     let sawContent = false;
@@ -657,8 +827,22 @@ class Ollama extends BaseLLM implements ModelInstaller {
         }
         // Either not thinking, or not streaming
         const chatMessage: ChatMessage = { role: "assistant", content };
+        if (
+          res.done &&
+          Number.isSafeInteger(res.prompt_eval_count) &&
+          Number.isSafeInteger(res.eval_count)
+        ) {
+          chatMessage.usage = {
+            promptTokens: res.prompt_eval_count,
+            completionTokens: res.eval_count,
+          };
+        }
 
-        if (!toolCalls?.length && typeof content === "string") {
+        if (
+          !options.responseSchema &&
+          !toolCalls?.length &&
+          typeof content === "string"
+        ) {
           const parsed = parseXmlToolCalls(content);
           if (parsed.toolCalls.length) {
             chatMessage.content = parsed.text;
@@ -729,37 +913,37 @@ class Ollama extends BaseLLM implements ModelInstaller {
 
         for (let i = 0; i < chunks.length; i++) {
           const chunk = chunks[i];
-          if (chunk.trim() !== "") {
-            let j: OllamaChatResponse;
-            try {
-              j = JSON.parse(chunk) as OllamaChatResponse;
-            } catch (e) {
-              throw new Error(`Error parsing Ollama response: ${e} ${chunk}`);
-            }
-            // Conversion and yields stay outside the parse try: a
-            // server error from convertChatMessage surfaces verbatim,
-            // and a consumer abort thrown into this generator must not
-            // be masked as a parse error (nor as an empty reply:
-            // throwIfEmpty rethrows aborts).
-            {
-              for (const msg of convertChatMessage(j)) {
-                if (
-                  msg.role === "assistant" &&
-                  typeof msg.content === "string" &&
-                  !msg.toolCalls?.length &&
-                  (xmlPending ||
-                    msg.content.includes("<tool_call") ||
-                    /<t(o(o(l(_(c(a(l(l)?)?)?)?)?)?)?)?$/.test(msg.content))
-                ) {
-                  xmlPending += msg.content;
-                  if (xmlPending.includes("</tool_call>")) {
-                    yield* flushXml();
-                  }
-                  continue;
+          if (!chunk.trim()) continue;
+          let j: OllamaChatResponse;
+          try {
+            j = JSON.parse(chunk) as OllamaChatResponse;
+          } catch (e) {
+            throw new Error(`Error parsing Ollama response: ${e} ${chunk}`);
+          }
+          // Conversion and yields stay outside the parse try: a
+          // server error from convertChatMessage surfaces verbatim,
+          // and a consumer abort thrown into this generator must not
+          // be masked as a parse error (nor as an empty reply:
+          // throwIfEmpty rethrows aborts).
+          {
+            for (const msg of convertChatMessage(j)) {
+              if (
+                !options.responseSchema &&
+                msg.role === "assistant" &&
+                typeof msg.content === "string" &&
+                !msg.toolCalls?.length &&
+                (xmlPending ||
+                  msg.content.includes("<tool_call") ||
+                  /<t(o(o(l(_(c(a(l(l)?)?)?)?)?)?)?)?$/.test(msg.content))
+              ) {
+                xmlPending += msg.content;
+                if (xmlPending.includes("</tool_call>")) {
+                  yield* flushXml();
                 }
-                noteMessage(msg);
-                yield msg;
+                continue;
               }
+              noteMessage(msg);
+              yield msg;
             }
           }
         }
@@ -829,6 +1013,17 @@ class Ollama extends BaseLLM implements ModelInstaller {
   detectedCapabilities: Record<string, string[]> = {};
   detectedContextLengths: Record<string, number> = {};
 
+  private trainedContextLength(info?: Record<string, unknown>) {
+    const value =
+      info?.[`${info["general.architecture"]}.context_length`] ??
+      Object.entries(info ?? {}).find(([key]) =>
+        key.endsWith(".context_length"),
+      )?.[1];
+    return typeof value === "number" && Number.isSafeInteger(value) && value > 0
+      ? value
+      : undefined;
+  }
+
   /**
    * Capabilities Ollama reports for one model (e.g. ["completion",
    * "vision", "tools"]), or undefined when unreachable/unknown.
@@ -869,17 +1064,8 @@ class Ollama extends BaseLLM implements ModelInstaller {
     parameters?: string;
     model_info?: Record<string, unknown>;
   }): number | undefined {
-    const maxDetectedContextLength = 32_768;
-    const numCtx = body.parameters?.match(/^num_ctx\s+(\d+)$/m)?.[1];
-    if (numCtx) {
-      return Number.parseInt(numCtx);
-    }
-    const trained = Object.entries(body.model_info ?? {}).find(([key]) =>
-      key.endsWith(".context_length"),
-    )?.[1];
-    return typeof trained === "number"
-      ? Math.min(trained, maxDetectedContextLength)
-      : undefined;
+    const numCtx = Number(body.parameters?.match(/^num_ctx\s+(\d+)\s*$/m)?.[1]);
+    return Number.isSafeInteger(numCtx) && numCtx > 0 ? numCtx : undefined;
   }
 
   async listModels(): Promise<string[]> {

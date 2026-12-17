@@ -6,6 +6,8 @@ build/
 coverage/
 htmlcov/
 .cache
+*.claude
+*.cursor
 
 # Environment and secrets
 .env
@@ -23,6 +25,7 @@ codeql
 .continuerc.json
 .continuerules
 **/.continue/assistants/
+/.continue/mcpServers/new-mcp-server.yaml
 .continue-docker/
 .channels_cache.json
 .users_cache.json

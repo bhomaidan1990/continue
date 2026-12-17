@@ -7,6 +7,7 @@ import {
 } from "@continuedev/shared";
 import { describe, expect, it, vi } from "vitest";
 import { createMockStore, getEmptyRootState } from "../../util/test/mockStore";
+import { streamNormalInput } from "./streamNormalInput";
 import { streamResponseThunk } from "./streamResponse";
 
 // Mock external dependencies only - let selectors run naturally
@@ -36,7 +37,10 @@ vi.mock(
 
 import { ModelDescription } from "@continuedev/shared";
 import { serializeTool } from "@continuedev/shared/tools";
-import { grepSearchTool } from "@continuedev/shared/tools/definitions";
+import {
+  grepSearchTool,
+  searchWebTool,
+} from "@continuedev/shared/tools/definitions";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/utils/resolveEditorContent";
 import { RootState } from "../store";
 
@@ -101,6 +105,76 @@ beforeEach(() => {
 });
 
 describe("streamResponseThunk", () => {
+  it("marks only plain composer submissions for memory capture", async () => {
+    for (const [enabled, fromComposer, attachment, capture] of [
+      [false, true, undefined, false],
+      [true, true, undefined, true],
+      [true, false, undefined, false],
+      [true, true, "image", false],
+      [true, true, "promptBlock", false],
+      [true, true, "codeBlock", false],
+    ] as const) {
+      const state = getRootStateWithClaude();
+      state.ui.memoryEnabled = enabled;
+      const store = createMockStore(state);
+      const request = vi.spyOn(store.mockIdeMessenger, "request");
+      const stream = vi.spyOn(store.mockIdeMessenger, "llmStreamChat");
+      const editorState = structuredClone(mockEditorState);
+      if (attachment) editorState.content!.push({ type: attachment });
+      await store.dispatch(
+        streamResponseThunk({
+          editorState,
+          modifiers: { ...mockModifiers, fromComposer },
+        }) as any,
+      );
+      const compiled = request.mock.calls.find(
+        ([name]) => name === "llm/compileChat",
+      );
+      expect(compiled).toBeDefined();
+      const expected = capture
+        ? mockEditorState.content![0].content![0].text
+        : undefined;
+      expect((compiled![1] as { composerText?: string }).composerText).toBe(
+        expected,
+      );
+      expect(stream.mock.calls[0][0].composerText).toBe(expected);
+    }
+  });
+
+  it.each([
+    ["Who played yesterday?", true, true],
+    ["Who played yesterday?", false, false],
+    ["Show yesterday's commits", true, false],
+    ["Answer offline: who played yesterday?", true, false],
+  ] as const)(
+    "web reminder for %s (enabled: %s)",
+    async (content, enabled, expected) => {
+      const state = getRootStateWithClaude();
+      state.session.mode = "plan";
+      state.session.history = [
+        { message: { id: "1", role: "user", content }, contextItems: [] },
+        {
+          message: { id: "2", role: "assistant", content: "" },
+          contextItems: [],
+        },
+      ];
+      state.config.config.tools = [serializeTool(searchWebTool)];
+      if (!enabled) state.ui.toolSettings.search_web = "disabled";
+      const store = createMockStore(state);
+      const request = vi.spyOn(store.mockIdeMessenger, "request");
+      await store.dispatch(streamNormalInput({}) as any);
+      const compiled = request.mock.calls.find(
+        ([name]) => name === "llm/compileChat",
+      )?.[1] as { messages: ChatMessage[] };
+      const last = compiled.messages.at(-1)!;
+      expect(last.content[0]).toEqual({ type: "text", text: content });
+      expect(JSON.stringify(last.content).includes("search_web")).toBe(
+        expected,
+      );
+      expect(state.session.history[0].message.content).toBe(content);
+    },
+  );
+
   it("should execute complete streaming flow with all dispatches", async () => {
     const initialState = getRootStateWithClaude();
     initialState.session.history = [

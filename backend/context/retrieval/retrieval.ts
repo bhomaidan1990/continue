@@ -1,9 +1,15 @@
 import { ContextItem, ContextProviderExtras } from "../../";
 import { getUriDescription } from "@continuedev/shared/util/uri";
+import { pruneStringFromBottom } from "../../llm/countTokens";
+import { formatGrepSearchResults } from "../../util/grepSearch";
+import { RETRIEVAL_PARAMS } from "../../util/parameters";
 import { INSTRUCTIONS_BASE_ITEM } from "../providers/utils";
 
 import { resolveBranchTags } from "./branchTags";
-import { RetrievalPipelineOptions } from "./pipelines/BaseRetrievalPipeline";
+import {
+  liveSearchTerms,
+  RetrievalPipelineOptions,
+} from "./pipelines/BaseRetrievalPipeline";
 import NoRerankerRetrievalPipeline from "./pipelines/NoRerankerRetrievalPipeline";
 import RerankerRetrievalPipeline from "./pipelines/RerankerRetrievalPipeline";
 
@@ -38,6 +44,39 @@ export async function retrieveContextItemsFromEmbeddings(
   const nFinal =
     options?.nFinal ??
     Math.min(DEFAULT_N_FINAL, contextLength / tokensPerSnippet / 2);
+
+  async function searchLive(): Promise<ContextItem[]> {
+    const query = liveSearchTerms(extras.fullInput).join("|");
+    if (!query) {
+      return [];
+    }
+    const raw = await extras.ide.getSearchResults(
+      query,
+      Math.ceil(nFinal),
+      filterDirectory,
+    );
+    const { formatted } = formatGrepSearchResults(raw);
+    const budget = Math.min(
+      RETRIEVAL_PARAMS.llmSelectPromptTokenBudgetMax,
+      Math.floor(contextLength * RETRIEVAL_PARAMS.llmSelectContextBudgetRatio),
+    );
+    const matches = pruneStringFromBottom(extras.llm.model, budget, formatted);
+    if (!matches) {
+      return [];
+    }
+    return [
+      {
+        name: "Live code search",
+        description: "Keyword matches in workspace files",
+        content: `Live keyword matches${matches.length < formatted.length ? " (truncated)" : ""}:\n${matches}`,
+      },
+    ];
+  }
+
+  if (extras.config.disableIndexing) {
+    return searchLive();
+  }
+
   const useReranking = options?.useReranking ?? !!extras.reranker;
   const nRetrieve = useReranking ? options?.nRetrieve || 2 * nFinal : nFinal;
 
@@ -70,23 +109,15 @@ export async function retrieveContextItemsFromEmbeddings(
     includeEmbeddings,
   });
 
-  if (results.length === 0) {
-    if (extras.config.disableIndexing) {
-      void extras.ide.showToast(
-        "warning",
-        "No results found (Indexing disabled).",
-      );
-      return [];
+  if (
+    !results.length ||
+    (!pipeline.hasIndexMatches &&
+      !extras.config.experimental?.codebaseToolCallingOnly)
+  ) {
+    const live = await searchLive();
+    if (live.length || !results.length) {
+      return live;
     }
-    if (extras.isInAgentMode) {
-      return [
-        {
-          ...INSTRUCTIONS_BASE_ITEM,
-          content: "No results were found. Try using other tools.",
-        },
-      ];
-    }
-    return [];
   }
 
   return [

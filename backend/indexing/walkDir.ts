@@ -92,6 +92,9 @@ class DFSWalker {
     const defaultAndGlobalIgnores = ignore()
       .add(this.options.overrideDefaultIgnores ?? defaultIgnoreFileAndDir)
       .add(getGlobalContinueIgArray());
+    const ignoreCache = this.options.overrideDefaultIgnores
+      ? undefined
+      : walkDirCache.dirIgnoreCache;
     ignoreFileTime += Date.now() - section;
 
     const rootContext: WalkContext = {
@@ -142,9 +145,7 @@ class DFSWalker {
 
       section = Date.now();
       let newIgnore: Ignore;
-      const cachedIgnore = walkDirCache.dirIgnoreCache.get(
-        cur.walkableEntry.uri,
-      );
+      const cachedIgnore = ignoreCache?.get(cur.walkableEntry.uri);
       if (
         cachedIgnore &&
         cachedIgnore.time > Date.now() - IGNORE_FILE_CACHE_TIME
@@ -158,7 +159,7 @@ class DFSWalker {
           this.ide,
           defaultAndGlobalIgnores,
         );
-        walkDirCache.dirIgnoreCache.set(cur.walkableEntry.uri, {
+        ignoreCache?.set(cur.walkableEntry.uri, {
           time: Date.now(),
           ignore: ignorePromise,
         });

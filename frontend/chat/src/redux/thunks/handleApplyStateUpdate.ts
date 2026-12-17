@@ -1,7 +1,9 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { ApplyState, ApplyToFilePayload } from "@continuedev/shared";
 import { EDIT_MODE_STREAM_ID } from "@continuedev/shared/edit/constants";
+import { isDesktopShell } from "../../util";
 import { logAgentModeEditOutcome } from "../../util/editOutcomeLogger";
+import { isDelegatedTurn } from "../../util/toolCallState";
 import {
   selectApplyStateByToolCallId,
   selectToolCallById,
@@ -25,6 +27,13 @@ export const handleApplyStateUpdate = createAsyncThunk<
 >(
   "apply/handleStateUpdate",
   async (applyState, { dispatch, getState, extra }) => {
+    if (
+      applyState.sessionId &&
+      applyState.sessionId !== getState().session.id
+    ) {
+      dispatch(updateApplyState(applyState));
+      return;
+    }
     // Durable edit transaction outcome (PR-2.1): a closed state is
     // only a success when the transaction actually applied. Rejected /
     // conflicted / failed / expired edits wrote nothing.
@@ -59,7 +68,8 @@ export const handleApplyStateUpdate = createAsyncThunk<
           !applyState.restored &&
           toolCallState?.toolCall.function.name &&
           getState().ui.toolSettings[toolCallState.toolCall.function.name] ===
-            "allowedWithoutPermission"
+            "allowedWithoutPermission" &&
+          !isDelegatedTurn(getState().session.history, applyState.toolCallId)
         ) {
           // Auto-accept still settles through the durable
           // transaction path (auditable, conflict-checked).
@@ -79,7 +89,8 @@ export const handleApplyStateUpdate = createAsyncThunk<
               dispatch(errorToolCall({ toolCallId: applyState.toolCallId }));
             }
 
-            logToolUsage(toolCallState, accepted, true, extra.ideMessenger);
+            const succeeded = accepted && toolCallState.status !== "errored";
+            logToolUsage(toolCallState, succeeded, true, extra.ideMessenger);
 
             // Log edit outcome for Agent Mode
             const newApplyState =
@@ -93,7 +104,7 @@ export const handleApplyStateUpdate = createAsyncThunk<
                 newState.config.config,
                 toolCallState,
                 newApplyState,
-                accepted,
+                succeeded,
                 extra.ideMessenger,
               );
             }
@@ -103,7 +114,7 @@ export const handleApplyStateUpdate = createAsyncThunk<
             const continueAfterRejection =
               getState().config.config.ui?.continueAfterToolRejection;
             if (accepted || continueAfterRejection) {
-              if (accepted && toolCallState.status !== "errored") {
+              if (succeeded) {
                 dispatch(
                   acceptToolCall({
                     toolCallId: applyState.toolCallId,
@@ -141,16 +152,18 @@ export const handleApplyStateUpdate = createAsyncThunk<
                     }),
                   );
                 }
-              } else {
+              } else if (!accepted) {
                 dispatch(
                   updateToolCallOutput({
                     toolCallId: applyState.toolCallId,
                     contextItems: [
                       {
                         name: "Edit Failed",
-                        content: accepted
-                          ? `Failed to edit ${applyState.filepath}. To continue working with the file, read it again to see the most up-to-date contents`
-                          : `The user rejected the edit to ${applyState.filepath}; the file was not changed.`,
+                        content:
+                          applyState.txOutcome &&
+                          applyState.txOutcome !== "rejected"
+                            ? `Edit to ${applyState.filepath} was not applied: ${applyState.txOutcome}.`
+                            : `The user rejected the edit to ${applyState.filepath}; the file was not changed.`,
                         description: "",
                         hidden: true,
                       },
@@ -186,16 +199,21 @@ export const applyForEditTool = createAsyncThunk<
     }),
   );
 
-  let didError = false;
+  let failure: string | undefined;
   try {
-    const response = await extra.ideMessenger.request("applyToFile", payload);
+    const response = await extra.ideMessenger.request(
+      "applyToFile",
+      isDesktopShell()
+        ? { ...payload, sessionId: getState().session.id }
+        : payload,
+    );
     if (response.status === "error") {
-      didError = true;
+      failure = response.error;
     }
   } catch (e) {
-    didError = true;
+    failure = e instanceof Error ? e.message : String(e);
   }
-  if (didError) {
+  if (failure !== undefined) {
     const state = getState();
 
     const toolCallState = selectToolCallById(state, toolCallId);
@@ -219,7 +237,7 @@ export const applyForEditTool = createAsyncThunk<
               icon: "problems",
               name: "Apply Error",
               description: "Failed to apply changes",
-              content: `Error editing file: failed to apply changes to file.\n\nPlease try again with correct args or notify the user and request further instructions.`,
+              content: `Failed to edit ${payload.filepath}: ${failure}`,
               hidden: false,
             },
           ],
@@ -229,6 +247,7 @@ export const applyForEditTool = createAsyncThunk<
         handleApplyStateUpdate({
           status: "closed",
           streamId: applyState.streamId,
+          filepath: payload.filepath,
           toolCallId,
         }),
       );

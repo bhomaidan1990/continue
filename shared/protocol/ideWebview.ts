@@ -1,5 +1,6 @@
 import type { ToIdeFromWebviewOrCoreProtocol } from "./ide";
 import type { ToWebviewFromIdeOrCoreProtocol } from "./webview";
+import type { ReviewState } from "../editor";
 
 import type {
   AcceptOrRejectDiffPayload,
@@ -20,6 +21,7 @@ export type ToIdeFromWebviewProtocol = ToIdeFromWebviewOrCoreProtocol & {
   showTutorial: [undefined, void];
   showFile: [ShowFilePayload, void];
   toggleDevTools: [undefined, void];
+  "desktop/reviewState": [ReviewState, void];
   "desktop/modelState": [
     {
       roles: Record<
@@ -72,6 +74,10 @@ export type ToWebviewFromIdeProtocol = ToWebviewFromIdeOrCoreProtocol & {
   newSessionWithPrompt: [{ prompt: string }, void];
   userInput: [{ input: string }, void];
   focusContinueInput: [undefined, void];
+  "desktop/settleReview": [
+    { sessionId: string; txId: string; workspaceId: string; accept: boolean },
+    void,
+  ];
   "desktop/selectModel": [{ role: string; title: string }, void];
   "desktop/selectProfile": [{ id: string }, void];
   "desktop/updateSharedConfig": [Record<string, unknown>, void];

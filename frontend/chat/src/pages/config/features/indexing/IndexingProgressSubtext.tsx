@@ -9,14 +9,14 @@ const STATUS_TO_SUBTITLE_TEXT: Record<
   IndexingProgressUpdate["status"],
   string | undefined
 > = {
-  done: "Click to re-index",
+  done: "Re-index workspace",
   loading: "",
   waiting: "",
-  indexing: "Click to pause",
-  paused: "Click to resume",
-  failed: "Click to retry",
-  disabled: "Click to open configuration",
-  cancelled: "Click to restart",
+  indexing: "Pause",
+  paused: "Resume",
+  failed: "Retry",
+  disabled: "Open configuration",
+  cancelled: "Restart",
 };
 
 function IndexingProgressSubtext({
@@ -27,12 +27,15 @@ function IndexingProgressSubtext({
 
   return (
     <div className="flex justify-between">
-      <span
-        className={`inline-block cursor-pointer text-xs text-lightgray underline`}
-        onClick={onClick}
-      >
-        {STATUS_TO_SUBTITLE_TEXT[update.status]}
-      </span>
+      {STATUS_TO_SUBTITLE_TEXT[update.status] && (
+        <button
+          type="button"
+          className="cursor-pointer border-0 bg-transparent p-0 text-sm text-foreground underline underline-offset-2"
+          onClick={onClick}
+        >
+          {STATUS_TO_SUBTITLE_TEXT[update.status]}
+        </button>
+      )}
 
       <div className={`${showIndexingDesc ? "w-2/3" : "flex-1"}`}>
         {showIndexingDesc && (

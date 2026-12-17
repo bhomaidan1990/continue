@@ -1,11 +1,71 @@
 import { resolveAutoCompactSettings } from "@continuedev/shared/util/compactionPolicy";
-import { useMemo, useRef } from "react";
+import { BookmarkIcon } from "@heroicons/react/24/outline";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
-import { setDialogMessage, setShowDialog } from "../../redux/slices/uiSlice";
+import {
+  setDialogMessage,
+  setMemoryEnabled,
+  setShowDialog,
+} from "../../redux/slices/uiSlice";
 import ContextXrayDialog from "../ContextXray/ContextXrayDialog";
 import { ToolTip } from "../gui/Tooltip";
 
-const ContextStatus = ({ showLabel = false }: { showLabel?: boolean }) => {
+export function MemoryToggle() {
+  const messenger = useContext(IdeMessengerContext);
+  const dispatch = useAppDispatch();
+  const enabled = useAppSelector((state) => state.ui.memoryEnabled);
+  const [pending, setPending] = useState(true);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    void messenger.request("memory/enabled", undefined).then((result) => {
+      if (!active) return;
+      if (result.status === "success")
+        dispatch(setMemoryEnabled(result.content));
+      else setError(result.error);
+      setPending(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [dispatch, messenger]);
+
+  async function toggle() {
+    setPending(true);
+    const result = await messenger.request("memory/setEnabled", {
+      enabled: !enabled,
+    });
+    if (result.status === "success") {
+      dispatch(setMemoryEnabled(result.content));
+      setError("");
+    } else setError(result.error);
+    setPending(false);
+  }
+
+  return (
+    <button
+      type="button"
+      aria-label="Workspace memory"
+      aria-pressed={!!enabled}
+      title={
+        error ||
+        `Memory ${enabled ? "on" : "off"}. ${enabled ? "Stop" : "Enable"} automatic workspace saves and recall, including shared preferences.`
+      }
+      disabled={pending || enabled === undefined}
+      onClick={() => void toggle()}
+      className="flex w-fit shrink-0 cursor-pointer items-center gap-1 rounded border-none bg-transparent p-1 text-xs text-description hover:text-link focus-visible:outline disabled:opacity-50"
+    >
+      <BookmarkIcon
+        className={`h-4 w-4 ${enabled ? "fill-current text-link" : ""}`}
+        aria-hidden="true"
+      />
+      {error ? "Unavailable" : enabled ? "On" : "Off"}
+    </button>
+  );
+}
+
+const ContextMeter = ({ showLabel }: { showLabel: boolean }) => {
   const dispatch = useAppDispatch();
   const contextPercentage = useAppSelector(
     (state) => state.session.contextPercentage,
@@ -115,4 +175,15 @@ const ContextStatus = ({ showLabel = false }: { showLabel?: boolean }) => {
   );
 };
 
-export default ContextStatus;
+export default function ContextStatus({
+  showLabel = false,
+}: {
+  showLabel?: boolean;
+}) {
+  return (
+    <>
+      {showLabel && <MemoryToggle />}
+      <ContextMeter showLabel={showLabel} />
+    </>
+  );
+}

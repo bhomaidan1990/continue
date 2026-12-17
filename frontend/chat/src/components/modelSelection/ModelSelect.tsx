@@ -39,7 +39,6 @@ interface Option {
   /** hasKey only: UI payloads never carry the key value (PR-1.3). */
   hasKey?: boolean;
   sourceFile?: string;
-  isAutoDetected?: boolean;
 }
 
 function modelSelectTitle(model: any): string {
@@ -95,14 +94,10 @@ function ModelOption({
           <ModelLocationBadge
             provider={option.provider}
             apiBase={option.apiBase}
+            modelTitle={option.title}
           />
-          <span className="line-clamp-1">
+          <span className="min-w-0 [overflow-wrap:anywhere]">
             {option.title}
-            {option.isAutoDetected && (
-              <span className="ml-1.5 text-[10px] italic text-description-muted">
-                (autodetected)
-              </span>
-            )}
             {showMissingApiKeyMsg && (
               <span className="ml-1.5 text-[10px] italic">
                 (Missing API key)
@@ -113,6 +108,8 @@ function ModelOption({
         <Button
           variant="ghost"
           size="sm"
+          aria-label="Configure models"
+          title="Configure models"
           className="my-0 h-4 w-4 p-0 text-description-muted opacity-0 transition-opacity hover:enabled:text-foreground group-hover:opacity-100"
           onClick={handleConfigureClick}
         >
@@ -174,7 +171,6 @@ function ModelSelect() {
           apiBase: model.apiBase,
           hasKey: model.hasKey,
           sourceFile: model.sourceFile,
-          isAutoDetected: model.isFromAutoDetect,
         };
       }),
     );
@@ -243,6 +239,7 @@ function ModelSelect() {
   }
 
   const hasNoModels = allModels?.length === 0;
+  const selectedTitle = modelSelectTitle(selectedModel) || "Select model";
 
   return (
     <Listbox
@@ -257,29 +254,30 @@ function ModelSelect() {
         );
       }}
     >
-      <div className="relative flex">
+      <div className="relative flex min-w-0" title={selectedTitle}>
         <ListboxButton
           data-testid="model-select-button"
           ref={buttonRef}
-          className="h-[18px] gap-1 border-none text-description"
+          aria-label={`Select model: ${selectedTitle}`}
+          className="min-w-0 gap-1 border-none text-foreground"
         >
           {selectedModel && (
             <ModelLocationBadge
+              className="!border-0 !p-0 [&>span]:hidden"
               provider={
                 selectedModel.provider ?? selectedModel.underlyingProviderName
               }
               apiBase={selectedModel.apiBase}
+              modelTitle={selectedTitle}
             />
           )}
-          <span className="line-clamp-1 break-all hover:brightness-110">
-            {modelSelectTitle(selectedModel) || "Select model"}
-          </span>
+          <span className="truncate">{selectedTitle}</span>
           <ChevronDownIcon
             className="hidden h-2 w-2 flex-shrink-0 hover:brightness-110 min-[200px]:flex"
             aria-hidden="true"
           />
         </ListboxButton>
-        <ListboxOptions className="min-w-[160px]">
+        <ListboxOptions className="max-w-[min(400px,95vw)]">
           <div className="flex items-center justify-between px-1.5 py-1">
             <span className="text-xs font-medium text-description">Models</span>
             <div className="flex items-center gap-0.5">
@@ -290,6 +288,8 @@ function ModelSelect() {
                 }}
                 variant="ghost"
                 size="sm"
+                aria-label="Configure models"
+                title="Configure models"
                 className="my-0 h-5 w-5 p-0"
               >
                 <Cog6ToothIcon className="h-3.5 w-3.5 text-description" />

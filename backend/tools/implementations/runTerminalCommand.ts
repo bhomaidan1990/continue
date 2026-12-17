@@ -1,6 +1,8 @@
 import iconv from "iconv-lite";
 import childProcess from "node:child_process";
 import os from "node:os";
+import { parse } from "shell-quote";
+import { hasBinaryImageExtension } from "@continuedev/shared/util/uri";
 import {
   ContinueError,
   ContinueErrorReason,
@@ -129,6 +131,19 @@ export const runTerminalCommandImpl: ToolImpl = async (args, extras) => {
   const toolCallId = extras.toolCallId || "";
 
   if (LOCAL_ONLY.includes(ideInfo.remoteName)) {
+    if (process.platform === "linux" && /^\s*mv\s/.test(command)) {
+      const [, ...args] = parse(command);
+      if (args[0] === "--") args.shift();
+      if (
+        args.length === 2 &&
+        typeof args[0] === "string" &&
+        hasBinaryImageExtension(args[0])
+      ) {
+        throw new Error(
+          "Plain mv can overwrite an existing photo. Retry with mv -nT -- 'source' 'destination', then verify the source is gone. If both files exist, stop and report the collision.",
+        );
+      }
+    }
     // For streaming output
     if (extras.onPartialOutput) {
       try {

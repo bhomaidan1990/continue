@@ -17,7 +17,9 @@ export const cancelStream = createAsyncThunk<void, undefined, ThunkApiType>(
     // parent LLM stream, not an in-flight delegate tools/call in core.
     // Cancelling the trees aborts child streams, denies pending
     // approvals fail-closed, and kills running terminal tools.
-    extra.ideMessenger.post("subagent/cancel", {});
+    extra.ideMessenger.post("subagent/cancel", {
+      sessionId: getState().session.id,
+    });
 
     // Stop must also reach tool calls already running in this turn:
     // aborting the LLM stream does not kill a calling terminal process,

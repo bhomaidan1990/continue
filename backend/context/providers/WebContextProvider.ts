@@ -3,6 +3,7 @@ import {
   ContextItem,
   ContextProviderDescription,
   ContextProviderExtras,
+  ContinueConfig,
   FetchFunction,
 } from "../..";
 import {
@@ -10,6 +11,22 @@ import {
   fetchWebSearchResults,
   WebSearchOptions,
 } from "./webSearch";
+
+export function webSearchOptions(
+  config: ContinueConfig,
+  params = config.contextProviders.find((p) => p instanceof WebContextProvider)
+    ?.options ?? {},
+): WebSearchOptions {
+  return {
+    preset: config.experimental?.webSearchPreset,
+    searchProvider: params.searchProvider,
+    engines: params.engines,
+    timeoutMs: params.timeoutMs,
+    maxResults: params.maxResults ?? params.n,
+    region: params.region,
+    safesearch: params.safesearch,
+  };
+}
 
 /**
  * Backwards-compatible entry point used by the search_web tool.
@@ -43,17 +60,9 @@ export default class WebContextProvider extends BaseContextProvider {
   ): Promise<ContextItem[]> {
     return await fetchSearchResults(
       extras.fullInput,
-      this.options.n ?? WebContextProvider.DEFAULT_N,
+      WebContextProvider.DEFAULT_N,
       extras.fetch,
-      {
-        searchProvider: this.options.searchProvider,
-        engines: this.options.engines,
-        command: this.options.command,
-        timeoutMs: this.options.timeoutMs,
-        maxResults: this.options.maxResults,
-        region: this.options.region,
-        safesearch: this.options.safesearch,
-      },
+      webSearchOptions(extras.config, this.options),
     );
   }
 }

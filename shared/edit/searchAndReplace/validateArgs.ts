@@ -1,6 +1,15 @@
 import { IDE } from "../..";
 import { ContinueError, ContinueErrorReason } from "../../util/errors";
 import { resolveRelativePathInDir } from "../../util/ideUtils";
+import { hasBinaryImageExtension } from "../../util/uri";
+
+export function assertTextEditTarget(filepath: string) {
+  if (hasBinaryImageExtension(filepath)) {
+    throw new Error(
+      "Text edits cannot modify or rename images. To rename, use run_terminal_command with a no-overwrite move, keeping the extension.",
+    );
+  }
+}
 
 export async function validateSearchAndReplaceFilepath(
   filepath: unknown,
@@ -12,6 +21,7 @@ export async function validateSearchAndReplaceFilepath(
       "filepath (string) is required",
     );
   }
+  assertTextEditTarget(filepath);
   const resolvedFilepath = await resolveRelativePathInDir(filepath, ide);
   if (!resolvedFilepath) {
     throw new ContinueError(

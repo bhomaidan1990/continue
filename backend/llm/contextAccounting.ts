@@ -72,6 +72,7 @@ export function computeContextTokenBreakdown(args: {
   /** The exact messages that will be sent (post-prune/post-summarize). */
   messages: ChatMessage[];
   tools?: Tool[];
+  responseSchema?: Record<string, unknown>;
   contextLength?: number;
   availableTokens: number;
   prunedTokens?: number;
@@ -106,6 +107,11 @@ export function computeContextTokenBreakdown(args: {
   if (args.tools && args.tools.length > 0) {
     categories.toolDefinitions += args.counters.countToolDefinitionTokens(
       args.tools,
+    );
+  }
+  if (args.responseSchema) {
+    categories.toolDefinitions += args.counters.countTextTokens(
+      JSON.stringify(args.responseSchema),
     );
   }
 

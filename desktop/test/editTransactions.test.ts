@@ -166,12 +166,34 @@ test("reject never touches disk (create and modify)", async () => {
   assert.deepEqual(h.writes, []);
 });
 
+test("upgrading an existing database keeps pending edits available for manual review", async () => {
+  const h = harness();
+  const edit = await h.service.propose({
+    streamId: "legacy",
+    filepath: h.file("legacy.txt"),
+    kind: "create",
+    originalContent: null,
+    proposedContent: "pending",
+  });
+  const db = new DatabaseSync(h.dbPath);
+  db.exec(
+    "ALTER TABLE edit_transactions DROP COLUMN session_id; PRAGMA user_version=1;",
+  );
+  db.close();
+  const restarted = await h.reopen();
+  const pending = await restarted.restore();
+  assert.equal(pending[0].txId, edit.txId);
+  assert.equal(pending[0].sessionId, undefined);
+  assert.deepEqual(h.writes, []);
+});
+
 test("pending edit survives restart and settles in the new generation", async () => {
   const h = harness({ generation: 1 });
   setup(h);
   const target = h.file("a.txt");
   writeFileSync(target, "old\n");
   const tx = await h.service.propose({
+    sessionId: "original-session",
     streamId: "s1",
     filepath: target,
     kind: "modify",
@@ -183,6 +205,7 @@ test("pending edit survives restart and settles in the new generation", async ()
   const pending = await restarted.restore();
   assert.equal(pending.length, 1);
   assert.equal(pending[0].txId, tx.txId);
+  assert.equal(pending[0].sessionId, "original-session");
   assert.equal(pending[0].proposedContent, "new\n");
 
   // Settler still holding the pre-restart generation may settle the

@@ -1,4 +1,7 @@
-import { buildRecipeLaunchPlan } from "@continuedev/shared/recipes/renderRecipe";
+import {
+  buildRecipeLaunchPlan,
+  slugifyRecipeName,
+} from "@continuedev/shared/recipes/renderRecipe";
 import type {
   LoadedRecipe,
   Recipe,
@@ -93,6 +96,9 @@ export function RecipesSection() {
   const [notice, setNotice] = useState<string | undefined>();
   const [error, setError] = useState<string | undefined>();
   const [selectedPath, setSelectedPath] = useState<string | undefined>();
+  const [copy, setCopy] = useState<{ name: string; description: string }>();
+  const [prompt, setPrompt] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState<string>();
   const [paramValues, setParamValues] = useState<Record<string, string>>({});
   const [extraInput, setExtraInput] = useState("");
   const [showCreate, setShowCreate] = useState(false);
@@ -110,6 +116,8 @@ export function RecipesSection() {
 
   const refresh = useCallback(async () => {
     setLoading(true);
+    setSelectedPath(undefined);
+    setConfirmDelete(undefined);
     const response = await ideMessenger.request("recipes/list", undefined);
     setLoading(false);
     if (response.status === "error") {
@@ -123,14 +131,22 @@ export function RecipesSection() {
     void refresh();
   }, [refresh]);
 
-  const selected: LoadedRecipe | undefined = result.recipes.find(
-    (recipe) => recipe.path === selectedPath,
-  );
-
-  function selectRecipe(recipe: LoadedRecipe) {
+  function selectRecipe(recipe: LoadedRecipe, duplicate = false) {
     setSelectedPath(recipe.path);
+    setConfirmDelete(undefined);
     setError(undefined);
     setNotice(undefined);
+    setCopy(
+      duplicate
+        ? {
+            name: `Copy of ${recipe.name}`,
+            description: recipe.description ?? "",
+          }
+        : undefined,
+    );
+    if (selectedPath === recipe.path) return;
+    setPrompt(recipe.prompt ?? "");
+    setExtraInput("");
     setParamValues(
       Object.fromEntries(
         recipe.params.map((param) => [param.name, param.default ?? ""]),
@@ -143,7 +159,7 @@ export function RecipesSection() {
     setNotice(undefined);
     try {
       const plan = buildRecipeLaunchPlan(
-        recipe,
+        { ...recipe, prompt },
         { ...paramValues, input: extraInput },
         result.recipes,
       );
@@ -164,9 +180,20 @@ export function RecipesSection() {
     }
   }
 
-  async function createRecipe() {
+  async function removeRecipe(revision: string) {
+    setConfirmDelete(undefined);
     setError(undefined);
     setNotice(undefined);
+    const response = await ideMessenger.request("recipes/delete", { revision });
+    if (response.status === "error") {
+      setError(response.error);
+      return;
+    }
+    setNotice("Recipe deleted.");
+    await refresh();
+  }
+
+  function createRecipe() {
     const recipe: Recipe = {
       version: 1,
       name: form.name.trim(),
@@ -182,9 +209,37 @@ export function RecipesSection() {
         name,
       })),
     };
+    return saveRecipe(recipe, createScope);
+  }
+
+  function saveCopy(original: LoadedRecipe) {
+    if (!copy) return;
+    return saveRecipe(
+      {
+        version: 1,
+        name: copy.name.trim(),
+        description: copy.description.trim() || undefined,
+        prompt,
+        params: original.params.map((param) => ({
+          ...param,
+          default: paramValues[param.name] || undefined,
+        })),
+        model: original.model,
+        mode: original.mode,
+        mcpServers: original.mcpServers,
+        contextProviders: original.contextProviders,
+        subrecipes: original.subrecipes,
+      },
+      "global",
+    );
+  }
+
+  async function saveRecipe(recipe: Recipe, scope: RecipeSource) {
+    setError(undefined);
+    setNotice(undefined);
     const response = await ideMessenger.request("recipes/save", {
       recipe,
-      scope: createScope,
+      scope,
     });
     if (response.status === "error") {
       setError(response.error);
@@ -250,12 +305,18 @@ export function RecipesSection() {
       </div>
 
       {notice && (
-        <div className="whitespace-pre-wrap rounded border border-solid border-green-600 px-3 py-2 text-sm">
+        <div
+          role="status"
+          className="whitespace-pre-wrap break-words rounded border border-solid border-green-600 px-3 py-2 text-sm"
+        >
           {notice}
         </div>
       )}
       {error && (
-        <div className="whitespace-pre-wrap rounded border border-solid border-red-600 px-3 py-2 text-sm">
+        <div
+          role="alert"
+          className="whitespace-pre-wrap break-words rounded border border-solid border-red-600 px-3 py-2 text-sm"
+        >
           {error}
         </div>
       )}
@@ -437,6 +498,11 @@ export function RecipesSection() {
                   <p className="mb-0 mt-1 break-all font-mono text-xs text-description">
                     {recipe.path}
                   </p>
+                  {!recipe.shadowed && (
+                    <code className="break-all">
+                      /recipe {slugifyRecipeName(recipe.name)}
+                    </code>
+                  )}
                   {(recipe.mcpServers?.length ||
                     recipe.contextProviders?.length ||
                     recipe.subrecipes?.length) && (
@@ -453,15 +519,55 @@ export function RecipesSection() {
                     </p>
                   )}
                 </div>
-                <Button
-                  variant="secondary"
-                  onClick={() => selectRecipe(recipe)}
-                >
-                  Launch…
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="secondary"
+                    onClick={() => selectRecipe(recipe)}
+                  >
+                    Launch...
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() => selectRecipe(recipe, true)}
+                  >
+                    Duplicate as custom
+                  </Button>
+                  {recipe.source === "global" && recipe.revision && (
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setSelectedPath(undefined);
+                        setConfirmDelete(recipe.revision);
+                      }}
+                    >
+                      Delete
+                    </Button>
+                  )}
+                </div>
               </div>
 
-              {selected?.path === recipe.path && (
+              {confirmDelete && confirmDelete === recipe.revision && (
+                <div
+                  role="group"
+                  aria-label="Confirm recipe deletion"
+                  className="mt-2 flex flex-wrap items-center gap-2"
+                >
+                  <span>
+                    Permanently delete "{recipe.name}"? Schedules using this
+                    file will stop working.
+                  </span>
+                  <Button
+                    variant="secondary"
+                    onClick={() => setConfirmDelete(undefined)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button onClick={() => void removeRecipe(confirmDelete)}>
+                    Confirm delete
+                  </Button>
+                </div>
+              )}
+              {selectedPath === recipe.path && (
                 <div className="mt-3 flex flex-col gap-3">
                   {recipe.source === "workspace" && (
                     <div className="rounded border border-solid border-yellow-600 px-3 py-2 text-sm">
@@ -471,15 +577,64 @@ export function RecipesSection() {
                       Review it first if you did not write it.
                     </div>
                   )}
+                  {copy && (
+                    <div>
+                      <label htmlFor="recipe-copy-name" className={labelClass}>
+                        Custom recipe name (global)
+                      </label>
+                      <input
+                        id="recipe-copy-name"
+                        className={inputClass}
+                        value={copy.name}
+                        onChange={(e) =>
+                          setCopy({ ...copy, name: e.target.value })
+                        }
+                      />
+                      <label
+                        htmlFor="recipe-copy-description"
+                        className={labelClass}
+                      >
+                        Description
+                      </label>
+                      <input
+                        id="recipe-copy-description"
+                        className={inputClass}
+                        value={copy.description}
+                        onChange={(e) =>
+                          setCopy({ ...copy, description: e.target.value })
+                        }
+                      />
+                      <p className="text-sm text-description">
+                        Parameter values below become the defaults. The original
+                        file will not change.
+                      </p>
+                    </div>
+                  )}
+                  <div>
+                    <label htmlFor="recipe-prompt" className={labelClass}>
+                      Prompt
+                    </label>
+                    <textarea
+                      id="recipe-prompt"
+                      className={inputClass}
+                      rows={4}
+                      value={prompt}
+                      onChange={(e) => setPrompt(e.target.value)}
+                    />
+                  </div>
                   {recipe.params.map((param) => (
                     <div key={param.name}>
-                      <label className={labelClass}>
+                      <label
+                        htmlFor={`recipe-param-${param.name}`}
+                        className={labelClass}
+                      >
                         {param.name}
                         {param.required ? " (required)" : ""}
                         {param.description ? ` — ${param.description}` : ""}
                       </label>
                       {param.type === "select" && param.options ? (
                         <select
+                          id={`recipe-param-${param.name}`}
                           className={inputClass}
                           value={paramValues[param.name] ?? ""}
                           onChange={(e) =>
@@ -498,6 +653,7 @@ export function RecipesSection() {
                         </select>
                       ) : param.type === "boolean" ? (
                         <select
+                          id={`recipe-param-${param.name}`}
                           className={inputClass}
                           value={paramValues[param.name] ?? ""}
                           onChange={(e) =>
@@ -511,10 +667,24 @@ export function RecipesSection() {
                           <option value="true">true</option>
                           <option value="false">false</option>
                         </select>
+                      ) : param.type === "string" ? (
+                        <textarea
+                          id={`recipe-param-${param.name}`}
+                          className={inputClass}
+                          rows={3}
+                          value={paramValues[param.name] ?? ""}
+                          onChange={(e) =>
+                            setParamValues({
+                              ...paramValues,
+                              [param.name]: e.target.value,
+                            })
+                          }
+                        />
                       ) : (
                         <input
+                          id={`recipe-param-${param.name}`}
                           className={inputClass}
-                          type={param.type === "number" ? "number" : "text"}
+                          type="number"
                           value={paramValues[param.name] ?? ""}
                           onChange={(e) =>
                             setParamValues({
@@ -526,19 +696,37 @@ export function RecipesSection() {
                       )}
                     </div>
                   ))}
-                  <div>
-                    <label className={labelClass}>
-                      Additional input ({"{{input}}"}, optional)
-                    </label>
-                    <input
-                      className={inputClass}
-                      value={extraInput}
-                      onChange={(e) => setExtraInput(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <Button onClick={() => void launch(recipe)}>
-                      Launch recipe
+                  {!copy && (
+                    <div>
+                      <label htmlFor="recipe-extra" className={labelClass}>
+                        Additional input ({"{{input}}"}, optional)
+                      </label>
+                      <input
+                        id="recipe-extra"
+                        className={inputClass}
+                        value={extraInput}
+                        onChange={(e) => setExtraInput(e.target.value)}
+                      />
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {copy ? (
+                      <Button onClick={() => void saveCopy(recipe)}>
+                        Save recipe
+                      </Button>
+                    ) : (
+                      <Button
+                        disabled={session.isStreaming}
+                        onClick={() => void launch(recipe)}
+                      >
+                        Launch recipe
+                      </Button>
+                    )}
+                    <Button
+                      variant="secondary"
+                      onClick={() => setSelectedPath(undefined)}
+                    >
+                      Cancel
                     </Button>
                   </div>
                 </div>

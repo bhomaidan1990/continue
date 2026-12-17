@@ -4,6 +4,7 @@ import { ConfigHandler } from "../config/ConfigHandler";
 import { FromCoreProtocol, ToCoreProtocol } from "../protocol";
 import { IMessenger, Message } from "../protocol/messenger";
 import { assembleChatContext } from "../memory/contextAssembly";
+import Ollama from "./llms/Ollama";
 
 import { TTS } from "../util/tts";
 
@@ -24,12 +25,8 @@ export async function* llmStreamChat(
     void TTS.kill();
   }
 
-  const {
-    legacySlashCommandData,
-    completionOptions,
-    messages,
-    messageOptions,
-  } = msg.data;
+  const { legacySlashCommandData, completionOptions, messageOptions } =
+    msg.data;
 
   const model = config.selectedModelByRole.chat;
 
@@ -50,6 +47,26 @@ export async function* llmStreamChat(
   };
 
   try {
+    const window =
+      !legacySlashCommandData &&
+      !messageOptions?.contextPlanId &&
+      model instanceof Ollama
+        ? await model.resolveChatWindow(
+            msg.data.messages,
+            completionOptions,
+            abortController.signal,
+            ide,
+          )
+        : undefined;
+    const messages = await assembleChatContext(
+      msg.data.messages,
+      ide,
+      model,
+      completionOptions,
+      msg.data.composerText,
+      messageOptions?.precompiled ? "precompiled" : "stream",
+      window,
+    );
     if (legacySlashCommandData) {
       const { command, contextItems, historyIndex, input, selectedCode } =
         legacySlashCommandData;
@@ -117,10 +134,12 @@ export async function* llmStreamChat(
       // precompiled messages (already injected) are not injected twice,
       // while direct streamChat callers still get memory.
       const gen = model.streamChat(
-        assembleChatContext(messages),
+        messages,
         abortController.signal,
         completionOptions,
-        messageOptions,
+        window && model instanceof Ollama
+          ? { precompiled: false, contextPlanId: model.saveChatWindow(window) }
+          : messageOptions,
       );
       let next = await gen.next();
       while (!next.done) {
