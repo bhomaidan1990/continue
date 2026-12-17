@@ -11,7 +11,7 @@
     "test:engine": "node --test test/engine.test.mjs",
     "build:shell": "node scripts/build-shell.mjs",
     "build": "npm run build:engine && npm run build:shell",
-    "start": "electron out/main.cjs",
+    "start": "node scripts/start.mjs",
     "test:shell": "node --test test/shell.test.mjs",
     "test:model-selection": "node --test test/modelSelection.test.mjs",
     "dist": "node scripts/desktop-version.mjs --write && npm run build && electron-builder --publish never",

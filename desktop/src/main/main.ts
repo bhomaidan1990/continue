@@ -1592,10 +1592,13 @@ async function main() {
   await app.whenReady();
   settings = loadSettings();
   nativeTheme.themeSource = settings.theme ?? "dark";
-  secretStore = new SecretStore(
-    join(app.getPath("userData"), "secrets.json"),
-    safeStorage,
-  );
+  secretStore = new SecretStore(join(app.getPath("userData"), "secrets.json"), {
+    encryptionAvailable: await safeStorage
+      .isAsyncEncryptionAvailable()
+      .catch(() => false),
+    encryptString: (value) => safeStorage.encryptString(value),
+    decryptString: (value) => safeStorage.decryptString(value),
+  });
   // Import legacy provider ciphertext into SecretStore and strip it
   // from settings.json; settings then holds only a secretRef.
   let strippedLegacy = false;
@@ -1634,6 +1637,7 @@ async function main() {
   }
 }
 
+app.disableHardwareAcceleration();
 if (process.platform === "linux") {
   app.commandLine.appendSwitch("xdg-portal-required-version", "99");
 }

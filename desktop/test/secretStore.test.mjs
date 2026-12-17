@@ -25,7 +25,7 @@ const DUMMY = "sk-dummy-secret-value-12345";
 // Reversible fake: ciphertext must not contain the plaintext.
 function fakeSafeStorage(available = true) {
   return {
-    isEncryptionAvailable: () => available,
+    encryptionAvailable: available,
     encryptString: (s) =>
       Buffer.from(
         [...s].map((c) => String.fromCharCode(c.charCodeAt(0) ^ 0x5a)).join(""),
@@ -371,9 +371,8 @@ test("3A intercept: edit rotates via SecretStore, remove/list/deleteModel deny t
 });
 
 test("3A cleanup: remove/clearKey deletes secret, UI payload hasKey-only", async () => {
-  const { applyProviderSecretCleanup } = await import(
-    "../src/main/secretStore.ts"
-  );
+  const { applyProviderSecretCleanup } =
+    await import("../src/main/secretStore.ts");
   const { dir, store } = tempStore();
   try {
     store.set("CUSTOM_BOX_ABC123_API_KEY", DUMMY);
