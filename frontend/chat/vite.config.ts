@@ -26,7 +26,7 @@ const markdownModulePattern = modulePathPattern([
   "highlight\\.js",
   "rehype-[^\\\\/]+",
   "remark(?:-[^\\\\/]+)?",
-  "react-remark",
+  "react-markdown",
   "katex",
   "micromark[^\\\\/]*",
   "unist(?:-[^\\\\/]+)?",
@@ -91,6 +91,7 @@ export default defineConfig({
             {
               name: "markdown",
               test: markdownModulePattern,
+              includeDependenciesRecursively: false,
               minSize: 20_000,
               maxSize: 300_000,
               priority: 10,

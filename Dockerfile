@@ -3,7 +3,6 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 make g++ ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 ENV CI=true \
-    HUSKY=0 \
     ELECTRON_SKIP_BINARY_DOWNLOAD=1 \
     PUPPETEER_SKIP_DOWNLOAD=true
 WORKDIR /src
