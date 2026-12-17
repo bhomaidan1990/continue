@@ -38,8 +38,7 @@ Reimplemented in TypeScript; no goose code copied and no goose branding.
   tool approval is bypassed and MCP workspace trust / tool pinning are
   never circumvented. Config loads through the normal `ConfigHandler`
   path; an untrusted workspace `.mcp.json` is not started for a run.
-- **Recipe model/MCP/mode applied fail-closed** (3G, see
-  `docs/phase3-scheduler-recipe-apply.md`): schedule/CLI `--model` wins
+- **Recipe model/MCP/mode applied fail-closed**: schedule/CLI `--model` wins
   over recipe `model:`, which wins over the selected model; a named model
   that is not configured fails the run (no silent fallback).
   `mode: chat` runs chat-only, `mode: plan` adds a read-only planning

@@ -119,7 +119,7 @@ MCP servers load from the Continue config, `.mcp.json` and `.cursor/mcp.json`. S
 
 ## Testing
 
-Backend, frontend, desktop, live-engine and GUI suites run against a pinned local Ollama model; see [docs/testing.md](docs/testing.md) for the repeatable commands and the intensive QA evidence (agent tools, context providers, MCP, indexing/reranking, workbench).
+Run `npm test -w frontend/chat` and `npm run vitest -w backend` from the repository root. After building the desktop app, run `npm run test:engine --prefix desktop` or `npm run test:shell --prefix desktop`. Set `TEST_CHAT_MODEL` to select an installed Ollama model.
 
 | Agent tools                                       | MCP servers                                 |
 | ------------------------------------------------- | ------------------------------------------- |
