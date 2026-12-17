@@ -2,6 +2,7 @@ import {
   ChatHistoryItem,
   ChatMessage,
   ContextItemWithId,
+  MessagePart,
   RuleMetadata,
   RuleWithSource,
   TextMessagePart,
@@ -105,6 +106,18 @@ export function constructMessages(
         message: item.message,
       });
     } else if (item.message.role === "assistant") {
+      const toolImages: MessagePart[] = [];
+      for (const state of item.toolCallStates ?? []) {
+        if (state.status !== "done") continue;
+        for (const { name, imageUrl } of state.output ?? []) {
+          if (imageUrl) {
+            toolImages.push(
+              { type: "text", text: `${name}:` },
+              { type: "imageUrl", imageUrl: { url: imageUrl } },
+            );
+          }
+        }
+      }
       // When using system message tools, convert tool calls/states to text content
       if (item.toolCallStates?.length && useSystemToolsFramework) {
         const { userMessage, assistantMessage } =
@@ -117,6 +130,10 @@ export function constructMessages(
           message: assistantMessage,
           ctxItems: [],
         });
+        if (toolImages.length) {
+          userMessage.content =
+            normalizeToMessageParts(userMessage).concat(toolImages);
+        }
         msgs.push({
           message: userMessage,
           ctxItems: item.toolCallStates.flatMap(toolCallStateToContextItems),
@@ -161,26 +178,10 @@ export function constructMessages(
           });
         }
 
-        const toolImages = item.toolCallStates.flatMap((state) =>
-          state.status === "canceled"
-            ? []
-            : (state.output ?? []).flatMap((output) =>
-                output.imageUrl ? [output] : [],
-              ),
-        );
         if (toolImages.length) {
           msgs.push({
             ctxItems: [],
-            message: {
-              role: "user",
-              content: toolImages.flatMap((output) => [
-                { type: "text" as const, text: `${output.name}:` },
-                {
-                  type: "imageUrl" as const,
-                  imageUrl: { url: output.imageUrl! },
-                },
-              ]),
-            },
+            message: { role: "user", content: toolImages },
           });
         }
       } else if (item.toolCallStates && item.toolCallStates.length > 0) {

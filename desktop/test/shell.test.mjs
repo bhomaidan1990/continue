@@ -16,6 +16,14 @@ import { selectChatModel } from "./modelSelection.mjs";
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ollamaUrl = process.env.OLLAMA_HOST ?? "http://localhost:11434";
+const screenshotTest = process.env.TEST_SCREENSHOT === "1";
+if (screenshotTest) {
+  assert.ok(
+    !process.env.DISPLAY && process.platform === "linux",
+    "requires isolated Xvfb",
+  );
+  assert.equal(ollamaUrl, "http://localhost:11434");
+}
 const port = 9400 + Math.floor(Math.random() * 500);
 
 // Default: deterministic fake provider (core MockLLM, provider "mock"), so the
@@ -59,6 +67,7 @@ console.error(
   `shell test chat model: ${chatModel ?? (chatSelection.source === "mock" ? "mock" : "none")} (${chatSelection.source})`,
 );
 const headless = !process.env.DISPLAY;
+if (screenshotTest && useOllama) assert.equal(chatModel, "lfm3-vl:latest");
 const skip =
   chatSelection.source === "pin-missing"
     ? chatSelection.reason
@@ -222,6 +231,27 @@ before(async () => {
         "          - - role: assistant",
         `              content: ${FAKE_REPLY}`,
       ];
+  if (screenshotTest) {
+    if (useOllama) {
+      modelLines.push(
+        "    apiBase: http://localhost:11434/",
+        "    defaultCompletionOptions: {maxTokens: 128, temperature: 0}",
+      );
+    } else {
+      modelLines.push(
+        "          - - role: assistant",
+        '              content: ""',
+        "              toolCalls:",
+        "                - id: repeat",
+        "                  type: function",
+        '                  function: {name: take_screenshot, arguments: "{}"}',
+        "          - []",
+        "          - - role: assistant",
+        "              content: Captured",
+      );
+    }
+    modelLines.push("    capabilities: [image_input, tool_use]");
+  }
   writeFileSync(
     join(globalDir, "config.yaml"),
     [
@@ -241,6 +271,7 @@ before(async () => {
       ];
   const electronArgs = [
     ...launcher,
+    ...(screenshotTest ? ["--ozone-platform=x11"] : []),
     "--no-sandbox",
     `--remote-debugging-port=${port}`,
     `--user-data-dir=${join(root, "user-data")}`,
@@ -250,7 +281,18 @@ before(async () => {
     ? ["xvfb-run", "-a", ...electronArgs]
     : electronArgs;
   shell = spawn(command, args, {
-    env: { ...process.env, CONTINUE_GLOBAL_DIR: globalDir },
+    env: {
+      ...process.env,
+      CONTINUE_GLOBAL_DIR: globalDir,
+      ...(screenshotTest
+        ? {
+            HOME: root,
+            WAYLAND_DISPLAY: "",
+            XDG_SESSION_TYPE: "x11",
+            DBUS_SESSION_BUS_ADDRESS: `unix:path=${root}/bus`,
+          }
+        : {}),
+    },
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });
@@ -291,6 +333,191 @@ test("shell loads the GUI with the configured model", { skip }, async () => {
   );
   assert.ok(loaded, diagnostics(await cdp.evaluate("document.body.innerText")));
 });
+
+test(
+  "isolated screenshot approval, inline preview and reload",
+  { skip: skip || !screenshotTest, timeout: 90000 },
+  async (t) => {
+    const check = async (expression, timeout = 10000) => {
+      if (!(await waitFor(() => cdp.evaluate(expression), timeout))) {
+        assert.fail(
+          `${expression}\n${diagnostics((await cdp.evaluate("document.body.innerText")).slice(-1200))}`,
+        );
+      }
+    };
+    await check(
+      `!!document.querySelector(".ProseMirror") && document.body.textContent.includes("Last Session")`,
+      20000,
+    );
+    const sessions = join(root, "global", "sessions");
+    mkdirSync(sessions, { recursive: true });
+    const previews = `[...document.querySelectorAll(".tool-call-card img")]`;
+    t.after(async () => {
+      await workbench.evaluate(`document.getElementById("test-marker")?.remove();
+        desktop.sendToChat("newSession", {})`);
+      await check(`!document.querySelector('[data-testid="user-bubble"], .tool-call-card') &&
+        document.querySelector(".ProseMirror")?.textContent.trim() === ""`);
+    });
+    const prompt =
+      "What large word is displayed on the left of this screenshot? Reply with that word only.";
+    const open = async (id) => {
+      const toolCall = {
+        id,
+        type: "function",
+        function: { name: "take_screenshot", arguments: "{}" },
+      };
+      const pending = {
+        toolCall,
+        toolCallId: id,
+        status: "generated",
+        parsedArgs: {},
+      };
+      writeFileSync(
+        join(sessions, `${id}.json`),
+        JSON.stringify({
+          sessionId: id,
+          title: id,
+          workspaceDirectory: workspace,
+          history: [
+            {
+              message: { role: "user", id: "question", content: prompt },
+              contextItems: [],
+            },
+            {
+              message: {
+                role: "assistant",
+                id: "capture",
+                content: "",
+                toolCalls: [toolCall],
+              },
+              contextItems: [],
+              toolCallStates: [pending],
+            },
+          ],
+        }),
+      );
+      await workbench.evaluate(
+        `desktop.sendToChat("focusContinueSessionId", {sessionId: "${id}"})`,
+      );
+      await check(
+        `!!document.querySelector('[data-testid="tool-approval-${id}"]')`,
+      );
+    };
+    await cdp.evaluate(`window.toolResults = [];
+      window.addEventListener("message", ({data: {messageType, messageId, data}}) => {
+        if (messageType === "tools/call") window.toolResults.push(data.content?.contextItems.map(item => item.imageUrl));
+        if (messageType === "llm/compileChat") window.compiled = data.content?.compiledChatMessages;
+        if (messageId === "oversized") window.oversized = data;
+      })`);
+    await workbench.evaluate(`(() => {
+      const marker = document.createElement("div");
+      marker.id = "test-marker";
+      marker.style.cssText = "position:fixed;inset:0;z-index:99999;background:yellow;color:black;font:bold 12vw sans-serif;display:flex;align-items:center;padding-left:3vw";
+      marker.textContent = "TIGER";
+      document.body.append(marker);
+    })()`);
+    await open("deny");
+    await cdp.evaluate(
+      `document.querySelector('[data-testid="reject-tool-call-button-deny"]').click()`,
+    );
+    await check(
+      `document.body.innerText.includes("Canceled:") && !${previews}.length && !window.toolResults.length`,
+    );
+    await open("allow");
+    await cdp.evaluate(
+      `document.querySelector('[data-testid="accept-tool-call-button-allow"]').click()`,
+    );
+    if (!useOllama) {
+      const repeat = `document.querySelector('[data-testid="accept-tool-call-button-repeat"]')`;
+      await check(`!!${repeat} || window.toolResults.length === 2`);
+      await cdp.evaluate(`${repeat}?.click()`);
+    }
+    await check(
+      useOllama
+        ? `/TIGER/i.test(document.body.innerText)`
+        : `document.body.innerText.includes("Captured")`,
+      45000,
+    );
+    const captures = await cdp.evaluate("window.toolResults");
+    assert.equal(captures.length, useOllama ? 1 : 2);
+    const images = captures.flat();
+    assert.equal(images.length, captures.length);
+    assert.equal(new Set(images).size, images.length);
+    for (const image of images)
+      assert.match(image, /^data:image\/jpeg;base64,/);
+    const assertOrdered = (actual, location) => {
+      assert.equal(actual.length, images.length, location);
+      assert.ok(
+        images.every((src, i) => src === actual[i]),
+        location,
+      );
+    };
+    assertOrdered(
+      await cdp.evaluate(`window.compiled.flatMap(m => Array.isArray(m.content) ?
+        m.content.filter(p => p.type === "imageUrl").map(p => p.imageUrl.url) : [])`),
+      "compiled image order",
+    );
+    const visible = `(img => {
+      if (!img?.naturalWidth || !img.checkVisibility({opacityProperty: true, visibilityProperty: true})) return false;
+      const {x, y, width, height} = img.getBoundingClientRect();
+      return width > 100 && height > 50 && document.elementFromPoint(x + width / 2, y + height / 2) === img;
+    })`;
+    const latestVisible = `${visible}(${previews}.at(-1))`;
+    const checkPreviews = async () => {
+      await check(
+        `!window.beforeReload && ${previews}.length === ${images.length} && ${latestVisible}`,
+        15000,
+      );
+      assertOrdered(
+        await cdp.evaluate(`${previews}.map(img => img.src)`),
+        "preview order",
+      );
+      await check(`${previews}.every(img => {
+        img.scrollIntoView({block: "center", behavior: "instant"});
+        if (!${visible}(img)) return false;
+        const ctx = document.createElement("canvas").getContext("2d");
+        ctx.drawImage(img, 0, 0, 100, 100);
+        const [r, g, b] = ctx.getImageData(25, 30, 1, 1).data;
+        return r > 240 && g > 240 && b < 20;
+      })`);
+    };
+    await checkPreviews();
+    const toggle = `[...document.querySelectorAll('[data-testid="context-items-peek"]')].at(-1).click()`;
+    await cdp.evaluate(toggle);
+    await check(`!${latestVisible}`);
+    await cdp.evaluate(toggle);
+    await check(latestVisible);
+    assert.ok(
+      await waitFor(() => {
+        const { history } = JSON.parse(
+          readFileSync(join(sessions, "allow.json"), "utf8"),
+        );
+        const saved = history
+          .flatMap((item) => item.toolCallStates ?? [])
+          .flatMap((call) => call.output?.map((item) => item.imageUrl) ?? []);
+        return (
+          saved.length === images.length &&
+          images.every((src, i) => src === saved[i])
+        );
+      }, 5000),
+      "screenshots not saved in order in the same session",
+    );
+    await cdp.evaluate(`(() => {
+      const url = "data:image/jpeg;base64," + "A".repeat(8 * 1024 * 1024);
+      const content = [{ type: "imageUrl", imageUrl: { url } }];
+      vscode.postMessage({
+        messageId: "oversized", messageType: "llm/compileChat",
+        data: { messages: [{ role: "user", content }] },
+      });
+    })()`);
+    await check(
+      `window.oversized?.done && window.oversized.status === "error" && window.oversized.error.includes("IPC limit")`,
+    );
+    await cdp.evaluate("window.beforeReload = true");
+    await cdp.call("Page.reload");
+    await checkPreviews();
+  },
+);
 
 test("shell sends a chat message and shows the reply", { skip }, async () => {
   // A config reload (indexing/migration) can drop the first submit

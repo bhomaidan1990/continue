@@ -165,6 +165,32 @@ test("oversized chat history returns a terminal error without hanging or writing
   await manager.stop();
 });
 
+test("oversized screenshot replies return one bounded error to the engine without recapturing", async () => {
+  const { manager, children, messages } = harness();
+  const started = manager.start();
+  const child = children[0];
+  child.ready(1);
+  await started;
+  const request = { messageType: "captureScreenshot", messageId: "capture" };
+  child.emitLine(request);
+  const dataUrl = "data:image/jpeg;base64," + "A".repeat(MAX_MESSAGE_BYTES);
+  manager.send({ ...messages[0], data: [{ dataUrl }] });
+  await Promise.resolve();
+  assert.equal(messages.length, 1);
+  assert.equal(child.written.length, 1);
+  const [reply] = child.written;
+  assert.equal(reply.messageType, request.messageType);
+  assert.equal(reply.messageId, request.messageId);
+  assert.equal(reply.engineGeneration, 1);
+  assert.equal(reply.workspaceId, "ws-1");
+  assert.equal(reply.data.status, "error");
+  assert.equal(reply.data.done, true);
+  assert.match(reply.data.error, /IPC limit.*CONTINUE_SCREENSHOT_MAX_WIDTH/);
+  assert.ok(Buffer.byteLength(JSON.stringify(reply)) < MAX_MESSAGE_BYTES);
+  assert.equal(manager.state, "ready");
+  await manager.stop();
+});
+
 test("restart: coalesced, awaited stop before spawn, generation bump, pending rejected", async () => {
   const { manager, children, kills, states } = harness();
   const started = manager.start();
