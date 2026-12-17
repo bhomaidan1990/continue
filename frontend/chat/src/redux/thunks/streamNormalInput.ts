@@ -6,7 +6,11 @@ import {
 import { sanitizePermissionMode } from "@continuedev/shared/tools/permissions/permissionModes";
 import { getRuleId } from "@continuedev/shared/llm/rules/getSystemMessageWithRules";
 import { ToCoreProtocol } from "@continuedev/shared/protocol";
-import { BUILT_IN_GROUP_NAME } from "@continuedev/shared/tools/builtIn";
+import {
+  BUILT_IN_GROUP_NAME,
+  BuiltInToolNames,
+} from "@continuedev/shared/tools/builtIn";
+import { normalizeToMessageParts } from "@continuedev/shared/util/messageContent";
 import { selectActiveTools } from "../selectors/selectActiveTools";
 import { selectSelectedChatModel } from "../slices/configSlice";
 import {
@@ -164,6 +168,52 @@ export const streamNormalInput = createAsyncThunk<
       state.ui.ruleSettings,
       systemToolsFramework,
     );
+
+    const input = withoutMessageIds.findLast(
+      (item) => item.message.role === "user",
+    );
+    const parts =
+      input && !input.contextItems.length
+        ? normalizeToMessageParts(input.message)
+        : [];
+    const question =
+      parts.length === 1 && parts[0].type === "text" ? parts[0].text : "";
+    if (
+      !legacySlashCommandData &&
+      /\b(today|yesterday|tonight|tomorrow|last night|latest|currently|recent|right now|search the web)\b/i.test(
+        question,
+      ) &&
+      !/\b(offline|without|do not|don't|no web|local|workspace|repo|codebase|files?|folders?|commits?)\b/i.test(
+        question,
+      ) &&
+      activeTools.some(
+        (tool) => tool.function.name === BuiltInToolNames.SearchWeb,
+      )
+    ) {
+      const latest = messages.at(-1);
+      if (depth === 0 && latest?.role === "user") {
+        latest.content = [
+          ...normalizeToMessageParts(latest),
+          {
+            type: "text",
+            text: "\nFor time-sensitive public facts, use the search_web tool now. Do not send private data or local queries. Resolve relative dates to calendar dates in your query.",
+          },
+        ];
+      } else if (
+        depth > 0 &&
+        selectCurrentToolCalls(state).some(
+          (call) =>
+            call.status === "done" &&
+            call.toolCall.function.name === BuiltInToolNames.SearchWeb,
+        )
+      ) {
+        messages.push({
+          role: "user",
+          content:
+            "Answer the original question using the web results. For a broad request, give a short sample of distinct examples from a single relevant source. Cite its URL. Preserve names exactly and omit unrequested details and categories.",
+        });
+      }
+    }
 
     // TODO parallel tool calls will cause issues with this
     // because there will be multiple tool messages, so which one should have applied rules?

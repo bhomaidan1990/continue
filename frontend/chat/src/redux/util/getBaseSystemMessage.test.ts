@@ -4,7 +4,19 @@ import {
   DEFAULT_CHAT_SYSTEM_MESSAGE,
   DEFAULT_PLAN_SYSTEM_MESSAGE,
 } from "@continuedev/shared/llm/defaultSystemMessages";
+import { lsTool, searchWebTool } from "@continuedev/shared/tools/definitions";
 import { getBaseSystemMessage, NO_TOOL_WARNING } from "./getBaseSystemMessage";
+
+test("Plan gives guidance only for available read tools", () => {
+  const model = {} as ModelDescription;
+  const web = getBaseSystemMessage("plan", model, [searchWebTool]);
+  expect(web).toContain("call search_web");
+  expect(web).toContain(`Today is ${new Date().toLocaleDateString("en-CA")}`);
+  expect(web).not.toContain('dirPath "."');
+  const local = getBaseSystemMessage("plan", model, [lsTool]);
+  expect(local).toContain('dirPath "."');
+  expect(local).not.toContain("call search_web");
+});
 
 test("getBaseSystemMessage should return the correct system message based on mode", () => {
   const mockModel = {
