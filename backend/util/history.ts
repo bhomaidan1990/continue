@@ -113,7 +113,11 @@ export class HistoryManager {
    * the incremental index: only new/changed sessions are loaded, a
    * repeat query reads no session files at all.
    */
-  search(query: string, limit = 50): SessionSearchResult[] {
+  search(
+    query: string,
+    limit = 50,
+    workspaceKey?: string,
+  ): SessionSearchResult[] {
     const index = this.getSearchIndex();
     index.sync(
       this.list({}),
@@ -142,7 +146,7 @@ export class HistoryManager {
         }
       },
     );
-    return index.search(query, limit);
+    return index.search(query, limit, workspaceKey);
   }
 
   export(
@@ -191,6 +195,14 @@ export class HistoryManager {
       workspaceDirectory: session.workspaceDirectory,
       history: session.history,
     };
+    const sessionFile = getSessionFilePath(session.sessionId);
+    if (
+      session.workspaceKey &&
+      (!fs.existsSync(sessionFile) ||
+        this.load(session.sessionId).workspaceKey === session.workspaceKey)
+    ) {
+      orderedSession.workspaceKey = session.workspaceKey;
+    }
     if (session.mode) {
       orderedSession.mode = session.mode;
     }
@@ -207,10 +219,7 @@ export class HistoryManager {
       orderedSession.composerState = session.composerState;
     }
 
-    fs.writeFileSync(
-      getSessionFilePath(session.sessionId),
-      JSON.stringify(orderedSession, undefined, 2),
-    );
+    fs.writeFileSync(sessionFile, JSON.stringify(orderedSession, undefined, 2));
 
     // Read and update the sessions list
     const sessionsListFilePath = getSessionsListPath();

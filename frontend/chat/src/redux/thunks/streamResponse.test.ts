@@ -105,6 +105,42 @@ beforeEach(() => {
 });
 
 describe("streamResponseThunk", () => {
+  it("marks only plain composer submissions for memory capture", async () => {
+    for (const [enabled, fromComposer, attachment, capture] of [
+      [false, true, undefined, false],
+      [true, true, undefined, true],
+      [true, false, undefined, false],
+      [true, true, "image", false],
+      [true, true, "promptBlock", false],
+      [true, true, "codeBlock", false],
+    ] as const) {
+      const state = getRootStateWithClaude();
+      state.ui.memoryEnabled = enabled;
+      const store = createMockStore(state);
+      const request = vi.spyOn(store.mockIdeMessenger, "request");
+      const stream = vi.spyOn(store.mockIdeMessenger, "llmStreamChat");
+      const editorState = structuredClone(mockEditorState);
+      if (attachment) editorState.content!.push({ type: attachment });
+      await store.dispatch(
+        streamResponseThunk({
+          editorState,
+          modifiers: { ...mockModifiers, fromComposer },
+        }) as any,
+      );
+      const compiled = request.mock.calls.find(
+        ([name]) => name === "llm/compileChat",
+      );
+      expect(compiled).toBeDefined();
+      const expected = capture
+        ? mockEditorState.content![0].content![0].text
+        : undefined;
+      expect((compiled![1] as { composerText?: string }).composerText).toBe(
+        expected,
+      );
+      expect(stream.mock.calls[0][0].composerText).toBe(expected);
+    }
+  });
+
   it.each([
     ["Who played yesterday?", true, true],
     ["Who played yesterday?", false, false],

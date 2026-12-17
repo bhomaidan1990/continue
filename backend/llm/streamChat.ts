@@ -24,12 +24,8 @@ export async function* llmStreamChat(
     void TTS.kill();
   }
 
-  const {
-    legacySlashCommandData,
-    completionOptions,
-    messages,
-    messageOptions,
-  } = msg.data;
+  const { legacySlashCommandData, completionOptions, messageOptions } =
+    msg.data;
 
   const model = config.selectedModelByRole.chat;
 
@@ -50,6 +46,14 @@ export async function* llmStreamChat(
   };
 
   try {
+    const messages = await assembleChatContext(
+      msg.data.messages,
+      ide,
+      model,
+      completionOptions,
+      msg.data.composerText,
+      messageOptions?.precompiled ? "precompiled" : "stream",
+    );
     if (legacySlashCommandData) {
       const { command, contextItems, historyIndex, input, selectedCode } =
         legacySlashCommandData;
@@ -117,7 +121,7 @@ export async function* llmStreamChat(
       // precompiled messages (already injected) are not injected twice,
       // while direct streamChat callers still get memory.
       const gen = model.streamChat(
-        assembleChatContext(messages),
+        messages,
         abortController.signal,
         completionOptions,
         messageOptions,

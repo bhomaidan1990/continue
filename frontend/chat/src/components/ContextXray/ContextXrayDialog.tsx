@@ -122,6 +122,18 @@ export default function ContextXrayDialog() {
               </div>
             ))}
           </div>
+          {!!breakdown.recalledMemory?.length && (
+            <details className="mt-3 text-xs">
+              <summary className="cursor-pointer">
+                Recalled memory ({breakdown.recalledMemory.length})
+              </summary>
+              <ul className="max-h-40 overflow-auto break-words pl-4">
+                {breakdown.recalledMemory.map((text) => (
+                  <li key={text}>{text}</li>
+                ))}
+              </ul>
+            </details>
+          )}
           {(isPruned || breakdown.prunedTokens > 0) && (
             <div className="mt-2 text-xs text-error">
               Oldest messages are being pruned (

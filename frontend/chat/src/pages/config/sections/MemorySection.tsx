@@ -1,30 +1,83 @@
 // Design adapted from aaif-goose/goose (Apache-2.0), memory extension GUI.
 // Reimplemented for Continue; no goose branding.
 import { PencilIcon, TrashIcon } from "@heroicons/react/24/outline";
-import type { MemoryFact } from "@continuedev/shared/contracts/memory";
+import type {
+  MemoryFact,
+  MemoryScope,
+} from "@continuedev/shared/contracts/memory";
 import { useCallback, useContext, useEffect, useState } from "react";
+import { MemoryToggle } from "../../../components/mainInput/ContextStatus";
 import { Button, Card, EmptyState } from "../../../components/ui";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
+import { useAppSelector } from "../../../redux/hooks";
 import { ConfigHeader } from "../components/ConfigHeader";
 
 export function MemorySection() {
+  const [scope, setScope] = useState<MemoryScope>("workspace");
+  const [initialText, setInitialText] = useState("");
+  return (
+    <div className="flex flex-col">
+      <ConfigHeader
+        title="Memory"
+        subtext="When on, Continue saves simple statements like 'We use pnpm' from your messages in this workspace. Relevant facts and shared preferences are sent to your chat model. Storage is local, unencrypted JSON. Never enter secrets."
+        showAddButton={false}
+      />
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+        Workspace memory <MemoryToggle />
+        <select
+          aria-label="Memory scope"
+          className="rounded bg-vsc-input-background p-1 text-vsc-foreground"
+          value={scope}
+          onChange={(event) => {
+            setInitialText("");
+            setScope(event.target.value as MemoryScope);
+          }}
+        >
+          <option value="workspace">This workspace</option>
+          <option value="personal">Personal preferences (shared)</option>
+          <option value="legacy">Review old global facts</option>
+        </select>
+      </div>
+      <MemoryFacts
+        key={scope}
+        scope={scope}
+        initialText={initialText}
+        copyToWorkspace={(text) => {
+          setInitialText(text);
+          setScope("workspace");
+        }}
+      />
+    </div>
+  );
+}
+
+function MemoryFacts({
+  scope,
+  initialText,
+  copyToWorkspace,
+}: {
+  scope: MemoryScope;
+  initialText: string;
+  copyToWorkspace: (text: string) => void;
+}) {
   const ideMessenger = useContext(IdeMessengerContext);
+  const enabled = useAppSelector((state) => state.ui.memoryEnabled);
   const [facts, setFacts] = useState<MemoryFact[]>([]);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(initialText);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
-    const result = await ideMessenger.request("memory/list", undefined);
+    const result = await ideMessenger.request("memory/list", { scope });
     if (result.status === "success") {
       setFacts(result.content);
     } else {
       setError(result.error);
     }
     setLoading(false);
-  }, [ideMessenger]);
+  }, [ideMessenger, scope]);
 
   useEffect(() => {
     void refresh();
@@ -37,7 +90,7 @@ export function MemorySection() {
     setError(null);
     const result = await ideMessenger.request("memory/add", {
       text: draft.trim(),
-      source: "gui",
+      scope,
     });
     if (result.status === "error") {
       // e.g. secret-looking facts are refused by core.
@@ -52,6 +105,7 @@ export function MemorySection() {
     setError(null);
     const result = await ideMessenger.request("memory/update", {
       id,
+      scope,
       text: editValue.trim(),
     });
     if (result.status === "error") {
@@ -63,39 +117,62 @@ export function MemorySection() {
   };
 
   const deleteFact = async (id: string) => {
-    await ideMessenger.request("memory/delete", { id });
+    const result = await ideMessenger.request("memory/delete", { id, scope });
+    if (result.status === "error") {
+      setError(result.error);
+      return;
+    }
     await refresh();
   };
 
   return (
     <div className="flex flex-col">
-      <ConfigHeader
-        title="Memory"
-        subtext="Facts remembered across sessions, stored locally in ~/.continue/memory.json. Never store secrets, API keys, or passwords here — secret-looking facts are refused."
-        showAddButton={false}
-      />
-      <div className="mb-4 flex gap-2">
-        <input
-          className="flex-1 rounded-md border border-none bg-vsc-input-background px-2 py-1 text-sm text-vsc-foreground outline-none focus:outline-none"
-          placeholder="Remember a fact, e.g. I prefer explanations in German"
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyUp={(e) => {
-            if (e.key === "Enter") {
-              void addFact();
+      {scope === "personal" && (
+        <p className="text-sm">
+          Only add preferences you want shared with every workspace where memory
+          is on.
+        </p>
+      )}
+      {scope === "legacy" && (
+        <p className="text-sm">
+          These old global facts are never recalled. Review and copy individual
+          facts to this workspace, or delete them.
+        </p>
+      )}
+      {!enabled && (
+        <p className="text-sm">
+          Memory is off. You can still inspect or delete facts.
+        </p>
+      )}
+      {scope !== "legacy" && enabled && (
+        <div className="mb-4 flex gap-2">
+          <input
+            className="min-w-0 flex-1 rounded-md border-none bg-vsc-input-background px-2 py-1 text-sm text-vsc-foreground"
+            aria-label="New memory"
+            placeholder={
+              scope === "personal"
+                ? "I prefer explanations in German"
+                : "We use pnpm"
             }
-          }}
-        />
-        <Button variant="primary" size="sm" onClick={() => void addFact()}>
-          Add
-        </Button>
-      </div>
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyUp={(e) => {
+              if (e.key === "Enter") {
+                void addFact();
+              }
+            }}
+          />
+          <Button variant="primary" size="sm" onClick={() => void addFact()}>
+            {scope === "personal" ? "Share preference" : "Add"}
+          </Button>
+        </div>
+      )}
       {error && <p className="mb-3 text-sm text-error">{error}</p>}
       {loading ? (
-        <p className="text-sm text-description">Loading memory…</p>
+        <p className="text-sm text-description">Loading memory...</p>
       ) : facts.length === 0 ? (
-        <EmptyState message="No facts remembered yet. Add one above, or ask the agent to remember something." />
+        <EmptyState message="No facts in this scope." />
       ) : (
         <Card className="!p-0">
           <div className="flex flex-col">
@@ -104,10 +181,11 @@ export function MemorySection() {
                 key={fact.id}
                 className="flex items-center gap-2 border-0 border-b border-solid border-border px-3 py-2 last:border-b-0"
               >
-                {editingId === fact.id ? (
+                {enabled && editingId === fact.id ? (
                   <>
                     <input
-                      className="flex-1 rounded-md border border-none bg-vsc-input-background px-2 py-1 text-sm text-vsc-foreground outline-none focus:outline-none"
+                      className="min-w-0 flex-1 rounded-md border-none bg-vsc-input-background px-2 py-1 text-sm text-vsc-foreground"
+                      aria-label="Edit memory"
                       type="text"
                       value={editValue}
                       autoFocus
@@ -137,11 +215,23 @@ export function MemorySection() {
                   </>
                 ) : (
                   <>
-                    <span className="flex-1 text-sm">{fact.text}</span>
+                    <span className="min-w-0 flex-1 break-words text-sm">
+                      {fact.text}
+                    </span>
+                    {enabled && scope === "legacy" && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => copyToWorkspace(fact.text)}
+                      >
+                        Copy to workspace
+                      </Button>
+                    )}
                     <span className="text-xs text-description-muted">
                       {new Date(fact.updatedAt).toLocaleDateString()}
                     </span>
                     <button
+                      disabled={!enabled}
                       aria-label="Edit fact"
                       className="cursor-pointer border-none bg-transparent p-1"
                       onClick={() => {

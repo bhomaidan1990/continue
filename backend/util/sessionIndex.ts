@@ -39,6 +39,7 @@ interface SessionIndexEntry {
   title: string;
   dateCreated: string;
   workspaceDirectory: string;
+  workspaceKey?: string;
   messageCount?: number;
   /** `${size}:${mtimeMs}` of the session file when indexed. */
   fingerprint: string;
@@ -119,6 +120,7 @@ export function buildSessionIndexEntry(
     title,
     dateCreated: meta.dateCreated,
     workspaceDirectory: meta.workspaceDirectory,
+    workspaceKey: session?.workspaceKey,
     messageCount: meta.messageCount,
     fingerprint,
     excerpt: body.slice(0, MAX_EXCERPT_CHARS),
@@ -338,7 +340,11 @@ export class SessionSearchIndex {
    * old substring search did for word starts; infix matches do not count).
    * Only the vocabulary/postings are touched — no session file is read.
    */
-  search(query: string, limit = 50): SessionSearchResult[] {
+  search(
+    query: string,
+    limit = 50,
+    workspaceKey?: string,
+  ): SessionSearchResult[] {
     this.ensureLoaded();
     const terms = tokenizeForIndex(query ?? "").slice(0, MAX_QUERY_TERMS);
     if (terms.length === 0) {
@@ -382,7 +388,10 @@ export class SessionSearchIndex {
     const results: SessionSearchResult[] = [];
     for (const [sessionId, countsList] of candidates ?? []) {
       const entry = this.entries.get(sessionId);
-      if (!entry) {
+      if (
+        !entry ||
+        (workspaceKey !== undefined && entry.workspaceKey !== workspaceKey)
+      ) {
         continue;
       }
       let score = 0;

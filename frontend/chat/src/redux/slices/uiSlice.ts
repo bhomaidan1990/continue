@@ -25,6 +25,7 @@ export type ToolGroupPolicies = { [toolGroupName: string]: ToolGroupPolicy };
 export type ReasoningSettings = { [modelTitle: string]: boolean };
 
 type UIState = {
+  memoryEnabled?: boolean;
   showDialog: boolean;
   dialogMessage: JSX.Element | undefined;
   onboardingCard: OnboardingCardState;
@@ -101,6 +102,9 @@ export const uiSlice = createSlice({
   name: "ui",
   initialState: DEFAULT_UI_SLICE,
   reducers: {
+    setMemoryEnabled: (state, action: PayloadAction<boolean>) => {
+      state.memoryEnabled = action.payload;
+    },
     setOnboardingCard: (
       state,
       action: PayloadAction<Partial<OnboardingCardState>>,
@@ -288,6 +292,7 @@ export const uiSlice = createSlice({
 });
 
 export const {
+  setMemoryEnabled,
   setOnboardingCard,
   setDialogMessage,
   setShowDialog,

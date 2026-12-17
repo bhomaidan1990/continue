@@ -40,7 +40,7 @@ import { getSubagentCardStore } from "./tools/implementations/subagentCardStore"
 import { ChatDescriber, pickTitleModel } from "./util/chatDescriber";
 import { compactConversation } from "./util/conversationCompaction";
 import { GlobalContext } from "./util/GlobalContext";
-import { assembleChatContext } from "./memory/contextAssembly";
+import { assembleChatContext, recalledMemory } from "./memory/contextAssembly";
 import { getMemoryStore } from "./memory/memoryStore";
 import { getDurableAuditLog } from "./audit/durableAuditLog";
 import historyManager from "./util/history";
@@ -401,8 +401,9 @@ export class Core {
       return historyManager.load(msg.data.id);
     });
 
-    on("history/save", (msg) => {
-      historyManager.save(msg.data);
+    on("history/save", async (msg) => {
+      const store = await getMemoryStore(this.ide).catch(() => undefined);
+      historyManager.save({ ...msg.data, workspaceKey: store?.workspaceKey });
     });
 
     on("history/share", async (msg) => {
@@ -425,24 +426,43 @@ export class Core {
     });
 
     // Memory (persistent facts, ~/.continue/memory.json)
-    on("memory/list", (msg) => {
-      return getMemoryStore().list(msg.data?.query);
+    on("memory/enabled", async () => (await getMemoryStore(this.ide)).enabled);
+    on("memory/setEnabled", async (msg) =>
+      (await getMemoryStore(this.ide)).setEnabled(msg.data.enabled),
+    );
+
+    on("memory/list", async (msg) => {
+      return (await getMemoryStore(this.ide)).list(
+        msg.data?.query,
+        msg.data?.scope,
+      );
     });
 
-    on("memory/add", (msg) => {
-      return getMemoryStore().add(msg.data.text, msg.data.source ?? "gui");
+    on("memory/add", async (msg) => {
+      return (await getMemoryStore(this.ide)).add(
+        msg.data.text,
+        "gui",
+        msg.data.scope,
+      );
     });
 
-    on("memory/update", (msg) => {
-      return getMemoryStore().update(msg.data.id, msg.data.text);
+    on("memory/update", async (msg) => {
+      return (await getMemoryStore(this.ide)).update(
+        msg.data.id,
+        msg.data.text,
+        msg.data.scope,
+      );
     });
 
-    on("memory/delete", (msg) => {
-      return getMemoryStore().delete(msg.data.id);
+    on("memory/delete", async (msg) => {
+      return (await getMemoryStore(this.ide)).delete(
+        msg.data.id,
+        msg.data.scope,
+      );
     });
 
-    on("memory/clear", () => {
-      getMemoryStore().clear();
+    on("memory/clear", async () => {
+      (await getMemoryStore(this.ide)).clear();
     });
 
     // Durable permission audit (slice 3D): append-only, hash-chained,
@@ -838,7 +858,19 @@ export class Core {
 
       // One context-assembly API: capped, secret-screened memory is
       // injected before pruning/accounting, so X-Ray counts it.
-      return model.compileChatMessages(assembleChatContext(messages), options);
+      const assembled = await assembleChatContext(
+        messages,
+        this.ide,
+        model,
+        options,
+        msg.data.composerText,
+      );
+      const result = model.compileChatMessages(assembled, options);
+      if (result.breakdown)
+        result.breakdown.recalledMemory = recalledMemory(
+          result.compiledChatMessages,
+        );
+      return result;
     });
 
     // Provide messenger to utils so they can interact with GUI + state

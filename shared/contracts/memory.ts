@@ -1,3 +1,5 @@
+export type MemoryScope = "workspace" | "personal" | "legacy";
+
 export interface MemoryFact {
   id: string;
   text: string;

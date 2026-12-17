@@ -83,13 +83,14 @@ export const streamNormalInput = createAsyncThunk<
   void,
   {
     legacySlashCommandData?: ToCoreProtocol["llm/streamChat"][0]["legacySlashCommandData"];
+    composerText?: string;
     depth?: number;
   },
   ThunkApiType
 >(
   "chat/streamNormalInput",
   async (
-    { legacySlashCommandData, depth = 0 },
+    { legacySlashCommandData, composerText, depth = 0 },
     { dispatch, extra, getState },
   ) => {
     if (import.meta.env.MODE === "test" && depth > 50) {
@@ -259,6 +260,7 @@ export const streamNormalInput = createAsyncThunk<
     const precompiledRes = await extra.ideMessenger.request("llm/compileChat", {
       messages,
       options: completionOptions,
+      ...(composerText ? { composerText } : {}),
     });
 
     if (precompiledRes.status === "error") {
@@ -286,6 +288,7 @@ export const streamNormalInput = createAsyncThunk<
           completionOptions,
           title: selectedChatModel.title,
           messages: compiledChatMessages,
+          ...(composerText ? { composerText } : {}),
           legacySlashCommandData,
           messageOptions: { precompiled: true },
         },

@@ -4,9 +4,14 @@
 import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
+import { fileURLToPath } from "url";
 
 import { getMemoryFilePath } from "../util/paths.js";
-import type { MemoryFact } from "@continuedev/shared/contracts/memory";
+import type { IDE } from "../index";
+import type {
+  MemoryFact,
+  MemoryScope,
+} from "@continuedev/shared/contracts/memory";
 
 export type { MemoryFact };
 
@@ -39,7 +44,7 @@ const SECRET_PATTERNS: { label: string; regex: RegExp }[] = [
   {
     label: "credential assignment",
     regex:
-      /\b(api[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret|private[_-]?key)\s*[:=]\s*\S+/i,
+      /\b\w*(?:access[ _-]?key(?:[ _-]?id)?|(?:api|private|secret|signing)[ _-]?key|pass(?:word|phrase|code|wd)|pin(?:[ _-]?(?:code|number))?|otp|secret|token|authorization|cookie|credentials?)\b["']?(?:\s*[:=]\s*|\s+)\S+/i,
   },
 ];
 
@@ -61,7 +66,7 @@ export class MemorySecretError extends Error {
   constructor(label: string) {
     super(
       `Refusing to store this in memory: it looks like it contains a ${label}. ` +
-        `Memory is plain local JSON (~/.continue/memory.json); keep secrets in ` +
+        `Memory is plain local JSON; keep secrets in ` +
         `~/.continue/.env or a secret manager instead.`,
     );
     this.name = "MemorySecretError";
@@ -95,16 +100,88 @@ function isValidFact(value: any): value is MemoryFact {
   );
 }
 
-export class MemoryStore {
-  constructor(private filepath: string = getMemoryFilePath()) {}
+function durableFact(input: string, stored = false) {
+  if (
+    input.length > MAX_MEMORY_FACT_LENGTH ||
+    /[\r\n?`<>]|https?:\/\//i.test(input) ||
+    detectSecret(input)
+  )
+    return;
+  const statement = input
+    .trim()
+    .replace(/^(?:actually|correction|from now on)[,:]?\s+/i, "")
+    .replace(/[.!]$/, "");
+  const text = statement
+    .replace(/^(?:please\s+)?remember(?:\s+that)?[:,]?\s+/i, "")
+    .trim();
+  if (
+    !text ||
+    /[.!]\s|\b(?:today|right now|temporarily|for now|this once)\b/i.test(text)
+  )
+    return;
+  const subject = text.match(
+    /^((?:my|our) [\w -]+?|(?:the |this )?(?:repo|repository|project|workspace|package manager|test command|build command|default branch)) (?:is|are|uses?|runs? on) (?:now )?(.+)$/i,
+  );
+  const preference = text.match(/^(i|we) (?:now )?(prefer|use|like) (.+)$/i);
+  if (!stored && !subject && !preference && text === statement) return;
+  const value = (subject?.[2] ?? preference?.[3] ?? text).toLowerCase();
+  const categories = [
+    ["package manager", /\b(?:pnpm|npm|yarn|bun)\b/],
+    ["indentation", /\b(?:\d+ )?(?:tabs?|spaces?)\b/],
+    [
+      "programming language",
+      /\b(?:typescript|javascript|python|ruby|rust|java|golang)\b/,
+    ],
+    [
+      "response language",
+      /\b(?:english|german|french|spanish|arabic|chinese|japanese|italian)\b/,
+    ],
+    ["response style", /\b(?:concise|brief|short|verbose|detailed|terse)\b/],
+  ] as const;
+  const field = subject?.[1].toLowerCase().replace(/^(?:our|the|this) /, "");
+  if (field && !/^(?:repo|repository|project|workspace)$/.test(field)) {
+    return { text, key: field };
+  }
+  const actor = preference
+    ? `${preference[1]} ${preference[2]}`.toLowerCase()
+    : field
+      ? "we use"
+      : "remember";
+  const topic = categories.find(([, pattern]) => pattern.test(value));
+  const qualifier = topic
+    ? value.replace(topic[1], topic[0])
+    : value.replace(/\s+v?\d[\d.]*$/, "");
+  return { text, key: `${actor}:${qualifier}` };
+}
 
-  private read(): MemoryFact[] {
-    if (!fs.existsSync(this.filepath)) {
-      return [];
+export class MemoryStore {
+  constructor(private filepath: string) {}
+
+  get workspaceKey() {
+    return path.basename(this.filepath, ".json");
+  }
+
+  private file(scope: MemoryScope) {
+    if (scope === "workspace") return this.filepath;
+    if (scope === "personal")
+      return path.join(path.dirname(this.filepath), "personal.json");
+    if (scope === "legacy")
+      return path.join(path.dirname(this.filepath), "..", "memory.json");
+    throw new Error("Unknown memory scope");
+  }
+
+  private read(scope: MemoryScope = "workspace"): {
+    enabled: boolean;
+    facts: MemoryFact[];
+  } {
+    const filepath = this.file(scope);
+    const empty = { enabled: false, facts: [] };
+    if (!fs.existsSync(filepath)) {
+      return empty;
     }
-    const raw = fs.readFileSync(this.filepath, "utf8");
+    const raw = fs.readFileSync(filepath, "utf8");
     if (!raw.trim()) {
-      return [];
+      return empty;
     }
     try {
       const parsed = JSON.parse(raw);
@@ -112,38 +189,66 @@ export class MemoryStore {
       if (!Array.isArray(facts)) {
         throw new Error("memory file has no facts array");
       }
-      return facts.filter(isValidFact);
+      return {
+        enabled: parsed.enabled === true,
+        facts: facts.filter(isValidFact),
+      };
     } catch (e) {
       // Never silently destroy user data: move the corrupt file aside.
-      const backup = `${this.filepath}.corrupt-${Date.now()}`;
+      const backup = `${filepath}.corrupt-${Date.now()}`;
       try {
-        fs.renameSync(this.filepath, backup);
+        fs.renameSync(filepath, backup);
         console.warn(
-          `Memory file ${this.filepath} was unreadable (${e}); moved to ${backup}`,
+          `Memory file ${filepath} was unreadable (${e}); moved to ${backup}`,
         );
       } catch {
-        console.warn(`Memory file ${this.filepath} was unreadable: ${e}`);
+        console.warn(`Memory file ${filepath} was unreadable: ${e}`);
       }
-      return [];
+      return empty;
     }
   }
 
-  private write(facts: MemoryFact[]): void {
-    fs.mkdirSync(path.dirname(this.filepath), { recursive: true });
-    const tmp = `${this.filepath}.tmp-${process.pid}`;
-    fs.writeFileSync(tmp, JSON.stringify({ version: 1, facts }, undefined, 2), {
-      mode: 0o600,
-    });
-    fs.renameSync(tmp, this.filepath);
+  private write(
+    scope: MemoryScope,
+    data: { enabled: boolean; facts: MemoryFact[] },
+  ): void {
+    const filepath = this.file(scope);
+    fs.mkdirSync(path.dirname(filepath), { recursive: true });
+    const tmp = `${filepath}.tmp-${process.pid}`;
+    fs.writeFileSync(
+      tmp,
+      JSON.stringify({ version: 1, ...data }, undefined, 2),
+      {
+        mode: 0o600,
+      },
+    );
+    fs.renameSync(tmp, filepath);
     try {
-      fs.chmodSync(this.filepath, 0o600);
+      fs.chmodSync(filepath, 0o600);
     } catch {
       // best effort (e.g. Windows)
     }
   }
 
-  list(query?: string): MemoryFact[] {
-    const facts = this.read().sort((a, b) => b.updatedAt - a.updatedAt);
+  get enabled() {
+    return this.read().enabled;
+  }
+
+  setEnabled(enabled: boolean) {
+    if (typeof enabled !== "boolean")
+      throw new Error("Expected a memory switch value");
+    this.write("workspace", { ...this.read(), enabled });
+    return enabled;
+  }
+
+  requireEnabled() {
+    if (!this.enabled) throw new Error("Memory is off for this workspace");
+  }
+
+  list(query?: string, scope: MemoryScope = "workspace"): MemoryFact[] {
+    const facts = this.read(scope).facts.sort(
+      (a, b) => b.updatedAt - a.updatedAt,
+    );
     const q = query?.trim().toLowerCase();
     if (!q) {
       return facts;
@@ -155,9 +260,46 @@ export class MemoryStore {
     });
   }
 
-  add(text: string, source?: string): MemoryFact {
+  recall(query?: string) {
+    if (!this.enabled) return [];
+    const seen = new Set<string>();
+    return [...this.list(query), ...this.list(query, "personal")].filter(
+      ({ text }) => {
+        const key = text.trim().toLowerCase();
+        if (seen.has(key) || detectSecret(text)) return false;
+        seen.add(key);
+        return true;
+      },
+    );
+  }
+
+  capture(input: string) {
+    if (!this.enabled) return;
+    const fact = durableFact(input);
+    if (!fact) return;
+    const previous = this.list().find(
+      (item) =>
+        item.source === "automatic" &&
+        durableFact(item.text, true)?.key === fact.key,
+    );
+    if (previous) {
+      if (previous.text.toLowerCase() !== fact.text.toLowerCase())
+        this.update(previous.id, fact.text, "workspace", "automatic");
+    } else {
+      this.add(fact.text, "automatic");
+    }
+  }
+
+  add(
+    text: string,
+    source: string = "gui",
+    scope: MemoryScope = "workspace",
+  ): MemoryFact {
     const trimmed = validateFactText(text);
-    const facts = this.read();
+    this.requireEnabled();
+    if (scope === "legacy") throw new Error("Legacy memory is review only");
+    const data = this.read(scope);
+    const { facts } = data;
     const existing = facts.find(
       (fact) => fact.text.toLowerCase() === trimmed.toLowerCase(),
     );
@@ -175,46 +317,63 @@ export class MemoryStore {
       text: trimmed,
       createdAt: now,
       updatedAt: now,
-      ...(source ? { source } : {}),
+      source,
     };
     facts.push(fact);
-    this.write(facts);
+    this.write(scope, data);
     return fact;
   }
 
-  update(id: string, text: string): MemoryFact {
+  update(
+    id: string,
+    text: string,
+    scope: MemoryScope = "workspace",
+    source = "gui",
+  ): MemoryFact {
     const trimmed = validateFactText(text);
-    const facts = this.read();
+    this.requireEnabled();
+    const data = this.read(scope);
+    const { facts } = data;
     const fact = facts.find((f) => f.id === id);
     if (!fact) {
       throw new Error(`Memory fact ${id} not found`);
     }
     fact.text = trimmed;
+    fact.source = source;
     fact.updatedAt = Date.now();
-    this.write(facts);
+    this.write(scope, data);
     return fact;
   }
 
-  delete(id: string): boolean {
-    const facts = this.read();
+  delete(id: string, scope: MemoryScope = "workspace"): boolean {
+    const data = this.read(scope);
+    const { facts } = data;
     const remaining = facts.filter((f) => f.id !== id);
     if (remaining.length === facts.length) {
       return false;
     }
-    this.write(remaining);
+    this.write(scope, { ...data, facts: remaining });
     return true;
   }
 
   clear(): void {
-    this.write([]);
+    this.write("workspace", { enabled: this.enabled, facts: [] });
   }
 }
 
-let singleton: MemoryStore | undefined;
-
-export function getMemoryStore(): MemoryStore {
-  if (!singleton) {
-    singleton = new MemoryStore();
-  }
-  return singleton;
+export async function getMemoryStore(ide: Pick<IDE, "getWorkspaceDirs">) {
+  const roots = (await ide.getWorkspaceDirs()).map((uri) => {
+    const local = uri.startsWith("file:") ? fileURLToPath(uri) : uri;
+    if (!path.isAbsolute(local))
+      throw new Error("Memory requires a local workspace");
+    return fs.realpathSync.native(local);
+  });
+  if (!roots.length) throw new Error("Open a workspace to use memory");
+  const key = crypto
+    .createHash("sha256")
+    .update(JSON.stringify([...new Set(roots)].sort()))
+    .digest("hex");
+  return new MemoryStore(
+    path.join(path.dirname(getMemoryFilePath()), "memory", `${key}.json`),
+  );
 }

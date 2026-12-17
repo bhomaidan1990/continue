@@ -282,6 +282,7 @@ export interface Session {
   sessionId: string;
   title: string;
   workspaceDirectory: string;
+  workspaceKey?: string;
   history: ChatHistoryItem[];
   /** Optional: per-session UI mode (chat/agent/plan/background) */
   mode?: MessageModes;
@@ -485,6 +486,7 @@ export interface ContextItemWithId extends ContextItem {
 export interface InputModifiers {
   useCodebase: boolean;
   noContext: boolean;
+  fromComposer?: boolean;
 }
 
 export interface SymbolWithRange extends RangeInFile {
@@ -2174,6 +2176,7 @@ export type ContextTokenCategory =
  */
 export interface ContextTokenBreakdown {
   categories: Record<ContextTokenCategory, number>;
+  recalledMemory?: string[];
   totalTokens: number;
   /** Model context length used for the capacity meter, if known. */
   contextLength?: number;

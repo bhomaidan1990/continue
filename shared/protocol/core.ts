@@ -59,7 +59,7 @@ import type {
   SubagentCardRecord,
   ToolCall,
 } from "../index";
-import type { MemoryFact } from "../contracts/memory";
+import type { MemoryFact, MemoryScope } from "../contracts/memory";
 import type {
   AuditAppendInput,
   AuditListResult,
@@ -109,10 +109,18 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     { id: string; format: SessionExportFormat },
     { filename: string; content: string },
   ];
-  "memory/list": [{ query?: string } | undefined, MemoryFact[]];
-  "memory/add": [{ text: string; source?: string }, MemoryFact];
-  "memory/update": [{ id: string; text: string }, MemoryFact];
-  "memory/delete": [{ id: string }, boolean];
+  "memory/enabled": [undefined, boolean];
+  "memory/setEnabled": [{ enabled: boolean }, boolean];
+  "memory/list": [
+    { query?: string; scope?: MemoryScope } | undefined,
+    MemoryFact[],
+  ];
+  "memory/add": [{ text: string; scope?: MemoryScope }, MemoryFact];
+  "memory/update": [
+    { id: string; text: string; scope?: MemoryScope },
+    MemoryFact,
+  ];
+  "memory/delete": [{ id: string; scope?: MemoryScope }, boolean];
   "memory/clear": [undefined, void];
   // Durable permission audit (slice 3D). Append is allowlist-validated and
   // re-redacted in core; there is deliberately no audit/clear message.
@@ -316,6 +324,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   "llm/streamChat": [
     {
       messages: ChatMessage[];
+      composerText?: string;
       completionOptions: LLMFullCompletionOptions;
       title: string;
       messageOptions?: MessageOption;
@@ -332,7 +341,11 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   streamDiffLines: [StreamDiffLinesPayload, AsyncGenerator<DiffLine>];
   getDiffLines: [{ oldContent: string; newContent: string }, DiffLine[]];
   "llm/compileChat": [
-    { messages: ChatMessage[]; options: LLMFullCompletionOptions },
+    {
+      messages: ChatMessage[];
+      options: LLMFullCompletionOptions;
+      composerText?: string;
+    },
     CompiledMessagesResult,
   ];
   "chatDescriber/describe": [
