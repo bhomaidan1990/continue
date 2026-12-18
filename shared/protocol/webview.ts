@@ -1,3 +1,4 @@
+import type { FleetEvent } from "../fleet/events";
 import type { ConfigResult } from "../config/yaml-schema/browser";
 import type {
   BrowserSerializedContinueConfig,
@@ -51,4 +52,5 @@ export type ToWebviewFromIdeOrCoreProtocol = {
     SubagentApprovalRequest,
     { approved: boolean; reason?: string },
   ];
+  "fleet/event": [FleetEvent, void];
 };

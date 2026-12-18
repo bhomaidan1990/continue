@@ -18,7 +18,7 @@ import {
 } from "../..";
 import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { MAX_DELEGATE_TASKS } from "@continuedev/shared/tools/definitions/delegate";
-import { ExecutionBudget } from "@continuedev/shared/fleet/types";
+import { ExecutionBudget, WorkerPhase } from "@continuedev/shared/fleet/types";
 import {
   parseWorkerReport,
   WORKER_RESULT_VERSION,
@@ -797,6 +797,7 @@ async function runSubagent(
       // The approval prompt itself still receives full args.
       message: redactArgSummary(tool.function.name, parsedArgs),
     });
+    telemetry?.approval(tool.function.name, "requested");
     const approval = await requestApproval(
       extras,
       {
@@ -811,6 +812,10 @@ async function runSubagent(
       // Stop won over a (possibly late) approval: do not execute.
       throw new SubagentCancelledError();
     }
+    telemetry?.approval(
+      tool.function.name,
+      approval.approved ? "approved" : "denied",
+    );
     if (!approval.approved) {
       throw new Error(
         `User/policy denied ${tool.function.name}${approval.reason ? `: ${approval.reason}` : ""}`,
@@ -819,7 +824,7 @@ async function runSubagent(
     const executeTool =
       extras.subagentToolExecutor ?? (await import("../callTool")).callTool;
     toolCalls.push(tool.function.name);
-    telemetry?.toolCall();
+    telemetry?.toolCall(tool.function.name);
     const path = parsedArgs.filepath ?? parsedArgs.dirPath;
     if (typeof path === "string" && path.trim()) observed.add(path.trim());
     emit({
@@ -844,6 +849,7 @@ async function runSubagent(
       }),
       abort.signal,
     );
+    telemetry?.toolResult(tool.function.name, !result.errorMessage);
     if (result.errorMessage) {
       throw new Error(result.errorMessage);
     }
@@ -1047,6 +1053,27 @@ export async function runWithParallelCap<T>(
   return results;
 }
 
+function workerPhase(
+  event: SubagentEvent,
+  task: SubagentTask,
+): WorkerPhase | undefined {
+  if (["done", "error", "cancelled"].includes(event.status) || !event.phase) {
+    return undefined;
+  }
+  if (
+    event.role === "reviewer" ||
+    event.phase === "review" ||
+    event.phase === "findings"
+  ) {
+    return "reviewing";
+  }
+  if (event.phase === "revision") return "revising";
+  if (event.phase === "work") {
+    return task.files?.length ? "implementing" : "researching";
+  }
+  return "reporting";
+}
+
 export const delegateImpl: ToolImpl = async (args, extras) => {
   if (!extras.config.experimental?.enableSubagents) {
     throw new Error(
@@ -1227,7 +1254,13 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
         { ...workers[index], revision: 0, phase: "work" },
         reviewerIds[index],
         extras,
-        emit,
+        (event) => {
+          emit(event);
+          telemetry.progress({
+            phase: workerPhase(event, tasks[index]),
+            message: event.message,
+          });
+        },
         maxSteps,
         timeoutMs,
         { signal, telemetry, reportRef: wait ? undefined : record.workerId },

@@ -1,3 +1,5 @@
+import type { WorkerResult } from "./result";
+
 export type WorkerState =
   "queued" | "running" | "blocked" | "completed" | "failed" | "cancelled";
 
@@ -138,4 +140,16 @@ export function assertTransition(from: WorkerState, to: WorkerState): void {
 
 export function currentAttempt(worker: Worker): ExecutionAttempt {
   return worker.attempts[worker.attempts.length - 1];
+}
+
+export interface WorkerOutcome {
+  state: "completed" | "blocked" | "failed" | "cancelled";
+  report: string;
+  result?: WorkerResult;
+  model?: string;
+  toolCalls?: string[];
+}
+
+export interface WorkerRecord extends Worker {
+  outcome?: WorkerOutcome;
 }
