@@ -1421,6 +1421,20 @@ export class Core {
     on("fleet/events", (msg) =>
       fleetService.getEvents(msg.data.runId, msg.data.afterSeq),
     );
+    // Human-controlled diff integration (#111): GUI actions only, no
+    // delegate tool exposes accept, so models cannot apply changes.
+    on("fleet/prepareIntegration", (msg) =>
+      fleetService.prepareIntegration(msg.data.workerIds),
+    );
+    on("fleet/acceptIntegration", (msg) =>
+      fleetService.acceptIntegration(msg.data.candidateId, msg.data.workerId),
+    );
+    on("fleet/rejectIntegration", (msg) =>
+      fleetService.rejectIntegration(msg.data.workerId),
+    );
+    on("fleet/disposeIntegration", async (msg) => ({
+      disposed: await fleetService.disposeIntegration(msg.data.workerId),
+    }));
     fleetService.onEvent((event) => this.messenger.send("fleet/event", event));
     on("subagent/cards/clear", () => {
       getSubagentCardStore().clear();

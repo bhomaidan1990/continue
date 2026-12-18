@@ -1,5 +1,9 @@
 import type { WorkerDiffArtifact } from "@continuedev/shared/fleet/diff";
 import type { FleetEvent } from "@continuedev/shared/fleet/events";
+import type {
+  IntegrationCandidate,
+  WorkerIntegration,
+} from "@continuedev/shared/fleet/integration";
 import type { WorkerRecord } from "@continuedev/shared/fleet/types";
 import { useContext, useEffect, useRef, useState } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
@@ -300,6 +304,206 @@ export function DiffView({ diff }: { diff: WorkerDiffArtifact }) {
   );
 }
 
+/**
+ * Human-controlled diff integration (#111). Preparing a candidate never
+ * touches the main workspace; only the explicit confirm-accept action
+ * applies changes, after showing the exact files and conflicts.
+ */
+function IntegrationControls({ worker }: { worker: WorkerRecord }) {
+  const ideMessenger = useContext(IdeMessengerContext);
+  const [candidate, setCandidate] = useState<IntegrationCandidate>();
+  const [integration, setIntegration] = useState<WorkerIntegration>(
+    worker.integration ?? { state: "pending" },
+  );
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const diff = worker.diff;
+  if (!diff) return null;
+  const decided = ["accepted", "disposed"].includes(integration.state);
+  const canPrepare =
+    !decided && integration.state !== "rejected" && diff.files.length > 0;
+  const canAccept =
+    candidate !== undefined &&
+    candidate.appliedWorkerIds.includes(worker.workerId) &&
+    integration.state === "candidate";
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await action();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : `${e}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const prepare = () =>
+    run(async () => {
+      const result = await ideMessenger.request("fleet/prepareIntegration", {
+        workerIds: [worker.workerId],
+      });
+      if (result.status === "error") throw new Error(result.error);
+      setCandidate(result.content);
+      const conflicts = result.content.conflicts.filter(
+        (c) => c.workerId === worker.workerId,
+      );
+      setIntegration({
+        state: conflicts.length ? "conflict" : "candidate",
+        candidateId: result.content.candidateId,
+        conflicts: conflicts.length ? conflicts : undefined,
+        mainHead: result.content.mainHead,
+      });
+    });
+  const accept = () =>
+    run(async () => {
+      const result = await ideMessenger.request("fleet/acceptIntegration", {
+        candidateId: candidate!.candidateId,
+        workerId: worker.workerId,
+      });
+      if (result.status === "error") throw new Error(result.error);
+      setCandidate(result.content);
+      setConfirming(false);
+      setIntegration({
+        state: "accepted",
+        candidateId: result.content.candidateId,
+        decidedAt: result.content.acceptedAt,
+        mainHead: result.content.mainHead,
+      });
+    });
+  const reject = () =>
+    run(async () => {
+      const result = await ideMessenger.request("fleet/rejectIntegration", {
+        workerId: worker.workerId,
+      });
+      if (result.status === "error") throw new Error(result.error);
+      setConfirming(false);
+      setIntegration(result.content);
+    });
+  const dispose = () =>
+    run(async () => {
+      const result = await ideMessenger.request("fleet/disposeIntegration", {
+        workerId: worker.workerId,
+      });
+      if (result.status === "error") throw new Error(result.error);
+      setIntegration({ state: "disposed", decidedAt: Date.now() });
+    });
+
+  return (
+    <div className="py-1 text-xs" data-testid="worker-integration">
+      <div>
+        Integration: <strong>{integration.state}</strong>
+        {integration.state === "pending" && " (main workspace not modified)"}
+        {integration.state === "rejected" &&
+          " (diff and worktree retained for inspection)"}
+        {integration.state === "accepted" &&
+          " (applied to the main workspace by your accept)"}
+      </div>
+      {integration.conflicts?.map((conflict) => (
+        <div
+          key={conflict.ref}
+          className="text-error"
+          data-testid="integration-conflict"
+        >
+          Conflict in {conflict.files.join(", ")}: {conflict.reason}
+        </div>
+      ))}
+      {candidate && integration.state !== "accepted" && (
+        <div className="text-description" data-testid="integration-candidate">
+          Candidate {candidate.candidateId.slice(0, 8)} against main{" "}
+          {candidate.mainHead.slice(0, 8)}: {candidate.totals.files} file(s), +
+          {candidate.totals.additions}/-
+          {candidate.totals.deletions}, worktree {candidate.path}
+        </div>
+      )}
+      {!diff.files.length && (
+        <div className="text-description">
+          Nothing to integrate: the diff is empty.
+        </div>
+      )}
+      <div className="flex flex-wrap gap-1 py-1">
+        {canPrepare && (
+          <Button
+            disabled={busy}
+            onClick={() => void prepare()}
+            data-testid="integration-prepare"
+          >
+            {candidate ? "Re-prepare candidate" : "Prepare candidate"}
+          </Button>
+        )}
+        {canAccept && !confirming && (
+          <Button
+            disabled={busy}
+            onClick={() => setConfirming(true)}
+            data-testid="integration-accept"
+          >
+            Accept changes
+          </Button>
+        )}
+        {!decided &&
+          integration.state !== "rejected" &&
+          diff.files.length > 0 && (
+            <Button
+              disabled={busy}
+              onClick={() => void reject()}
+              data-testid="integration-reject"
+            >
+              Reject
+            </Button>
+          )}
+        {(integration.state === "rejected" ||
+          integration.state === "accepted") && (
+          <Button
+            disabled={busy}
+            onClick={() => void dispose()}
+            data-testid="integration-dispose"
+          >
+            Dispose worktree and diff
+          </Button>
+        )}
+      </div>
+      {confirming && candidate && (
+        <div
+          className="rounded border border-solid border-vsc-input-border px-2 py-1"
+          data-testid="integration-confirm"
+        >
+          <div>
+            Apply these changes to the main workspace working tree? This does
+            not commit.
+          </div>
+          <ul className="m-0 pl-4 font-mono">
+            {candidate.files.map((file) => (
+              <li key={file.path}>
+                {file.path} (+{file.additions}/-{file.deletions})
+              </li>
+            ))}
+          </ul>
+          {candidate.conflicts.length > 0 && (
+            <div className="text-error">
+              Conflicting worker patches are excluded and stay unapplied:{" "}
+              {candidate.conflicts.map((c) => c.ref).join(", ")}
+            </div>
+          )}
+          <div className="flex gap-1 py-1">
+            <Button
+              disabled={busy}
+              onClick={() => void accept()}
+              data-testid="integration-confirm-accept"
+            >
+              Confirm accept
+            </Button>
+            <Button disabled={busy} onClick={() => setConfirming(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+      {error && <div className="text-error">{error}</div>}
+    </div>
+  );
+}
+
 function ArtifactsView({ worker }: { worker: WorkerRecord }) {
   const result = worker.outcome?.result;
   const artifacts =
@@ -469,7 +673,13 @@ export function WorkerDetail({
               : ""}
           </summary>
           {worker.diff ? (
-            <DiffView diff={worker.diff} />
+            <>
+              <DiffView diff={worker.diff} />
+              <IntegrationControls
+                key={`${worker.workerId}-${worker.diff.ref}`}
+                worker={worker}
+              />
+            </>
           ) : (
             <div className="text-xs text-error">
               Diff collection failed, worktree kept: {worker.diffError}

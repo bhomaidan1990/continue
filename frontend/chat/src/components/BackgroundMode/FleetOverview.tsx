@@ -133,6 +133,9 @@ function WorkerRow({
     worker.lastActivityAt !== undefined &&
       `active ${seconds(now - worker.lastActivityAt)} ago`,
     attempt.number > 1 && `attempt ${attempt.number}`,
+    worker.diff &&
+      `changes ${worker.diff.totals.files} file(s) +${worker.diff.totals.additions}/-${worker.diff.totals.deletions}`,
+    worker.diff && `integration ${worker.integration?.state ?? "pending"}`,
   ].filter(Boolean);
   return (
     <li
