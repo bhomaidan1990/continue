@@ -21,12 +21,12 @@ export function resourceForModel(model: {
 }): ResourceRef {
   const provider = model.providerName ?? "unknown";
   if (!LOCAL_RUNNERS.has(provider)) {
-    return { poolId: `cloud:${provider}`, kind: "cloud" };
+    return { poolId: `cloud:${provider}`, kind: "cloud", provider };
   }
   const url = new URL(model.apiBase || "http://localhost:11434");
   const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   const kind = loopback ? "local-gpu" : "remote-gpu";
-  return { poolId: `${kind}:${url.host}`, kind };
+  return { poolId: `${kind}:${url.host}`, kind, provider };
 }
 
 export function poolLimit(

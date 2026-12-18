@@ -11,22 +11,32 @@ describe("resource pools", () => {
     expect(resourceForModel({ providerName: "ollama" })).toEqual({
       poolId: "local-gpu:localhost:11434",
       kind: "local-gpu",
+      provider: "ollama",
     });
     expect(
       resourceForModel({
         providerName: "ollama",
         apiBase: "http://127.0.0.1:11435/",
       }),
-    ).toEqual({ poolId: "local-gpu:127.0.0.1:11435", kind: "local-gpu" });
+    ).toEqual({
+      poolId: "local-gpu:127.0.0.1:11435",
+      kind: "local-gpu",
+      provider: "ollama",
+    });
     expect(
       resourceForModel({
         providerName: "vllm",
         apiBase: "http://172.27.11.11:8000/v1",
       }),
-    ).toEqual({ poolId: "remote-gpu:172.27.11.11:8000", kind: "remote-gpu" });
+    ).toEqual({
+      poolId: "remote-gpu:172.27.11.11:8000",
+      kind: "remote-gpu",
+      provider: "vllm",
+    });
     expect(resourceForModel({ providerName: "anthropic" })).toEqual({
       poolId: "cloud:anthropic",
       kind: "cloud",
+      provider: "anthropic",
     });
   });
 
