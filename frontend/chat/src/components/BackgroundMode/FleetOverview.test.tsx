@@ -17,6 +17,8 @@ function connect(messenger: MockIdeMessenger, fleet: FleetService) {
   const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value ?? null));
   messenger.responseHandlers["fleet/listRuns"] = async (data) =>
     copy(fleet.listRuns(data?.parentSessionId));
+  messenger.responseHandlers["fleet/events"] = async ({ runId, afterSeq }) =>
+    copy(fleet.getEvents(runId, afterSeq));
   messenger.responseHandlers["fleet/getRun"] = async ({ runId }) => {
     const run = fleet.getRun(runId);
     return copy(
@@ -129,4 +131,101 @@ test("groups live backend workers by run with filters and clearing", async () =>
   expect(row("Lexer").dataset.state).toBe("running");
   expect(row("Docs").dataset.state).toBe("queued");
   expect(screen.getByRole("button", { name: "All 2" })).toBeVisible();
+});
+
+test("opens a worker with live transcript, typed result and artifacts", async () => {
+  const messenger = new MockIdeMessenger();
+  const fleet = new FleetService();
+  connect(messenger, fleet);
+  const { store } = await renderWithProviders(<SubagentPanel expanded />, {
+    mockIdeMessenger: messenger,
+  });
+  let finish: () => void = () => {};
+  await act(async () => {
+    fleet.startRun({
+      workers: [{ title: "Parser", prompt: "Explain the parser" }],
+      parentSessionId: store.getState().session.id,
+      signal: new AbortController().signal,
+      resourceFor: localGpu,
+      runtime: (_worker, _signal, telemetry) =>
+        new Promise((resolve) => {
+          telemetry.message("parent", "Explain the parser");
+          telemetry.toolCall("read_file", "filepath=src/parser.ts");
+          telemetry.toolResult("read_file", true, "export function parse()");
+          finish = () => {
+            telemetry.message("worker", "parse() reads tokens");
+            resolve({
+              state: "completed",
+              report: "parse() reads tokens",
+              result: {
+                version: 1,
+                status: "completed",
+                summary: "Parser reads tokens",
+                findings: [
+                  {
+                    claim: "parse() reads tokens",
+                    evidence: ["src/parser.ts"],
+                  },
+                ],
+                evidence: ["src/parser.ts"],
+                artifacts: [{ kind: "report", ref: "report-1" }],
+                filesChanged: [],
+                confidence: 0.9,
+              },
+            });
+          };
+        }),
+    });
+  });
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Open details for Parser" }),
+  );
+  const detail = await screen.findByTestId("worker-detail");
+  await waitFor(() =>
+    expect(
+      within(detail).getAllByTestId("transcript-entry").length,
+    ).toBeGreaterThan(2),
+  );
+  const kinds = () =>
+    within(detail)
+      .getAllByTestId("transcript-entry")
+      .map((entry) => entry.dataset.kind);
+  expect(kinds()).toContain("message");
+  expect(kinds()).toContain("tool");
+  expect(within(detail).getByText("Parent to worker")).toBeVisible();
+  expect(
+    within(detail).getByText("Tool read_file started: filepath=src/parser.ts"),
+  ).toBeVisible();
+  expect(within(detail).getByText("Tool read_file completed")).toBeVisible();
+  const usage = within(detail).getByTestId("worker-usage");
+  fireEvent.click(within(usage).getByText("Usage and context"));
+  expect(within(usage).getAllByText("not reported").length).toBeGreaterThan(0);
+
+  await act(async () => finish());
+  await waitFor(() =>
+    expect(within(detail).getByText("parse() reads tokens")).toBeVisible(),
+  );
+  expect(within(detail).getByLabelText("Status: completed")).toBeVisible();
+
+  fireEvent.click(within(detail).getByRole("tab", { name: "Result" }));
+  const result = within(detail).getByTestId("worker-result");
+  expect(within(result).getByText("Parser reads tokens")).toBeVisible();
+  expect(within(result).getByText("90%")).toBeVisible();
+  expect(within(result).getByText("(src/parser.ts)")).toBeVisible();
+  expect(within(detail).queryAllByTestId("transcript-entry")).toHaveLength(0);
+
+  fireEvent.click(within(detail).getByRole("tab", { name: "Artifacts" }));
+  expect(within(detail).getByTestId("worker-artifact")).toHaveTextContent(
+    "parse() reads tokens",
+  );
+
+  fireEvent.click(within(detail).getByText("Back to fleet"));
+  expect(screen.queryByTestId("worker-detail")).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Open details for Parser" }),
+  );
+  const reopened = await screen.findByTestId("worker-detail");
+  await waitFor(() =>
+    expect(within(reopened).getByText("parse() reads tokens")).toBeVisible(),
+  );
 });

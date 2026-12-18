@@ -1,0 +1,375 @@
+import type { FleetEvent } from "@continuedev/shared/fleet/events";
+import type { WorkerRecord } from "@continuedev/shared/fleet/types";
+import { useContext, useEffect, useRef, useState } from "react";
+import { IdeMessengerContext } from "../../context/IdeMessenger";
+import { useWebviewListener } from "../../hooks/useWebviewListener";
+import { DashboardStatusBadge } from "../dashboard/DashboardPrimitives";
+
+type Tab = "transcript" | "result" | "artifacts";
+
+const ROLE_LABEL: Record<NonNullable<FleetEvent["role"]>, string> = {
+  parent: "Parent to worker",
+  worker: "Worker",
+  reviewer: "Reviewer",
+  result: "Structured report",
+};
+
+const HIDDEN: FleetEvent["type"][] = ["worker.usage", "worker.result"];
+
+function duration(from?: number, to?: number) {
+  return from === undefined || to === undefined
+    ? undefined
+    : `${((to - from) / 1000).toFixed(1)}s`;
+}
+
+function Field({ label, value }: { label: string; value?: string | number }) {
+  return (
+    <div className="flex gap-2">
+      <dt className="w-32 shrink-0 text-description">{label}</dt>
+      <dd className="m-0 min-w-0">{value ?? "not reported"}</dd>
+    </div>
+  );
+}
+
+function TranscriptEntry({ event }: { event: FleetEvent }) {
+  if (event.type === "worker.message") {
+    return (
+      <div
+        data-testid="transcript-entry"
+        data-kind="message"
+        className="my-1 border-0 border-l-2 border-solid border-vsc-input-border pl-2"
+      >
+        <div className="text-xs font-medium text-description">
+          {ROLE_LABEL[event.role ?? "worker"]}
+        </div>
+        <div className="max-h-60 overflow-auto whitespace-pre-wrap">
+          {event.message}
+        </div>
+      </div>
+    );
+  }
+  if (event.type === "worker.tool") {
+    return (
+      <div
+        data-testid="transcript-entry"
+        data-kind="tool"
+        className="my-1 rounded border border-solid border-vsc-input-border bg-vsc-input-background px-2 py-1 font-mono text-xs"
+      >
+        <div>
+          Tool {event.toolName} {event.status}
+          {event.status === "started" && event.message
+            ? `: ${event.message}`
+            : ""}
+        </div>
+        {event.status !== "started" && event.message && (
+          <details>
+            <summary className="cursor-pointer text-description">
+              output
+            </summary>
+            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
+              {event.message}
+            </pre>
+          </details>
+        )}
+      </div>
+    );
+  }
+  const text =
+    event.type === "worker.approval"
+      ? `Approval ${event.status} for ${event.toolName}`
+      : event.type === "worker.phase"
+        ? `Phase: ${event.phase}`
+        : event.type === "worker.progress"
+          ? event.message
+          : `${event.type.replace("worker.", "")}${
+              event.message ? `: ${event.message}` : ""
+            }`;
+  return (
+    <div
+      data-testid="transcript-entry"
+      data-kind={event.type === "worker.progress" ? "progress" : "state"}
+      className="text-xs text-description"
+    >
+      {text}
+    </div>
+  );
+}
+
+function ResultView({ worker }: { worker: WorkerRecord }) {
+  const result = worker.outcome?.result;
+  if (!result) {
+    return (
+      <div className="text-description">
+        No structured result{worker.outcome ? "." : " yet."}
+        {worker.outcome?.report && (
+          <pre className="whitespace-pre-wrap">{worker.outcome.report}</pre>
+        )}
+      </div>
+    );
+  }
+  if (result.status === "failed") {
+    return (
+      <dl className="m-0 text-sm" data-testid="worker-result">
+        <Field label="Status" value="failed" />
+        <Field
+          label="Error"
+          value={`${result.error.code}: ${result.error.message}`}
+        />
+      </dl>
+    );
+  }
+  return (
+    <div className="text-sm" data-testid="worker-result">
+      <dl className="m-0">
+        <Field label="Status" value={result.status} />
+        <Field label="Summary" value={result.summary} />
+        {result.status === "completed" && (
+          <>
+            <Field
+              label="Confidence"
+              value={`${Math.round(result.confidence * 100)}%`}
+            />
+            <Field
+              label="Evidence"
+              value={result.evidence.join(", ") || "none"}
+            />
+            <Field
+              label="Files changed"
+              value={result.filesChanged.join(", ") || "none"}
+            />
+          </>
+        )}
+      </dl>
+      {result.status === "completed" && result.findings.length > 0 && (
+        <>
+          <h4 className="mb-1 mt-2">Findings</h4>
+          <ul className="m-0 pl-4">
+            {result.findings.map((finding, i) => (
+              <li key={i}>
+                {finding.claim}
+                {finding.evidence.length > 0 && (
+                  <span className="text-xs text-description">
+                    {" "}
+                    ({finding.evidence.join(", ")})
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {result.status === "blocked" && (
+        <>
+          <h4 className="mb-1 mt-2">Blockers</h4>
+          <ul className="m-0 pl-4">
+            {result.blockers.map((blocker, i) => (
+              <li key={i}>{blocker}</li>
+            ))}
+          </ul>
+          {result.requiredActions.length > 0 && (
+            <>
+              <h4 className="mb-1 mt-2">Required actions</h4>
+              <ul className="m-0 pl-4">
+                {result.requiredActions.map((action, i) => (
+                  <li key={i}>{action}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function ArtifactsView({ worker }: { worker: WorkerRecord }) {
+  const result = worker.outcome?.result;
+  const artifacts =
+    result && result.status !== "failed" ? result.artifacts : [];
+  if (!artifacts.length) {
+    return <div className="text-description">No artifacts.</div>;
+  }
+  return (
+    <>
+      {artifacts.map((artifact) => (
+        <details key={artifact.ref} open data-testid="worker-artifact">
+          <summary className="cursor-pointer">
+            {artifact.kind} {artifact.ref.slice(0, 8)}
+          </summary>
+          <pre className="max-h-80 overflow-auto whitespace-pre-wrap">
+            {worker.outcome?.report}
+          </pre>
+        </details>
+      ))}
+    </>
+  );
+}
+
+export function WorkerDetail({
+  worker,
+  onBack,
+}: {
+  worker: WorkerRecord;
+  onBack: () => void;
+}) {
+  const ideMessenger = useContext(IdeMessengerContext);
+  const [events, setEvents] = useState<FleetEvent[]>([]);
+  const [tab, setTab] = useState<Tab>("transcript");
+  const lastSeq = useRef(0);
+  const chain = useRef(Promise.resolve());
+
+  const fetchMore = () => {
+    chain.current = chain.current.then(async () => {
+      const result = await ideMessenger
+        .request("fleet/events", {
+          runId: worker.runId,
+          afterSeq: lastSeq.current,
+        })
+        .catch(() => undefined);
+      if (result?.status !== "success" || !result.content.length) return;
+      lastSeq.current = result.content.at(-1)!.seq;
+      const mine = result.content.filter(
+        (event) => event.workerId === worker.workerId,
+      );
+      if (mine.length) setEvents((prev) => [...prev, ...mine]);
+    });
+  };
+
+  useEffect(fetchMore, [ideMessenger, worker.runId, worker.workerId]);
+  useWebviewListener(
+    "fleet/event",
+    async (event) => {
+      if (event.workerId === worker.workerId) fetchMore();
+    },
+    [ideMessenger, worker.runId, worker.workerId],
+  );
+
+  const attempt = worker.attempts.at(-1)!;
+  const usage = attempt.usage;
+  const tabs: { id: Tab; label: string }[] = [
+    { id: "transcript", label: "Transcript" },
+    { id: "result", label: "Result" },
+    { id: "artifacts", label: "Artifacts" },
+  ];
+
+  return (
+    <section
+      aria-label={`Worker ${worker.config.title}`}
+      data-testid="worker-detail"
+      className="text-sm"
+    >
+      <div className="flex items-center gap-2 py-1">
+        <button
+          type="button"
+          onClick={onBack}
+          className="cursor-pointer border-0 bg-transparent px-0 text-xs text-description underline hover:text-foreground"
+        >
+          Back to fleet
+        </button>
+        <DashboardStatusBadge status={worker.state} />
+        <strong className="min-w-0 flex-1 truncate">
+          {worker.config.title}
+        </strong>
+        {worker.phase && (
+          <span className="text-xs text-description">{worker.phase}</span>
+        )}
+      </div>
+      <details className="py-1">
+        <summary className="cursor-pointer">Instructions</summary>
+        <pre className="max-h-40 overflow-auto whitespace-pre-wrap">
+          {worker.config.prompt}
+        </pre>
+        {[...(worker.config.files ?? []), ...(worker.config.directories ?? [])]
+          .length > 0 && (
+          <div className="text-xs text-description">
+            Scope:{" "}
+            {[
+              ...(worker.config.files ?? []),
+              ...(worker.config.directories ?? []),
+            ].join(", ")}
+          </div>
+        )}
+      </details>
+      <details className="py-1" data-testid="worker-usage">
+        <summary className="cursor-pointer">Usage and context</summary>
+        <dl className="m-0 text-xs">
+          <Field label="Source" value={usage?.source} />
+          <Field label="Provider" value={usage?.provider} />
+          <Field label="Model" value={usage?.model ?? worker.config.model} />
+          <Field label="Model calls" value={usage?.modelCalls} />
+          <Field label="Tool calls" value={usage?.toolCalls} />
+          <Field label="Input tokens" value={usage?.inputTokens} />
+          <Field label="Output tokens" value={usage?.outputTokens} />
+          <Field label="Context window" value={usage?.contextWindow} />
+          <Field
+            label="Context used"
+            value={
+              usage?.contextUtilization === undefined
+                ? undefined
+                : `${Math.round(usage.contextUtilization * 100)}%`
+            }
+          />
+          <Field
+            label="Cost"
+            value={
+              usage?.costUsd === undefined
+                ? undefined
+                : `$${usage.costUsd.toFixed(4)}`
+            }
+          />
+          <Field label="Pool" value={worker.resource?.poolId} />
+        </dl>
+      </details>
+      <details className="py-1" data-testid="worker-attempts">
+        <summary className="cursor-pointer">
+          Attempts ({worker.attempts.length})
+        </summary>
+        <ul className="m-0 pl-4 text-xs">
+          {worker.attempts.map((a) => (
+            <li key={a.attemptId}>
+              #{a.number} {a.reason}
+              {a.startedAt !== undefined &&
+                `, queued ${duration(a.queuedAt, a.startedAt)}`}
+              {a.endedAt !== undefined &&
+                `, ran ${duration(a.startedAt ?? a.queuedAt, a.endedAt)}`}
+              {a.termination &&
+                `, ${a.termination.kind}${
+                  a.termination.reason ? `: ${a.termination.reason}` : ""
+                }`}
+            </li>
+          ))}
+        </ul>
+      </details>
+      <div role="tablist" className="flex gap-1 py-1">
+        {tabs.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`cursor-pointer rounded border border-solid px-2 py-0.5 text-xs ${
+              tab === id
+                ? "border-[#7c8cff] bg-[#e3e7f7] text-foreground dark:border-[#4b56a8] dark:bg-[#1d2340]"
+                : "border-vsc-input-border bg-transparent text-description hover:text-foreground"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel">
+        {tab === "transcript" &&
+          (events.length ? (
+            events
+              .filter((event) => !HIDDEN.includes(event.type))
+              .map((event) => <TranscriptEntry key={event.seq} event={event} />)
+          ) : (
+            <div className="text-description">No events yet.</div>
+          ))}
+        {tab === "result" && <ResultView worker={worker} />}
+        {tab === "artifacts" && <ArtifactsView worker={worker} />}
+      </div>
+    </section>
+  );
+}

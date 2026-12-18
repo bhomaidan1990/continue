@@ -1227,26 +1227,42 @@ describe("background delegation", () => {
       events
         .filter((event) => event.type !== "worker.progress")
         .map((event) =>
-          [event.type, event.phase ?? event.status ?? ""].join(":"),
+          [event.type, event.phase ?? event.status ?? event.role ?? ""].join(
+            ":",
+          ),
         ),
     ).toEqual([
       "run.created:",
       "worker.queued:",
       "worker.started:",
       "worker.phase:researching",
+      "worker.message:parent",
       "worker.usage:",
       "worker.approval:requested",
       "worker.approval:approved",
       "worker.tool:started",
       "worker.tool:completed",
       "worker.usage:",
+      "worker.message:worker",
       "worker.phase:reviewing",
       "worker.usage:",
+      "worker.message:reviewer",
       "worker.usage:",
+      "worker.message:result",
       "worker.result:",
       "worker.completed:",
     ]);
     expect(events.at(-2)?.result?.status).toBe("completed");
+    const text = (type: string, key: string) =>
+      events.find(
+        (event) => event.type === type && (event.role ?? event.status) === key,
+      )?.message;
+    expect(text("worker.message", "parent")).toContain("tool:read_file please");
+    expect(text("worker.tool", "completed")).toBe("file contents");
+    expect(text("worker.message", "worker")).toBe(
+      "report based on: file contents",
+    );
+    expect(text("worker.message", "reviewer")).toBe("PASS");
     expect(
       events.every(
         (event) =>

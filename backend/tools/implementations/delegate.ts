@@ -743,6 +743,7 @@ async function runSubagent(
         provider: model.providerName,
         model: model.title ?? model.model,
       });
+      telemetry?.message(role, truncate(text.trim(), MAX_TOOL_OUTPUT_CHARS));
       if (!calls.length) {
         if (!text.trim() || text.trim().length > MAX_REPORT_CHARS) {
           throw new Error(
@@ -824,7 +825,10 @@ async function runSubagent(
     const executeTool =
       extras.subagentToolExecutor ?? (await import("../callTool")).callTool;
     toolCalls.push(tool.function.name);
-    telemetry?.toolCall(tool.function.name);
+    telemetry?.toolCall(
+      tool.function.name,
+      redactArgSummary(tool.function.name, parsedArgs),
+    );
     const path = parsedArgs.filepath ?? parsedArgs.dirPath;
     if (typeof path === "string" && path.trim()) observed.add(path.trim());
     emit({
@@ -849,13 +853,18 @@ async function runSubagent(
       }),
       abort.signal,
     );
-    telemetry?.toolResult(tool.function.name, !result.errorMessage);
+    const output =
+      result.errorMessage ??
+      (result.contextItems.map((item) => item.content).join("\n\n") ||
+        "(no output)");
+    telemetry?.toolResult(
+      tool.function.name,
+      !result.errorMessage,
+      truncate(output, MAX_TOOL_OUTPUT_CHARS),
+    );
     if (result.errorMessage) {
       throw new Error(result.errorMessage);
     }
-    const output =
-      result.contextItems.map((item) => item.content).join("\n\n") ||
-      "(no output)";
     return truncate(output, MAX_TOOL_OUTPUT_CHARS);
   };
   const gatherDirectoryEvidence = async (directories: string[]) => {
@@ -914,6 +923,7 @@ async function runSubagent(
     if (task.directories?.length)
       await gatherDirectoryEvidence(task.directories);
     ownerMessages.push({ role: "user", content: assignment });
+    telemetry?.message("parent", assignment);
     for (;;) {
       const draft = await run("worker", ownerMessages);
       if (abort.signal.aborted) throw new SubagentCancelledError();
@@ -999,13 +1009,12 @@ async function runSubagent(
         status: "running",
         message: `Revising after review: ${findings}`,
       });
+      const revise = `Your previous answer was rejected. Review findings: ${JSON.stringify(findings)}\nSolve the original task again, checking the findings. Return only the corrected answer in the requested format.\n${task.prompt}`;
       ownerMessages.push(
         { role: "assistant", content: draft },
-        {
-          role: "user",
-          content: `Your previous answer was rejected. Review findings: ${JSON.stringify(findings)}\nSolve the original task again, checking the findings. Return only the corrected answer in the requested format.\n${task.prompt}`,
-        },
+        { role: "user", content: revise },
       );
+      telemetry?.message("parent", revise);
     }
   } catch (e) {
     if (cancelReason === "parent" || treeSignal.aborted) {

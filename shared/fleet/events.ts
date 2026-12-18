@@ -14,6 +14,7 @@ export const fleetEventSchema = z.object({
     "worker.started",
     "worker.phase",
     "worker.progress",
+    "worker.message",
     "worker.tool",
     "worker.approval",
     "worker.usage",
@@ -35,6 +36,7 @@ export const fleetEventSchema = z.object({
     ])
     .optional(),
   message: z.string().optional(),
+  role: z.enum(["parent", "worker", "reviewer", "result"]).optional(),
   toolName: z.string().optional(),
   status: z
     .enum(["requested", "approved", "denied", "started", "completed", "failed"])
