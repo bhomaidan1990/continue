@@ -106,6 +106,13 @@ export interface SteeringInstruction {
   deliveredAt?: number;
 }
 
+export interface WorkerWorkspace {
+  path: string;
+  branch: string;
+  baseRevision: string;
+  createdAt: number;
+}
+
 export interface Worker extends WorkerIdentity {
   config: WorkerConfig;
   state: WorkerState;
@@ -115,6 +122,7 @@ export interface Worker extends WorkerIdentity {
   attempts: ExecutionAttempt[];
   steering?: SteeringInstruction[];
   dependsOn?: string[];
+  workspace?: WorkerWorkspace;
   updatedAt: number;
   lastActivityAt?: number;
 }
