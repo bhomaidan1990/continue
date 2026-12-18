@@ -307,6 +307,7 @@ export function managedConfigYaml(
     "  - provider: folder",
     "  - provider: tree",
     "  - provider: web",
+    "  - provider: docs",
   );
   if (docs?.length) {
     lines.push(stringifyYaml({ docs }).trimEnd());

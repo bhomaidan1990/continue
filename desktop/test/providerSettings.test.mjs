@@ -466,7 +466,7 @@ test("duplicate default Ollama is not emitted twice; key is trimmed", () => {
     assert.equal(yaml.match(/AUTODETECT/g).length, 1);
     assert.match(
       yaml,
-      /context:\n  - provider: folder\n  - provider: tree\n  - provider: web\n/,
+      /context:\n  - provider: folder\n  - provider: tree\n  - provider: web\n  - provider: docs\n/,
     );
     assert.match(yaml, /apiKey: \$\{\{ secrets\./);
     assert.ok(!yaml.includes(DUMMY));
