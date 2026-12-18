@@ -58,7 +58,11 @@ export function DashboardMetricCard({
 
   if (onClick) {
     return (
-      <button type="button" className={cn("w-full", className)} onClick={onClick}>
+      <button
+        type="button"
+        className={cn("w-full", className)}
+        onClick={onClick}
+      >
         {content}
       </button>
     );
