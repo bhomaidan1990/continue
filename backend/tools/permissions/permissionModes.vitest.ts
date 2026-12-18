@@ -34,6 +34,7 @@ describe("classifyToolRisk", () => {
   it("classifies read/write/shell/network/unknown", () => {
     expect(classifyToolRisk("read_file")).toBe("read");
     expect(classifyToolRisk("grep_search")).toBe("read");
+    expect(classifyToolRisk("delegate_status")).toBe("read");
     expect(classifyToolRisk("edit_existing_file")).toBe("write");
     expect(classifyToolRisk("create_new_file")).toBe("write");
     expect(classifyToolRisk("run_terminal_command")).toBe("shell");

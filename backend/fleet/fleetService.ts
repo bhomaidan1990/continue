@@ -61,6 +61,7 @@ const terminationKind: Record<WorkerOutcome["state"], TerminationKind> = {
 export class FleetService {
   private readonly runs = new Map<string, FleetRun>();
   private readonly workers = new Map<string, WorkerRecord>();
+  private readonly finished = new Map<string, Promise<WorkerRecord[]>>();
 
   startRun(request: StartRunRequest): RunReference {
     const now = Date.now();
@@ -94,11 +95,25 @@ export class FleetService {
     const finished = schedule(workers, (worker) =>
       this.execute(worker, request.runtime, request.signal),
     ).then(() => workers);
+    this.finished.set(run.runId, finished);
     return { runId: run.runId, workerIds: [...run.workerIds], finished };
   }
 
   getRun(runId: string): FleetRun | undefined {
     return this.runs.get(runId);
+  }
+
+  async waitForRun(runId: string, timeoutMs: number): Promise<void> {
+    const finished = this.finished.get(runId);
+    if (!finished || timeoutMs <= 0) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      finished,
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+    clearTimeout(timer);
   }
 
   getWorker(workerId: string): WorkerRecord | undefined {

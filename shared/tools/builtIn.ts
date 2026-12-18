@@ -22,6 +22,7 @@ export enum BuiltInToolNames {
   CallMcpTool = "call_mcp_tool",
   CreatePlan = "create_plan",
   Delegate = "delegate",
+  DelegateStatus = "delegate_status",
   UpdatePlan = "update_plan",
   RememberFact = "remember_fact",
   RecallMemory = "recall_memory",

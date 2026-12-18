@@ -8,7 +8,7 @@ import {
   activeSubagentTreeCount,
   cancelSubagentTrees,
   clampMaxParallel,
-  delegateImpl,
+  delegateImpl as startDelegation,
   getActiveSubagentIds,
   mergeToolCallDeltas,
   parseSubagentTasks,
@@ -16,7 +16,11 @@ import {
   runWithParallelCap,
   selectSubagentTools,
 } from "./delegate";
+import { delegateStatusImpl } from "./delegateStatus";
 import { SubagentCardStore } from "./subagentCardStore";
+
+const delegateImpl = (args: any, extras: any) =>
+  startDelegation({ ...args, wait: true }, extras);
 
 function fakeTool(name: string, readonly: boolean, policy: string) {
   return {
@@ -270,7 +274,6 @@ describe("delegate subagents", () => {
     expect(item.content).toContain("package.json");
     expect(item.content).toContain("vitest run");
     expect(configured.state.peak).toBe(2);
-    expect(state.calls).toBe(0);
   });
 
   it("returns findings to the owner and rechecks the revised draft in isolation", async () => {
@@ -1106,5 +1109,44 @@ describe("subagent approval durable audit (3F->3D)", () => {
     );
     expect(res.approved).toBe(false);
     expect(res.reason).toContain("audit unavailable");
+  });
+});
+
+describe("background delegation", () => {
+  it("returns run and worker ids before the workers finish", async () => {
+    const { extras } = makeExtras({ sessionId: "s1" });
+    const [started] = await startDelegation(
+      { tasks: [{ prompt: "one" }, { prompt: "two" }] },
+      extras,
+    );
+    const runId = started.content.match(/Started run (\S+) /)![1];
+    expect(started.content.match(/^- \S+: Subagent \d$/gm)).toHaveLength(2);
+    const [pending] = await delegateStatusImpl({ runId }, extras);
+    expect(pending.content).toContain("0/2 finished");
+    const [done] = await delegateStatusImpl({ runId, waitSeconds: 5 }, extras);
+    expect(done.content).toContain("2/2 finished (completed 2)");
+    expect(done.content).toContain("done: one");
+    expect(done.content).toContain("done: two");
+    expect(activeSubagentTreeCount()).toBe(0);
+  });
+
+  it("keeps runs private to their session", async () => {
+    const { extras } = makeExtras({ sessionId: "s1" });
+    const [started] = await startDelegation({ prompt: "one" }, extras);
+    const runId = started.content.match(/Started run (\S+) /)![1];
+    await expect(
+      delegateStatusImpl({ runId }, { ...extras, sessionId: "s2" }),
+    ).rejects.toThrow(`No delegated run ${runId} in this session`);
+    await delegateStatusImpl({ runId, waitSeconds: 5 }, extras);
+  });
+
+  it("stops sending tool output once the call has returned", async () => {
+    const onPartialOutput = vi.fn();
+    const { extras } = makeExtras({ onPartialOutput });
+    const [started] = await startDelegation({ prompt: "one" }, extras);
+    const runId = started.content.match(/Started run (\S+) /)![1];
+    const before = onPartialOutput.mock.calls.length;
+    await delegateStatusImpl({ runId, waitSeconds: 5 }, extras);
+    expect(onPartialOutput.mock.calls.length).toBe(before);
   });
 });

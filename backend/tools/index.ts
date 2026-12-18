@@ -52,7 +52,10 @@ export const getConfigDependentToolDefinitions = async (
   // Subagents are default-off/manual-enable: the delegate tool is only
   // exposed when the user turned it on in Settings (experimental).
   if (enableSubagents) {
-    tools.push(toolDefinitions.delegateTool);
+    tools.push(
+      toolDefinitions.delegateTool,
+      toolDefinitions.delegateStatusTool,
+    );
   }
 
   if (enableExperimentalTools) {
