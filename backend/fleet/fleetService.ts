@@ -30,6 +30,7 @@ import {
   WorkerRecord,
   WorkerState,
   WorkerUsage,
+  WorkerWorkspace,
 } from "@continuedev/shared/fleet/types";
 
 export type { WorkerOutcome, WorkerRecord };
@@ -69,6 +70,12 @@ export type WorkerScheduler = (
   start: (worker: WorkerRecord) => Promise<void>,
 ) => Promise<unknown>;
 
+export interface WorkerWorkspaces {
+  entries(): (WorkerWorkspace & { workerId: string })[];
+  create(runId: string, workerId: string): Promise<WorkerWorkspace>;
+  cleanup(workerId: string): Promise<boolean>;
+}
+
 export interface StartRunRequest {
   workers: WorkerConfig[];
   runtime: WorkerRuntime;
@@ -79,6 +86,7 @@ export interface StartRunRequest {
   budget?: ExecutionBudget;
   resourceFor?: (config: WorkerConfig) => ResourceRef;
   poolLimit?: (resource: ResourceRef) => number;
+  workspaces?: WorkerWorkspaces;
 }
 
 export interface RunReference {
@@ -117,6 +125,7 @@ export class FleetService {
       runtime: WorkerRuntime;
       signal: AbortSignal;
       poolLimit: (resource: ResourceRef) => number;
+      workspaces?: WorkerWorkspaces;
     }
   >();
   readonly pools = new ResourcePools();
@@ -182,6 +191,7 @@ export class FleetService {
       runtime: request.runtime,
       signal: request.signal,
       poolLimit: request.poolLimit ?? (() => 1),
+      workspaces: request.workspaces,
     });
     const schedule = request.schedule ?? runAll;
     const finished = schedule(workers, (worker) => this.start(worker)).then(
@@ -602,7 +612,9 @@ export class FleetService {
   private async execute(worker: WorkerRecord): Promise<void> {
     if (worker.state !== "queued") return;
     if (worker.dependsOn && !(await this.prerequisitesMet(worker))) return;
-    const { runtime, signal, poolLimit } = this.contexts.get(worker.runId)!;
+    const { runtime, signal, poolLimit, workspaces } = this.contexts.get(
+      worker.runId,
+    )!;
     if (signal.aborted) {
       this.finish(worker, { state: "cancelled", report: "Cancelled" });
       return;
@@ -658,6 +670,9 @@ export class FleetService {
       );
     let outcome: WorkerOutcome;
     try {
+      if (worker.config.capabilities?.includes("write")) {
+        worker.workspace = await assignWorkspace(worker, workspaces);
+      }
       outcome = await runtime(
         worker,
         controller.signal,
@@ -673,8 +688,29 @@ export class FleetService {
       release();
       cleanup();
     }
+    if (
+      worker.workspace &&
+      (await workspaces!.cleanup(worker.workerId).catch(() => false))
+    ) {
+      worker.workspace = undefined;
+    }
     this.finish(worker, outcome);
   }
+}
+
+async function assignWorkspace(
+  worker: WorkerRecord,
+  workspaces?: WorkerWorkspaces,
+) {
+  if (!workspaces) {
+    throw new Error(
+      "Write-capable workers need an isolated worktree, and none is configured",
+    );
+  }
+  return (
+    workspaces.entries().find((entry) => entry.workerId === worker.workerId) ??
+    (await workspaces.create(worker.runId, worker.workerId))
+  );
 }
 
 export const fleetService = new FleetService();
