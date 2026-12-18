@@ -16,8 +16,8 @@ export const ROUTES = {
   CONFIG: "/config",
   THEME: "/theme",
   STATS: "/stats",
-  // EXAMPLE_ROUTE_WITH_PARAMS: (params: ParamsType) => `/route/${params}`,
-};
+  DASHBOARD: "/dashboard",
+} as const;
 
 // Helper function to build config URLs with tabs
 export const buildConfigRoute = (tab?: ConfigTab): string => {

@@ -3,6 +3,7 @@ import {
   ChatBubbleOvalLeftIcon,
   ClockIcon,
   PlusIcon,
+  Squares2X2Icon,
 } from "@heroicons/react/24/outline";
 import {
   ChatBubbleLeftRightIcon,
@@ -164,6 +165,15 @@ function DesktopChatHeader({
           onClick={() => navigate("/history")}
         >
           <ClockIcon aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          aria-label="Dashboard"
+          title="Workbench dashboard"
+          data-testid="chat-header-dashboard"
+          onClick={() => navigate(ROUTES.DASHBOARD)}
+        >
+          <Squares2X2Icon aria-hidden="true" />
         </button>
         <button
           type="button"
