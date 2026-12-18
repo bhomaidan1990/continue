@@ -590,10 +590,13 @@ export default class DocsService {
       // Chunk pages based on which crawler was used
       const articles: ArticleWithChunks[] = [];
       const chunks: Chunk[] = [];
-      const articleChunker =
-        usedCrawler === "github"
-          ? markdownPageToArticleWithChunks
-          : htmlPageToArticleWithChunks;
+      const markdownCrawlers: (DocsCrawlerType | undefined)[] = [
+        "github",
+        "firecrawl",
+      ];
+      const articleChunker = markdownCrawlers.includes(usedCrawler)
+        ? markdownPageToArticleWithChunks
+        : htmlPageToArticleWithChunks;
       for (const page of pages) {
         const articleWithChunks = await articleChunker(
           page,
