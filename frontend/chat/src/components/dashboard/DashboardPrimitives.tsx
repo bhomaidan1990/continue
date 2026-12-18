@@ -117,12 +117,15 @@ function statusTone(status: string): DashboardTone {
   switch (status.toLowerCase()) {
     case "connected":
     case "complete":
+    case "completed":
       return "success";
     case "indexing":
     case "connecting":
     case "authenticating":
     case "pending":
     case "generating":
+    case "running":
+    case "blocked":
       return "warning";
     case "error":
     case "failed":

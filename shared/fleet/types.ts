@@ -53,6 +53,7 @@ export interface WorkerIdentity {
 export interface ResourceRef {
   poolId: string;
   kind: "local-gpu" | "remote-gpu" | "cloud" | "cpu";
+  provider?: string;
 }
 
 export interface ExecutionBudget {

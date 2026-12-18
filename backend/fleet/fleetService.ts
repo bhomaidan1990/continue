@@ -160,10 +160,11 @@ export class FleetService {
       this.emitWorker(worker, { type: "worker.queued" }),
     );
     if (run.budget?.maxDurationMs) {
-      setTimeout(
+      const timer = setTimeout(
         () => this.enforceRun(run.runId),
         run.budget.maxDurationMs + 1,
-      ).unref?.();
+      ) as number | { unref?: () => void };
+      if (typeof timer === "object") timer.unref?.();
     }
     this.contexts.set(run.runId, {
       runtime: request.runtime,

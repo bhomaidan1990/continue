@@ -23,6 +23,7 @@ import { evaluateToolPolicy } from "../../redux/thunks/evaluateToolPolicies";
 import { findToolCallById } from "../../redux/util";
 import { CONFIG_ROUTES } from "../../util/navigation";
 import { useMainEditor } from "../mainInput/TipTapEditor/MainEditorProvider";
+import { FleetOverview, useFleetRuns } from "./FleetOverview";
 
 type SubagentCard = Omit<SubagentCardRecord, "createdAt" | "updatedAt"> & {
   restored?: boolean;
@@ -162,6 +163,7 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
   const [pending, setPending] = useState<PendingApproval[]>([]);
   const pendingRef = useRef<PendingApproval[]>([]);
   const awaiting = useRef(new Map<string, string | SubagentApprovalRequest>());
+  const runs = useFleetRuns(sessionId);
 
   // Restore persisted cards across restart (3F). Core reconciles any
   // card left non-terminal by the previous process to "cancelled";
@@ -370,7 +372,7 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
     );
   };
 
-  if (cards.length === 0 && pending.length === 0) {
+  if (cards.length === 0 && pending.length === 0 && runs.length === 0) {
     return expanded ? <SubagentSetup /> : null;
   }
   const active = cards.filter(
@@ -440,47 +442,50 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
           </div>
         </div>
       ))}
+      {expanded !== false && runs.length > 0 && <FleetOverview runs={runs} />}
       {expanded !== false &&
-        cards.map((card) => (
-          <details
-            key={card.id}
-            className="my-2 rounded border border-solid border-vsc-input-border px-3 py-2 text-sm"
-            data-testid="subagent-card"
-          >
-            <summary className="cursor-pointer">
-              <strong>
-                {card.role && ROLE_LABEL[card.role] !== card.title
-                  ? `${ROLE_LABEL[card.role]}: `
-                  : ""}
-                {card.title}
-              </strong>
-              {" - "}
-              {STATUS_LABEL[card.status]}
-              {card.restored && " (restored)"}
-              <span className="block text-xs text-description">
-                {[
-                  card.phase && PHASE_LABEL[card.phase],
-                  ownerLabel(card.ownerId),
-                  card.revision !== undefined &&
-                    `Revision ${card.revision} of 1`,
-                  card.model,
-                ]
-                  .filter(Boolean)
-                  .join(" | ")}
-              </span>
-              <span className="block whitespace-pre-wrap">
-                {card.lines
-                  .at(-1)
-                  ?.replace(/^\w+(?::? |$)/, (prefix) =>
-                    prefix.startsWith(card.status) ? "" : prefix,
-                  )}
-              </span>
-            </summary>
-            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
-              {card.lines.join("\n")}
-            </pre>
-          </details>
-        ))}
+        cards
+          .filter((card) => !runs.length || card.restored)
+          .map((card) => (
+            <details
+              key={card.id}
+              className="my-2 rounded border border-solid border-vsc-input-border px-3 py-2 text-sm"
+              data-testid="subagent-card"
+            >
+              <summary className="cursor-pointer">
+                <strong>
+                  {card.role && ROLE_LABEL[card.role] !== card.title
+                    ? `${ROLE_LABEL[card.role]}: `
+                    : ""}
+                  {card.title}
+                </strong>
+                {" - "}
+                {STATUS_LABEL[card.status]}
+                {card.restored && " (restored)"}
+                <span className="block text-xs text-description">
+                  {[
+                    card.phase && PHASE_LABEL[card.phase],
+                    ownerLabel(card.ownerId),
+                    card.revision !== undefined &&
+                      `Revision ${card.revision} of 1`,
+                    card.model,
+                  ]
+                    .filter(Boolean)
+                    .join(" | ")}
+                </span>
+                <span className="block whitespace-pre-wrap">
+                  {card.lines
+                    .at(-1)
+                    ?.replace(/^\w+(?::? |$)/, (prefix) =>
+                      prefix.startsWith(card.status) ? "" : prefix,
+                    )}
+                </span>
+              </summary>
+              <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
+                {card.lines.join("\n")}
+              </pre>
+            </details>
+          ))}
       {expanded && !active && !pending.length && <SubagentSetup />}
     </div>
   );
