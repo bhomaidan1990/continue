@@ -4,6 +4,10 @@ import { getUriPathBasename } from "@continuedev/shared/util/uri";
 import { ToolImpl } from ".";
 import { throwIfFileIsSecurityConcern } from "../../indexing/ignore";
 import { getNumberArg, getStringArg } from "../parseArgs";
+import {
+  buildMissingFileError,
+  clearMissingPathRecord,
+} from "./missingFileRecovery";
 import { throwIfFileExceedsHalfOfContext } from "./readFileLimit";
 import {
   ContinueError,
@@ -42,14 +46,22 @@ export const readFileRangeImpl: ToolImpl = async (args, extras) => {
   // Resolve the path first to get the actual path for security check
   const resolvedPath = await resolveInputPath(extras.ide, filepath);
   if (!resolvedPath) {
-    throw new ContinueError(
-      ContinueErrorReason.FileNotFound,
-      `File "${filepath}" does not exist or is not accessible. You might want to check the path and try again.`,
-    );
+    // Missing relative path: did-you-mean + search guidance (issue #91).
+    throw await buildMissingFileError(extras.ide, filepath, extras.sessionId);
   }
 
   // Security check on the resolved display path
   throwIfFileIsSecurityConcern(resolvedPath.displayPath);
+
+  // Preflight existence inside the workspace (see readFile.ts); outside
+  // the workspace the read itself owns approval/denial.
+  if (
+    resolvedPath.isWithinWorkspace &&
+    !(await extras.ide.fileExists(resolvedPath.uri))
+  ) {
+    throw await buildMissingFileError(extras.ide, filepath, extras.sessionId);
+  }
+  clearMissingPathRecord(extras.sessionId, filepath);
 
   // Use the IDE's readRangeInFile method with 0-based range (IDE expects 0-based internally)
   const content = await extras.ide.readRangeInFile(resolvedPath.uri, {
