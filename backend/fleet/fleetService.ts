@@ -1,6 +1,10 @@
 import { v4 as uuidv4 } from "uuid";
 
 import { WorkerDiffArtifact } from "@continuedev/shared/fleet/diff";
+import {
+  IntegrationCandidate,
+  WorkerIntegration,
+} from "@continuedev/shared/fleet/integration";
 import { FleetEvent, fleetEventSchema } from "@continuedev/shared/fleet/events";
 import {
   WORKER_RESULT_VERSION,
@@ -85,6 +89,10 @@ export interface WorkerWorkspaces {
     attempt: number,
     reportedFiles: string[],
   ): Promise<WorkerDiffArtifact>;
+  prepareIntegration?(workerIds: string[]): Promise<IntegrationCandidate>;
+  acceptIntegration?(candidateId: string): Promise<IntegrationCandidate>;
+  rejectIntegration?(workerId: string): Promise<WorkerIntegration>;
+  disposeIntegration?(workerId: string): Promise<boolean>;
 }
 
 export interface StartRunRequest {
@@ -337,6 +345,7 @@ export class FleetService {
     worker.outcome = undefined;
     worker.diff = undefined;
     worker.diffError = undefined;
+    worker.integration = undefined;
     worker.phase = undefined;
     const attempt: ExecutionAttempt = {
       attemptId: uuidv4(),
@@ -354,6 +363,105 @@ export class FleetService {
     }
     void this.start(worker);
     return attempt;
+  }
+
+  /**
+   * Human-controlled diff integration (#111). These run only from GUI
+   * actions; no delegate tool exposes them, so a model cannot accept
+   * its own or another worker's changes into the main workspace.
+   */
+  private integrationWorkspaces(workerId: string): WorkerWorkspaces {
+    const worker = this.workers.get(workerId);
+    if (!worker) throw new Error(`Unknown worker ${workerId}`);
+    const workspaces = this.contexts.get(worker.runId)?.workspaces;
+    if (!workspaces?.prepareIntegration) {
+      throw new Error("Diff integration is not configured for this run");
+    }
+    return workspaces;
+  }
+
+  async prepareIntegration(workerIds: string[]): Promise<IntegrationCandidate> {
+    if (!workerIds.length) throw new Error("No workers selected");
+    const candidate = await this.integrationWorkspaces(workerIds[0])
+      .prepareIntegration!(workerIds);
+    for (const workerId of workerIds) {
+      const worker = this.workers.get(workerId);
+      if (!worker) continue;
+      const conflicts = candidate.conflicts.filter(
+        (c) => c.workerId === workerId,
+      );
+      worker.integration = {
+        state: conflicts.length ? "conflict" : "candidate",
+        candidateId: candidate.candidateId,
+        conflicts: conflicts.length ? conflicts : undefined,
+        mainHead: candidate.mainHead,
+      };
+      this.emitWorker(worker, {
+        type: "worker.progress",
+        message: conflicts.length
+          ? `Integration candidate prepared with conflicts: ${conflicts.map((c) => c.reason).join("; ")}`
+          : `Integration candidate prepared: ${candidate.totals.files} file(s), +${candidate.totals.additions}/-${candidate.totals.deletions}, awaiting human accept`,
+      });
+      this.touch(worker);
+    }
+    return candidate;
+  }
+
+  async acceptIntegration(
+    candidateId: string,
+    workerId: string,
+  ): Promise<IntegrationCandidate> {
+    const candidate =
+      await this.integrationWorkspaces(workerId).acceptIntegration!(
+        candidateId,
+      );
+    for (const id of candidate.appliedWorkerIds) {
+      const worker = this.workers.get(id);
+      if (!worker) continue;
+      worker.integration = {
+        state: "accepted",
+        candidateId,
+        decidedAt: candidate.acceptedAt,
+        mainHead: candidate.mainHead,
+      };
+      this.emitWorker(worker, {
+        type: "worker.progress",
+        message:
+          "Worker changes accepted by human and applied to the main workspace",
+      });
+      this.touch(worker);
+    }
+    return candidate;
+  }
+
+  async rejectIntegration(workerId: string): Promise<WorkerIntegration> {
+    const integration =
+      await this.integrationWorkspaces(workerId).rejectIntegration!(workerId);
+    const worker = this.workers.get(workerId)!;
+    worker.integration = integration;
+    this.emitWorker(worker, {
+      type: "worker.progress",
+      message:
+        "Worker changes rejected by human; diff and worktree retained for inspection",
+    });
+    this.touch(worker);
+    return integration;
+  }
+
+  async disposeIntegration(workerId: string): Promise<boolean> {
+    const disposed =
+      await this.integrationWorkspaces(workerId).disposeIntegration!(workerId);
+    const worker = this.workers.get(workerId)!;
+    if (disposed) {
+      worker.integration = { state: "disposed", decidedAt: Date.now() };
+      worker.workspace = undefined;
+      this.emitWorker(worker, {
+        type: "worker.progress",
+        message: "Worker worktree and diff artifacts disposed by human",
+      });
+      this.touch(worker);
+    }
+    return disposed;
   }
 
   budgetStatus(worker: WorkerRecord): string | undefined {

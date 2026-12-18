@@ -1,4 +1,5 @@
 import type { WorkerDiffArtifact } from "./diff";
+import type { WorkerIntegration } from "./integration";
 import type { WorkerResult } from "./result";
 
 export type WorkerState =
@@ -148,6 +149,8 @@ export interface Worker extends WorkerIdentity {
   diff?: WorkerDiffArtifact;
   /** Why diff collection failed, when it did. The worktree is kept then. */
   diffError?: string;
+  /** Human integration decision for the diff (#111). */
+  integration?: WorkerIntegration;
   updatedAt: number;
   lastActivityAt?: number;
 }

@@ -258,6 +258,12 @@ test("opens a worker with live transcript, typed result and artifacts", async ()
   expect(changes).toHaveTextContent("hello.txt (untracked +2/-0)");
   expect(changes).toHaveTextContent("a".repeat(40));
   expect(changes).toHaveTextContent("yes, kept in the assigned worktree");
+  const integration = within(detail).getByTestId("worker-integration");
+  expect(integration).toHaveTextContent("Integration: pending");
+  expect(integration).toHaveTextContent("main workspace not modified");
+  expect(within(integration).getByTestId("integration-prepare")).toBeVisible();
+  expect(within(integration).getByTestId("integration-reject")).toBeVisible();
+  expect(within(integration).queryByTestId("integration-accept")).toBeNull();
 
   fireEvent.click(within(detail).getByRole("tab", { name: "Artifacts" }));
   expect(within(detail).getAllByTestId("worker-artifact")[0]).toHaveTextContent(

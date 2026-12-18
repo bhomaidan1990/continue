@@ -3,10 +3,21 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { randomUUID } from "node:crypto";
+
 import { WorkerDiffArtifact } from "@continuedev/shared/fleet/diff";
+import {
+  IntegrationCandidate,
+  WorkerIntegration,
+} from "@continuedev/shared/fleet/integration";
 import { WorkerWorkspace } from "@continuedev/shared/fleet/types";
 
 import { collectWorkerDiff } from "./diff";
+import {
+  acceptCandidate,
+  prepareCandidate,
+  removeCandidateWorktree,
+} from "./integration";
 
 const run = promisify(execFile);
 const BRANCH_PREFIX = "continue/fleet/";
@@ -16,6 +27,8 @@ export interface WorkspaceEntry extends WorkerWorkspace {
   workerId: string;
   /** Last collected diff artifact (#110), kept with the registry. */
   diff?: WorkerDiffArtifact;
+  /** Human integration decision for the diff (#111). */
+  integration?: WorkerIntegration;
 }
 
 export interface WorkspaceStatus extends WorkspaceEntry {
@@ -95,6 +108,9 @@ export class WorkspaceManager {
         .filter(
           (worktree) =>
             worktree.path.startsWith(dir + path.sep) &&
+            !worktree.path.startsWith(
+              path.join(dir, "candidates") + path.sep,
+            ) &&
             !entries.some((entry) => entry.path === worktree.path),
         )
         .map((worktree) => ({ ...worktree, ...owner(worktree.branch) })),
@@ -145,6 +161,183 @@ export class WorkspaceManager {
       );
       return artifact;
     });
+  }
+
+  candidates(): IntegrationCandidate[] {
+    const file = path.join(this.dir, "integrations.json");
+    return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
+  }
+
+  /**
+   * Prepare a candidate integration from one or more worker diffs
+   * (#111). Ownership and artifact presence are checked against the
+   * registry; the main workspace is not touched.
+   */
+  prepareIntegration(workerIds: string[]): Promise<IntegrationCandidate> {
+    return this.serialize(async () => {
+      const entries = this.entries();
+      const artifacts = workerIds.map((workerId) => {
+        const entry = entries.find((e) => e.workerId === workerId);
+        if (!entry?.diff) {
+          throw new Error(
+            `Worker ${workerId} has no collected diff to integrate`,
+          );
+        }
+        if (
+          entry.integration?.state === "accepted" ||
+          entry.integration?.state === "disposed"
+        ) {
+          throw new Error(
+            `Worker ${workerId} diff was already ${entry.integration.state}`,
+          );
+        }
+        return entry.diff;
+      });
+      for (const old of this.candidates()) {
+        if (
+          old.state !== "accepted" &&
+          old.workerIds.length === workerIds.length &&
+          old.workerIds.every((id) => workerIds.includes(id))
+        ) {
+          await removeCandidateWorktree(this.root, old);
+        }
+      }
+      const candidate = await prepareCandidate(
+        this.root,
+        this.dir,
+        randomUUID(),
+        artifacts,
+      );
+      this.saveCandidates([...this.candidates(), candidate]);
+      this.save(
+        this.entries().map((entry) => {
+          if (!workerIds.includes(entry.workerId)) return entry;
+          const conflicts = candidate.conflicts.filter(
+            (c) => c.workerId === entry.workerId,
+          );
+          return {
+            ...entry,
+            integration: {
+              state: conflicts.length ? "conflict" : "candidate",
+              candidateId: candidate.candidateId,
+              conflicts: conflicts.length ? conflicts : undefined,
+              mainHead: candidate.mainHead,
+            } as WorkerIntegration,
+          };
+        }),
+      );
+      return candidate;
+    });
+  }
+
+  /**
+   * Explicit human accept (#111): the only path that applies worker
+   * changes to the main workspace. Rejected or disposed workers in the
+   * candidate block acceptance, so a decision cannot be bypassed by
+   * accepting a stale combined candidate.
+   */
+  acceptIntegration(candidateId: string): Promise<IntegrationCandidate> {
+    return this.serialize(async () => {
+      const candidate = this.candidates().find(
+        (c) => c.candidateId === candidateId,
+      );
+      if (!candidate) throw new Error(`Unknown candidate ${candidateId}`);
+      const entries = this.entries();
+      for (const workerId of candidate.appliedWorkerIds) {
+        const entry = entries.find((e) => e.workerId === workerId);
+        if (!entry || entry.integration?.state === "rejected") {
+          throw new Error(
+            `Worker ${workerId} was rejected or disposed after this candidate was prepared; prepare a fresh candidate`,
+          );
+        }
+      }
+      const accepted = await acceptCandidate(this.root, candidate);
+      this.saveCandidates(
+        this.candidates().map((c) =>
+          c.candidateId === candidateId ? accepted : c,
+        ),
+      );
+      this.save(
+        this.entries().map((entry) =>
+          accepted.appliedWorkerIds.includes(entry.workerId)
+            ? {
+                ...entry,
+                integration: {
+                  state: "accepted",
+                  candidateId,
+                  decidedAt: accepted.acceptedAt,
+                  mainHead: accepted.mainHead,
+                } as WorkerIntegration,
+              }
+            : entry,
+        ),
+      );
+      await removeCandidateWorktree(this.root, accepted);
+      return accepted;
+    });
+  }
+
+  /** Explicit human reject: artifact and worktree stay inspectable. */
+  rejectIntegration(workerId: string): Promise<WorkerIntegration> {
+    return this.serialize(async () => {
+      const entry = this.entries().find((e) => e.workerId === workerId);
+      if (!entry?.diff) {
+        throw new Error(`Worker ${workerId} has no collected diff to reject`);
+      }
+      if (entry.integration?.state === "accepted") {
+        throw new Error(`Worker ${workerId} diff was already accepted`);
+      }
+      const integration: WorkerIntegration = {
+        state: "rejected",
+        candidateId: entry.integration?.candidateId,
+        conflicts: entry.integration?.conflicts,
+        decidedAt: Date.now(),
+      };
+      this.save(
+        this.entries().map((e) =>
+          e.workerId === workerId ? { ...e, integration } : e,
+        ),
+      );
+      return integration;
+    });
+  }
+
+  /**
+   * Explicit disposal, separate from reject: removes the worker
+   * worktree, branch and diff artifacts. Nothing is disposed implicitly.
+   */
+  disposeIntegration(workerId: string): Promise<boolean> {
+    return this.serialize(async () => {
+      const entry = this.entries().find((e) => e.workerId === workerId);
+      if (!entry) return false;
+      const status = await this.inspect(entry, await this.worktrees());
+      if (status.exists) {
+        await this.git(["worktree", "remove", "--force", entry.path]);
+      } else {
+        await this.git(["worktree", "prune"]);
+      }
+      if (await this.branchExists(entry.branch)) {
+        await this.git(["branch", "-D", entry.branch]);
+      }
+      const artifactsDir = path.join(this.dir, "artifacts");
+      if (fs.existsSync(artifactsDir)) {
+        for (const name of fs.readdirSync(artifactsDir)) {
+          if (new RegExp(`^${workerId}-\\d+\\.(patch|json)$`).test(name)) {
+            fs.rmSync(path.join(artifactsDir, name), { force: true });
+          }
+        }
+      }
+      this.save(this.entries().filter((e) => e.workerId !== workerId));
+      return true;
+    });
+  }
+
+  private saveCandidates(candidates: IntegrationCandidate[]): void {
+    fs.mkdirSync(this.dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(this.dir, "integrations.json"),
+      JSON.stringify(candidates, null, 2),
+    );
   }
 
   cleanup(workerId: string, discard = false): Promise<boolean> {

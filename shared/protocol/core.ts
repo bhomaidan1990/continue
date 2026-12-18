@@ -82,6 +82,10 @@ import type { Recipe, RecipeListResult, RecipeSource } from "../recipes/types";
 import type { ContinueErrorReason } from "../util/errors";
 import type { FleetEvent } from "../fleet/events";
 import type {
+  IntegrationCandidate,
+  WorkerIntegration,
+} from "../fleet/integration";
+import type {
   FleetRun,
   SteeringInstruction,
   WorkerRecord,
@@ -463,6 +467,13 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     { run: FleetRun; workers: WorkerRecord[]; lastSeq: number } | undefined,
   ];
   "fleet/events": [{ runId: string; afterSeq?: number }, FleetEvent[]];
+  "fleet/prepareIntegration": [{ workerIds: string[] }, IntegrationCandidate];
+  "fleet/acceptIntegration": [
+    { candidateId: string; workerId: string },
+    IntegrationCandidate,
+  ];
+  "fleet/rejectIntegration": [{ workerId: string }, WorkerIntegration];
+  "fleet/disposeIntegration": [{ workerId: string }, { disposed: boolean }];
   isItemTooBig: [{ item: ContextItemWithId }, boolean];
   "process/markAsBackgrounded": [{ toolCallId: string }, void];
   "process/isBackgrounded": [{ toolCallId: string }, boolean];
