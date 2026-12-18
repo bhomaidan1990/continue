@@ -11,7 +11,11 @@ import {
 } from "@continuedev/shared/context/mcp/mcpPresets";
 import { normalizeMcpServerInput } from "@continuedev/shared/context/mcp/mcpServerInput";
 import { addMcpServers } from "./mcpManager";
-import { isMcpServerDisabled } from "./mcpDisabledStore";
+import {
+  isMcpServerDisabled,
+  readDisabledMcpServers,
+} from "./mcpDisabledStore";
+import { MCPManagerSingleton } from "./MCPManagerSingleton";
 
 describe("MCP presets", () => {
   it("every preset is workspace-scoped, start-disabled and valid", () => {
@@ -31,8 +35,9 @@ describe("MCP presets", () => {
       name: "rea",
       type: "stdio",
       command: "npx",
-      args: ["-y", "rea-agents@latest", "mcp"],
+      args: ["-y", "rea-agents@7.2.0", "mcp"],
     });
+    expect(rea?.setupNote).toMatch(/rea-agents@7\.2\.0/);
     expect(rea?.setupNote).toMatch(/decompiler/i);
     expect(rea?.setupNote).toMatch(/never auto-installs/i);
     expect(rea?.setupNote).toMatch(/authorized/i);
@@ -64,6 +69,7 @@ describe("adding a preset disabled", () => {
       fileExists: async (uri: string) => fs.existsSync(new URL(uri)),
       writeFile: async (uri: string, contents: string) =>
         fs.writeFileSync(new URL(uri), contents),
+      removeFile: async (uri: string) => fs.rmSync(new URL(uri)),
     } as unknown as IDE;
   });
 
@@ -87,8 +93,53 @@ describe("adding a preset disabled", () => {
     expect(content).toEqual({
       type: "stdio",
       command: "npx",
-      args: ["-y", "rea-agents@latest", "mcp"],
+      args: ["-y", "rea-agents@7.2.0", "mcp"],
     });
     expect(isMcpServerDisabled("rea", disabledStorePath)).toBe(true);
+  });
+
+  it("disabled state is read back from disk (survives reload/restart)", async () => {
+    const rea = findMcpPreset("rea")!;
+    const disabledStorePath = path.join(workspaceDir, "disabled.json");
+    await addMcpServers(ide, [rea.server], rea.scope, {
+      disabled: rea.startDisabled,
+      disabledStorePath,
+    });
+    // A fresh read of the persisted store, as config load does after a
+    // restart, still reports the preset disabled.
+    expect(readDisabledMcpServers(disabledStorePath)).toContain("rea");
+    expect(isMcpServerDisabled("rea", disabledStorePath)).toBe(true);
+  });
+
+  it("adding a preset never starts the server", async () => {
+    const rea = findMcpPreset("rea")!;
+    const disabledStorePath = path.join(workspaceDir, "disabled.json");
+    await addMcpServers(ide, [rea.server], rea.scope, {
+      disabled: rea.startDisabled,
+      disabledStorePath,
+    });
+    // addMcpServers only writes the definition + disabled flag; no
+    // connection is created, so nothing can start or inject tools
+    // until the user enables it through trust on a later load.
+    expect(
+      MCPManagerSingleton.getInstance().getConnection("rea"),
+    ).toBeUndefined();
+  });
+
+  it("rolls back the written definition if persisting disabled fails", async () => {
+    const rea = findMcpPreset("rea")!;
+    // A directory as the store path makes the disabled-state write fail
+    // after the server JSON has already been written.
+    await expect(
+      addMcpServers(ide, [rea.server], rea.scope, {
+        disabled: true,
+        disabledStorePath: workspaceDir,
+      }),
+    ).rejects.toThrow();
+    expect(
+      fs.existsSync(
+        path.join(workspaceDir, ".continue", "mcpServers", "rea.json"),
+      ),
+    ).toBe(false);
   });
 });

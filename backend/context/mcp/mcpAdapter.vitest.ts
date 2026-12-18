@@ -159,6 +159,31 @@ describe("mcp adapter contract", () => {
     );
   });
 
+  it("required-argument prompt is retrieved on invocation with supplied args", async () => {
+    // Prompts with required arguments are skipped during config load;
+    // invoking one must fetch its content with the user's arguments.
+    const connection: McpServerAdapter = new MCPConnection(stdioOptions());
+    const client = stubClient(connection as MCPConnection);
+    client.getPrompt.mockResolvedValue({
+      messages: [
+        {
+          role: "user",
+          content: { type: "text", text: "Investigate /bin/ls" },
+        },
+      ],
+    });
+
+    const prompt = await connection.getPrompt("investigate", {
+      target: "/bin/ls",
+    });
+
+    expect(client.getPrompt).toHaveBeenCalledWith({
+      name: "investigate",
+      arguments: { target: "/bin/ls" },
+    });
+    expect(prompt.messages[0].content.text).toBe("Investigate /bin/ls");
+  });
+
   it("status snapshot is serializable and carries no SDK client", () => {
     const connection: McpServerAdapter = new MCPConnection(stdioOptions());
     const status = connection.getStatus();

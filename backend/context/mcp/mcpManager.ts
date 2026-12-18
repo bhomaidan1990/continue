@@ -252,16 +252,44 @@ export async function addMcpServers(
       JSON.stringify(mcpServerInputToJsonConfig(input), null, 2) + "\n",
     );
   }
-  for (const [fileUri, content] of files) {
-    ensureParentDir(fileUri);
-    await ide.writeFile(fileUri, content);
-  }
-  if (options?.disabled) {
-    // Persist disabled before the caller reloads config, so a preset
-    // never starts (or injects its tools) until explicitly enabled.
-    for (const input of normalized) {
-      setMcpServerDisabled(input.name, true, options.disabledStorePath);
+  const written: string[] = [];
+  const disabledPersisted: string[] = [];
+  try {
+    for (const [fileUri, content] of files) {
+      ensureParentDir(fileUri);
+      await ide.writeFile(fileUri, content);
+      written.push(fileUri);
     }
+    if (options?.disabled) {
+      // Persist disabled before the caller reloads config, so a preset
+      // never starts (or injects its tools) until explicitly enabled.
+      for (const input of normalized) {
+        setMcpServerDisabled(input.name, true, options.disabledStorePath);
+        disabledPersisted.push(input.name);
+      }
+    }
+  } catch (error) {
+    // Roll back: a server definition must never be left behind without
+    // its intended disabled state (it could start on the next reload),
+    // and a partial multi-server add must not leave orphan files.
+    for (const name of disabledPersisted) {
+      try {
+        setMcpServerDisabled(name, false, options?.disabledStorePath);
+      } catch {
+        // Best effort; the original error is the one to surface.
+      }
+    }
+    if (typeof ide.removeFile === "function") {
+      for (const fileUri of written) {
+        try {
+          await ide.removeFile(fileUri);
+        } catch {
+          // Best effort; the original error is the one to surface.
+        }
+      }
+    }
+    walkDirCache.invalidate();
+    throw error;
   }
   // loadJsonMcpConfigs walks the mcpServers dirs through a 30s directory
   // cache; without this a just-added server is invisible on reload.

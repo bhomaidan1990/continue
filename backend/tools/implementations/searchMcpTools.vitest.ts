@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { searchMcpToolsImpl } from "./searchMcpTools";
+import { searchMcpToolsImpl, validateMcpToolArguments } from "./searchMcpTools";
 
 function makeExtras(servers: any[]) {
   return { config: { mcpServerStatuses: servers } } as any;
@@ -183,5 +183,100 @@ describe("searchMcpToolsImpl", () => {
       required: ["path"],
       properties: { path: "string" },
     });
+  });
+});
+
+describe("validateMcpToolArguments", () => {
+  const schema = {
+    type: "object",
+    required: ["path", "count"],
+    properties: {
+      path: { type: "string" },
+      count: { type: "integer", minimum: 1, maximum: 10 },
+      ratio: { type: "number", exclusiveMinimum: 0, exclusiveMaximum: 1 },
+      limits: {
+        type: "object",
+        required: ["maxBytes"],
+        properties: {
+          maxBytes: { type: "integer", minimum: 0 },
+          label: { type: "string", maxLength: 5 },
+        },
+      },
+      tags: { type: "array", items: { type: "string" }, minItems: 1 },
+      mode: { type: "string", enum: ["fast", "deep"] },
+    },
+  };
+
+  it("accepts valid arguments, including nested and array values", () => {
+    expect(
+      validateMcpToolArguments(schema, {
+        path: "/bin/ls",
+        count: 3,
+        ratio: 0.5,
+        limits: { maxBytes: 1024, label: "ok" },
+        tags: ["a", "b"],
+        mode: "deep",
+      }),
+    ).toBeUndefined();
+  });
+
+  it("rejects floats for integer properties", () => {
+    const error = validateMcpToolArguments(schema, {
+      path: "/bin/ls",
+      count: 2.5,
+    });
+    expect(error).toContain("count must be integer");
+  });
+
+  it("rejects missing required fields at every level", () => {
+    expect(validateMcpToolArguments(schema, { count: 1 })).toContain(
+      "missing required: path",
+    );
+    expect(
+      validateMcpToolArguments(schema, {
+        path: "/bin/ls",
+        count: 1,
+        limits: {},
+      }),
+    ).toContain("missing required: limits.maxBytes");
+  });
+
+  it("validates nested object property types and constraints", () => {
+    const error = validateMcpToolArguments(schema, {
+      path: "/bin/ls",
+      count: 1,
+      limits: { maxBytes: -1, label: "too-long-label" },
+    });
+    expect(error).toContain("limits.maxBytes must be >= 0");
+    expect(error).toContain("limits.label must be at most 5 characters");
+  });
+
+  it("validates array item types and size", () => {
+    expect(
+      validateMcpToolArguments(schema, {
+        path: "/bin/ls",
+        count: 1,
+        tags: ["ok", 42],
+      }),
+    ).toContain("tags[1] must be string");
+    expect(
+      validateMcpToolArguments(schema, {
+        path: "/bin/ls",
+        count: 1,
+        tags: [],
+      }),
+    ).toContain("tags must contain at least 1 items");
+  });
+
+  it("enforces numeric bounds and enums", () => {
+    const error = validateMcpToolArguments(schema, {
+      path: "/bin/ls",
+      count: 99,
+      ratio: 1,
+      mode: "slow",
+    });
+    expect(error).toContain("count must be <= 10");
+    expect(error).toContain("ratio must be < 1");
+    expect(error).toContain('mode must be one of "fast"|"deep"');
   });
 });
