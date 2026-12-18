@@ -327,3 +327,42 @@ test("steers a running worker and follows up a completed one", async () => {
     within(attempts).getByText("completed: Summary 1"),
   ).toBeInTheDocument();
 });
+
+test("shows prerequisites and the cancellation they cause", async () => {
+  const messenger = new MockIdeMessenger();
+  const fleet = new FleetService();
+  connect(messenger, fleet);
+  const { store } = await renderWithProviders(<SubagentPanel expanded />, {
+    mockIdeMessenger: messenger,
+  });
+  let fail: () => void = () => {};
+  await act(async () => {
+    fleet.startRun({
+      workers: [
+        { title: "Design", prompt: "plan" },
+        { title: "Impl", prompt: "build", dependsOn: ["Design"] },
+      ],
+      parentSessionId: store.getState().session.id,
+      signal: new AbortController().signal,
+      runtime: () =>
+        new Promise((resolve) => {
+          fail = () => resolve({ state: "failed", report: "no plan" });
+        }),
+    });
+  });
+  const row = (title: string) =>
+    screen
+      .getByText(title)
+      .closest("[data-testid=fleet-worker]") as HTMLElement;
+  await waitFor(() => expect(row("Design").dataset.state).toBe("running"));
+  expect(row("Impl").dataset.state).toBe("queued");
+  expect(within(row("Impl")).getByText(/^after Design/)).toBeVisible();
+
+  await act(async () => fail());
+  await waitFor(() => expect(row("Impl").dataset.state).toBe("cancelled"));
+  expect(
+    within(row("Impl")).getByText(
+      'Prerequisite not completed: "Design" failed',
+    ),
+  ).toBeVisible();
+});

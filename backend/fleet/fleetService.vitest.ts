@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { fleetEventSchema } from "@continuedev/shared/fleet/events";
 import { FleetService, WorkerRuntime } from "./fleetService";
@@ -488,5 +488,142 @@ describe("FleetService steering and follow-up", () => {
       ["initial", undefined, "done 1"],
       ["followUp", "more detail", "done 2"],
     ]);
+  });
+});
+
+describe("FleetService dependencies", () => {
+  function gated() {
+    const gates = new Map<string, (state: "completed" | "failed") => void>();
+    const started: string[] = [];
+    const runtime: WorkerRuntime = (worker) =>
+      new Promise((resolve) => {
+        started.push(worker.config.title);
+        gates.set(worker.config.title, (state) =>
+          resolve({ state, report: `${worker.config.title} ${state}` }),
+        );
+      });
+    const settle = async (
+      title: string,
+      state: "completed" | "failed" = "completed",
+    ) => {
+      await vi.waitFor(() => expect(gates.has(title)).toBe(true));
+      gates.get(title)!(state);
+      gates.delete(title);
+    };
+    return { runtime, started, settle };
+  }
+
+  it("starts workers once their prerequisites complete, in parallel where possible", async () => {
+    const fleet = new FleetService();
+    const { runtime, started, settle } = gated();
+    const run = fleet.startRun({
+      workers: [
+        { title: "Integration", prompt: "i", dependsOn: ["Tests", "Docs"] },
+        { title: "Tests", prompt: "t", dependsOn: ["Backend"] },
+        { title: "Docs", prompt: "d", dependsOn: ["Backend"] },
+        { title: "Backend", prompt: "b", dependsOn: ["Architecture"] },
+        { title: "Architecture", prompt: "a" },
+      ],
+      runtime,
+      signal: new AbortController().signal,
+    });
+    const [integration, tests, , backend, architecture] = run.workerIds;
+    expect(fleet.getWorker(integration)!.dependsOn).toEqual([
+      tests,
+      run.workerIds[2],
+    ]);
+    expect(fleet.getWorker(backend)!.dependsOn).toEqual([architecture]);
+    await settle("Architecture");
+    await settle("Backend");
+    await vi.waitFor(() => expect(started).toHaveLength(4));
+    expect(started).toEqual(["Architecture", "Backend", "Tests", "Docs"]);
+    expect(fleet.getWorker(integration)!.state).toBe("queued");
+    await settle("Tests");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(started).toHaveLength(4);
+    await settle("Docs");
+    await settle("Integration");
+    const records = await run.finished;
+    expect(records.every((worker) => worker.state === "completed")).toBe(true);
+    expect(
+      fleet
+        .getEvents(run.runId)
+        .filter(
+          (e) => e.workerId === integration && e.type === "worker.progress",
+        )
+        .map((e) => e.message),
+    ).toEqual(["Waiting for Tests, Docs"]);
+  });
+
+  it("rejects cycles and unknown or ambiguous prerequisites before anything starts", () => {
+    const fleet = new FleetService();
+    const start = (workers: { title: string; dependsOn?: string[] }[]) =>
+      fleet.startRun({
+        workers: workers.map((worker) => ({ ...worker, prompt: "p" })),
+        runtime,
+        signal: new AbortController().signal,
+      });
+    expect(() =>
+      start([
+        { title: "A", dependsOn: ["C"] },
+        { title: "B", dependsOn: ["A"] },
+        { title: "C", dependsOn: ["B"] },
+      ]),
+    ).toThrow("Dependency cycle: A -> C -> B -> A");
+    expect(() => start([{ title: "A", dependsOn: ["A"] }])).toThrow(
+      "Dependency cycle: A -> A",
+    );
+    expect(() => start([{ title: "A", dependsOn: ["Z"] }])).toThrow(
+      'Worker "A" depends on unknown worker "Z"',
+    );
+    expect(() =>
+      start([{ title: "A" }, { title: "A" }, { title: "B", dependsOn: ["A"] }]),
+    ).toThrow('Worker "B" depends on ambiguous worker "A"');
+    expect(fleet.listRuns()).toEqual([]);
+  });
+
+  it("cancels dependents of a failed prerequisite unless they opt to run", async () => {
+    const fleet = new FleetService();
+    const { runtime, started, settle } = gated();
+    const run = fleet.startRun({
+      workers: [
+        { title: "A", prompt: "a" },
+        { title: "B", prompt: "b", dependsOn: ["A"] },
+        { title: "C", prompt: "c", dependsOn: ["B"] },
+        {
+          title: "D",
+          prompt: "d",
+          dependsOn: ["A"],
+          onDependencyFailure: "run",
+        },
+      ],
+      runtime,
+      signal: new AbortController().signal,
+    });
+    await settle("A", "failed");
+    await settle("D");
+    const [, b, c, d] = await run.finished;
+    expect(started).toEqual(["A", "D"]);
+    expect(b.state).toBe("cancelled");
+    expect(b.attempts[0].termination).toEqual({
+      kind: "cancelled",
+      reason: 'Prerequisite not completed: "A" failed',
+    });
+    expect(c.attempts[0].termination?.reason).toBe(
+      'Prerequisite not completed: "B" cancelled',
+    );
+    expect(d.state).toBe("completed");
+
+    fleet.retryWorker(run.workerIds[0]);
+    await settle("A");
+    await vi.waitFor(() =>
+      expect(fleet.getWorker(run.workerIds[0])!.state).toBe("completed"),
+    );
+    fleet.retryWorker(b.workerId);
+    await settle("B");
+    await vi.waitFor(() =>
+      expect(fleet.getWorker(b.workerId)!.state).toBe("completed"),
+    );
+    expect(started).toEqual(["A", "D", "A", "B"]);
   });
 });

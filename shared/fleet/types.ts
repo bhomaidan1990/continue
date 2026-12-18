@@ -75,6 +75,8 @@ export interface WorkerConfig {
   capabilities?: WorkerCapability[];
   budget?: ExecutionBudget;
   priority?: number;
+  dependsOn?: string[];
+  onDependencyFailure?: "cancel" | "run";
 }
 
 export interface Termination {
@@ -112,6 +114,7 @@ export interface Worker extends WorkerIdentity {
   resource?: ResourceRef;
   attempts: ExecutionAttempt[];
   steering?: SteeringInstruction[];
+  dependsOn?: string[];
   updatedAt: number;
   lastActivityAt?: number;
 }
@@ -139,6 +142,42 @@ export const TERMINAL_WORKER_STATES: readonly WorkerState[] = [
   "failed",
   "cancelled",
 ];
+
+export const SETTLED_WORKER_STATES: readonly WorkerState[] = [
+  ...TERMINAL_WORKER_STATES,
+  "blocked",
+];
+
+export function resolveDependencies(configs: WorkerConfig[]): number[][] {
+  const dependencies = configs.map((config) =>
+    (config.dependsOn ?? []).map((title) => {
+      const matches = configs.flatMap((other, index) =>
+        other.title === title ? [index] : [],
+      );
+      if (matches.length !== 1) {
+        throw new Error(
+          `Worker "${config.title}" depends on ${matches.length ? "ambiguous" : "unknown"} worker "${title}"`,
+        );
+      }
+      return matches[0];
+    }),
+  );
+  const visited = new Map<number, "visiting" | "done">();
+  const visit = (index: number, path: number[]) => {
+    if (visited.get(index) === "done") return;
+    if (visited.get(index) === "visiting") {
+      const cycle = [...path.slice(path.indexOf(index)), index];
+      throw new Error(
+        `Dependency cycle: ${cycle.map((i) => configs[i].title).join(" -> ")}`,
+      );
+    }
+    visited.set(index, "visiting");
+    dependencies[index].forEach((next) => visit(next, [...path, index]));
+    visited.set(index, "done");
+  };
+  configs.forEach((_, index) => visit(index, []));
+  return dependencies;
+}
 
 export function canTransition(from: WorkerState, to: WorkerState): boolean {
   return WORKER_TRANSITIONS[from].includes(to);

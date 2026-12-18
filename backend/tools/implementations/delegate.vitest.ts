@@ -1419,6 +1419,83 @@ describe("background delegation", () => {
   });
 });
 
+describe("task dependencies", () => {
+  it("runs dependents after their prerequisite, in parallel, with its report", async () => {
+    const { extras, state } = makeExtras({ sessionId: "s1" });
+    const [item] = await delegateImpl(
+      {
+        tasks: [
+          { title: "Impl", prompt: "build alpha", dependsOn: ["Design"] },
+          { title: "Docs", prompt: "document alpha", dependsOn: ["Design"] },
+          { title: "Design", prompt: "plan alpha" },
+        ],
+      },
+      extras,
+    );
+    expect(item.content).toContain("3/3");
+    expect(item.content).toContain(
+      "done: build alpha\n\nReports from prerequisite tasks:\n## Design (completed)\ndone: plan alpha",
+    );
+    expect(item.content).toContain(
+      "done: document alpha\n\nReports from prerequisite tasks:\n## Design (completed)",
+    );
+    expect(state.peak).toBe(2);
+  });
+
+  it("does not let a waiting dependent hold a file its prerequisite needs", async () => {
+    const { extras } = makeExtras({ sessionId: "s1" });
+    const [item] = await delegateImpl(
+      {
+        tasks: [
+          {
+            title: "Impl",
+            prompt: "edit readme",
+            files: ["README.md"],
+            dependsOn: ["Design"],
+          },
+          { title: "Design", prompt: "plan readme", files: ["README.md"] },
+        ],
+      },
+      extras,
+    );
+    expect(item.content).toContain("2/2");
+  });
+
+  it("cancels dependents of a blocked prerequisite and rejects cycles up front", async () => {
+    const { extras } = makeExtras({ sessionId: "s1" });
+    const [started] = await startDelegation(
+      {
+        tasks: [
+          { title: "Design", prompt: "plan blocked" },
+          { title: "Impl", prompt: "build alpha", dependsOn: ["Design"] },
+        ],
+      },
+      extras,
+    );
+    const runId = started.content.match(/Started run (\S+) /)![1];
+    await fleetService.waitForRun(runId, 5000);
+    const [design, impl] = fleetService.getRunWorkers(runId);
+    expect(design.state).toBe("blocked");
+    expect(impl.state).toBe("cancelled");
+    expect(impl.attempts[0].termination?.reason).toBe(
+      'Prerequisite not completed: "Design" blocked',
+    );
+    const runs = fleetService.listRuns().length;
+    await expect(
+      delegateImpl(
+        {
+          tasks: [
+            { title: "A", prompt: "a", dependsOn: ["B"] },
+            { title: "B", prompt: "b", dependsOn: ["A"] },
+          ],
+        },
+        extras,
+      ),
+    ).rejects.toThrow("Dependency cycle: A -> B -> A");
+    expect(fleetService.listRuns()).toHaveLength(runs);
+  });
+});
+
 describe("steering and follow-up", () => {
   it("delivers steering after the running tool finishes, not during it", async () => {
     const { extras, llm } = makeExtras({ sessionId: "s1" });

@@ -118,6 +118,8 @@ function WorkerRow({
             : ""
         }`;
   const details = [
+    worker.config.dependsOn?.length &&
+      `after ${worker.config.dependsOn.join(", ")}`,
     worker.phase,
     model,
     resource && `pool ${resource.poolId}`,
