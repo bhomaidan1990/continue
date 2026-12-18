@@ -22,6 +22,18 @@ describe("Tool Definitions", () => {
     return toolDefinition;
   };
 
+  it("keeps skill tool definitions independent of the installed skill catalog", async () => {
+    const readSkill = await getToolObject(toolDefinitions.readSkillTool);
+    const searchSkills = await getToolObject(toolDefinitions.searchSkillsTool);
+
+    expect(readSkill.function.description).toContain("search_skills");
+    expect(readSkill.function.description).not.toContain(
+      "available skills listed below",
+    );
+    expect(searchSkills.function.description).toContain("at most 3");
+    expect(searchSkills.function.description).not.toContain("SKILL.md");
+  });
+
   it("should have all required parameters defined in properties for each tool", async () => {
     const exportedTools = Object.values(toolDefinitions);
 

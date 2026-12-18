@@ -21,10 +21,9 @@ export const readSkillImpl: ToolImpl = async (args, extras) => {
   const skill = skills.find((s) => s.name === skillName);
 
   if (!skill?.directory) {
-    const availableSkills = skills.map((s) => s.name).join(", ");
     throw new ContinueError(
       ContinueErrorReason.SkillNotFound,
-      `Skill "${skillName}" not found. Available skills: ${availableSkills || "none"}`,
+      `Skill "${skillName}" was not found or is no longer enabled. Search enabled skills again.`,
     );
   }
 

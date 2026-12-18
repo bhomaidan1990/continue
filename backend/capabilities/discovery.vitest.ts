@@ -96,7 +96,10 @@ describe("discoverSkills / discoverTools", () => {
     });
     expect(tools.length).toBeGreaterThan(5);
     expect(tools.every((t) => t.kind === "tool")).toBe(true);
-    expect(tools.some((t) => t.name === "read_skill")).toBe(true);
+    // Skill tools are only exposed when enabled skills are present;
+    // this IDE has no skill dirs, so neither may be projected.
+    expect(tools.some((t) => t.name === "read_skill")).toBe(false);
+    expect(tools.some((t) => t.name === "search_skills")).toBe(false);
     expect(new Set(tools.map((t) => t.id)).size).toBe(tools.length);
   });
 });
