@@ -148,6 +148,32 @@ describe("Ollama context on the wire", () => {
     expect(bodies).toHaveLength(1);
   });
 
+  it("explicit config contextLength wins over loaded 8192-style default without growth approval", async () => {
+    trained = 65536;
+    loaded = 8192;
+    const explicit = new Ollama({
+      apiBase,
+      model: "fixture",
+      contextLength: 32768,
+    });
+    const requestContextGrowth = vi.fn(async () => true);
+    const window = await explicit.resolveChatWindow(
+      prompt(10),
+      options,
+      signal,
+      { requestContextGrowth },
+    );
+    expect(window.contextLength).toBe(32768);
+    expect(window.numCtx).toBe(32768);
+    expect(requestContextGrowth).not.toHaveBeenCalled();
+    await finish(
+      explicit.streamChat(prompt(10), signal, options, undefined, {
+        requestContextGrowth,
+      }),
+    );
+    expect(bodies.at(-1)?.options.num_ctx).toBe(32768);
+  });
+
   it("isolates concurrent direct requests and does not ask to retain old history", async () => {
     const requestContextGrowth = vi.fn(async () => true);
     await Promise.all(

@@ -30,7 +30,8 @@ export const callMcpToolTool: Tool = {
         },
         arguments: {
           type: "object",
-          description: "Arguments matching the discovered MCP input_schema.",
+          description:
+            "Arguments matching the compact argument summary returned by search_mcp_tools.",
           additionalProperties: true,
         },
       },

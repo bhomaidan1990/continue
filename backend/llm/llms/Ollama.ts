@@ -390,15 +390,30 @@ class Ollama extends BaseLLM implements ModelInstaller {
       await this.currentContext(signal);
     signal.throwIfAborted();
     const params = this.chatParameters(messages, options);
+    // An explicit contextLength in config is the user's chosen window and
+    // consent to allocate it: it must win over Ollama's loaded default
+    // (8192), capped only by the model's trained limit. Without this,
+    // a config of 32768 still ran at 8192 until a growth approval.
+    const explicitTarget = this.configuredLimit
+      ? Math.min(
+          this.configuredLimit,
+          this.trainedLimit ?? this.configuredLimit,
+        )
+      : undefined;
+    const effective = explicitTarget ?? current;
     const maxTokens =
       options.maxTokens ??
       this.configuredOutput ??
-      Math.min(params.maxTokens, Math.floor(current / 4));
+      Math.min(params.maxTokens, Math.floor(effective / 4));
     const window: ChatContextWindow = {
-      contextLength: current,
+      contextLength: effective,
       maxTokens,
-      numCtx: loaded ? current : undefined,
+      numCtx: explicitTarget ?? (loaded ? current : undefined),
+      ...(explicitTarget && loaded && explicitTarget > loaded
+        ? { increased: true }
+        : {}),
     };
+    if (explicitTarget) return window;
     if (
       loaded &&
       (!this.trainedLimit || limit <= current || !ide?.requestContextGrowth)
@@ -486,7 +501,21 @@ class Ollama extends BaseLLM implements ModelInstaller {
         signal,
         method: "POST",
         headers,
-        body: JSON.stringify({ model, messages: [], stream: false }),
+        body: JSON.stringify({
+          model,
+          messages: [],
+          stream: false,
+          ...(this.configuredLimit
+            ? {
+                options: {
+                  num_ctx: Math.min(
+                    this.configuredLimit,
+                    this.trainedLimit ?? this.configuredLimit,
+                  ),
+                },
+              }
+            : {}),
+        }),
       });
       await load.text();
       running = await runningModel();

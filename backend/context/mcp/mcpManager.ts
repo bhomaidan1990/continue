@@ -210,6 +210,7 @@ export async function addMcpServers(
   ide: IDE,
   inputs: McpServerInput[],
   scope: McpServerScope,
+  options?: { disabled?: boolean; disabledStorePath?: string },
 ): Promise<string[]> {
   if (inputs.length === 0) {
     throw new Error("No MCP servers to add");
@@ -226,7 +227,8 @@ export async function addMcpServers(
   }
 
   const files = new Map<string, string>();
-  for (const input of inputs.map(normalizeMcpServerInput)) {
+  const normalized = inputs.map(normalizeMcpServerInput);
+  for (const input of normalized) {
     const slug = mcpServerFileSlug(input.name);
     const fileUri = joinPathsToUri(dirUri, `${slug}.json`);
     if (files.has(fileUri)) {
@@ -250,9 +252,44 @@ export async function addMcpServers(
       JSON.stringify(mcpServerInputToJsonConfig(input), null, 2) + "\n",
     );
   }
-  for (const [fileUri, content] of files) {
-    ensureParentDir(fileUri);
-    await ide.writeFile(fileUri, content);
+  const written: string[] = [];
+  const disabledPersisted: string[] = [];
+  try {
+    for (const [fileUri, content] of files) {
+      ensureParentDir(fileUri);
+      await ide.writeFile(fileUri, content);
+      written.push(fileUri);
+    }
+    if (options?.disabled) {
+      // Persist disabled before the caller reloads config, so a preset
+      // never starts (or injects its tools) until explicitly enabled.
+      for (const input of normalized) {
+        setMcpServerDisabled(input.name, true, options.disabledStorePath);
+        disabledPersisted.push(input.name);
+      }
+    }
+  } catch (error) {
+    // Roll back: a server definition must never be left behind without
+    // its intended disabled state (it could start on the next reload),
+    // and a partial multi-server add must not leave orphan files.
+    for (const name of disabledPersisted) {
+      try {
+        setMcpServerDisabled(name, false, options?.disabledStorePath);
+      } catch {
+        // Best effort; the original error is the one to surface.
+      }
+    }
+    if (typeof ide.removeFile === "function") {
+      for (const fileUri of written) {
+        try {
+          await ide.removeFile(fileUri);
+        } catch {
+          // Best effort; the original error is the one to surface.
+        }
+      }
+    }
+    walkDirCache.invalidate();
+    throw error;
   }
   // loadJsonMcpConfigs walks the mcpServers dirs through a 30s directory
   // cache; without this a just-added server is invisible on reload.

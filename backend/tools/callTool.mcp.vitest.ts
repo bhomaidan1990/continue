@@ -104,4 +104,53 @@ describe("call_mcp_tool", () => {
     );
     expect(result.errorMessage).toContain("no longer configured");
   });
+
+  it("returns needed fields when required MCP arguments are missing", async () => {
+    const connection = {
+      status: "connected",
+      options: { timeout: 12000 },
+      tools: [
+        {
+          name: "inspect_artifact",
+          inputSchema: {
+            type: "object",
+            required: ["path"],
+            properties: { path: { type: "string" } },
+          },
+        },
+      ],
+      callTool: vi.fn(),
+    };
+    vi.spyOn(
+      MCPManagerSingleton.getInstance(),
+      "getConnection",
+    ).mockReturnValue(connection as any);
+    const targetTool = {
+      type: "function" as const,
+      function: { name: "rea_inspect", description: "Inspect", parameters: {} },
+      displayTitle: "REA inspect",
+      readonly: true,
+      uri: encodeMCPToolUri("rea", "inspect_artifact"),
+      group: "REA",
+    };
+    const result = await callTool(
+      callMcpToolTool,
+      {
+        id: "call-3",
+        type: "function",
+        function: {
+          name: "call_mcp_tool",
+          arguments: JSON.stringify({
+            server_id: "rea",
+            tool_name: "inspect_artifact",
+            arguments: {},
+          }),
+        },
+      } as any,
+      { tool: callMcpToolTool, config: { tools: [targetTool] } } as any,
+    );
+    expect(result.errorMessage).toContain("missing required: path");
+    expect(result.errorMessage).toContain('"path":"string"');
+    expect(connection.callTool).not.toHaveBeenCalled();
+  });
 });

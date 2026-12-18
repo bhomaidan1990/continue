@@ -49,7 +49,12 @@ const existingPlan = {
   tasks: [],
 };
 
-function select(mode: string, withPlan = true, images = true) {
+function select(
+  mode: string,
+  withPlan = true,
+  images = true,
+  extraTools: any[] = [],
+) {
   return selectActiveTools({
     session: { mode, plan: withPlan ? existingPlan : undefined },
     config: {
@@ -64,6 +69,7 @@ function select(mode: string, withPlan = true, images = true) {
           customWriteTool,
           customReadTool,
           takeScreenshotTool,
+          ...extraTools,
         ],
         selectedModelByRole: {
           chat: {
@@ -88,6 +94,41 @@ describe("selectActiveTools with MCP discovery", () => {
     expect(names).toContain(BuiltInToolNames.RunTerminalCommand);
     expect(names).toContain(BuiltInToolNames.UpdatePlan);
     expect(names).not.toContain(BuiltInToolNames.CreatePlan);
+  });
+
+  it("model payload excludes a 288-tool MCP catalogue (REA-sized)", () => {
+    // Regression test for PR #83 review P1: registering every MCP tool
+    // in config.tools must not leak their schemas into the per-turn
+    // payload; only search_mcp_tools/call_mcp_tool represent MCP.
+    const catalogue = Array.from({ length: 288 }, (_, i) => ({
+      type: "function" as const,
+      function: {
+        name: `rea_inspect_artifact_${i}`,
+        description: "Reverse-engineer artifact ".repeat(50),
+        parameters: {
+          type: "object",
+          properties: Object.fromEntries(
+            Array.from({ length: 40 }, (_, j) => [
+              `arg_${j}`,
+              { type: "object", description: "nested ".repeat(100) },
+            ]),
+          ),
+        },
+      },
+      displayTitle: `REA inspect_artifact_${i}`,
+      readonly: false,
+      uri: `mcp://rea/inspect_artifact_${i}`,
+      group: "REA",
+    }));
+    const active = select("agent", true, true, catalogue);
+    const names = active.map((tool) => tool.function.name);
+    expect(names).toContain(BuiltInToolNames.SearchMcpTools);
+    expect(names).toContain(BuiltInToolNames.CallMcpTool);
+    expect(names.some((name) => name.startsWith("rea_"))).toBe(false);
+    expect(active.some((tool) => tool.uri?.startsWith("mcp://"))).toBe(false);
+    const payload = JSON.stringify(active);
+    expect(payload).not.toContain("rea_inspect_artifact_287");
+    expect(payload.length).toBeLessThan(60_000);
   });
 
   it("does not expose plan progress controls before a plan exists", () => {

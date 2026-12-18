@@ -228,6 +228,21 @@ export default async function doLoadConfig(options: {
           server.prompts.map(async (prompt) => {
             let promptContent: string | undefined;
 
+            // Prompts with required arguments cannot be fetched eagerly
+            // (e.g. REA's investigation prompts); their content is
+            // retrieved on invocation via mcp/getPrompt instead.
+            if (prompt.arguments?.some((arg) => arg.required)) {
+              return {
+                name: prompt.name,
+                description: prompt.description ?? "MCP Prompt",
+                source: "mcp-prompt" as const,
+                isLegacy: false,
+                prompt: undefined,
+                mcpServerName: server.id,
+                mcpArgs: prompt.arguments,
+              };
+            }
+
             try {
               // Fetch the actual prompt content from the MCP server
               const mcpPromptResponse = await mcpManager.getPrompt(

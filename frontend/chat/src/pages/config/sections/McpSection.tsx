@@ -8,6 +8,11 @@ import {
 } from "@heroicons/react/24/outline";
 import type { ManagedMcpServer } from "@continuedev/shared";
 import {
+  isMcpPresetAdded,
+  MCP_PRESETS,
+  type McpPreset,
+} from "@continuedev/shared/context/mcp/mcpPresets";
+import {
   formatKeyValueLines,
   isIncompleteMcpServer,
   McpServerInput,
@@ -535,6 +540,21 @@ export function McpSection() {
       await refresh(true);
     });
 
+  const onAddPreset = (preset: McpPreset) =>
+    run(`preset-${preset.id}`, async () => {
+      const result = await unwrap(
+        ideMessenger.request("mcp/addServers", {
+          servers: [preset.server],
+          scope: preset.scope,
+          disabled: preset.startDisabled,
+        }),
+      );
+      setNotice(
+        `${preset.title} added to this workspace, disabled. Enable it below when you need it; enabling asks for workspace trust before it starts.`,
+      );
+      return result;
+    });
+
   const onAdd = () =>
     run("add", async () => {
       const inputs =
@@ -584,6 +604,48 @@ export function McpSection() {
           <ArrowPathIcon className="mr-1 inline h-3 w-3" /> Refresh
         </Button>
       </div>
+
+      {servers !== undefined && (
+        <Card className="mb-4">
+          <p className="mb-2 text-sm font-medium">Optional presets</p>
+          <div className="space-y-3">
+            {MCP_PRESETS.map((preset) => {
+              const added = isMcpPresetAdded(preset, servers);
+              return (
+                <div key={preset.id}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium">{preset.title}</span>
+                    <Badge>disabled by default</Badge>
+                    <div className="flex-1" />
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={busy !== undefined || added}
+                      onClick={() => onAddPreset(preset)}
+                    >
+                      {added ? "Added" : "Add preset (disabled)"}
+                    </Button>
+                  </div>
+                  <p className="mt-1 text-xs text-description">
+                    {preset.description}
+                  </p>
+                  <p className="mt-1 text-xs text-description">
+                    {preset.setupNote}{" "}
+                    <a
+                      href={preset.homepage}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline"
+                    >
+                      {preset.homepage}
+                    </a>
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
 
       {listFailed && (
         <Alert type="error" size="sm" role="alert" className="mb-4">
