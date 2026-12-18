@@ -1,6 +1,15 @@
 import { v4 as uuidv4 } from "uuid";
 
-import { WorkerResult } from "@continuedev/shared/fleet/result";
+import {
+  WORKER_RESULT_VERSION,
+  WorkerResult,
+} from "@continuedev/shared/fleet/result";
+import {
+  assertEnforceable,
+  budgetLine,
+  budgetUse,
+  exceededBudget,
+} from "./budget";
 import {
   assertTransition,
   currentAttempt,
@@ -90,9 +99,12 @@ export class FleetService {
   private readonly executions = new Map<string, Promise<void>>();
   private readonly controllers = new Map<string, AbortController>();
   private readonly cancelReasons = new Map<string, string>();
+  private readonly budgetStops = new Map<string, string>();
   private readonly listeners = new Set<(worker: WorkerRecord) => void>();
 
   startRun(request: StartRunRequest): RunReference {
+    assertEnforceable(request.budget);
+    request.workers.forEach((config) => assertEnforceable(config.budget));
     const now = Date.now();
     const run: FleetRun = {
       runId: uuidv4(),
@@ -120,6 +132,12 @@ export class FleetService {
       return worker;
     });
     this.runs.set(run.runId, run);
+    if (run.budget?.maxDurationMs) {
+      setTimeout(
+        () => this.enforceRun(run.runId),
+        run.budget.maxDurationMs + 1,
+      ).unref?.();
+    }
     this.contexts.set(run.runId, {
       runtime: request.runtime,
       signal: request.signal,
@@ -210,6 +228,62 @@ export class FleetService {
     return attempt;
   }
 
+  budgetStatus(worker: WorkerRecord): string | undefined {
+    return worker.config.budget
+      ? budgetLine(worker.config.budget, budgetUse([worker], Date.now()))
+      : undefined;
+  }
+
+  runBudgetStatus(runId: string): string | undefined {
+    const run = this.runs.get(runId);
+    return run?.budget ? budgetLine(run.budget, this.runUse(runId)) : undefined;
+  }
+
+  private runUse(runId: string) {
+    const now = Date.now();
+    return {
+      ...budgetUse(this.getRunWorkers(runId), now),
+      durationMs: now - this.runs.get(runId)!.createdAt,
+    };
+  }
+
+  private enforce(worker: WorkerRecord): void {
+    const own = exceededBudget(
+      worker.config.budget,
+      budgetUse([worker], Date.now()),
+    );
+    if (own) {
+      this.stopForBudget(worker, `Worker budget exceeded: ${own}`);
+    }
+    this.enforceRun(worker.runId);
+  }
+
+  private enforceRun(runId: string): void {
+    const over = exceededBudget(
+      this.runs.get(runId)?.budget,
+      this.runUse(runId),
+    );
+    if (!over) return;
+    for (const worker of this.getRunWorkers(runId)) {
+      this.stopForBudget(worker, `Run budget exceeded: ${over}`);
+    }
+  }
+
+  private stopForBudget(worker: WorkerRecord, reason: string): void {
+    if (
+      TERMINAL_WORKER_STATES.includes(worker.state) ||
+      this.budgetStops.has(worker.workerId)
+    ) {
+      return;
+    }
+    this.budgetStops.set(worker.workerId, reason);
+    if (worker.state === "queued" || worker.state === "blocked") {
+      this.finish(worker, { state: "cancelled", report: reason });
+    } else {
+      this.controllers.get(worker.workerId)?.abort();
+    }
+  }
+
   private start(worker: WorkerRecord): Promise<void> {
     const execution = this.execute(worker);
     this.executions.set(worker.workerId, execution);
@@ -253,10 +327,12 @@ export class FleetService {
           ? call.inputTokens / call.contextWindow
           : undefined;
         this.touch(worker);
+        this.enforce(worker);
       },
       toolCall: () => {
         usage.toolCalls++;
         this.touch(worker);
+        this.enforce(worker);
       },
     };
   }
@@ -267,12 +343,27 @@ export class FleetService {
     if (reason && outcome.state === "cancelled") {
       outcome = { ...outcome, report: reason };
     }
+    const budget = this.budgetStops.get(worker.workerId);
+    this.budgetStops.delete(worker.workerId);
+    const budgetStop = budget !== undefined && outcome.state !== "completed";
+    if (budgetStop) {
+      outcome = {
+        ...outcome,
+        state: worker.state === "queued" ? "cancelled" : "failed",
+        report: budget,
+        result: {
+          version: WORKER_RESULT_VERSION,
+          status: "failed",
+          error: { code: "budget", message: budget },
+        },
+      };
+    }
     assertTransition(worker.state, outcome.state);
     worker.outcome = outcome;
     const attempt = currentAttempt(worker);
     attempt.endedAt = Date.now();
     attempt.termination = {
-      kind: terminationKind[outcome.state],
+      kind: budgetStop ? "budget" : terminationKind[outcome.state],
       reason: outcome.state === "completed" ? undefined : outcome.report,
     };
     this.transition(worker, outcome.state);
@@ -285,12 +376,21 @@ export class FleetService {
       this.finish(worker, { state: "cancelled", report: "Cancelled" });
       return;
     }
+    this.enforce(worker);
+    if (worker.state !== "queued") return;
     const controller = new AbortController();
     const abort = () => controller.abort();
     signal.addEventListener("abort", abort, { once: true });
     this.controllers.set(worker.workerId, controller);
     this.transition(worker, "running");
     currentAttempt(worker).startedAt = worker.updatedAt;
+    const maxDurationMs = worker.config.budget?.maxDurationMs;
+    const timer =
+      maxDurationMs &&
+      setTimeout(
+        () => this.enforce(worker),
+        maxDurationMs - budgetUse([worker], Date.now()).durationMs + 1,
+      );
     let outcome: WorkerOutcome;
     try {
       outcome = await runtime(
@@ -304,6 +404,7 @@ export class FleetService {
         report: e instanceof Error ? e.message : `${e}`,
       };
     } finally {
+      clearTimeout(timer || undefined);
       signal.removeEventListener("abort", abort);
       this.controllers.delete(worker.workerId);
     }

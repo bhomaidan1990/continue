@@ -83,6 +83,7 @@ export const delegateStatusImpl: ToolImpl = async (args, extras) => {
     .join(
       ", ",
     )}).${finished.length < workers.length ? " Call delegate_status again later for the rest." : ""} One JSON line per worker with its v1 result; tokens are in/out; pass workerId for the full report.`;
+  const runBudget = fleetService.runBudgetStatus(runId);
   const now = Date.now();
   const lines = workers.map((worker) =>
     JSON.stringify({
@@ -91,6 +92,7 @@ export const delegateStatusImpl: ToolImpl = async (args, extras) => {
       state: worker.state,
       model: worker.outcome?.model,
       telemetry: telemetryLine(worker, now),
+      budget: fleetService.budgetStatus(worker),
       ...(worker.outcome?.result
         ? { result: compactResult(worker.outcome.result) }
         : worker.outcome && { report: worker.outcome.report }),
@@ -100,7 +102,10 @@ export const delegateStatusImpl: ToolImpl = async (args, extras) => {
     {
       name: "Subagent run",
       description: `${finished.length}/${workers.length} subagent(s) finished`,
-      content: [summary, ...lines].join("\n"),
+      content: [
+        runBudget ? `${summary} Run budget: ${runBudget}.` : summary,
+        ...lines,
+      ].join("\n"),
     },
   ];
 };

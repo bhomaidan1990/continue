@@ -253,4 +253,140 @@ describe("FleetService", () => {
     expect(measured.lastActivityAt).toBeGreaterThanOrEqual(measured.createdAt);
     expect(updates.filter((state) => state === "completed")).toHaveLength(3);
   });
+
+  const spin: WorkerRuntime = async (_worker, signal, telemetry) => {
+    for (let i = 0; i < 20 && !signal.aborted; i++) {
+      telemetry.modelCall({
+        inputTokens: 100,
+        outputTokens: 5,
+        measured: true,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    return signal.aborted
+      ? { state: "cancelled", report: "stopped" }
+      : { state: "completed", report: "done" };
+  };
+
+  it("stops a worker over its own budget and leaves siblings alone", async () => {
+    const fleet = new FleetService();
+    const run = fleet.startRun({
+      workers: [
+        { title: "A", prompt: "", budget: { maxSteps: 2 } },
+        { title: "B", prompt: "" },
+      ],
+      signal: new AbortController().signal,
+      runtime: spin,
+    });
+    const [a, b] = await run.finished;
+    expect(a.state).toBe("failed");
+    expect(a.attempts[0].termination).toEqual({
+      kind: "budget",
+      reason: "Worker budget exceeded: steps 3 > 2",
+    });
+    expect(a.outcome?.result).toEqual({
+      version: 1,
+      status: "failed",
+      error: { code: "budget", message: "Worker budget exceeded: steps 3 > 2" },
+    });
+    expect(a.attempts[0].usage?.modelCalls).toBe(3);
+    expect(b.state).toBe("completed");
+    expect(fleet.budgetStatus(a)).toBe("steps 3/2");
+  });
+
+  it("stops the whole run once the summed run budget is crossed", async () => {
+    const fleet = new FleetService();
+    const run = fleet.startRun({
+      workers: [
+        { title: "A", prompt: "" },
+        { title: "B", prompt: "" },
+        { title: "C", prompt: "" },
+      ],
+      budget: { maxInputTokens: 500 },
+      signal: new AbortController().signal,
+      schedule: async (workers, start) => {
+        await Promise.all([start(workers[0]), start(workers[1])]);
+        await start(workers[2]);
+      },
+      runtime: spin,
+    });
+    const [a, b, c] = await run.finished;
+    expect([a.state, b.state, c.state]).toEqual([
+      "failed",
+      "failed",
+      "cancelled",
+    ]);
+    for (const worker of [a, b, c]) {
+      expect(worker.attempts[0].termination?.kind).toBe("budget");
+      expect(worker.outcome?.report).toMatch(
+        /^Run budget exceeded: inputTokens \d+ > 500$/,
+      );
+    }
+    expect(c.attempts[0].startedAt).toBeUndefined();
+    expect(fleet.runBudgetStatus(run.runId)).toMatch(/^inputTokens \d+\/500$/);
+  });
+
+  it("stops a worker that runs past its duration budget", async () => {
+    const fleet = new FleetService();
+    const run = fleet.startRun({
+      workers: [{ title: "A", prompt: "", budget: { maxDurationMs: 20 } }],
+      signal: new AbortController().signal,
+      runtime: (_worker, signal) =>
+        new Promise((resolve) =>
+          signal.addEventListener("abort", () =>
+            resolve({ state: "cancelled", report: "stopped" }),
+          ),
+        ),
+    });
+    const [worker] = await run.finished;
+    expect(worker.state).toBe("failed");
+    expect(worker.attempts[0].termination?.kind).toBe("budget");
+    expect(worker.outcome?.report).toMatch(/durationMs \d+ > 20/);
+  });
+
+  it("counts earlier attempts, so a retry over budget never runs", async () => {
+    const fleet = new FleetService();
+    let calls = 0;
+    const run = fleet.startRun({
+      workers: [{ title: "A", prompt: "", budget: { maxSteps: 1 } }],
+      signal: new AbortController().signal,
+      runtime: async (worker, signal, telemetry) => {
+        calls++;
+        return spin(worker, signal, telemetry);
+      },
+    });
+    const [worker] = await run.finished;
+    expect(worker.state).toBe("failed");
+    fleet.retryWorker(worker.workerId);
+    await fleet.waitForRun(run.runId, 1000);
+    expect(calls).toBe(1);
+    expect(worker.state).toBe("cancelled");
+    expect(worker.attempts[1].termination?.kind).toBe("budget");
+  });
+
+  it("keeps budget stops apart from manual cancellation", async () => {
+    const fleet = new FleetService();
+    const run = fleet.startRun({
+      workers: [{ title: "A", prompt: "" }],
+      signal: new AbortController().signal,
+      runtime: spin,
+    });
+    fleet.cancelWorker(run.workerIds[0], "Manual");
+    const [worker] = await run.finished;
+    expect(worker.attempts[0].termination).toEqual({
+      kind: "cancelled",
+      reason: "Manual",
+    });
+  });
+
+  it("refuses a cost budget before anything runs", () => {
+    const fleet = new FleetService();
+    expect(() =>
+      fleet.startRun({
+        workers: [{ title: "A", prompt: "", budget: { maxCostUsd: 1 } }],
+        signal: new AbortController().signal,
+        runtime: spin,
+      }),
+    ).toThrow("maxCostUsd cannot be enforced");
+  });
 });

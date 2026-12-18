@@ -18,6 +18,7 @@ import {
 } from "../..";
 import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { MAX_DELEGATE_TASKS } from "@continuedev/shared/tools/definitions/delegate";
+import { ExecutionBudget } from "@continuedev/shared/fleet/types";
 import {
   parseWorkerReport,
   WORKER_RESULT_VERSION,
@@ -32,6 +33,7 @@ import {
 } from "@continuedev/shared/tools/permissions/permissionModes";
 import { safeParseToolCallArgs } from "../parseArgs";
 import { ToolImpl } from ".";
+import { assertEnforceable, parseBudget } from "../../fleet/budget";
 import {
   fleetService,
   WorkerRecord,
@@ -69,6 +71,7 @@ export const DEFAULT_SUBAGENT_TOOLS: string[] = [
 export interface SubagentTask {
   title?: string;
   prompt: string;
+  budget?: ExecutionBudget;
   model?: string;
   tools?: string[];
   files?: string[];
@@ -143,6 +146,7 @@ export function parseSubagentTasks(args: any): SubagentTask[] {
         tools: Array.isArray(t.tools)
           ? t.tools.filter((name: unknown) => typeof name === "string")
           : undefined,
+        budget: parseBudget(t.budget),
       };
     });
   if (tasks.length === 0) {
@@ -1064,6 +1068,8 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
   }
   const tasks = parseSubagentTasks(args);
   const wait = args?.wait === true;
+  const budget = parseBudget(args?.budget);
+  [budget, ...tasks.map((task) => task.budget)].forEach(assertEnforceable);
   const cap = clampMaxParallel(extras.config.experimental?.subagentMaxParallel);
   const maxSteps = Math.min(
     MAX_STEPS_LIMIT,
@@ -1179,6 +1185,7 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
     workers: configs,
     parentSessionId: extras.sessionId,
     parentToolCallId: extras.toolCallId,
+    budget,
     signal: treeController.signal,
     schedule: async (records, start) => {
       if (earlier.length) {

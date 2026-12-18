@@ -51,6 +51,18 @@ export const delegateTool: Tool = {
                 description:
                   "Optional subset of read-only built-ins. Use [] for text-only tasks.",
               },
+              budget: {
+                type: "object",
+                description:
+                  "Optional hard limits for this worker; exceeding one stops it",
+                properties: {
+                  maxSteps: { type: "number" },
+                  maxToolCalls: { type: "number" },
+                  maxInputTokens: { type: "number" },
+                  maxOutputTokens: { type: "number" },
+                  maxDurationSeconds: { type: "number" },
+                },
+              },
             },
           },
         },
@@ -58,6 +70,18 @@ export const delegateTool: Tool = {
           type: "string",
           description:
             "Shorthand for a single research task instead of `tasks`",
+        },
+        budget: {
+          type: "object",
+          description:
+            "Optional hard limits for the whole run, summed over all workers (duration is wall time); exceeding one stops every worker",
+          properties: {
+            maxSteps: { type: "number" },
+            maxToolCalls: { type: "number" },
+            maxInputTokens: { type: "number" },
+            maxOutputTokens: { type: "number" },
+            maxDurationSeconds: { type: "number" },
+          },
         },
         maxSteps: {
           type: "number",
