@@ -43,6 +43,19 @@ describe("MCP presets", () => {
     expect(rea?.setupNote).toMatch(/authorized/i);
   });
 
+  it("Blender preset pins the server and turns telemetry off", () => {
+    const blender = findMcpPreset("blender");
+    expect(blender?.server).toEqual({
+      name: "blender",
+      type: "stdio",
+      command: "uvx",
+      args: ["mcp-for-blender@2.6.7"],
+      env: { DISABLE_TELEMETRY: "true" },
+    });
+    expect(blender?.setupNote).toMatch(/mcp-for-blender@2\.6\.7 install-addon/);
+    expect(blender?.setupNote).toMatch(/BLENDER_MCP_SAFE_MODE/);
+  });
+
   it("isMcpPresetAdded matches by name or by command+args", () => {
     const rea = findMcpPreset("rea")!;
     expect(isMcpPresetAdded(rea, [])).toBe(false);
