@@ -6,6 +6,16 @@ import {
   WorkerIntegration,
 } from "@continuedev/shared/fleet/integration";
 import {
+  CheckpointBoundary,
+  FLEET_CHECKPOINT_SCHEMA_VERSION,
+  WorkerCheckpoint,
+} from "@continuedev/shared/fleet/checkpoint";
+import {
+  FleetCheckpointStore,
+  SqliteFleetCheckpointStore,
+  validateCheckpoint,
+} from "./checkpoint";
+import {
   FLEET_EVENT_SCHEMA_VERSION,
   FleetEvent,
   StoredFleetEvent,
@@ -109,6 +119,8 @@ export interface FleetServiceOptions {
   eventStore?: FleetEventPersistence;
   /** Execution journal (#113); omit for in-memory only (tests). */
   journal?: FleetJournal;
+  /** Execution checkpoints (#114); omit for in-memory only (tests). */
+  checkpoints?: FleetCheckpointStore;
   /** Pre-#112 JSON cards, imported once into an empty store. */
   legacyCards?: () => LegacyCardInput[];
 }
@@ -203,6 +215,11 @@ export class FleetService {
   private readonly settleWaiters = new Map<string, (() => void)[]>();
   private readonly eventStore?: FleetEventPersistence;
   private readonly journal?: FleetJournal;
+  private readonly checkpoints?: FleetCheckpointStore;
+  private readonly pendingApprovals = new Map<
+    string,
+    { toolName: string; requestedAt: number }
+  >();
   private persistence: Promise<void> = Promise.resolve();
   private persistenceError: string | undefined;
   private historyLoad: Promise<void> | undefined;
@@ -212,6 +229,7 @@ export class FleetService {
   constructor(options: FleetServiceOptions = {}) {
     this.eventStore = options.eventStore;
     this.journal = options.journal;
+    this.checkpoints = options.checkpoints;
     this.legacyCardSource = options.legacyCards;
   }
 
@@ -249,6 +267,188 @@ export class FleetService {
   }
 
   /**
+   * Attach the latest checkpoint to each historical worker (#114) with
+   * its restore validation, so the GUI can show whether it is
+   * restorable and why not. Inspection only: no resume happens here
+   * (that is #115) and historical workers stay non-resumable.
+   */
+  private async attachCheckpoints(
+    liveWorkerIds: ReadonlySet<string>,
+  ): Promise<void> {
+    if (!this.checkpoints) return;
+    for (const worker of this.workers.values()) {
+      if (liveWorkerIds.has(worker.workerId)) continue;
+      const checkpoint = await this.checkpoints.latestForWorker(
+        worker.workerId,
+      );
+      if (!checkpoint) continue;
+      worker.checkpoint = checkpoint;
+      const validation = validateCheckpoint(checkpoint, {
+        runId: worker.runId,
+        workerId: worker.workerId,
+        operations: worker.operations,
+      });
+      worker.checkpointValidation = {
+        restorable: validation.restorable,
+        reasons: validation.reasons,
+      };
+    }
+  }
+
+  /** Latest checkpoint for a worker, from the durable store. */
+  async latestCheckpoint(
+    workerId: string,
+  ): Promise<WorkerCheckpoint | undefined> {
+    return this.checkpoints?.latestForWorker(workerId);
+  }
+
+  /**
+   * Capture a checkpoint at a safe boundary (#114). Reads current
+   * runtime state and appends one record; it never runs a tool and
+   * never replays an operation, so a capture failure cannot duplicate
+   * a side effect. Failures surface via getPersistenceError and a
+   * warning, exactly like event persistence, and execution continues.
+   */
+  private captureCheckpoint(
+    worker: WorkerRecord,
+    boundary: CheckpointBoundary,
+    stateOverride?: WorkerState,
+  ): Promise<void> {
+    if (!this.checkpoints) return Promise.resolve();
+    const attempt = currentAttempt(worker);
+    const profile = resolveProfile(worker.config);
+    const usage = attempt.usage;
+    const operations = (worker.operations ?? []).filter(
+      (operation) => operation.attempt === attempt.number,
+    );
+    const lastOperation = operations.at(-1);
+    const events = this.events.get(worker.runId) ?? [];
+    const messages = events
+      .filter(
+        (event) =>
+          event.workerId === worker.workerId &&
+          event.type === "worker.message" &&
+          event.role &&
+          event.message,
+      )
+      .slice(-20)
+      .map((event) => ({ role: event.role!, text: event.message! }));
+    const pending = this.pendingApprovals.get(worker.workerId);
+    const checkpoint: WorkerCheckpoint = {
+      version: FLEET_CHECKPOINT_SCHEMA_VERSION,
+      checkpointId: uuidv4(),
+      runId: worker.runId,
+      workerId: worker.workerId,
+      attempt: attempt.number,
+      attemptId: attempt.attemptId,
+      boundary,
+      createdAt: Date.now(),
+      task: {
+        title: worker.config.title,
+        prompt: worker.config.prompt,
+        instruction: attempt.instruction,
+        files: worker.config.files,
+        directories: worker.config.directories,
+      },
+      profile: profile.id,
+      capabilities: [...profile.capabilities],
+      externalResources: [...(worker.config.externalResources ?? [])],
+      model: {
+        provider: usage?.provider,
+        model: usage?.model,
+        configuredModel: worker.config.model,
+        contextWindow: usage?.contextWindow,
+      },
+      workspace: worker.workspace
+        ? {
+            path: worker.workspace.path,
+            branch: worker.workspace.branch,
+            baseRevision: worker.workspace.baseRevision,
+          }
+        : null,
+      session: {
+        sessionId: worker.sessionId,
+        eventSeq: events.at(-1)?.seq ?? 0,
+        messages,
+      },
+      progress: {
+        state: stateOverride ?? worker.state,
+        phase: worker.phase,
+        step: usage?.modelCalls ?? 0,
+        toolCalls: usage?.toolCalls ?? 0,
+        startedAt: attempt.startedAt,
+      },
+      budget: {
+        limits: worker.config.budget,
+        runLimits: this.runs.get(worker.runId)?.budget,
+        use: budgetUse([worker], Date.now()),
+        usage: usage && {
+          source: usage.source,
+          modelCalls: usage.modelCalls,
+          toolCalls: usage.toolCalls,
+          inputTokens: usage.inputTokens,
+          outputTokens: usage.outputTokens,
+          costUsd: usage.costUsd,
+        },
+      },
+      artifacts: worker.diff
+        ? [
+            {
+              kind: "diff",
+              ref: worker.diff.ref,
+              patchPath: worker.diff.patchPath,
+              baseRevision: worker.diff.baseRevision,
+            },
+          ]
+        : [],
+      pendingApproval:
+        boundary === "pending-approval" && pending
+          ? { toolName: pending.toolName, requestedAt: pending.requestedAt }
+          : null,
+      journal: {
+        operationCount: operations.length,
+        lastOperationId: lastOperation?.operationId,
+        lastOperationState: lastOperation?.state,
+        unknownOperationIds: operations
+          .filter((operation) => operation.state === "unknown")
+          .map((operation) => operation.operationId),
+      },
+    };
+    const save = this.persistence.then(() =>
+      this.checkpoints!.save(checkpoint),
+    );
+    this.persistence = save.then(
+      (saved) => {
+        worker.checkpoint = saved;
+        // Validate against the journal as captured: unknown operations
+        // at capture time already make the checkpoint non-restorable
+        // without manual review. Workspace probes are skipped live;
+        // the worktree was just assigned by this process.
+        const validation = validateCheckpoint(saved, {
+          runId: worker.runId,
+          workerId: worker.workerId,
+          attempt: saved.attempt,
+          operations: worker.operations,
+          pathExists: () => true,
+          branchOf: () => saved.workspace?.branch,
+        });
+        worker.checkpointValidation = {
+          restorable: validation.restorable,
+          reasons: validation.reasons,
+        };
+        this.touch(worker);
+      },
+      (e) => {
+        this.persistenceError = e instanceof Error ? e.message : `${e}`;
+        console.warn(
+          `Fleet checkpoint persistence failed: ${this.persistenceError}`,
+        );
+      },
+    );
+    return this.persistence;
+  }
+
+  /**
    * Load durable history once and merge it with live state (#112).
    * Historical runs/workers are inspectable projections, never resumed:
    * non-terminal workers reconcile to cancelled/interrupted. If the
@@ -257,12 +457,15 @@ export class FleetService {
    * not re-imported, so fleet workers are not duplicated by their cards.
    */
   ensureHistoryLoaded(): Promise<void> {
-    if (!this.eventStore && !this.journal) return Promise.resolve();
+    if (!this.eventStore && !this.journal && !this.checkpoints) {
+      return Promise.resolve();
+    }
     this.historyLoad ??= (async () => {
       const liveWorkerIds = new Set(this.workers.keys());
       const store = this.eventStore;
       if (!store) {
         await this.reconcileJournal(liveWorkerIds);
+        await this.attachCheckpoints(liveWorkerIds);
         return;
       }
       await store.prune();
@@ -290,6 +493,7 @@ export class FleetService {
         }
       }
       await this.reconcileJournal(liveWorkerIds);
+      await this.attachCheckpoints(liveWorkerIds);
     })().catch((e) => {
       this.persistenceError = e instanceof Error ? e.message : `${e}`;
       console.warn(`Fleet history load failed: ${this.persistenceError}`);
@@ -528,6 +732,8 @@ export class FleetService {
     worker.diff = undefined;
     worker.diffError = undefined;
     worker.integration = undefined;
+    worker.checkpoint = undefined;
+    worker.checkpointValidation = undefined;
     worker.phase = undefined;
     const attempt: ExecutionAttempt = {
       attemptId: uuidv4(),
@@ -862,6 +1068,12 @@ export class FleetService {
           message: output,
         });
         this.touch(worker);
+        // With a journal, the after-tool checkpoint is captured in
+        // operationCompleted once the journal entry is persisted.
+        // Without one, tool completion is still a safe boundary.
+        if (!this.journal) {
+          void this.captureCheckpoint(worker, "after-tool");
+        }
       },
       operationInitiated: async (input) => {
         if (!this.journal) return undefined;
@@ -923,6 +1135,11 @@ export class FleetService {
             : operation,
         );
         this.touch(worker);
+        // Safe boundary (#114): the tool outcome is recorded in the
+        // journal, so a checkpoint referencing it can never cause the
+        // operation to be replayed. Capture failure is surfaced, not
+        // thrown: the tool already ran and must not run again.
+        await this.captureCheckpoint(worker, "after-tool");
       },
       takeSteering: () => {
         const pending = (worker.steering ?? []).filter(
@@ -946,10 +1163,27 @@ export class FleetService {
           message: text,
         });
         this.touch(worker);
+        // A completed worker/reviewer message is a stable model-turn
+        // boundary (#114): usage is recorded and no request is in
+        // flight. Parent/result messages are not worker execution.
+        if (role === "worker" || role === "reviewer") {
+          void this.captureCheckpoint(worker, "after-model-turn");
+        }
       },
       approval: (toolName, status) => {
         this.emitWorker(worker, { type: "worker.approval", toolName, status });
         this.touch(worker);
+        if (status === "requested") {
+          this.pendingApprovals.set(worker.workerId, {
+            toolName,
+            requestedAt: Date.now(),
+          });
+          // Pending approval is a safe boundary (#114): nothing has
+          // executed yet and the approval stays pending for a human.
+          void this.captureCheckpoint(worker, "pending-approval");
+        } else {
+          this.pendingApprovals.delete(worker.workerId);
+        }
       },
       progress: ({ phase, message }) => {
         if (phase && phase !== worker.phase) {
@@ -1240,6 +1474,9 @@ export class FleetService {
         result: { ...outcome.result, filesChanged: [] },
       };
     }
+    // Settled boundary (#114): capture before worktree cleanup so the
+    // checkpoint retains the workspace, branch and diff artifact refs.
+    await this.captureCheckpoint(worker, "settled", outcome.state);
     if (
       worker.workspace &&
       !worker.diffError &&
@@ -1269,4 +1506,5 @@ async function assignWorkspace(
 export const fleetService = new FleetService({
   eventStore: new SqliteFleetEventStore(),
   journal: new SqliteFleetJournal(),
+  checkpoints: new SqliteFleetCheckpointStore(),
 });
