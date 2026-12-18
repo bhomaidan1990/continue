@@ -633,7 +633,7 @@ async function structureReport(
       content:
         "Convert the reviewed report into the JSON object described by the schema. Use only facts stated in the report. " +
         "status is completed unless the report says the task could not be done: then use blocked with blockers and requiredActions, or failed with the reason as summary. " +
-        "findings: at most 8 short claims; evidence lists the file or folder paths each claim is based on. confidence is 0 to 1.",
+        "findings: at most 8 short claims; evidence lists the file or folder paths each claim is based on. filesChanged lists the worktree-relative paths you created or modified, or an empty list. confidence is 0 to 1.",
     },
     { role: "user", content: JSON.stringify({ task: prompt, report: draft }) },
   ];

@@ -1,3 +1,4 @@
+import type { WorkerDiffArtifact } from "./diff";
 import type { WorkerResult } from "./result";
 
 export type WorkerState =
@@ -143,6 +144,10 @@ export interface Worker extends WorkerIdentity {
   steering?: SteeringInstruction[];
   dependsOn?: string[];
   workspace?: WorkerWorkspace;
+  /** Git-derived diff artifact collected at the end of the last attempt. */
+  diff?: WorkerDiffArtifact;
+  /** Why diff collection failed, when it did. The worktree is kept then. */
+  diffError?: string;
   updatedAt: number;
   lastActivityAt?: number;
 }

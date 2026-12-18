@@ -1744,7 +1744,9 @@ describe("worker capability profiles (#109)", () => {
     const worktrees = path.join(root, ".continue", "worktrees");
     const entries = fs
       .readdirSync(worktrees)
-      .filter((name) => name !== "registry.json" && name !== ".gitignore");
+      .filter(
+        (name) => !["registry.json", ".gitignore", "artifacts"].includes(name),
+      );
     expect(entries).toHaveLength(1);
     expect(
       fs.readFileSync(
@@ -1753,6 +1755,14 @@ describe("worker capability profiles (#109)", () => {
       ),
     ).toBe("hello\n");
     expect(item.content).toContain("main workspace was not modified");
+    // #110: the diff artifact is collected from git state and persisted.
+    const patches = fs
+      .readdirSync(path.join(worktrees, "artifacts"))
+      .filter((name) => name.endsWith(".patch"));
+    expect(patches).toHaveLength(1);
+    expect(
+      fs.readFileSync(path.join(worktrees, "artifacts", patches[0]), "utf8"),
+    ).toContain("notes/out.txt");
     fs.rmSync(root, { recursive: true, force: true });
   });
 

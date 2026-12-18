@@ -36,9 +36,27 @@ export function telemetryLine(worker: WorkerRecord, now: number): string {
 }
 
 function compactResult(result: WorkerResult) {
+  const diff = result.status === "failed" ? undefined : result.diff;
   const { version, ...rest } = result;
+  delete (rest as { diff?: unknown }).diff;
+  const compactDiff = diff && {
+    ref: diff.ref,
+    baseRevision: diff.baseRevision,
+    files: diff.files.map(
+      (file) =>
+        `${file.path} (${file.status} +${file.additions}/-${file.deletions}${file.binary ? " binary" : ""})`,
+    ),
+    totals: diff.totals,
+    uncommitted: diff.uncommitted,
+    commits: diff.commits,
+    validation: diff.validation,
+    patchPath: diff.patchPath,
+  };
   return Object.fromEntries(
-    Object.entries(rest).filter(
+    Object.entries({
+      ...rest,
+      ...(compactDiff && { diff: compactDiff }),
+    }).filter(
       ([key, value]) =>
         key !== "artifacts" && !(Array.isArray(value) && !value.length),
     ),
