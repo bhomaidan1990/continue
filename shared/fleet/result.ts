@@ -76,7 +76,7 @@ export function parseWorkerReport(
 ): { report: WorkerReport } | { error: string } {
   let json: unknown;
   try {
-    json = JSON.parse(raw);
+    json = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
   } catch {
     return { error: "Output is not valid JSON" };
   }

@@ -82,7 +82,7 @@ function mockLlm(title = "mock-model") {
                 blockers: task.includes("blocked") ? ["Need access"] : [],
                 requiredActions: [],
                 confidence: 0.8,
-              }),
+              }) + (task.includes("eot") ? "<|eot|>" : ""),
         };
         return;
       }
@@ -1327,13 +1327,14 @@ describe("background delegation", () => {
           { prompt: "badjson" },
           { prompt: "neverjson" },
           { prompt: "blocked" },
+          { prompt: "eot" },
         ],
       },
       extras,
     );
     const runId = started.content.match(/Started run (\S+) /)![1];
     const [done] = await delegateStatusImpl({ runId, waitSeconds: 5 }, extras);
-    const [, repaired, broken, blocked] = done.content
+    const [, repaired, broken, blocked, trailing] = done.content
       .split("\n")
       .map((line) => (line.startsWith("{") ? JSON.parse(line) : line));
     expect(repaired.result.status).toBe("completed");
@@ -1350,7 +1351,16 @@ describe("background delegation", () => {
       status: "blocked",
       blockers: ["Need access"],
     });
-    expect(done.content).toContain("3/3 finished");
+    expect(trailing.result.status).toBe("completed");
+    expect(
+      fleetService
+        .getEvents(runId)
+        .filter(
+          (event) =>
+            event.workerId === trailing.workerId && event.role === "result",
+        ),
+    ).toHaveLength(1);
+    expect(done.content).toContain("4/4 finished");
     expect(fleetService.cancelWorker(blocked.workerId, "Drop it")).toBe(true);
     expect(fleetService.getWorker(blocked.workerId)?.state).toBe("cancelled");
   });
