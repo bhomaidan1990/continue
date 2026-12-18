@@ -42,8 +42,9 @@ export interface ModelCallUsage {
 
 export interface WorkerTelemetry {
   modelCall(call: ModelCallUsage): void;
-  toolCall(toolName: string): void;
-  toolResult(toolName: string, ok: boolean): void;
+  toolCall(toolName: string, detail?: string): void;
+  toolResult(toolName: string, ok: boolean, output?: string): void;
+  message(role: NonNullable<FleetEvent["role"]>, text: string): void;
   approval(toolName: string, status: "requested" | "approved" | "denied"): void;
   progress(update: { phase?: WorkerPhase; message?: string }): void;
 }
@@ -401,21 +402,32 @@ export class FleetService {
         this.touch(worker);
         this.enforce(worker);
       },
-      toolCall: (toolName) => {
+      toolCall: (toolName, detail) => {
         usage.toolCalls++;
         this.emitWorker(worker, {
           type: "worker.tool",
           toolName,
           status: "started",
+          message: detail,
         });
         this.touch(worker);
         this.enforce(worker);
       },
-      toolResult: (toolName, ok) => {
+      toolResult: (toolName, ok, output) => {
         this.emitWorker(worker, {
           type: "worker.tool",
           toolName,
           status: ok ? "completed" : "failed",
+          message: output,
+        });
+        this.touch(worker);
+      },
+      message: (role, text) => {
+        if (!text) return;
+        this.emitWorker(worker, {
+          type: "worker.message",
+          role,
+          message: text,
         });
         this.touch(worker);
       },

@@ -9,6 +9,7 @@ import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useWebviewListener } from "../../hooks/useWebviewListener";
 import { DashboardStatusBadge } from "../dashboard/DashboardPrimitives";
 import { ModelLocationBadge } from "../modelSelection/ModelLocationBadge";
+import { WorkerDetail } from "./WorkerDetail";
 
 export interface FleetRunView {
   run: FleetRun;
@@ -94,7 +95,15 @@ export function useFleetRuns(sessionId: string): FleetRunView[] {
   return runs;
 }
 
-function WorkerRow({ worker, now }: { worker: WorkerRecord; now: number }) {
+function WorkerRow({
+  worker,
+  now,
+  onOpen,
+}: {
+  worker: WorkerRecord;
+  now: number;
+  onOpen: () => void;
+}) {
   const attempt = worker.attempts.at(-1)!;
   const usage = attempt.usage;
   const resource = worker.resource;
@@ -131,9 +140,14 @@ function WorkerRow({ worker, now }: { worker: WorkerRecord; now: number }) {
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <DashboardStatusBadge status={worker.state} />
-        <strong className="min-w-0 flex-1 truncate">
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Open details for ${worker.config.title}`}
+          className="min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-bold text-foreground hover:underline"
+        >
           {worker.config.title}
-        </strong>
+        </button>
         {resource && (
           <ModelLocationBadge
             provider={resource.provider ?? usage?.provider}
@@ -158,6 +172,7 @@ export function FleetOverview({ runs }: { runs: FleetRunView[] }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [hidden, setHidden] = useState(new Set<string>());
   const [now, setNow] = useState(Date.now());
+  const [selected, setSelected] = useState<string>();
   const workers = runs.flatMap((r) => r.workers);
   const live = workers.some((w) => !FINISHED.includes(w.state));
 
@@ -167,6 +182,17 @@ export function FleetOverview({ runs }: { runs: FleetRunView[] }) {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [live, runs]);
+
+  const open = workers.find((w) => w.workerId === selected);
+  if (open) {
+    return (
+      <WorkerDetail
+        key={open.workerId}
+        worker={open}
+        onBack={() => setSelected(undefined)}
+      />
+    );
+  }
 
   const visible = (worker: WorkerRecord) => !hidden.has(worker.workerId);
   const finished = workers.filter(
@@ -225,7 +251,12 @@ export function FleetOverview({ runs }: { runs: FleetRunView[] }) {
             </div>
             <ul className="m-0 list-none p-0">
               {shown.map((worker) => (
-                <WorkerRow key={worker.workerId} worker={worker} now={now} />
+                <WorkerRow
+                  key={worker.workerId}
+                  worker={worker}
+                  now={now}
+                  onOpen={() => setSelected(worker.workerId)}
+                />
               ))}
             </ul>
           </div>
