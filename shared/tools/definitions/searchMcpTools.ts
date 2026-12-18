@@ -12,7 +12,7 @@ export const searchMcpToolsTool: Tool = {
   function: {
     name: BuiltInToolNames.SearchMcpTools,
     description:
-      "Search connected MCP servers for tools relevant to a task. Call this before call_mcp_tool. The result includes stable server_id and tool_name values plus the matching input schema. Discovery is limited to the most relevant matches to keep tool context small.",
+      "Search connected MCP servers for tools relevant to a task. Call this before call_mcp_tool. The result includes stable server_id and tool_name values plus a compact argument summary (required fields and property types). Discovery is limited to the most relevant matches to keep tool context small.",
     parameters: {
       type: "object",
       required: ["query"],

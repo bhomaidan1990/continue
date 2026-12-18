@@ -34,7 +34,7 @@ export const MCP_PRESETS: McpPreset[] = [
     description:
       "Reverse-engineer native binaries, Electron/JavaScript apps, .NET assemblies, Android apps and websites, with evidence-backed results. REA exposes a very large tool catalog (288 tools when checked), so keep it disabled except for reverse-engineering sessions; tools are discovered on demand via search_mcp_tools.",
     setupNote:
-      "Requires Node.js (npx fetches the rea-agents package on first start; nothing is installed by adding this preset). Native analysis needs a decompiler you provide and are licensed for (Hopper, Ghidra or IDA) — run `npx rea-agents setup` yourself to configure providers; this preset never auto-installs decompilers. Only analyze software you own or are authorized to examine.",
+      "Requires Node.js (npx fetches the rea-agents package on first start; nothing is installed by adding this preset). Native analysis needs a decompiler you provide and are licensed for (Hopper, Ghidra or IDA) — run `npx rea-agents setup` yourself to configure providers; this preset never auto-installs decompilers. ELF layout inspection additionally needs REA_PWNTOOLS_PYTHON set (in the server env) to a Python with pwntools/pyelftools/Unicorn; REA reports the exact versions if missing. Only analyze software you own or are authorized to examine.",
     homepage: "https://github.com/morluto/rea",
     scope: "workspace",
     startDisabled: true,

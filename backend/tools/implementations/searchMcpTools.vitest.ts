@@ -52,7 +52,7 @@ describe("searchMcpToolsImpl", () => {
       server_id: "github-id",
       server_name: "GitHub",
       tool_name: "create_pull_request",
-      input_schema: { type: "object" },
+      arguments: { required: [], properties: { title: "string" } },
     });
   });
 
@@ -141,6 +141,47 @@ describe("searchMcpToolsImpl", () => {
         { id: "server", name: "Search", status: "connected", tools },
       ]),
     );
-    expect(JSON.parse(results[0].content).tools).toHaveLength(8);
+    expect(JSON.parse(results[0].content).tools).toHaveLength(5);
+  });
+
+  it("caps discovery size for huge REA-like schemas", async () => {
+    const huge = Object.fromEntries(
+      Array.from({ length: 80 }, (_, i) => [
+        `arg_${i}`,
+        {
+          type: "object",
+          description: "nested detail ".repeat(200),
+          properties: Object.fromEntries(
+            Array.from({ length: 40 }, (_, j) => [
+              `nested_${j}`,
+              { type: "string", description: "x".repeat(500) },
+            ]),
+          ),
+        },
+      ]),
+    );
+    const tools = Array.from({ length: 20 }, (_, i) => ({
+      name: `inspect_artifact_${i}`,
+      description: "Inspect artifact binary ".repeat(100),
+      inputSchema: {
+        type: "object",
+        required: ["path"],
+        properties: { path: { type: "string" }, ...huge },
+      },
+    }));
+    const results = await searchMcpToolsImpl(
+      { query: "inspect artifact binary" },
+      makeExtras([{ id: "rea", name: "REA", status: "connected", tools }]),
+    );
+    const content = results[0].content;
+    const payload = JSON.parse(content);
+    expect(payload.tools).toHaveLength(5);
+    expect(content.length).toBeLessThan(4000);
+    expect(content).not.toContain("nested detail");
+    expect(payload.tools[0].description.length).toBeLessThanOrEqual(200);
+    expect(payload.tools[0].arguments).toMatchObject({
+      required: ["path"],
+      properties: { path: "string" },
+    });
   });
 });

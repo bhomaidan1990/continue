@@ -6,7 +6,10 @@ import {
 } from "@continuedev/shared/util/errors";
 import { canParseUrl } from "../util/url";
 import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
-import { searchMcpToolsImpl } from "./implementations/searchMcpTools";
+import {
+  searchMcpToolsImpl,
+  validateMcpToolArguments,
+} from "./implementations/searchMcpTools";
 
 import { codebaseToolImpl } from "./implementations/codebaseTool";
 import { delegateImpl } from "./implementations/delegate";
@@ -306,10 +309,20 @@ export async function callTool(
       if (!connection || connection.status !== "connected") {
         throw new Error(`MCP server "${serverId}" is not connected`);
       }
-      if (!connection.tools.some((candidate) => candidate.name === toolName)) {
+      const connectionTool = connection.tools.find(
+        (candidate) => candidate.name === toolName,
+      );
+      if (!connectionTool) {
         throw new Error(
           `MCP tool "${toolName}" is no longer available on server "${serverId}". Search MCP tools again.`,
         );
+      }
+      const validationError = validateMcpToolArguments(
+        (connectionTool as any).inputSchema ?? targetTool.function.parameters,
+        toolArgs as Record<string, unknown>,
+      );
+      if (validationError) {
+        throw new Error(validationError);
       }
 
       const result = await callToolFromUri(targetTool.uri!, toolArgs, {
