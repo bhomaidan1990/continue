@@ -16,7 +16,7 @@ export const delegateTool: Tool = {
   function: {
     name: BuiltInToolNames.Delegate,
     description:
-      "Delegate self-contained tasks to read-only workers that run in the background. Returns a runId and worker ids at once; call delegate_status with the runId to collect reports. Assign all affected files for edit proposals. Overlapping files run serially. A task with dependsOn starts after the named tasks finish and receives their reports. Each proposal receives independent read-only review, one owner revision if needed and a recheck. As lead, synthesize reviewed results, escalate unresolved findings and present proposed edits for human Review. Workers cannot write, run shell commands or delegate.",
+      "Delegate self-contained tasks to workers that run in the background under a capability profile (default researcher: read-only). Returns a runId and worker ids at once; call delegate_status with the runId to collect reports. Profiles: researcher (read/search), reviewer (read, inspect diffs, approved test commands), implementer (write inside an assigned git worktree, restricted shell), tester (approved test commands in an assigned worktree, inspect artifacts), integrator (prepare changes inside an assigned worktree, no shell). Write/test profiles fail closed without an isolated worktree and can never write the main workspace. Docker, databases, hardware, shared services and network need an explicit externalResources grant. Assign all affected files. Overlapping files run serially. A task with dependsOn starts after the named tasks finish and receives their reports. Each result receives independent read-only review, one owner revision if needed and a recheck. As lead, synthesize reviewed results, escalate unresolved findings and present proposed edits or worktree changes for human Review. Workers cannot delegate.",
     parameters: {
       type: "object",
       properties: {
@@ -52,6 +52,33 @@ export const delegateTool: Tool = {
                 description:
                   "If a prerequisite does not complete: cancel this task (default) or run it anyway.",
               },
+              profile: {
+                type: "string",
+                enum: [
+                  "researcher",
+                  "reviewer",
+                  "implementer",
+                  "tester",
+                  "integrator",
+                ],
+                description:
+                  "Capability profile enforced by the runtime. Omit for researcher (read-only). Implementer/integrator/tester require an isolated git worktree and fail closed without one.",
+              },
+              externalResources: {
+                type: "array",
+                items: {
+                  type: "string",
+                  enum: [
+                    "docker",
+                    "database",
+                    "hardware",
+                    "shared-service",
+                    "network",
+                  ],
+                },
+                description:
+                  "Explicit grants for resources outside the assigned root. Omit to deny all of them.",
+              },
               model: {
                 type: "string",
                 description:
@@ -61,7 +88,7 @@ export const delegateTool: Tool = {
                 type: "array",
                 items: { type: "string" },
                 description:
-                  "Optional subset of read-only built-ins. Use [] for text-only tasks.",
+                  "Optional subset of the profile's built-in tools. Requesting a tool outside the profile never grants it. Use [] for text-only tasks.",
               },
               budget: {
                 type: "object",

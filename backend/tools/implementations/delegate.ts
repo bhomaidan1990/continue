@@ -2,7 +2,11 @@
 // https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/context-engineering/subagents.mdx
 // Clean-room TypeScript reimplementation for Continue's core/GUI split; no
 // goose code or branding is copied.
+import fs from "node:fs";
+import path from "node:path";
 import { posix } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import ignore from "ignore";
 import { v4 as uuidv4 } from "uuid";
 
 import {
@@ -20,10 +24,12 @@ import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { MAX_DELEGATE_TASKS } from "@continuedev/shared/tools/definitions/delegate";
 import {
   ExecutionBudget,
+  ExternalResource,
   resolveDependencies,
   SETTLED_WORKER_STATES,
   WorkerConfig,
   WorkerPhase,
+  WorkerProfileId,
 } from "@continuedev/shared/fleet/types";
 import {
   parseWorkerReport,
@@ -40,6 +46,15 @@ import {
 import { safeParseToolCallArgs } from "../parseArgs";
 import { ToolImpl } from ".";
 import { assertEnforceable, parseBudget } from "../../fleet/budget";
+import {
+  authorizeWorkerToolCall,
+  profileToolNames,
+  resolveProfile,
+  WORKER_PROFILES,
+  WorkerIsolation,
+  WorkerProfile,
+} from "../../fleet/profiles";
+import { WorkspaceManager } from "../../fleet/workspace";
 import { poolLimit, resourceForModel } from "../../fleet/resources";
 import {
   fleetService,
@@ -57,10 +72,12 @@ const MAX_REPORT_CHARS = 12_000;
 const MAX_TOOL_OUTPUT_CHARS = 8_000;
 
 /**
- * Tools a subagent may use by default. Client-side edit tools are excluded
- * because their diff-review UI belongs to the parent session; MCP wrapper
- * tools are excluded in v1 because target-tool policy pinning lives in the
- * GUI (see PR description). `delegate` is always excluded (depth limit 1).
+ * Tools a researcher subagent may use by default (#109 profiles widen or
+ * narrow this per worker; see backend/fleet/profiles.ts). Client-side
+ * edit tools are excluded because their diff-review UI belongs to the
+ * parent session; MCP wrapper tools are excluded because target-tool
+ * policy pinning lives in the GUI. `delegate` is always excluded
+ * (depth limit 1).
  */
 export const DEFAULT_SUBAGENT_TOOLS: string[] = [
   BuiltInToolNames.ReadFile,
@@ -76,6 +93,8 @@ export const DEFAULT_SUBAGENT_TOOLS: string[] = [
 export interface SubagentTask {
   title?: string;
   prompt: string;
+  profile?: WorkerProfileId;
+  externalResources?: ExternalResource[];
   budget?: ExecutionBudget;
   model?: string;
   tools?: string[];
@@ -127,6 +146,8 @@ export function parseSubagentTasks(args: any): SubagentTask[] {
             model: args.model,
             tools: args.tools,
             files: args.files,
+            profile: args.profile,
+            externalResources: args.externalResources,
           },
         ]
       : [];
@@ -136,9 +157,23 @@ export function parseSubagentTasks(args: any): SubagentTask[] {
     .slice(0, MAX_DELEGATE_TASKS)
     .map((t) => {
       const paths = t.files === undefined ? [] : taskFiles(t.files);
+      const profile =
+        typeof t.profile === "string"
+          ? (t.profile as WorkerProfileId)
+          : undefined;
+      const externalResources = Array.isArray(t.externalResources)
+        ? (t.externalResources.filter(
+            (name: unknown) => typeof name === "string",
+          ) as ExternalResource[])
+        : undefined;
+      // Validate now so an unknown profile or resource fails the whole
+      // delegate call instead of silently running read-only (#109).
+      resolveProfile({ profile, externalResources });
       return {
         title: typeof t.title === "string" ? t.title : undefined,
         prompt: t.prompt,
+        profile,
+        externalResources,
         model: typeof t.model === "string" ? t.model : undefined,
         files: paths.filter((path) => path !== "." && !path.endsWith("/")),
         directories: paths.filter((path) => path === "." || path.endsWith("/")),
@@ -161,18 +196,103 @@ export function parseSubagentTasks(args: any): SubagentTask[] {
   return tasks;
 }
 
-/** Intersect a requested tool subset with what subagents may ever use. */
+/**
+ * Intersect a requested tool subset with what the worker profile may ever
+ * use (#109). The profile is the ceiling: requesting a tool outside it
+ * never grants it, and external (URI) tools are never worker tools.
+ */
 export function selectSubagentTools(
   configTools: Tool[],
   requested?: string[],
+  profile: WorkerProfile = WORKER_PROFILES.researcher,
+  externalResources: readonly ExternalResource[] = [],
 ): Tool[] {
+  const allowed = profileToolNames(profile, externalResources);
   return configTools.filter(
     (tool) =>
-      tool.readonly === true &&
       !tool.uri &&
-      DEFAULT_SUBAGENT_TOOLS.includes(tool.function.name) &&
+      allowed.includes(tool.function.name) &&
       (!requested || requested.includes(tool.function.name)),
   );
+}
+
+/**
+ * IDE view for a worktree worker: workspace dirs point at the assigned
+ * worktree so relative paths in read/write/terminal tools resolve there,
+ * never in the main tree. Search and glob are reimplemented over the
+ * worktree because the host IDE searches the main workspace. Opening or
+ * saving files in the user GUI is a no-op; the worker result is reviewed
+ * from the worktree instead.
+ */
+export function worktreeIde(ide: ToolExtras["ide"], worktreeRoot: string) {
+  const walk = (): string[] => {
+    const files: string[] = [];
+    const visit = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (files.length >= 20_000) return;
+        if (entry.name === ".git" || entry.name === "node_modules") continue;
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) visit(full);
+        else if (entry.isFile()) {
+          files.push(
+            path.relative(worktreeRoot, full).split(path.sep).join("/"),
+          );
+        }
+      }
+    };
+    visit(worktreeRoot);
+    return files;
+  };
+  const overrides: Record<string, unknown> = {
+    getWorkspaceDirs: async () => [pathToFileURL(worktreeRoot).href],
+    openFile: async () => {},
+    saveFile: async () => {},
+    getFileResults: async (pattern: string, maxResults?: number) => {
+      const matcher = ignore().add(pattern);
+      const matches = walk().filter((file) => matcher.ignores(file));
+      return maxResults ? matches.slice(0, maxResults) : matches;
+    },
+    getSearchResults: async (query: string, maxResults?: number) => {
+      let regex: RegExp;
+      try {
+        regex = new RegExp(query, "i");
+      } catch {
+        regex = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+      }
+      const limit = maxResults ?? 100;
+      const sections: string[] = [];
+      let found = 0;
+      for (const file of walk()) {
+        if (found >= limit) break;
+        const full = path.join(worktreeRoot, file);
+        let text: string;
+        try {
+          if (fs.statSync(full).size > 1_000_000) continue;
+          text = fs.readFileSync(full, "utf8");
+        } catch {
+          continue;
+        }
+        if (text.includes("\0")) continue;
+        const lines = text.split("\n");
+        const hits: string[] = [];
+        lines.forEach((line, index) => {
+          if (found < limit && regex.test(line)) {
+            found++;
+            hits.push(`${index + 1}:${line}`);
+          }
+        });
+        if (hits.length) sections.push(`./${file}\n${hits.join("\n")}`);
+      }
+      return sections.length ? sections.join("\n\n") : "No matches found.";
+    },
+  };
+  return new Proxy(ide, {
+    get(target, prop) {
+      if (prop in overrides) return overrides[prop as string];
+      const value = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
 }
 
 export function selectSubagentModel(
@@ -394,6 +514,7 @@ async function requestApprovalInner(
     title: string;
     tool: Tool;
     args: Record<string, unknown>;
+    profile?: WorkerProfileId;
   },
   signal?: AbortSignal,
 ): Promise<{ approved: boolean; reason?: string }> {
@@ -410,6 +531,7 @@ async function requestApprovalInner(
         toolName: request.tool.function.name,
         displayTitle: request.tool.displayTitle,
         readonly: request.tool.readonly,
+        profile: request.profile,
         args: request.args,
       });
       // Parent Stop while the prompt is open denies fail-closed; a
@@ -452,6 +574,7 @@ export async function requestApproval(
     title: string;
     tool: Tool;
     args: Record<string, unknown>;
+    profile?: WorkerProfileId;
   },
   signal?: AbortSignal,
   auditSink: (entry: {
@@ -550,12 +673,21 @@ async function structureReport(
   };
 }
 
-function startConversation(conversation: ChatMessage[]): ChatMessage[] {
+function startConversation(
+  conversation: ChatMessage[],
+  profile: WorkerProfile,
+): ChatMessage[] {
   if (!conversation.length) {
+    const scope = profile.capabilities.includes("write")
+      ? "You work in an isolated git worktree assigned to you; paths are relative to that worktree root. " +
+        "Create files only inside it, never in the main workspace. Your changes stay in the worktree for human review; never claim they were merged or applied to the main tree. "
+      : profile.shell === "tests"
+        ? "Work read-only apart from running approved test commands. If asked for edits, propose them only for assigned files; never claim they were applied. "
+        : "Work read-only. If asked for edits, propose them only for assigned files; never claim they were applied. ";
     conversation.push({
       role: "system",
       content:
-        "Work read-only. If asked for edits, propose them only for assigned files; never claim they were applied. " +
+        scope +
         "Follow the original task's requested output format exactly, including on revisions. Return only what it asks for. " +
         "If no format is specified, answer concisely with relevant evidence.",
     });
@@ -610,12 +742,14 @@ async function runSubagent(
     reportRef,
     conversation,
     followUp,
+    isolation,
   }: {
     signal: AbortSignal;
     telemetry?: WorkerTelemetry;
     reportRef?: string;
     conversation: ChatMessage[];
     followUp?: string;
+    isolation: Omit<WorkerIsolation, "profile" | "externalResources">;
   },
 ): Promise<SubagentResult> {
   const { title } = worker;
@@ -682,7 +816,21 @@ async function runSubagent(
     return finish("error", e instanceof Error ? e.message : `${e}`);
   }
   worker.model = reviewer.model = model.title ?? model.model;
-  const workerTools = selectSubagentTools(extras.config.tools, task.tools);
+  const profile = resolveProfile(task);
+  const workerTools = selectSubagentTools(
+    extras.config.tools,
+    task.tools,
+    profile,
+    task.externalResources,
+  );
+  // The independent reviewer stays read-only even for write profiles.
+  const reviewerTools = selectSubagentTools(
+    extras.config.tools,
+    task.tools,
+    WORKER_PROFILES.reviewer,
+  ).filter(
+    (tool) => tool.function.name !== BuiltInToolNames.RunTerminalCommand,
+  );
   const modelTools =
     task.directories?.length &&
     workerTools.every((tool) => tool.function.name === BuiltInToolNames.LSTool)
@@ -697,7 +845,7 @@ async function runSubagent(
   let assignment = task.files?.length
     ? `${task.prompt}\nAssigned files: ${JSON.stringify(task.files)}`
     : task.prompt;
-  const ownerMessages = startConversation(conversation);
+  const ownerMessages = startConversation(conversation, profile);
   const deliverSteering = steeringDelivery(telemetry);
 
   // Child controller: aborted by parent Stop (tree) or by its own
@@ -727,7 +875,9 @@ async function runSubagent(
     const tools =
       role === "result" || (role === "reviewer" && task.directories?.length)
         ? []
-        : modelTools;
+        : role === "reviewer"
+          ? reviewerTools
+          : modelTools;
     while (remaining[role] > 0) {
       remaining[role]--;
       if (abort.signal.aborted) {
@@ -844,10 +994,29 @@ async function runSubagent(
     );
     if (!tool) {
       throw new Error(
-        `Tool "${call.function.name}" is not available to read-only ${actor.role}s`,
+        `Tool "${call.function.name}" is not available to ${actor.role}s with profile "${actor.role === "reviewer" ? "reviewer" : profile.id}"`,
       );
     }
     const parsedArgs = safeParseToolCallArgs(call);
+    // #109 runtime enforcement, before approval: profile, filesystem
+    // root, shell allowlist and external-resource grants. A denial is a
+    // tool result the model can react to; the call never executes.
+    const authorization = authorizeWorkerToolCall(
+      {
+        profile: actor.role === "reviewer" ? WORKER_PROFILES.reviewer : profile,
+        externalResources:
+          actor.role === "reviewer" ? [] : task.externalResources,
+        mainRoot: isolation.mainRoot,
+        worktreeRoot: isolation.worktreeRoot,
+      },
+      tool.function.name,
+      parsedArgs,
+      tool.uri,
+    );
+    if (!authorization.allowed) {
+      telemetry?.toolResult(tool.function.name, false, authorization.reason);
+      return `Denied by worker profile policy: ${authorization.reason}. Do not retry the same call; work within your assigned profile and root, or report the blocker.`;
+    }
     emit({
       ...actor,
       status: "awaiting_approval",
@@ -866,6 +1035,7 @@ async function runSubagent(
         title: actor.title,
         tool,
         args: parsedArgs,
+        profile: actor.role === "reviewer" ? "reviewer" : profile.id,
       },
       abort.signal,
     );
@@ -904,6 +1074,9 @@ async function runSubagent(
     const result = await raceAbort(
       executeTool(tool, call, {
         ...extras,
+        ide: isolation.worktreeRoot
+          ? worktreeIde(extras.ide, isolation.worktreeRoot)
+          : extras.ide,
         llm: model,
         tool,
         toolCallId: call.id,
@@ -923,7 +1096,11 @@ async function runSubagent(
       truncate(output, MAX_TOOL_OUTPUT_CHARS),
     );
     if (result.errorMessage) {
-      throw new Error(result.errorMessage);
+      // Tool failures go back to the model as a tool result (like policy
+      // denials) so it can adjust, for example an implementer whose
+      // create_new_file target already exists after a revision. The step
+      // limit bounds retries.
+      return `Tool ${tool.function.name} failed: ${result.errorMessage}. Adjust and continue, or report the blocker.`;
     }
     return truncate(output, MAX_TOOL_OUTPUT_CHARS);
   };
@@ -1163,7 +1340,10 @@ function workerPhase(
   }
   if (event.phase === "revision") return "revising";
   if (event.phase === "work") {
-    return task.files?.length ? "implementing" : "researching";
+    return resolveProfile(task).capabilities.includes("write") ||
+      task.files?.length
+      ? "implementing"
+      : "researching";
   }
   return "reporting";
 }
@@ -1180,10 +1360,39 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
     );
   }
   const tasks = parseSubagentTasks(args);
-  const configs = tasks.map((task, i) => ({
-    ...task,
-    title: task.title?.trim() || `Subagent ${i + 1}`,
-  }));
+  const configs: WorkerConfig[] = tasks.map((task, i) => {
+    const profile = resolveProfile(task);
+    return {
+      ...task,
+      title: task.title?.trim() || `Subagent ${i + 1}`,
+      profile: profile.id,
+      capabilities: [...profile.capabilities],
+    };
+  });
+  // #109: worktree profiles need the main workspace root to create their
+  // isolated worktree under it. Without a local workspace root they fail
+  // closed here instead of running in whatever tree is open.
+  const workspaceDirs = await extras.ide
+    .getWorkspaceDirs()
+    .catch(() => [] as string[]);
+  const mainRoot = workspaceDirs
+    .filter((dir) => dir.startsWith("file:"))
+    .map((dir) => {
+      try {
+        return fileURLToPath(dir);
+      } catch {
+        return undefined;
+      }
+    })
+    .find((dir): dir is string => !!dir);
+  if (
+    !mainRoot &&
+    configs.some((config) => resolveProfile(config).requiresWorktree)
+  ) {
+    throw new Error(
+      "Write/test worker profiles need a local git workspace for their isolated worktree; none is open. Denied fail-closed.",
+    );
+  }
   resolveDependencies(configs);
   const wait = args?.wait === true;
   const budget = parseBudget(args?.budget);
@@ -1295,9 +1504,9 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
     const files = tasks[i].files;
     emit({
       ...worker,
-      message: files?.length
-        ? `Assigned files: ${files.join(", ")}`
-        : "Assigned read-only task",
+      message: `${resolveProfile(tasks[i]).label} profile${
+        files?.length ? `; assigned files: ${files.join(", ")}` : ""
+      }`,
     });
   });
   const reports: SubagentResult[] = [];
@@ -1307,6 +1516,7 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
     parentSessionId: extras.sessionId,
     parentToolCallId: extras.toolCallId,
     budget,
+    workspaces: mainRoot ? new WorkspaceManager(mainRoot) : undefined,
     signal: treeController.signal,
     resourceFor: (config) => {
       try {
@@ -1375,6 +1585,10 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
           reportRef: wait ? undefined : record.workerId,
           conversation: conversations[index],
           followUp,
+          isolation: {
+            mainRoot,
+            worktreeRoot: record.workspace?.path,
+          },
         },
       );
       reports[index] = result;
@@ -1443,12 +1657,26 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
       : passed === results.length
         ? "done"
         : "error";
+    const writeWorkers = records.filter(
+      (record) =>
+        record.workspace &&
+        resolveProfile(record.config).capabilities.includes("write"),
+    );
     const summary =
       status === "cancelled"
         ? "Delegation cancelled. Do not use these results."
         : tasks.every((task) => task.directories?.length && !task.files?.length)
           ? `${passed}/${results.length} folder reports passed independent review.`
-          : `${passed}/${results.length} proposal(s) passed independent review. ${status === "error" ? "Escalate unresolved tasks to the user. " : ""}No edits applied. Lead: reconcile reviewed proposals in order and submit any edits for human Review. Never apply them directly.`;
+          : writeWorkers.length
+            ? `${passed}/${results.length} task(s) passed independent review. Write-enabled workers changed only their assigned worktrees (${writeWorkers
+                .map(
+                  (record) =>
+                    `${record.config.title}: ${record.workspace!.path} on branch ${record.workspace!.branch}`,
+                )
+                .join(
+                  "; ",
+                )}); the main workspace was not modified. Lead: present the worktree changes for human Review. Never apply them directly.`
+            : `${passed}/${results.length} proposal(s) passed independent review. ${status === "error" ? "Escalate unresolved tasks to the user. " : ""}No edits applied. Lead: reconcile reviewed proposals in order and submit any edits for human Review. Never apply them directly.`;
     emit({
       ...lead,
       status,

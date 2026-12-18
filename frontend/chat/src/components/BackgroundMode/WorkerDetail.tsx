@@ -390,6 +390,16 @@ export function WorkerDetail({
             }
           />
           <Field label="Pool" value={worker.resource?.poolId} />
+          <Field
+            label="Profile"
+            value={worker.config.profile ?? "researcher"}
+          />
+          <Field
+            label="External resources"
+            value={worker.config.externalResources?.join(", ")}
+          />
+          <Field label="Worktree" value={worker.workspace?.path} />
+          <Field label="Worktree branch" value={worker.workspace?.branch} />
         </dl>
       </details>
       <details className="py-1" data-testid="worker-attempts">

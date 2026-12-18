@@ -17,6 +17,24 @@ export type WorkerControlOperation = "cancel" | "retry" | "steer" | "followUp";
 export type WorkerCapability =
   "read" | "search" | "write" | "shell" | "inspectDiff" | "runTests";
 
+/**
+ * Reusable capability profile for a worker (#109). The profile is the
+ * permission contract: the runtime derives the tool set, filesystem root
+ * and shell policy from it and enforces them on every tool call. A prompt
+ * cannot widen it. Omitting the profile means "researcher" (read-only),
+ * which preserves the pre-#109 delegate behaviour.
+ */
+export type WorkerProfileId =
+  "researcher" | "reviewer" | "implementer" | "tester" | "integrator";
+
+/**
+ * Resources outside the assigned filesystem root. Each one needs an
+ * explicit grant on the worker config; without a grant the runtime denies
+ * commands and tools that reach for it.
+ */
+export type ExternalResource =
+  "docker" | "database" | "hardware" | "shared-service" | "network";
+
 export type TerminationKind =
   | "completed"
   | "blocked"
@@ -73,6 +91,8 @@ export interface WorkerConfig {
   files?: string[];
   directories?: string[];
   capabilities?: WorkerCapability[];
+  profile?: WorkerProfileId;
+  externalResources?: ExternalResource[];
   budget?: ExecutionBudget;
   priority?: number;
   dependsOn?: string[];
