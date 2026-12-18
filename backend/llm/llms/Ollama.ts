@@ -201,6 +201,11 @@ class Ollama extends BaseLLM implements ModelInstaller {
   private fimSupported: boolean = false;
 
   private modelInfoPromise: Promise<void> | undefined = undefined;
+  // Shared across instances: config reloads create fresh LLM objects, and
+  // a dead endpoint (e.g. SSH tunnel down) must not spam /api/show errors
+  // for every model on every reload. Retry at most once a minute.
+  private static modelInfoFailures = new Map<string, number>();
+  private static readonly MODEL_INFO_RETRY_MS = 60_000;
   private readonly configuredLimit?: number;
   private readonly configuredOutput?: number;
   private trainedLimit?: number;
@@ -221,6 +226,11 @@ class Ollama extends BaseLLM implements ModelInstaller {
     }
 
     if (this.model === "AUTODETECT") {
+      return Promise.resolve();
+    }
+    const failureKey = this.getEndpoint("api/show") + "|" + this._getModel();
+    const lastFailure = Ollama.modelInfoFailures.get(failureKey);
+    if (lastFailure && Date.now() - lastFailure < Ollama.MODEL_INFO_RETRY_MS) {
       return Promise.resolve();
     }
 
@@ -245,6 +255,7 @@ class Ollama extends BaseLLM implements ModelInstaller {
           // );
           return;
         }
+        Ollama.modelInfoFailures.delete(failureKey);
         const body = await response.json();
         this.trainedLimit = this.trainedContextLength(body.model_info);
         this.modelDefault = this.contextLengthFromShow(body);
@@ -284,7 +295,18 @@ class Ollama extends BaseLLM implements ModelInstaller {
         this.fimSupported = !!body?.template?.includes(".Suffix");
       })
       .catch((e) => {
-        // console.warn("Error calling the Ollama /api/show endpoint: ", e);
+        const firstFailure = !Ollama.modelInfoFailures.has(failureKey);
+        Ollama.modelInfoFailures.set(failureKey, Date.now());
+        if (firstFailure) {
+          console.warn(
+            "Ollama at " +
+              this.apiBase +
+              " unreachable (" +
+              (e?.code ?? e?.message ?? e) +
+              ") — is Ollama running, or the SSH tunnel up? " +
+              "ssh -N -L 11435:localhost:11434 ai-pc@ai-pc",
+          );
+        }
       });
 
     return this.modelInfoPromise;
@@ -489,7 +511,15 @@ class Ollama extends BaseLLM implements ModelInstaller {
 
   get contextLength() {
     const DEFAULT_OLLAMA_CONTEXT_LENGTH = 8192; // twice of https://github.com/ollama/ollama/blob/29ddfc2cab7f5a83a96c3133094f67b22e4f27d1/envconfig/config.go#L185
-    return this._contextLength ?? DEFAULT_OLLAMA_CONTEXT_LENGTH;
+    // Prefer what the model actually supports (from /api/show) over the
+    // 8k fallback: vision models like lfm3-vl train at 64k, and an 8k
+    // budget makes agent turns drown in system prompt + tool results.
+    // Cap at 32k to bound KV-cache VRAM on local GPUs.
+    const detected = this.modelDefault ?? this.trainedLimit;
+    return (
+      this._contextLength ??
+      (detected ? Math.min(detected, 32768) : DEFAULT_OLLAMA_CONTEXT_LENGTH)
+    );
   }
 
   private _getModelFileParams(
