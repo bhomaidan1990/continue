@@ -60,7 +60,30 @@ export function UserSettingsSection() {
   const enableExperimentalTools =
     config.experimental?.enableExperimentalTools ?? false;
   const enableSubagents = config.experimental?.enableSubagents ?? false;
-  const subagentMaxParallel = config.experimental?.subagentMaxParallel ?? 3;
+  const subagentPoolLimits = config.experimental?.subagentPoolLimits ?? {};
+  const subagentPools = [
+    {
+      kind: "local-gpu",
+      title: "Local GPU subagents",
+      description:
+        " subagents running at once per model server on this machine (Ollama, LM Studio, vLLM). Each port is its own pool, so an SSH tunnel to another GPU runs independently. Default 1.",
+      fallback: 1,
+    },
+    {
+      kind: "remote-gpu",
+      title: "Remote GPU subagents",
+      description:
+        " subagents running at once per model server on another host, such as a LAN GPU box. Default 1.",
+      fallback: 1,
+    },
+    {
+      kind: "cloud",
+      title: "Cloud subagents per provider",
+      description:
+        " subagents running at once per cloud API provider; lower it to respect rate limits. Default 4.",
+      fallback: config.experimental?.subagentMaxParallel ?? 4,
+    },
+  ];
   const onlyUseSystemMessageTools =
     config.experimental?.onlyUseSystemMessageTools ?? false;
   const codebaseToolCallingOnly =
@@ -301,24 +324,29 @@ export function UserSettingsSection() {
                       handleUpdate({ enableSubagents: value })
                     }
                   />
-                  {enableSubagents && (
-                    <UserSetting
-                      type="number"
-                      title="Max parallel subagents"
-                      description=" maximum subagents running at once (1-8, default 3). Extra tasks queue."
-                      value={subagentMaxParallel}
-                      onChange={(val) =>
-                        handleUpdate({
-                          subagentMaxParallel: Math.min(
-                            8,
-                            Math.max(1, Math.floor(val) || 3),
-                          ),
-                        })
-                      }
-                      min={1}
-                      max={8}
-                    />
-                  )}
+                  {enableSubagents &&
+                    subagentPools.map((pool) => (
+                      <UserSetting
+                        key={pool.kind}
+                        type="number"
+                        title={pool.title}
+                        description={pool.description}
+                        value={subagentPoolLimits[pool.kind] ?? pool.fallback}
+                        onChange={(val) =>
+                          handleUpdate({
+                            subagentPoolLimits: {
+                              ...subagentPoolLimits,
+                              [pool.kind]: Math.min(
+                                16,
+                                Math.max(1, Math.floor(val) || pool.fallback),
+                              ),
+                            },
+                          })
+                        }
+                        min={1}
+                        max={16}
+                      />
+                    ))}
                   <UserSetting
                     type="toggle"
                     title="Only use system message tools"

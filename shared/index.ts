@@ -1867,8 +1867,9 @@ export interface ExperimentalConfig {
   onlyUseSystemMessageTools?: boolean;
   /** Subagents (delegate tool). Default off; manual enable in Settings. */
   enableSubagents?: boolean;
-  /** Max subagents running at once (default 3, clamped 1-8). */
+  /** Legacy cloud subagent limit, used when subagentPoolLimits sets none. */
   subagentMaxParallel?: number;
+  subagentPoolLimits?: Record<string, number>;
   /** Optional default chat-model title/id for subagents. */
   subagentModelTitle?: string;
 

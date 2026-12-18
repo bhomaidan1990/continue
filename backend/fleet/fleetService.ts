@@ -10,12 +10,14 @@ import {
   budgetUse,
   exceededBudget,
 } from "./budget";
+import { ResourcePools } from "./resources";
 import {
   assertTransition,
   currentAttempt,
   ExecutionAttempt,
   ExecutionBudget,
   FleetRun,
+  ResourceRef,
   TERMINAL_WORKER_STATES,
   TerminationKind,
   Worker,
@@ -69,6 +71,8 @@ export interface StartRunRequest {
   parentSessionId?: string;
   parentToolCallId?: string;
   budget?: ExecutionBudget;
+  resourceFor?: (config: WorkerConfig) => ResourceRef;
+  poolLimit?: (resource: ResourceRef) => number;
 }
 
 export interface RunReference {
@@ -94,8 +98,13 @@ export class FleetService {
   private readonly finished = new Map<string, Promise<WorkerRecord[]>>();
   private readonly contexts = new Map<
     string,
-    { runtime: WorkerRuntime; signal: AbortSignal }
+    {
+      runtime: WorkerRuntime;
+      signal: AbortSignal;
+      poolLimit: (resource: ResourceRef) => number;
+    }
   >();
+  readonly pools = new ResourcePools();
   private readonly executions = new Map<string, Promise<void>>();
   private readonly controllers = new Map<string, AbortController>();
   private readonly cancelReasons = new Map<string, string>();
@@ -121,6 +130,7 @@ export class FleetService {
         createdAt: now,
         updatedAt: now,
         config,
+        resource: request.resourceFor?.(config),
         state: "queued",
         sessionId: uuidv4(),
         attempts: [
@@ -141,6 +151,7 @@ export class FleetService {
     this.contexts.set(run.runId, {
       runtime: request.runtime,
       signal: request.signal,
+      poolLimit: request.poolLimit ?? (() => 1),
     });
     const schedule = request.schedule ?? runAll;
     const finished = schedule(workers, (worker) => this.start(worker)).then(
@@ -195,9 +206,8 @@ export class FleetService {
     this.cancelReasons.set(workerId, reason);
     if (worker.state === "queued" || worker.state === "blocked") {
       this.finish(worker, { state: "cancelled", report: reason });
-    } else {
-      this.controllers.get(workerId)?.abort();
     }
+    this.controllers.get(workerId)?.abort();
     return true;
   }
 
@@ -279,9 +289,8 @@ export class FleetService {
     this.budgetStops.set(worker.workerId, reason);
     if (worker.state === "queued" || worker.state === "blocked") {
       this.finish(worker, { state: "cancelled", report: reason });
-    } else {
-      this.controllers.get(worker.workerId)?.abort();
     }
+    this.controllers.get(worker.workerId)?.abort();
   }
 
   private start(worker: WorkerRecord): Promise<void> {
@@ -371,17 +380,51 @@ export class FleetService {
 
   private async execute(worker: WorkerRecord): Promise<void> {
     if (worker.state !== "queued") return;
-    const { runtime, signal } = this.contexts.get(worker.runId)!;
+    const { runtime, signal, poolLimit } = this.contexts.get(worker.runId)!;
     if (signal.aborted) {
       this.finish(worker, { state: "cancelled", report: "Cancelled" });
       return;
     }
     this.enforce(worker);
     if (worker.state !== "queued") return;
+    const attempt = currentAttempt(worker);
     const controller = new AbortController();
     const abort = () => controller.abort();
     signal.addEventListener("abort", abort, { once: true });
     this.controllers.set(worker.workerId, controller);
+    const cleanup = () => {
+      signal.removeEventListener("abort", abort);
+      if (this.controllers.get(worker.workerId) === controller) {
+        this.controllers.delete(worker.workerId);
+      }
+    };
+    const granted = worker.resource
+      ? await this.pools
+          .acquire(
+            worker.resource.poolId,
+            poolLimit(worker.resource),
+            worker.config.priority ?? 0,
+            controller.signal,
+          )
+          .catch(() => undefined)
+      : () => {};
+    if (controller.signal.aborted) granted?.();
+    const release = controller.signal.aborted ? undefined : granted;
+    const current = () =>
+      currentAttempt(worker) === attempt && worker.state === "queued";
+    if (!release) {
+      cleanup();
+      if (current()) {
+        this.finish(worker, { state: "cancelled", report: "Cancelled" });
+      }
+      return;
+    }
+    if (current()) this.enforce(worker);
+    if (!current()) {
+      release();
+      cleanup();
+      return;
+    }
     this.transition(worker, "running");
     currentAttempt(worker).startedAt = worker.updatedAt;
     const maxDurationMs = worker.config.budget?.maxDurationMs;
@@ -405,8 +448,8 @@ export class FleetService {
       };
     } finally {
       clearTimeout(timer || undefined);
-      signal.removeEventListener("abort", abort);
-      this.controllers.delete(worker.workerId);
+      release();
+      cleanup();
     }
     this.finish(worker, outcome);
   }

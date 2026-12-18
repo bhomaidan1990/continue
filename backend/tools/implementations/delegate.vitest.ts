@@ -7,7 +7,6 @@ import type { ChatMessage, SubagentEvent } from "../..";
 import {
   activeSubagentTreeCount,
   cancelSubagentTrees,
-  clampMaxParallel,
   delegateImpl as startDelegation,
   getActiveSubagentIds,
   mergeToolCallDeltas,
@@ -386,7 +385,7 @@ describe("delegate subagents", () => {
       },
       extras,
     );
-    expect(started).toEqual(["first", "third"]);
+    await vi.waitFor(() => expect(started).toEqual(["first", "third"]));
     gate.resolve();
     const [item] = await pending;
     const rechecked = events.findIndex(
@@ -622,9 +621,6 @@ describe("delegate subagents", () => {
     );
     expect(results).toEqual([0, 1, 2, 3, 4]);
     expect(peak).toBe(2);
-    expect(clampMaxParallel(undefined)).toBe(3);
-    expect(clampMaxParallel(99)).toBe(8);
-    expect(clampMaxParallel(0)).toBe(1);
   });
 
   it("escalates denied reads without invoking the tool", async () => {
@@ -801,7 +797,7 @@ describe("delegate cancellation (parent Stop)", () => {
     const first = run("first", "src/a.ts");
     const skipped = run("skipped", "src/b.ts");
     const last = run("last", "./src/a.ts");
-    expect(started).toEqual(["first"]);
+    await vi.waitFor(() => expect(started).toEqual(["first", "review"]));
     expect(
       cancelSubagentTrees({
         sessionId: "skipped",
