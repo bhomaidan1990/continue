@@ -1171,4 +1171,42 @@ describe("background delegation", () => {
     expect(retried.content).toContain("2/2 finished (completed 2)");
     expect(retried.content).toContain("done: one");
   });
+
+  it("reports provider usage and tool calls in delegate_status", async () => {
+    const { extras, llm } = makeExtras({ sessionId: "s1" });
+    llm.providerName = "ollama";
+    llm.contextLength = 1000;
+    const stream = llm.streamChat;
+    llm.streamChat = async function* (messages: any[], ...rest: any[]) {
+      yield* stream.call(llm, messages, ...rest);
+      return { usage: { promptTokens: 40, completionTokens: 5 } };
+    };
+    const [started] = await startDelegation(
+      { prompt: "tool:read_file please" },
+      extras,
+    );
+    const runId = started.content.match(/Started run (\S+) /)![1];
+    const [done] = await delegateStatusImpl({ runId, waitSeconds: 5 }, extras);
+    const [worker] = fleetService.getRunWorkers(runId);
+    expect(worker.attempts[0].usage).toMatchObject({
+      source: "provider",
+      modelCalls: 3,
+      toolCalls: 1,
+      inputTokens: 120,
+      outputTokens: 15,
+      contextWindow: 1000,
+      provider: "ollama",
+    });
+    expect(done.content).toContain("120 in / 15 out tokens (provider)");
+    expect(done.content).toContain("context 4% of 1000");
+    expect(done.content).toContain("1 tool calls");
+  });
+
+  it("estimates tokens when the provider reports none", async () => {
+    const { extras } = makeExtras({ sessionId: "s1" });
+    const [started] = await startDelegation({ prompt: "one" }, extras);
+    const runId = started.content.match(/Started run (\S+) /)![1];
+    const [done] = await delegateStatusImpl({ runId, waitSeconds: 5 }, extras);
+    expect(done.content).toMatch(/\d+ in \/ \d+ out tokens \(estimated\)/);
+  });
 });

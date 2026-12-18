@@ -9,6 +9,7 @@ import {
   ChatMessage,
   ContextItem,
   ILLM,
+  PromptLog,
   SubagentEvent,
   Tool,
   ToolCall,
@@ -24,7 +25,12 @@ import {
 } from "@continuedev/shared/tools/permissions/permissionModes";
 import { safeParseToolCallArgs } from "../parseArgs";
 import { ToolImpl } from ".";
-import { fleetService, WorkerRecord } from "../../fleet/fleetService";
+import {
+  fleetService,
+  WorkerRecord,
+  WorkerTelemetry,
+} from "../../fleet/fleetService";
+import { countChatMessageTokens, countTokens } from "../../llm/countTokens";
 import { redactCardLine } from "./subagentCardStore";
 
 export const SUBAGENT_MAX_DEPTH = 1;
@@ -482,7 +488,10 @@ async function runSubagent(
   emit: (event: SubagentEvent) => void,
   maxSteps: number,
   timeoutMs: number,
-  treeSignal: AbortSignal,
+  {
+    signal: treeSignal,
+    telemetry,
+  }: { signal: AbortSignal; telemetry?: WorkerTelemetry },
 ): Promise<SubagentResult> {
   const { title } = worker;
   const reviewer: SubagentEvent = {
@@ -606,10 +615,12 @@ async function runSubagent(
       // Manual iteration raced against abort: a provider that ignores
       // the signal (or hangs) cannot keep a stopped child alive.
       const iterator = stream[Symbol.asyncIterator]();
+      let log: PromptLog | undefined;
       try {
         for (;;) {
           const next = await raceAbort(iterator.next(), abort.signal);
           if (next.done) {
+            log = next.value;
             break;
           }
           const chunk = next.value;
@@ -634,6 +645,26 @@ async function runSubagent(
       if (abort.signal.aborted) {
         throw new SubagentCancelledError();
       }
+      telemetry?.modelCall({
+        ...(log?.usage
+          ? {
+              inputTokens: log.usage.promptTokens,
+              outputTokens: log.usage.completionTokens,
+              measured: true,
+            }
+          : {
+              inputTokens: messages.reduce(
+                (sum, message) =>
+                  sum + countChatMessageTokens(model.model, message),
+                0,
+              ),
+              outputTokens: countTokens(text, model.model),
+              measured: false,
+            }),
+        contextWindow: model.contextLength,
+        provider: model.providerName,
+        model: model.title ?? model.model,
+      });
       if (!calls.length) {
         if (!text.trim() || text.trim().length > MAX_REPORT_CHARS) {
           throw new Error(
@@ -710,6 +741,7 @@ async function runSubagent(
     const executeTool =
       extras.subagentToolExecutor ?? (await import("../callTool")).callTool;
     toolCalls.push(tool.function.name);
+    telemetry?.toolCall();
     emit({
       ...actor,
       status: "tool_call",
@@ -1066,7 +1098,7 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
       }
       await runWithParallelCap(tasks, cap, (index) => start(records[index]));
     },
-    runtime: async (record, signal) => {
+    runtime: async (record, signal, telemetry) => {
       const index = configs.indexOf(record.config);
       const result = await runSubagent(
         tasks[index],
@@ -1076,7 +1108,7 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
         emit,
         maxSteps,
         timeoutMs,
-        signal,
+        { signal, telemetry },
       );
       reports[index] = result;
       return {

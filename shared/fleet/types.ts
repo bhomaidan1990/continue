@@ -18,6 +18,21 @@ export type WorkerCapability =
 export type TerminationKind =
   "completed" | "error" | "cancelled" | "budget" | "timeout" | "interrupted";
 
+export type UsageSource = "provider" | "estimated" | "unavailable";
+
+export interface WorkerUsage {
+  source: UsageSource;
+  modelCalls: number;
+  toolCalls: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  contextWindow?: number;
+  contextUtilization?: number;
+  provider?: string;
+  model?: string;
+  costUsd?: number;
+}
+
 export type AttemptReason = "initial" | "retry" | "followUp";
 
 export interface WorkerIdentity {
@@ -66,6 +81,7 @@ export interface ExecutionAttempt {
   startedAt?: number;
   endedAt?: number;
   termination?: Termination;
+  usage?: WorkerUsage;
 }
 
 export interface Worker extends WorkerIdentity {
@@ -76,6 +92,7 @@ export interface Worker extends WorkerIdentity {
   resource?: ResourceRef;
   attempts: ExecutionAttempt[];
   updatedAt: number;
+  lastActivityAt?: number;
 }
 
 export interface FleetRun {
