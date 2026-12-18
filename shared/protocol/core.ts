@@ -438,6 +438,11 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   ];
   "subagent/cards": [{ sessionId?: string } | undefined, SubagentCardRecord[]];
   "subagent/cards/clear": [undefined, void];
+  "fleet/cancelWorker": [
+    { workerId: string; reason?: string },
+    { cancelled: boolean },
+  ];
+  "fleet/retryWorker": [{ workerId: string }, { attempt: number }];
   isItemTooBig: [{ item: ContextItemWithId }, boolean];
   "process/markAsBackgrounded": [{ toolCallId: string }, void];
   "process/isBackgrounded": [{ toolCallId: string }, boolean];

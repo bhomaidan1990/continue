@@ -92,4 +92,107 @@ describe("FleetService", () => {
     await run.finished;
     expect(order).toEqual(["B", "A"]);
   });
+
+  it("cancels one running worker without touching its siblings", async () => {
+    const fleet = new FleetService();
+    const run = fleet.startRun({
+      workers: [
+        { title: "A", prompt: "hang" },
+        { title: "B", prompt: "ok" },
+      ],
+      signal: new AbortController().signal,
+      runtime: (worker, signal) =>
+        worker.config.prompt === "hang"
+          ? new Promise((resolve) =>
+              signal.addEventListener("abort", () =>
+                resolve({ state: "cancelled", report: "runtime stopped" }),
+              ),
+            )
+          : Promise.resolve({ state: "completed", report: "B done" }),
+    });
+    const [hanging, sibling] = run.workerIds;
+    expect(fleet.cancelWorker(hanging, "Not needed")).toBe(true);
+    const [a, b] = await run.finished;
+    expect(a.state).toBe("cancelled");
+    expect(a.attempts[0].termination).toEqual({
+      kind: "cancelled",
+      reason: "Not needed",
+    });
+    expect(b.state).toBe("completed");
+    expect(fleet.cancelWorker(sibling, "late")).toBe(false);
+  });
+
+  it("cancels a queued worker before it starts", async () => {
+    const fleet = new FleetService();
+    const started: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const run = fleet.startRun({
+      workers: [
+        { title: "A", prompt: "" },
+        { title: "B", prompt: "" },
+      ],
+      signal: new AbortController().signal,
+      schedule: async (workers, start) => {
+        for (const worker of workers) await start(worker);
+      },
+      runtime: async (worker) => {
+        started.push(worker.config.title);
+        await gate;
+        return { state: "completed", report: "" };
+      },
+    });
+    expect(fleet.cancelWorker(run.workerIds[1], "Skip B")).toBe(true);
+    expect(fleet.getWorker(run.workerIds[1])?.state).toBe("cancelled");
+    release();
+    const [, b] = await run.finished;
+    expect(started).toEqual(["A"]);
+    expect(b.attempts[0].startedAt).toBeUndefined();
+    expect(b.outcome?.report).toBe("Skip B");
+  });
+
+  it("retries a failed worker as a new traceable attempt", async () => {
+    const fleet = new FleetService();
+    let calls = 0;
+    const run = fleet.startRun({
+      workers: [{ title: "A", prompt: "" }],
+      signal: new AbortController().signal,
+      runtime: async () =>
+        ++calls === 1
+          ? { state: "failed", report: "flaky" }
+          : { state: "completed", report: "second time" },
+    });
+    const [worker] = await run.finished;
+    expect(() => fleet.retryWorker("missing")).toThrow("cannot be retried");
+    const attempt = fleet.retryWorker(worker.workerId);
+    expect(attempt).toMatchObject({
+      number: 2,
+      reason: "retry",
+      previousAttemptId: worker.attempts[0].attemptId,
+    });
+    await fleet.waitForRun(run.runId, 1000);
+    expect(worker.state).toBe("completed");
+    expect(worker.outcome?.report).toBe("second time");
+    expect(worker.attempts[0].termination?.reason).toBe("flaky");
+    expect(() => fleet.retryWorker(worker.workerId)).toThrow(
+      "cannot be retried from completed",
+    );
+  });
+
+  it("retries a worker after the whole run was stopped", async () => {
+    const fleet = new FleetService();
+    const controller = new AbortController();
+    controller.abort();
+    const run = fleet.startRun({
+      workers: [{ title: "A", prompt: "" }],
+      signal: controller.signal,
+      runtime: async () => ({ state: "completed", report: "ran" }),
+    });
+    const [worker] = await run.finished;
+    expect(worker.state).toBe("cancelled");
+    fleet.retryWorker(worker.workerId);
+    await fleet.waitForRun(run.runId, 1000);
+    expect(worker.state).toBe("completed");
+    expect(worker.attempts).toHaveLength(2);
+  });
 });

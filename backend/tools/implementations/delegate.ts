@@ -24,7 +24,7 @@ import {
 } from "@continuedev/shared/tools/permissions/permissionModes";
 import { safeParseToolCallArgs } from "../parseArgs";
 import { ToolImpl } from ".";
-import { fleetService } from "../../fleet/fleetService";
+import { fleetService, WorkerRecord } from "../../fleet/fleetService";
 import { redactCardLine } from "./subagentCardStore";
 
 export const SUBAGENT_MAX_DEPTH = 1;
@@ -1070,7 +1070,7 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
       const index = configs.indexOf(record.config);
       const result = await runSubagent(
         tasks[index],
-        workers[index],
+        { ...workers[index], revision: 0, phase: "work" },
         reviewerIds[index],
         extras,
         emit,
@@ -1093,7 +1093,7 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
     },
   });
   const settled = run.finished
-    .then(() => summarize(reports))
+    .then((records) => summarize(reports, records))
     .finally(() => {
       close();
       extras.abortSignal?.removeEventListener("abort", onParentAbort);
@@ -1115,20 +1115,24 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
     },
   ];
 
-  function summarize(reports: SubagentResult[]): ContextItem[] {
+  function summarize(
+    reports: SubagentResult[],
+    records: WorkerRecord[],
+  ): ContextItem[] {
     const results = workers.map((worker, index): SubagentResult => {
-      if (reports[index]) return reports[index];
-      emit({
-        ...worker,
-        status: "cancelled",
-        message: "Subagent cancelled by parent Stop",
-      });
+      const report = records[index].outcome?.report ?? "Cancelled";
+      if (reports[index] && records[index].state !== "cancelled") {
+        return reports[index];
+      }
+      if (reports[index]?.report !== report) {
+        emit({ ...worker, status: "cancelled", message: report });
+      }
       return {
         title: worker.title,
-        model: tasks[index].model ?? "unknown",
+        model: reports[index]?.model ?? tasks[index].model ?? "unknown",
         status: "cancelled",
-        report: "Subagent cancelled by parent Stop",
-        toolCalls: [],
+        report,
+        toolCalls: reports[index]?.toolCalls ?? [],
       };
     });
     const passed = results.filter((result) => result.status === "done").length;
