@@ -3,16 +3,41 @@ import { describe, expect, it } from "vitest";
 import { buildDashboardMetrics } from "./dashboardMetrics";
 
 describe("buildDashboardMetrics", () => {
-  it("counts a model once across roles and keeps different endpoints distinct", () => {
+  it(
+    "counts a model once across roles and keeps different endpoints distinct",
+    () => {
     const metrics = buildDashboardMetrics({
       modelsByRole: {
         chat: [
-          { provider: "ollama", model: "qwen", apiBase: "http://localhost:11434" },
-          { provider: "openai", model: "gpt-4.1" },
+          {
+            title: "qwen",
+            provider: "ollama",
+            underlyingProviderName: "ollama",
+            model: "qwen",
+            apiBase: "http://localhost:11434",
+          },
+          {
+            title: "gpt-4.1",
+            provider: "openai",
+            underlyingProviderName: "openai",
+            model: "gpt-4.1",
+          },
         ],
         autocomplete: [
-          { provider: "ollama", model: "qwen", apiBase: "http://localhost:11434" },
-          { provider: "ollama", model: "qwen", apiBase: "http://remote:11434" },
+          {
+            title: "qwen",
+            provider: "ollama",
+            underlyingProviderName: "ollama",
+            model: "qwen",
+            apiBase: "http://localhost:11434",
+          },
+          {
+            title: "qwen",
+            provider: "ollama",
+            underlyingProviderName: "ollama",
+            model: "qwen",
+            apiBase: "http://remote:11434",
+          },
         ],
         embed: [],
       },
@@ -20,9 +45,10 @@ describe("buildDashboardMetrics", () => {
       indexingStatuses: [],
     });
 
-    expect(metrics.configuredModels).toBe(3);
-    expect(metrics.providers).toBe(2);
-  });
+      expect(metrics.configuredModels).toBe(3);
+      expect(metrics.providers).toBe(2);
+    },
+  );
 
   it("summarizes MCP and indexing states without inferring unavailable states", () => {
     const metrics = buildDashboardMetrics({
