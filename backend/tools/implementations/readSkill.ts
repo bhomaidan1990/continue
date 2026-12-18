@@ -10,6 +10,7 @@ import {
   ContinueErrorReason,
 } from "@continuedev/shared/util/errors";
 import { getOptionalStringArg, getStringArg } from "../parseArgs";
+import { truncateSkillContent } from "@continuedev/shared/tools/definitions/readSkill";
 
 export const readSkillImpl: ToolImpl = async (args, extras) => {
   const skillName = getStringArg(args, "skillName");
@@ -46,7 +47,7 @@ export const readSkillImpl: ToolImpl = async (args, extras) => {
       {
         name: `Skill: ${skill.name} / ${resourcePath}`,
         description: skill.description,
-        content: resourceContent,
+        content: truncateSkillContent(resourceContent),
         uri,
       },
     ];
@@ -74,7 +75,7 @@ Read one on demand by calling this tool again with skillName and resourcePath se
     {
       name: `Skill: ${skill.name}`,
       description: skill.description,
-      content,
+      content: truncateSkillContent(content),
       uri,
     },
   ];
