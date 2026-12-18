@@ -1,6 +1,7 @@
 import { ConfigDependentToolParams, Tool } from "..";
 import { isRecommendedAgentModel } from "@continuedev/shared/llm/toolSupport";
 import * as toolDefinitions from "./definitions";
+import { loadMarkdownSkills } from "../config/markdown/loadMarkdownSkills";
 
 // I'm writing these as functions because we've messed up 3 TIMES by pushing to const, causing duplicate tool definitions on subsequent config loads.
 export const getBaseToolDefinitions = () => [
@@ -24,7 +25,14 @@ export const getConfigDependentToolDefinitions = async (
   const tools: Tool[] = [];
 
   tools.push(await toolDefinitions.requestRuleTool(params));
-  tools.push(await toolDefinitions.readSkillTool(params));
+
+  const { skills, errors } = await loadMarkdownSkills(params.ide, {
+    includeContent: false,
+  });
+  params.configErrors?.push(...errors);
+  if (skills.length > 0) {
+    tools.push(toolDefinitions.readSkillTool, toolDefinitions.searchSkillsTool);
+  }
 
   // Web search and semantic codebase retrieval are core agent capabilities,
   // not experimental features.

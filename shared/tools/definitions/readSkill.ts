@@ -1,9 +1,7 @@
-import type { Skill, Tool } from "../..";
+import type { Tool } from "../..";
 import { BUILT_IN_GROUP_NAME, BuiltInToolNames } from "../builtIn";
 
-export function readSkillTool(
-  skills: Pick<Skill, "name" | "description">[],
-): Tool {
+export function readSkillTool(): Tool {
   return {
     type: "function",
     displayTitle: "Read Skill",
@@ -15,16 +13,15 @@ export function readSkillTool(
     group: BUILT_IN_GROUP_NAME,
     function: {
       name: BuiltInToolNames.ReadSkill,
-      description: `
-Use this tool to read the content of a skill by its name. Skills contain detailed instructions for specific tasks. The skill name should match one of the available skills listed below: \n${skills.map((skill) => `\nname: ${skill.name}\ndescription: ${skill.description}\n`)}`,
+      description:
+        "Read one enabled skill by its exact name. Call search_skills first to discover relevant skills. Only the selected skill is read; supporting files are loaded only when explicitly requested.",
       parameters: {
         type: "object",
         required: ["skillName"],
         properties: {
           skillName: {
             type: "string",
-            description:
-              "The name of the skill to read. This should match the name from the available skills.",
+            description: "Exact name of one enabled skill returned by search_skills.",
           },
           resourcePath: {
             type: "string",
