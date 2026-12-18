@@ -61,7 +61,11 @@ export function useFleetRuns(sessionId: string): FleetRunView[] {
     const again = loading.current.get(runId);
     loading.current.delete(runId);
     const view = result?.status === "success" ? result.content : undefined;
-    if (view && view.run.parentSessionId !== sessionId) {
+    if (
+      view &&
+      !view.run.historical &&
+      view.run.parentSessionId !== sessionId
+    ) {
       foreign.current.add(runId);
     } else if (view) {
       setRuns((prev) =>
@@ -253,6 +257,8 @@ export function FleetOverview({ runs }: { runs: FleetRunView[] }) {
             <div className="text-xs text-description">
               Run {run.runId.slice(0, 8)} | {done}/{runWorkers.length} finished
               | started {seconds(now - run.createdAt)} ago
+              {run.historical &&
+                (run.legacy ? " | legacy history" : " | history")}
             </div>
             <ul className="m-0 list-none p-0">
               {shown.map((worker) => (

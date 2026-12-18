@@ -194,6 +194,8 @@ function WorkerControls({ worker }: { worker: WorkerRecord }) {
   const ideMessenger = useContext(IdeMessengerContext);
   const [instruction, setInstruction] = useState("");
   const [error, setError] = useState<string>();
+  // Historical workers are inspectable history, never resumable (#112).
+  if (worker.historical) return null;
   const steer = worker.state === "running" || worker.state === "queued";
   if (!steer && worker.state !== "completed") return null;
   const label = steer ? "Send steering" : "Send follow-up";
@@ -322,7 +324,10 @@ function IntegrationControls({ worker }: { worker: WorkerRecord }) {
   if (!diff) return null;
   const decided = ["accepted", "disposed"].includes(integration.state);
   const canPrepare =
-    !decided && integration.state !== "rejected" && diff.files.length > 0;
+    !worker.historical &&
+    !decided &&
+    integration.state !== "rejected" &&
+    diff.files.length > 0;
   const canAccept =
     candidate !== undefined &&
     candidate.appliedWorkerIds.includes(worker.workerId) &&
@@ -399,6 +404,8 @@ function IntegrationControls({ worker }: { worker: WorkerRecord }) {
           " (diff and worktree retained for inspection)"}
         {integration.state === "accepted" &&
           " (applied to the main workspace by your accept)"}
+        {worker.historical &&
+          " (historical record; integration actions need a live run)"}
       </div>
       {integration.conflicts?.map((conflict) => (
         <div
@@ -441,7 +448,8 @@ function IntegrationControls({ worker }: { worker: WorkerRecord }) {
             Accept changes
           </Button>
         )}
-        {!decided &&
+        {!worker.historical &&
+          !decided &&
           integration.state !== "rejected" &&
           diff.files.length > 0 && (
             <Button
@@ -452,16 +460,17 @@ function IntegrationControls({ worker }: { worker: WorkerRecord }) {
               Reject
             </Button>
           )}
-        {(integration.state === "rejected" ||
-          integration.state === "accepted") && (
-          <Button
-            disabled={busy}
-            onClick={() => void dispose()}
-            data-testid="integration-dispose"
-          >
-            Dispose worktree and diff
-          </Button>
-        )}
+        {!worker.historical &&
+          (integration.state === "rejected" ||
+            integration.state === "accepted") && (
+            <Button
+              disabled={busy}
+              onClick={() => void dispose()}
+              data-testid="integration-dispose"
+            >
+              Dispose worktree and diff
+            </Button>
+          )}
       </div>
       {confirming && candidate && (
         <div

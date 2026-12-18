@@ -124,6 +124,11 @@ export function getSubagentCardsFilePath(): string {
   return path.join(getContinueGlobalPath(), "subagent-cards.json");
 }
 
+/** Durable fleet worker events (#112); see backend/fleet/eventStore.ts. */
+export function getFleetEventsSqlitePath(): string {
+  return path.join(getContinueGlobalPath(), "fleet-events.sqlite");
+}
+
 export function getSessionFilePath(sessionId: string): string {
   // The id becomes a filename for read/write/delete (history.ts): reject
   // traversal spellings and keep the result inside the sessions folder
