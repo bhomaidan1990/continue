@@ -130,6 +130,13 @@ function unavailableTool(name: string) {
   };
 }
 
+function requireInstruction(instruction: unknown): string {
+  if (typeof instruction !== "string" || !instruction.trim()) {
+    throw new Error("Instruction must be a non-empty string");
+  }
+  return instruction.trim();
+}
+
 export class Core {
   configHandler: ConfigHandler;
   codeBaseIndexer: CodebaseIndexer;
@@ -1385,6 +1392,18 @@ export class Core {
     }));
     on("fleet/retryWorker", (msg) => ({
       attempt: fleetService.retryWorker(msg.data.workerId).number,
+    }));
+    on("fleet/steerWorker", (msg) =>
+      fleetService.steerWorker(
+        msg.data.workerId,
+        requireInstruction(msg.data.instruction),
+      ),
+    );
+    on("fleet/followUpWorker", (msg) => ({
+      attempt: fleetService.followUpWorker(
+        msg.data.workerId,
+        requireInstruction(msg.data.instruction),
+      ).number,
     }));
     on("fleet/listRuns", (msg) =>
       fleetService.listRuns(msg.data?.parentSessionId),

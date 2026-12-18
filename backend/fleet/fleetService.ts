@@ -19,6 +19,7 @@ import {
   ExecutionBudget,
   FleetRun,
   ResourceRef,
+  SteeringInstruction,
   TERMINAL_WORKER_STATES,
   TerminationKind,
   WorkerConfig,
@@ -45,6 +46,7 @@ export interface WorkerTelemetry {
   toolCall(toolName: string, detail?: string): void;
   toolResult(toolName: string, ok: boolean, output?: string): void;
   message(role: NonNullable<FleetEvent["role"]>, text: string): void;
+  takeSteering(): string[];
   approval(toolName: string, status: "requested" | "approved" | "denied"): void;
   progress(update: { phase?: WorkerPhase; message?: string }): void;
 }
@@ -254,6 +256,47 @@ export class FleetService {
         `Worker ${workerId} cannot be retried from ${worker?.state ?? "an unknown state"}`,
       );
     }
+    return this.requeue(worker, "retry");
+  }
+
+  followUpWorker(workerId: string, instruction: string): ExecutionAttempt {
+    const worker = this.workers.get(workerId);
+    if (worker?.state !== "completed") {
+      throw new Error(
+        `Worker ${workerId} accepts follow-ups only when completed, not ${worker?.state ?? "unknown"}`,
+      );
+    }
+    return this.requeue(worker, "followUp", instruction);
+  }
+
+  steerWorker(workerId: string, instruction: string): SteeringInstruction {
+    const worker = this.workers.get(workerId);
+    if (worker?.state !== "running" && worker?.state !== "queued") {
+      throw new Error(
+        `Worker ${workerId} can be steered only while queued or running, not ${worker?.state ?? "unknown"}`,
+      );
+    }
+    const steer: SteeringInstruction = {
+      steerId: uuidv4(),
+      instruction,
+      attempt: currentAttempt(worker).number,
+      requestedAt: Date.now(),
+    };
+    (worker.steering ??= []).push(steer);
+    this.emitWorker(worker, {
+      type: "worker.steer",
+      status: "requested",
+      message: instruction,
+    });
+    this.touch(worker);
+    return steer;
+  }
+
+  private requeue(
+    worker: WorkerRecord,
+    reason: "retry" | "followUp",
+    instruction?: string,
+  ): ExecutionAttempt {
     assertTransition(worker.state, "queued");
     const previous = currentAttempt(worker);
     worker.outcome = undefined;
@@ -261,9 +304,10 @@ export class FleetService {
     const attempt: ExecutionAttempt = {
       attemptId: uuidv4(),
       number: previous.number + 1,
-      reason: "retry",
+      reason,
       previousAttemptId: previous.attemptId,
       queuedAt: Date.now(),
+      instruction,
     };
     worker.attempts.push(attempt);
     this.transition(worker, "queued");
@@ -422,6 +466,20 @@ export class FleetService {
         });
         this.touch(worker);
       },
+      takeSteering: () => {
+        const pending = (worker.steering ?? []).filter(
+          (steer) => steer.deliveredAt === undefined,
+        );
+        for (const steer of pending) {
+          steer.deliveredAt = Date.now();
+          this.emitWorker(worker, {
+            type: "worker.steer",
+            status: "delivered",
+            message: steer.instruction,
+          });
+        }
+        return pending.map((steer) => steer.instruction);
+      },
       message: (role, text) => {
         if (!text) return;
         this.emitWorker(worker, {
@@ -478,6 +536,7 @@ export class FleetService {
       });
     }
     const attempt = currentAttempt(worker);
+    attempt.outcome = outcome;
     attempt.endedAt = Date.now();
     attempt.termination = {
       kind: budgetStop ? "budget" : terminationKind[outcome.state],

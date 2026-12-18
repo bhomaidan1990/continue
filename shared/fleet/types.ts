@@ -92,6 +92,16 @@ export interface ExecutionAttempt {
   endedAt?: number;
   termination?: Termination;
   usage?: WorkerUsage;
+  instruction?: string;
+  outcome?: WorkerOutcome;
+}
+
+export interface SteeringInstruction {
+  steerId: string;
+  instruction: string;
+  attempt: number;
+  requestedAt: number;
+  deliveredAt?: number;
 }
 
 export interface Worker extends WorkerIdentity {
@@ -101,6 +111,7 @@ export interface Worker extends WorkerIdentity {
   sessionId?: string;
   resource?: ResourceRef;
   attempts: ExecutionAttempt[];
+  steering?: SteeringInstruction[];
   updatedAt: number;
   lastActivityAt?: number;
 }
