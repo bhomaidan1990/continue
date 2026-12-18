@@ -95,6 +95,9 @@ async function startEngine(workspaceDir: string) {
   void watchCapabilities(workspacePath, core, ide).catch((error) =>
     console.warn("Workspace capability watcher stopped", error.code),
   );
+  void watchGlobalConfig(core).catch((error) =>
+    console.warn("Global config watcher stopped", error.code),
+  );
   const applyHandlers = registerApplyHandlers(messenger as any, core, ide, {
     workspaceId: messenger.workspaceId ?? workspaceIdForPath(workspacePath),
     workspacePath,
@@ -133,6 +136,16 @@ async function startEngine(workspaceDir: string) {
   await applyHandlers.emitPending().catch((error: Error) => {
     console.error(`Restoring pending edits failed: ${error.message}`);
   });
+}
+
+async function watchGlobalConfig(core: import("core/engine").Core) {
+  const globalDir =
+    process.env.CONTINUE_GLOBAL_DIR ?? join(homedir(), ".continue");
+  for await (const { filename } of watch(globalDir, { persistent: false })) {
+    if (filename === "config.yaml") {
+      await core.configHandler.reloadConfig("Global config.yaml changed");
+    }
+  }
 }
 
 async function watchCapabilities(

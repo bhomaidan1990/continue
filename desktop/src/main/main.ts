@@ -276,6 +276,15 @@ function secretName(provider: Provider) {
   return providerSecretName(provider);
 }
 
+function managedConfigDocs(): unknown[] | undefined {
+  try {
+    const docs = parseYaml(readFileSync(configPath(), "utf8"))?.docs;
+    return Array.isArray(docs) ? docs : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function writeManagedConfig() {
   if (!managesConfig()) {
     return;
@@ -288,6 +297,7 @@ function writeManagedConfig() {
       secretStore,
       managedConfigName,
       settings.ollamaUrl,
+      managedConfigDocs(),
     ),
     { mode: 0o600 },
   );

@@ -31,7 +31,7 @@ A standalone Electron editor built on the Continue core and GUI. It works with l
 
 Cloud providers are off until you connect one. The app keeps the API key encrypted with the system keychain (Electron `safeStorage`) in its settings file and passes it to the engine as an environment variable. The generated `config.yaml` only references it as `${{ secrets.DESKTOP_<id>_API_KEY }}`, so no key is written in plain text.
 
-The app manages `~/.continue/config.yaml` only when it created it: the file then starts with `name: Continue Desktop` and is rewritten when you change model servers. If you keep your own `config.yaml`, the app leaves it alone, and the dialog offers to open it instead of adding providers.
+The app manages `~/.continue/config.yaml` only when it created it: the file then starts with `name: Continue Desktop` and is rewritten when you change model servers. Documentation sources added in Settings are kept. If you keep your own `config.yaml`, the app leaves it alone, and the dialog offers to open it instead of adding providers.
 
 ## Architecture
 
