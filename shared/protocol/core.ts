@@ -221,7 +221,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   // list; connection itself still goes through workspace trust (#24).
   "mcp/listServers": [{ reload?: boolean } | undefined, ManagedMcpServer[]];
   "mcp/addServers": [
-    { servers: McpServerInput[]; scope: McpServerScope },
+    { servers: McpServerInput[]; scope: McpServerScope; disabled?: boolean },
     ManagedMcpServer[],
   ];
   "mcp/updateServer": [

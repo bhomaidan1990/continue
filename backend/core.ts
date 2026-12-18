@@ -712,7 +712,9 @@ export class Core {
       return listManagedMcpServers(this.ide);
     });
     on("mcp/addServers", async (msg) => {
-      await addMcpServers(this.ide, msg.data.servers, msg.data.scope);
+      await addMcpServers(this.ide, msg.data.servers, msg.data.scope, {
+        disabled: msg.data.disabled,
+      });
       await this.configHandler.reloadConfig("MCP server added");
       return listManagedMcpServers(this.ide);
     });
