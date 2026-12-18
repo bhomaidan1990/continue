@@ -16,6 +16,7 @@ import {
   runWithParallelCap,
   selectSubagentTools,
 } from "./delegate";
+import { fleetService } from "../../fleet/fleetService";
 import { delegateStatusImpl } from "./delegateStatus";
 import { SubagentCardStore } from "./subagentCardStore";
 
@@ -1148,5 +1149,26 @@ describe("background delegation", () => {
     const before = onPartialOutput.mock.calls.length;
     await delegateStatusImpl({ runId, waitSeconds: 5 }, extras);
     expect(onPartialOutput.mock.calls.length).toBe(before);
+  });
+
+  it("cancels and retries one delegated worker by id", async () => {
+    const { extras } = makeExtras({ sessionId: "s1" });
+    const [started] = await startDelegation(
+      { tasks: [{ prompt: "one" }, { prompt: "two" }] },
+      extras,
+    );
+    const runId = started.content.match(/Started run (\S+) /)![1];
+    const [first] = started.content.match(/^- (\S+):/m)!.slice(1);
+    expect(fleetService.cancelWorker(first, "Not needed")).toBe(true);
+    const [after] = await delegateStatusImpl({ runId, waitSeconds: 5 }, extras);
+    expect(after.content).toContain("2/2 finished (cancelled 1, completed 1)");
+    expect(after.content).toContain("Not needed");
+    expect(fleetService.retryWorker(first).number).toBe(2);
+    const [retried] = await delegateStatusImpl(
+      { runId, waitSeconds: 5 },
+      extras,
+    );
+    expect(retried.content).toContain("2/2 finished (completed 2)");
+    expect(retried.content).toContain("done: one");
   });
 });

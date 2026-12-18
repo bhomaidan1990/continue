@@ -39,6 +39,7 @@ import {
   raceAbort,
   registerSubagentTree,
 } from "./tools/implementations/delegate";
+import { fleetService } from "./fleet/fleetService";
 import { getSubagentCardStore } from "./tools/implementations/subagentCardStore";
 import { ChatDescriber, pickTitleModel } from "./util/chatDescriber";
 import { compactConversation } from "./util/conversationCompaction";
@@ -1376,6 +1377,15 @@ export class Core {
         ? cards.filter((c) => !c.sessionId || c.sessionId === sessionId)
         : cards;
     });
+    on("fleet/cancelWorker", (msg) => ({
+      cancelled: fleetService.cancelWorker(
+        msg.data.workerId,
+        msg.data.reason?.trim() || "Cancelled by user",
+      ),
+    }));
+    on("fleet/retryWorker", (msg) => ({
+      attempt: fleetService.retryWorker(msg.data.workerId).number,
+    }));
     on("subagent/cards/clear", () => {
       getSubagentCardStore().clear();
     });
