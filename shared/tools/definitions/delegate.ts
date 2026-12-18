@@ -59,11 +59,6 @@ export const delegateTool: Tool = {
           description:
             "Shorthand for a single research task instead of `tasks`",
         },
-        wait: {
-          type: "boolean",
-          description:
-            "Wait for every worker and return their reports in this call (default false)",
-        },
         maxSteps: {
           type: "number",
           description: "Max model/tool steps per subagent (default 12, max 25)",

@@ -18,6 +18,13 @@ import {
 } from "../..";
 import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { MAX_DELEGATE_TASKS } from "@continuedev/shared/tools/definitions/delegate";
+import {
+  parseWorkerReport,
+  WORKER_RESULT_VERSION,
+  WorkerResult,
+  workerReportJsonSchema,
+  workerResultFromReport,
+} from "@continuedev/shared/fleet/result";
 import { getDurableAuditLog } from "../../audit/durableAuditLog";
 import {
   classifyToolRisk,
@@ -74,6 +81,7 @@ export interface SubagentResult {
   status: "done" | "error" | "cancelled";
   report: string;
   toolCalls: string[];
+  result?: WorkerResult;
 }
 
 export function clampMaxParallel(value: unknown): number {
@@ -480,6 +488,59 @@ export async function requestApproval(
   return decision;
 }
 
+async function structureReport(
+  draft: string,
+  prompt: string,
+  verified: { evidence: string[]; ref: string },
+  ask: (messages: ChatMessage[]) => Promise<string>,
+  aborted: () => boolean,
+): Promise<WorkerResult> {
+  const messages: ChatMessage[] = [
+    {
+      role: "system",
+      content:
+        "Convert the reviewed report into the JSON object described by the schema. Use only facts stated in the report. " +
+        "status is completed unless the report says the task could not be done: then use blocked with blockers and requiredActions, or failed with the reason as summary. " +
+        "findings: at most 8 short claims; evidence lists the file or folder paths each claim is based on. confidence is 0 to 1.",
+    },
+    { role: "user", content: JSON.stringify({ task: prompt, report: draft }) },
+  ];
+  let error = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let raw = "";
+    try {
+      raw = await ask(messages);
+    } catch (e) {
+      if (e instanceof SubagentCancelledError || aborted()) throw e;
+      error = e instanceof Error ? e.message : `${e}`;
+      continue;
+    }
+    const parsed = parseWorkerReport(raw);
+    if ("report" in parsed) {
+      return workerResultFromReport(parsed.report, {
+        evidence: verified.evidence,
+        artifacts: [{ kind: "report", ref: verified.ref }],
+      });
+    }
+    error = parsed.error;
+    messages.push(
+      { role: "assistant", content: raw },
+      {
+        role: "user",
+        content: `That JSON is invalid: ${error}. Return the corrected JSON object only.`,
+      },
+    );
+  }
+  return {
+    version: WORKER_RESULT_VERSION,
+    status: "failed",
+    error: {
+      code: "protocol",
+      message: `Invalid worker result after one repair: ${error}`,
+    },
+  };
+}
+
 async function runSubagent(
   task: SubagentTask,
   worker: SubagentEvent,
@@ -491,7 +552,8 @@ async function runSubagent(
   {
     signal: treeSignal,
     telemetry,
-  }: { signal: AbortSignal; telemetry?: WorkerTelemetry },
+    reportRef,
+  }: { signal: AbortSignal; telemetry?: WorkerTelemetry; reportRef?: string },
 ): Promise<SubagentResult> {
   const { title } = worker;
   const reviewer: SubagentEvent = {
@@ -506,6 +568,7 @@ async function runSubagent(
   const finish = (
     status: SubagentResult["status"],
     report: string,
+    result?: WorkerResult,
   ): SubagentResult => {
     const phase = status === "error" ? "escalation" : undefined;
     if (reviewStarted) {
@@ -531,6 +594,15 @@ async function runSubagent(
       status,
       report,
       toolCalls,
+      result:
+        result ??
+        (status === "error"
+          ? {
+              version: WORKER_RESULT_VERSION,
+              status: "failed",
+              error: { code: "runtime", message: report },
+            }
+          : undefined),
     };
   };
 
@@ -589,11 +661,17 @@ async function runSubagent(
     cancelReason = "timeout";
     abort.abort();
   }, timeoutMs);
-  const remaining = { worker: maxSteps, reviewer: maxSteps };
-  const run = async (role: "worker" | "reviewer", messages: ChatMessage[]) => {
-    const actor = role === "worker" ? worker : reviewer;
+  const remaining = { worker: maxSteps, reviewer: maxSteps, result: 2 };
+  const observed = new Set<string>();
+  const run = async (
+    role: "worker" | "reviewer" | "result",
+    messages: ChatMessage[],
+  ) => {
+    const actor = role === "reviewer" ? reviewer : worker;
     const tools =
-      role === "reviewer" && task.directories?.length ? [] : modelTools;
+      role === "result" || (role === "reviewer" && task.directories?.length)
+        ? []
+        : modelTools;
     while (remaining[role] > 0) {
       remaining[role]--;
       if (abort.signal.aborted) {
@@ -608,6 +686,10 @@ async function runSubagent(
           tools: tools.length > 0 ? tools : undefined,
           ...(task.directories?.length &&
             model.providerName === "ollama" && { reasoning: false }),
+          ...(role === "result" && {
+            responseSchema: workerReportJsonSchema,
+            reasoning: false,
+          }),
         },
         undefined,
         extras.requestSubagentApproval ? extras.ide : undefined,
@@ -742,6 +824,8 @@ async function runSubagent(
       extras.subagentToolExecutor ?? (await import("../callTool")).callTool;
     toolCalls.push(tool.function.name);
     telemetry?.toolCall();
+    const path = parsedArgs.filepath ?? parsedArgs.dirPath;
+    if (typeof path === "string" && path.trim()) observed.add(path.trim());
     emit({
       ...actor,
       status: "tool_call",
@@ -876,7 +960,21 @@ async function runSubagent(
         },
       ]);
       if (abort.signal.aborted) throw new SubagentCancelledError();
-      if (verdict === "PASS") return finish("done", draft);
+      if (verdict === "PASS") {
+        return finish(
+          "done",
+          draft,
+          reportRef
+            ? await structureReport(
+                draft,
+                task.prompt,
+                { evidence: [...observed], ref: reportRef },
+                (messages) => run("result", messages),
+                () => abort.signal.aborted,
+              )
+            : undefined,
+        );
+      }
       if (!/^REVISE:\s*\S/.test(verdict)) {
         throw new Error(
           "Invalid review verdict; expected PASS or REVISE: findings",
@@ -965,6 +1063,7 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
     );
   }
   const tasks = parseSubagentTasks(args);
+  const wait = args?.wait === true;
   const cap = clampMaxParallel(extras.config.experimental?.subagentMaxParallel);
   const maxSteps = Math.min(
     MAX_STEPS_LIMIT,
@@ -1108,19 +1207,22 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
         emit,
         maxSteps,
         timeoutMs,
-        { signal, telemetry },
+        { signal, telemetry, reportRef: wait ? undefined : record.workerId },
       );
       reports[index] = result;
       return {
         state:
-          result.status === "done"
-            ? "completed"
-            : result.status === "error"
-              ? "failed"
-              : "cancelled",
+          result.status === "cancelled"
+            ? "cancelled"
+            : result.result?.status === "blocked"
+              ? "blocked"
+              : result.status === "done" && result.result?.status !== "failed"
+                ? "completed"
+                : "failed",
         report: result.report,
         model: result.model,
         toolCalls: result.toolCalls,
+        result: result.result,
       };
     },
   });
@@ -1130,7 +1232,7 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
       close();
       extras.abortSignal?.removeEventListener("abort", onParentAbort);
     });
-  if (args?.wait === true) {
+  if (wait) {
     return await settled;
   }
   settled.catch((e) => console.warn(`Delegated run ${run.runId} failed: ${e}`));

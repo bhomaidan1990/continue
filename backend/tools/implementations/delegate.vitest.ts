@@ -16,6 +16,7 @@ import {
   runWithParallelCap,
   selectSubagentTools,
 } from "./delegate";
+import { workerResultSchema } from "@continuedev/shared/fleet/result";
 import { fleetService } from "../../fleet/fleetService";
 import { delegateStatusImpl } from "./delegateStatus";
 import { SubagentCardStore } from "./subagentCardStore";
@@ -62,6 +63,28 @@ function mockLlm(title = "mock-model") {
       state.active--;
       if (messages[0].content.includes("reviewer")) {
         yield { role: "assistant", content: "PASS" };
+        return;
+      }
+      if (messages[0].content.includes("Convert the reviewed report")) {
+        const { task, report } = JSON.parse(messages[1].content);
+        const repairs = messages.filter((m) => m.role === "assistant").length;
+        const invalid =
+          task.includes("neverjson") || (task.includes("badjson") && !repairs);
+        yield {
+          role: "assistant",
+          content: invalid
+            ? '{"status":"completed"'
+            : JSON.stringify({
+                status: task.includes("blocked") ? "blocked" : "completed",
+                summary: report,
+                findings: [
+                  { claim: report, evidence: ["README.md", "invented.ts"] },
+                ],
+                blockers: task.includes("blocked") ? ["Need access"] : [],
+                requiredActions: [],
+                confidence: 0.8,
+              }),
+        };
         return;
       }
       const toolResult = messages.find((m) => m.role === "tool");
@@ -1190,16 +1213,16 @@ describe("background delegation", () => {
     const [worker] = fleetService.getRunWorkers(runId);
     expect(worker.attempts[0].usage).toMatchObject({
       source: "provider",
-      modelCalls: 3,
+      modelCalls: 4,
       toolCalls: 1,
-      inputTokens: 120,
-      outputTokens: 15,
+      inputTokens: 160,
+      outputTokens: 20,
       contextWindow: 1000,
       provider: "ollama",
     });
-    expect(done.content).toContain("120 in / 15 out tokens (provider)");
-    expect(done.content).toContain("context 4% of 1000");
-    expect(done.content).toContain("1 tool calls");
+    expect(done.content).toContain("tokens 160/20 provider");
+    expect(done.content).toContain("context 4%");
+    expect(done.content).toContain("tools 1");
   });
 
   it("estimates tokens when the provider reports none", async () => {
@@ -1207,6 +1230,103 @@ describe("background delegation", () => {
     const [started] = await startDelegation({ prompt: "one" }, extras);
     const runId = started.content.match(/Started run (\S+) /)![1];
     const [done] = await delegateStatusImpl({ runId, waitSeconds: 5 }, extras);
-    expect(done.content).toMatch(/\d+ in \/ \d+ out tokens \(estimated\)/);
+    expect(done.content).toMatch(/tokens \d+\/\d+ estimated/);
+  });
+
+  it("returns a typed result with verified evidence only", async () => {
+    const { extras } = makeExtras({ sessionId: "s1" });
+    const [started] = await startDelegation(
+      { tasks: [{ prompt: "tool:read_file please" }] },
+      extras,
+    );
+    const runId = started.content.match(/Started run (\S+) /)![1];
+    const [done] = await delegateStatusImpl({ runId, waitSeconds: 5 }, extras);
+    const line = JSON.parse(done.content.split("\n")[1]);
+    expect(line.result).toEqual({
+      status: "completed",
+      summary: "report based on: file contents",
+      findings: [
+        {
+          claim: "report based on: file contents",
+          evidence: ["README.md"],
+        },
+      ],
+      evidence: ["README.md"],
+      confidence: 0.8,
+    });
+    const [stored] = fleetService.getRunWorkers(runId);
+    expect(workerResultSchema.parse(stored.outcome?.result)).toMatchObject({
+      version: 1,
+      filesChanged: [],
+      artifacts: [{ kind: "report", ref: line.workerId }],
+    });
+    const [full] = await delegateStatusImpl(
+      { runId, workerId: line.workerId },
+      extras,
+    );
+    expect(full.content).toBe("report based on: file contents");
+    await expect(
+      delegateStatusImpl({ runId, workerId: "other" }, extras),
+    ).rejects.toThrow(`No worker other in run ${runId}`);
+  });
+
+  it("repairs one invalid result and reports a protocol error after that", async () => {
+    const { extras } = makeExtras({ sessionId: "s1" });
+    const [started] = await startDelegation(
+      {
+        tasks: [
+          { prompt: "badjson" },
+          { prompt: "neverjson" },
+          { prompt: "blocked" },
+        ],
+      },
+      extras,
+    );
+    const runId = started.content.match(/Started run (\S+) /)![1];
+    const [done] = await delegateStatusImpl({ runId, waitSeconds: 5 }, extras);
+    const [, repaired, broken, blocked] = done.content
+      .split("\n")
+      .map((line) => (line.startsWith("{") ? JSON.parse(line) : line));
+    expect(repaired.result.status).toBe("completed");
+    expect(broken.state).toBe("failed");
+    expect(broken.result).toMatchObject({
+      status: "failed",
+      error: { code: "protocol" },
+    });
+    expect(broken.result.error.message).toContain(
+      "Invalid worker result after one repair",
+    );
+    expect(blocked.state).toBe("blocked");
+    expect(blocked.result).toMatchObject({
+      status: "blocked",
+      blockers: ["Need access"],
+    });
+    expect(done.content).toContain("3/3 finished");
+    expect(fleetService.cancelWorker(blocked.workerId, "Drop it")).toBe(true);
+    expect(fleetService.getWorker(blocked.workerId)?.state).toBe("cancelled");
+  });
+
+  it("keeps the blocking wait output as prose without a result turn", async () => {
+    const { extras, llm } = makeExtras();
+    const stream = vi.spyOn(llm, "streamChat");
+    const [item] = await delegateImpl({ prompt: "one" }, extras);
+    expect(stream).toHaveBeenCalledTimes(2);
+    expect(item.content).toContain("done: one");
+  });
+
+  it("does not count assigned but unread files as evidence", async () => {
+    const { extras } = makeExtras({ sessionId: "s1" });
+    const [started] = await startDelegation(
+      { tasks: [{ prompt: "one", files: ["src/math.ts"], tools: [] }] },
+      extras,
+    );
+    const runId = started.content.match(/Started run (\S+) /)![1];
+    await delegateStatusImpl({ runId, waitSeconds: 5 }, extras);
+    const [worker] = fleetService.getRunWorkers(runId);
+    expect(worker.outcome?.result).toMatchObject({
+      status: "completed",
+      evidence: [],
+      findings: [{ evidence: [] }],
+    });
   });
 });

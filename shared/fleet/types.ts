@@ -16,7 +16,13 @@ export type WorkerCapability =
   "read" | "search" | "write" | "shell" | "inspectDiff" | "runTests";
 
 export type TerminationKind =
-  "completed" | "error" | "cancelled" | "budget" | "timeout" | "interrupted";
+  | "completed"
+  | "blocked"
+  | "error"
+  | "cancelled"
+  | "budget"
+  | "timeout"
+  | "interrupted";
 
 export type UsageSource = "provider" | "estimated" | "unavailable";
 
