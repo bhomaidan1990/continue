@@ -1,4 +1,4 @@
-import type { Tool } from "../..";
+import type { Skill, Tool } from "../..";
 import { BUILT_IN_GROUP_NAME, BuiltInToolNames } from "../builtIn";
 
 /**
