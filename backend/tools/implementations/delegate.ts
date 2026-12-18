@@ -24,6 +24,7 @@ import {
 } from "@continuedev/shared/tools/permissions/permissionModes";
 import { safeParseToolCallArgs } from "../parseArgs";
 import { ToolImpl } from ".";
+import { fleetService } from "../../fleet/fleetService";
 import { redactCardLine } from "./subagentCardStore";
 
 export const SUBAGENT_MAX_DEPTH = 1;
@@ -1053,18 +1054,60 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
         message: `Coordinating ${tasks.length} task(s), parallel cap ${cap}`,
       });
     }
-    results = await runWithParallelCap(tasks, cap, (index) =>
-      runSubagent(
-        tasks[index],
-        workers[index],
-        reviewerIds[index],
-        extras,
-        emit,
-        maxSteps,
-        timeoutMs,
-        treeController.signal,
-      ),
-    );
+    const configs = tasks.map((task, i) => ({
+      ...task,
+      title: workers[i].title,
+    }));
+    const reports: SubagentResult[] = [];
+    const run = fleetService.startRun({
+      workers: configs,
+      parentSessionId: extras.sessionId,
+      parentToolCallId: extras.toolCallId,
+      signal: treeController.signal,
+      schedule: (records, start) =>
+        runWithParallelCap(tasks, cap, (index) => start(records[index])),
+      runtime: async (record, signal) => {
+        const index = configs.indexOf(record.config);
+        const result = await runSubagent(
+          tasks[index],
+          workers[index],
+          reviewerIds[index],
+          extras,
+          emit,
+          maxSteps,
+          timeoutMs,
+          signal,
+        );
+        reports[index] = result;
+        return {
+          state:
+            result.status === "done"
+              ? "completed"
+              : result.status === "error"
+                ? "failed"
+                : "cancelled",
+          report: result.report,
+          model: result.model,
+          toolCalls: result.toolCalls,
+        };
+      },
+    });
+    await run.finished;
+    results = workers.map((worker, index) => {
+      if (reports[index]) return reports[index];
+      emit({
+        ...worker,
+        status: "cancelled",
+        message: "Subagent cancelled by parent Stop",
+      });
+      return {
+        title: worker.title,
+        model: tasks[index].model ?? "unknown",
+        status: "cancelled",
+        report: "Subagent cancelled by parent Stop",
+        toolCalls: [],
+      };
+    });
   } finally {
     close();
     extras.abortSignal?.removeEventListener("abort", onParentAbort);
