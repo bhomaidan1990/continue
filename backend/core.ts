@@ -1386,6 +1386,23 @@ export class Core {
     on("fleet/retryWorker", (msg) => ({
       attempt: fleetService.retryWorker(msg.data.workerId).number,
     }));
+    on("fleet/listRuns", (msg) =>
+      fleetService.listRuns(msg.data?.parentSessionId),
+    );
+    on("fleet/getRun", (msg) => {
+      const run = fleetService.getRun(msg.data.runId);
+      return (
+        run && {
+          run,
+          workers: fleetService.getRunWorkers(run.runId),
+          lastSeq: fleetService.getEvents(run.runId).length,
+        }
+      );
+    });
+    on("fleet/events", (msg) =>
+      fleetService.getEvents(msg.data.runId, msg.data.afterSeq),
+    );
+    fleetService.onEvent((event) => this.messenger.send("fleet/event", event));
     on("subagent/cards/clear", () => {
       getSubagentCardStore().clear();
     });

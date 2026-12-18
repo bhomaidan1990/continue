@@ -80,6 +80,8 @@ import type {
 } from "../scheduler/types";
 import type { Recipe, RecipeListResult, RecipeSource } from "../recipes/types";
 import type { ContinueErrorReason } from "../util/errors";
+import type { FleetEvent } from "../fleet/events";
+import type { FleetRun, WorkerRecord } from "../fleet/types";
 
 export enum OnboardingModes {
   API_KEY = "API Key",
@@ -443,6 +445,12 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     { cancelled: boolean },
   ];
   "fleet/retryWorker": [{ workerId: string }, { attempt: number }];
+  "fleet/listRuns": [{ parentSessionId?: string } | undefined, FleetRun[]];
+  "fleet/getRun": [
+    { runId: string },
+    { run: FleetRun; workers: WorkerRecord[]; lastSeq: number } | undefined,
+  ];
+  "fleet/events": [{ runId: string; afterSeq?: number }, FleetEvent[]];
   isItemTooBig: [{ item: ContextItemWithId }, boolean];
   "process/markAsBackgrounded": [{ toolCallId: string }, void];
   "process/isBackgrounded": [{ toolCallId: string }, boolean];

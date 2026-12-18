@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from "uuid";
 
+import { FleetEvent, fleetEventSchema } from "@continuedev/shared/fleet/events";
 import {
   WORKER_RESULT_VERSION,
   WorkerResult,
@@ -20,23 +21,15 @@ import {
   ResourceRef,
   TERMINAL_WORKER_STATES,
   TerminationKind,
-  Worker,
   WorkerConfig,
+  WorkerOutcome,
+  WorkerPhase,
+  WorkerRecord,
   WorkerState,
   WorkerUsage,
 } from "@continuedev/shared/fleet/types";
 
-export interface WorkerOutcome {
-  state: "completed" | "blocked" | "failed" | "cancelled";
-  report: string;
-  result?: WorkerResult;
-  model?: string;
-  toolCalls?: string[];
-}
-
-export interface WorkerRecord extends Worker {
-  outcome?: WorkerOutcome;
-}
+export type { WorkerOutcome, WorkerRecord };
 
 export interface ModelCallUsage {
   inputTokens: number;
@@ -49,8 +42,16 @@ export interface ModelCallUsage {
 
 export interface WorkerTelemetry {
   modelCall(call: ModelCallUsage): void;
-  toolCall(): void;
+  toolCall(toolName: string): void;
+  toolResult(toolName: string, ok: boolean): void;
+  approval(toolName: string, status: "requested" | "approved" | "denied"): void;
+  progress(update: { phase?: WorkerPhase; message?: string }): void;
 }
+
+type WorkerEvent = Omit<
+  FleetEvent,
+  "seq" | "at" | "runId" | "workerId" | "attempt"
+>;
 
 export type WorkerRuntime = (
   worker: WorkerRecord,
@@ -85,6 +86,15 @@ const runAll: WorkerScheduler = async (workers, start) => {
   await Promise.all(workers.map(start));
 };
 
+const stateEvent: Record<WorkerState, FleetEvent["type"]> = {
+  queued: "worker.queued",
+  running: "worker.started",
+  blocked: "worker.blocked",
+  completed: "worker.completed",
+  failed: "worker.failed",
+  cancelled: "worker.cancelled",
+};
+
 const terminationKind: Record<WorkerOutcome["state"], TerminationKind> = {
   completed: "completed",
   blocked: "blocked",
@@ -110,6 +120,8 @@ export class FleetService {
   private readonly cancelReasons = new Map<string, string>();
   private readonly budgetStops = new Map<string, string>();
   private readonly listeners = new Set<(worker: WorkerRecord) => void>();
+  private readonly events = new Map<string, FleetEvent[]>();
+  private readonly eventListeners = new Set<(event: FleetEvent) => void>();
 
   startRun(request: StartRunRequest): RunReference {
     assertEnforceable(request.budget);
@@ -142,6 +154,11 @@ export class FleetService {
       return worker;
     });
     this.runs.set(run.runId, run);
+    this.events.set(run.runId, []);
+    this.emit(run.runId, { type: "run.created" });
+    workers.forEach((worker) =>
+      this.emitWorker(worker, { type: "worker.queued" }),
+    );
     if (run.budget?.maxDurationMs) {
       setTimeout(
         () => this.enforceRun(run.runId),
@@ -180,6 +197,23 @@ export class FleetService {
       }),
     ]);
     clearTimeout(timer);
+  }
+
+  listRuns(parentSessionId?: string): FleetRun[] {
+    return [...this.runs.values()].filter(
+      (run) => !parentSessionId || run.parentSessionId === parentSessionId,
+    );
+  }
+
+  getEvents(runId: string, afterSeq = 0): FleetEvent[] {
+    return (this.events.get(runId) ?? []).filter(
+      (event) => event.seq > afterSeq,
+    );
+  }
+
+  onEvent(listener: (event: FleetEvent) => void): () => void {
+    this.eventListeners.add(listener);
+    return () => this.eventListeners.delete(listener);
   }
 
   getWorker(workerId: string): WorkerRecord | undefined {
@@ -221,6 +255,7 @@ export class FleetService {
     assertTransition(worker.state, "queued");
     const previous = currentAttempt(worker);
     worker.outcome = undefined;
+    worker.phase = undefined;
     const attempt: ExecutionAttempt = {
       attemptId: uuidv4(),
       number: previous.number + 1,
@@ -303,7 +338,33 @@ export class FleetService {
     assertTransition(worker.state, to);
     worker.state = to;
     worker.updatedAt = Date.now();
+    this.emitWorker(worker, {
+      type: stateEvent[to],
+      message: currentAttempt(worker).termination?.reason,
+    });
     this.touch(worker);
+  }
+
+  private emit(runId: string, event: Omit<FleetEvent, "seq" | "at" | "runId">) {
+    const log = this.events.get(runId)!;
+    const parsed = fleetEventSchema.parse({
+      ...event,
+      seq: log.length + 1,
+      at: Date.now(),
+      runId,
+    });
+    log.push(parsed);
+    for (const listener of this.eventListeners) {
+      listener(parsed);
+    }
+  }
+
+  private emitWorker(worker: WorkerRecord, event: WorkerEvent): void {
+    this.emit(worker.runId, {
+      ...event,
+      workerId: worker.workerId,
+      attempt: currentAttempt(worker).number,
+    });
   }
 
   private touch(worker: WorkerRecord): void {
@@ -335,13 +396,41 @@ export class FleetService {
         usage.contextUtilization = call.contextWindow
           ? call.inputTokens / call.contextWindow
           : undefined;
+        this.emitWorker(worker, { type: "worker.usage", usage: { ...usage } });
         this.touch(worker);
         this.enforce(worker);
       },
-      toolCall: () => {
+      toolCall: (toolName) => {
         usage.toolCalls++;
+        this.emitWorker(worker, {
+          type: "worker.tool",
+          toolName,
+          status: "started",
+        });
         this.touch(worker);
         this.enforce(worker);
+      },
+      toolResult: (toolName, ok) => {
+        this.emitWorker(worker, {
+          type: "worker.tool",
+          toolName,
+          status: ok ? "completed" : "failed",
+        });
+        this.touch(worker);
+      },
+      approval: (toolName, status) => {
+        this.emitWorker(worker, { type: "worker.approval", toolName, status });
+        this.touch(worker);
+      },
+      progress: ({ phase, message }) => {
+        if (phase && phase !== worker.phase) {
+          worker.phase = phase;
+          this.emitWorker(worker, { type: "worker.phase", phase });
+        }
+        if (message) {
+          this.emitWorker(worker, { type: "worker.progress", message });
+        }
+        this.touch(worker);
       },
     };
   }
@@ -369,6 +458,12 @@ export class FleetService {
     }
     assertTransition(worker.state, outcome.state);
     worker.outcome = outcome;
+    if (outcome.result) {
+      this.emitWorker(worker, {
+        type: "worker.result",
+        result: outcome.result,
+      });
+    }
     const attempt = currentAttempt(worker);
     attempt.endedAt = Date.now();
     attempt.termination = {

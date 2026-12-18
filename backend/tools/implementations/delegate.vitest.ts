@@ -1219,6 +1219,43 @@ describe("background delegation", () => {
     expect(done.content).toContain("tokens 160/20 provider");
     expect(done.content).toContain("context 4%");
     expect(done.content).toContain("tools 1");
+    const events = fleetService.getEvents(runId);
+    expect(events.map((event) => event.seq)).toEqual(
+      events.map((_, i) => i + 1),
+    );
+    expect(
+      events
+        .filter((event) => event.type !== "worker.progress")
+        .map((event) =>
+          [event.type, event.phase ?? event.status ?? ""].join(":"),
+        ),
+    ).toEqual([
+      "run.created:",
+      "worker.queued:",
+      "worker.started:",
+      "worker.phase:researching",
+      "worker.usage:",
+      "worker.approval:requested",
+      "worker.approval:approved",
+      "worker.tool:started",
+      "worker.tool:completed",
+      "worker.usage:",
+      "worker.phase:reviewing",
+      "worker.usage:",
+      "worker.usage:",
+      "worker.result:",
+      "worker.completed:",
+    ]);
+    expect(events.at(-2)?.result?.status).toBe("completed");
+    expect(
+      events.every(
+        (event) =>
+          event.type === "run.created" || event.workerId === worker.workerId,
+      ),
+    ).toBe(true);
+    expect(fleetService.getEvents(runId, events.length - 1)).toEqual([
+      events.at(-1),
+    ]);
   });
 
   it("estimates tokens when the provider reports none", async () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { fleetEventSchema } from "@continuedev/shared/fleet/events";
 import { FleetService, WorkerRuntime } from "./fleetService";
 
 const configs = [
@@ -220,7 +221,7 @@ describe("FleetService", () => {
             outputTokens: 10,
             measured: true,
           });
-          telemetry.toolCall();
+          telemetry.toolCall("read_file");
           telemetry.modelCall({
             ...call,
             inputTokens: 250,
@@ -388,5 +389,63 @@ describe("FleetService", () => {
         runtime: spin,
       }),
     ).toThrow("maxCostUsd cannot be enforced");
+  });
+});
+
+describe("FleetService events", () => {
+  it("emits ordered, typed events that late consumers can replay", async () => {
+    const fleet = new FleetService();
+    const live: string[] = [];
+    fleet.onEvent((event) => live.push(`${event.seq}:${event.type}`));
+    const run = fleet.startRun({
+      workers: [
+        { title: "A", prompt: "fail" },
+        { title: "B", prompt: "ok" },
+      ],
+      parentSessionId: "parent",
+      signal: new AbortController().signal,
+      schedule: async (workers, start) => {
+        fleet.cancelWorker(workers[1].workerId, "not needed");
+        await start(workers[0]);
+      },
+      runtime: async (worker, _signal, telemetry) => {
+        telemetry.progress({ phase: "researching", message: "looking" });
+        telemetry.progress({ phase: "researching" });
+        return worker.attempts.length > 1
+          ? { state: "completed", report: "done" }
+          : { state: "failed", report: "could not finish" };
+      },
+    });
+    await run.finished;
+    const [a, b] = run.workerIds;
+    const events = fleet.getEvents(run.runId);
+    expect(events.map((e) => `${e.seq}:${e.type}`)).toEqual(live);
+    expect(
+      events.map((e) => [e.type, e.workerId ?? "", e.message ?? ""]),
+    ).toEqual([
+      ["run.created", "", ""],
+      ["worker.queued", a, ""],
+      ["worker.queued", b, ""],
+      ["worker.cancelled", b, "not needed"],
+      ["worker.started", a, ""],
+      ["worker.phase", a, ""],
+      ["worker.progress", a, "looking"],
+      ["worker.failed", a, "could not finish"],
+    ]);
+    fleet.retryWorker(a);
+    await fleet.waitForRun(run.runId, 1000);
+    const retried = fleet.getEvents(run.runId, events.length);
+    expect(retried.map((e) => [e.type, e.attempt])).toEqual([
+      ["worker.queued", 2],
+      ["worker.started", 2],
+      ["worker.phase", 2],
+      ["worker.progress", 2],
+      ["worker.completed", 2],
+    ]);
+    expect(fleet.listRuns("parent").map((r) => r.runId)).toEqual([run.runId]);
+    expect(fleet.listRuns("other")).toEqual([]);
+    expect(() =>
+      fleetEventSchema.parse({ ...events[0], type: "worker.exploded" }),
+    ).toThrow();
   });
 });
