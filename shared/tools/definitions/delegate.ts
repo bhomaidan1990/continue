@@ -16,7 +16,7 @@ export const delegateTool: Tool = {
   function: {
     name: BuiltInToolNames.Delegate,
     description:
-      "Delegate self-contained tasks to read-only workers in parallel. Assign all affected files for edit proposals. Overlapping files run serially. Each proposal receives independent read-only review, one owner revision if needed and a recheck. As lead, synthesize reviewed results, escalate unresolved findings and present proposed edits for human Review. Workers cannot write, run shell commands or delegate.",
+      "Delegate self-contained tasks to read-only workers that run in the background. Returns a runId and worker ids at once; call delegate_status with the runId to collect reports. Assign all affected files for edit proposals. Overlapping files run serially. Each proposal receives independent read-only review, one owner revision if needed and a recheck. As lead, synthesize reviewed results, escalate unresolved findings and present proposed edits for human Review. Workers cannot write, run shell commands or delegate.",
     parameters: {
       type: "object",
       properties: {
@@ -58,6 +58,11 @@ export const delegateTool: Tool = {
           type: "string",
           description:
             "Shorthand for a single research task instead of `tasks`",
+        },
+        wait: {
+          type: "boolean",
+          description:
+            "Wait for every worker and return their reports in this call (default false)",
         },
         maxSteps: {
           type: "number",

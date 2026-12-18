@@ -33,4 +33,5 @@ export {
 } from "@continuedev/shared/tools/definitions/memory";
 export { createPlanTool } from "@continuedev/shared/tools/definitions/createPlan";
 export { delegateTool } from "@continuedev/shared/tools/definitions/delegate";
+export { delegateStatusTool } from "@continuedev/shared/tools/definitions/delegateStatus";
 export { updatePlanTool } from "@continuedev/shared/tools/definitions/updatePlan";

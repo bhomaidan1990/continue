@@ -182,6 +182,7 @@ const READ_TOOLS = new Set<string>([
   BuiltInToolNames.SearchMcpTools,
   BuiltInToolNames.CreatePlan,
   BuiltInToolNames.UpdatePlan,
+  BuiltInToolNames.DelegateStatus,
 ]);
 
 const WRITE_TOOLS = new Set<string>([

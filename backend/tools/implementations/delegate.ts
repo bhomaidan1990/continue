@@ -944,6 +944,7 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
       : DEFAULT_TIMEOUT_MS;
 
   const lines: string[] = [];
+  let detached = false;
   const emit = (progress: SubagentEvent) => {
     const event: SubagentEvent = {
       ...progress,
@@ -964,7 +965,7 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
       console.warn(`Failed to persist subagent card: ${e}`);
     }
     extras.onSubagentEvent?.(event);
-    if (extras.toolCallId && extras.onPartialOutput) {
+    if (!detached && extras.toolCallId && extras.onPartialOutput) {
       const line = `[${event.title}] ${event.status}${event.toolName ? ` ${event.toolName}` : ""}${event.message ? `: ${event.message.slice(0, 200)}` : ""}`;
       lines.push(line);
       extras.onPartialOutput({
@@ -1027,73 +1028,95 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
     ...reviewerIds,
   ]);
 
-  let results: SubagentResult[];
-  try {
-    if (earlier.length)
-      emit({ ...lead, message: "Waiting for earlier delegation" });
-    workers.forEach((worker, i) => {
-      const files = tasks[i].files;
-      emit({
-        ...worker,
-        message: files?.length
-          ? `Assigned files: ${files.join(", ")}`
-          : "Assigned read-only task",
-      });
+  if (earlier.length)
+    emit({ ...lead, message: "Waiting for earlier delegation" });
+  workers.forEach((worker, i) => {
+    const files = tasks[i].files;
+    emit({
+      ...worker,
+      message: files?.length
+        ? `Assigned files: ${files.join(", ")}`
+        : "Assigned read-only task",
     });
-    if (earlier.length) {
-      await raceAbort(Promise.all(earlier), treeController.signal).catch(
-        (error) => {
-          if (!(error instanceof SubagentCancelledError)) throw error;
-        },
-      );
-    }
-    if (!treeController.signal.aborted) {
-      emit({
-        ...lead,
-        status: "running",
-        message: `Coordinating ${tasks.length} task(s), parallel cap ${cap}`,
-      });
-    }
-    const configs = tasks.map((task, i) => ({
-      ...task,
-      title: workers[i].title,
-    }));
-    const reports: SubagentResult[] = [];
-    const run = fleetService.startRun({
-      workers: configs,
-      parentSessionId: extras.sessionId,
-      parentToolCallId: extras.toolCallId,
-      signal: treeController.signal,
-      schedule: (records, start) =>
-        runWithParallelCap(tasks, cap, (index) => start(records[index])),
-      runtime: async (record, signal) => {
-        const index = configs.indexOf(record.config);
-        const result = await runSubagent(
-          tasks[index],
-          workers[index],
-          reviewerIds[index],
-          extras,
-          emit,
-          maxSteps,
-          timeoutMs,
-          signal,
+  });
+  const configs = tasks.map((task, i) => ({
+    ...task,
+    title: workers[i].title,
+  }));
+  const reports: SubagentResult[] = [];
+  const run = fleetService.startRun({
+    workers: configs,
+    parentSessionId: extras.sessionId,
+    parentToolCallId: extras.toolCallId,
+    signal: treeController.signal,
+    schedule: async (records, start) => {
+      if (earlier.length) {
+        await raceAbort(Promise.all(earlier), treeController.signal).catch(
+          (error) => {
+            if (!(error instanceof SubagentCancelledError)) throw error;
+          },
         );
-        reports[index] = result;
-        return {
-          state:
-            result.status === "done"
-              ? "completed"
-              : result.status === "error"
-                ? "failed"
-                : "cancelled",
-          report: result.report,
-          model: result.model,
-          toolCalls: result.toolCalls,
-        };
-      },
+      }
+      if (!treeController.signal.aborted) {
+        emit({
+          ...lead,
+          status: "running",
+          message: `Coordinating ${tasks.length} task(s), parallel cap ${cap}`,
+        });
+      }
+      await runWithParallelCap(tasks, cap, (index) => start(records[index]));
+    },
+    runtime: async (record, signal) => {
+      const index = configs.indexOf(record.config);
+      const result = await runSubagent(
+        tasks[index],
+        workers[index],
+        reviewerIds[index],
+        extras,
+        emit,
+        maxSteps,
+        timeoutMs,
+        signal,
+      );
+      reports[index] = result;
+      return {
+        state:
+          result.status === "done"
+            ? "completed"
+            : result.status === "error"
+              ? "failed"
+              : "cancelled",
+        report: result.report,
+        model: result.model,
+        toolCalls: result.toolCalls,
+      };
+    },
+  });
+  const settled = run.finished
+    .then(() => summarize(reports))
+    .finally(() => {
+      close();
+      extras.abortSignal?.removeEventListener("abort", onParentAbort);
     });
-    await run.finished;
-    results = workers.map((worker, index) => {
+  if (args?.wait === true) {
+    return await settled;
+  }
+  settled.catch((e) => console.warn(`Delegated run ${run.runId} failed: ${e}`));
+  detached = true;
+  return [
+    {
+      name: "Subagent run",
+      description: `Started ${tasks.length} subagent(s) in the background`,
+      content: [
+        `Started run ${run.runId} with ${tasks.length} worker(s) in the background:`,
+        ...run.workerIds.map((id, i) => `- ${id}: ${workers[i].title}`),
+        `Workers keep running after this call. Call ${BuiltInToolNames.DelegateStatus} with {"runId":"${run.runId}","waitSeconds":120} to collect their reviewed reports.`,
+      ].join("\n"),
+    },
+  ];
+
+  function summarize(reports: SubagentResult[]): ContextItem[] {
+    const results = workers.map((worker, index): SubagentResult => {
       if (reports[index]) return reports[index];
       emit({
         ...worker,
@@ -1108,46 +1131,42 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
         toolCalls: [],
       };
     });
-  } finally {
-    close();
-    extras.abortSignal?.removeEventListener("abort", onParentAbort);
+    const passed = results.filter((result) => result.status === "done").length;
+    const status = treeController.signal.aborted
+      ? "cancelled"
+      : passed === results.length
+        ? "done"
+        : "error";
+    const summary =
+      status === "cancelled"
+        ? "Delegation cancelled. Do not use these results."
+        : tasks.every((task) => task.directories?.length && !task.files?.length)
+          ? `${passed}/${results.length} folder reports passed independent review.`
+          : `${passed}/${results.length} proposal(s) passed independent review. ${status === "error" ? "Escalate unresolved tasks to the user. " : ""}No edits applied. Lead: reconcile reviewed proposals in order and submit any edits for human Review. Never apply them directly.`;
+    emit({
+      ...lead,
+      status,
+      phase: status === "error" ? "escalation" : "synthesis",
+      message: summary,
+    });
+    const content = results
+      .map((r, i) => {
+        const files = tasks[i].files;
+        const owner = `Owner ${i + 1}${files?.length ? `: ${files.join(", ")}` : ""}`;
+        const report =
+          status === "cancelled" && r.status === "done"
+            ? "Withheld after Stop"
+            : r.report;
+        return `## ${r.title} (${r.model}, ${r.status}${r.toolCalls.length ? `, tools: ${r.toolCalls.join(", ")}` : ""})\n${owner}\n\n${report}`;
+      })
+      .join("\n\n---\n\n");
+    const items: ContextItem[] = [
+      {
+        name: "Subagent reports",
+        description: `${passed}/${results.length} subagent(s) passed review (parallel cap ${cap})`,
+        content: `${summary}\n\n${content}`,
+      },
+    ];
+    return items;
   }
-
-  const passed = results.filter((result) => result.status === "done").length;
-  const status = treeController.signal.aborted
-    ? "cancelled"
-    : passed === results.length
-      ? "done"
-      : "error";
-  const summary =
-    status === "cancelled"
-      ? "Delegation cancelled. Do not use these results."
-      : tasks.every((task) => task.directories?.length && !task.files?.length)
-        ? `${passed}/${results.length} folder reports passed independent review.`
-        : `${passed}/${results.length} proposal(s) passed independent review. ${status === "error" ? "Escalate unresolved tasks to the user. " : ""}No edits applied. Lead: reconcile reviewed proposals in order and submit any edits for human Review. Never apply them directly.`;
-  emit({
-    ...lead,
-    status,
-    phase: status === "error" ? "escalation" : "synthesis",
-    message: summary,
-  });
-  const content = results
-    .map((r, i) => {
-      const files = tasks[i].files;
-      const owner = `Owner ${i + 1}${files?.length ? `: ${files.join(", ")}` : ""}`;
-      const report =
-        status === "cancelled" && r.status === "done"
-          ? "Withheld after Stop"
-          : r.report;
-      return `## ${r.title} (${r.model}, ${r.status}${r.toolCalls.length ? `, tools: ${r.toolCalls.join(", ")}` : ""})\n${owner}\n\n${report}`;
-    })
-    .join("\n\n---\n\n");
-  const items: ContextItem[] = [
-    {
-      name: "Subagent reports",
-      description: `${passed}/${results.length} subagent(s) passed review (parallel cap ${cap})`,
-      content: `${summary}\n\n${content}`,
-    },
-  ];
-  return items;
 };

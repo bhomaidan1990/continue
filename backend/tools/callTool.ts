@@ -13,6 +13,7 @@ import {
 
 import { codebaseToolImpl } from "./implementations/codebaseTool";
 import { delegateImpl } from "./implementations/delegate";
+import { delegateStatusImpl } from "./implementations/delegateStatus";
 import { createNewFileImpl } from "./implementations/createNewFile";
 import { createRuleBlockImpl } from "./implementations/createRuleBlock";
 import { fetchUrlContentImpl } from "./implementations/fetchUrlContent";
@@ -250,6 +251,8 @@ export async function callBuiltInTool(
       return await searchSessionsImpl(args, extras);
     case BuiltInToolNames.Delegate:
       return await delegateImpl(args, extras);
+    case BuiltInToolNames.DelegateStatus:
+      return await delegateStatusImpl(args, extras);
     case BuiltInToolNames.ViewRepoMap:
       return await viewRepoMapImpl(args, extras);
     case BuiltInToolNames.ViewSubdirectory:

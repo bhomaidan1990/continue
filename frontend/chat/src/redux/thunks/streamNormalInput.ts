@@ -546,7 +546,7 @@ export const streamNormalInput = createAsyncThunk<
         }
         directCall = {
           name: BuiltInToolNames.Delegate,
-          arguments: JSON.stringify({ tasks }),
+          arguments: JSON.stringify({ tasks, wait: true }),
         };
       }
     } else if (depth === 0 && reviewChanges) {
@@ -780,6 +780,7 @@ export const streamNormalInput = createAsyncThunk<
                 prompt,
                 files: ["."],
               })),
+              wait: true,
             }),
           };
         } else if (blenderScene) {

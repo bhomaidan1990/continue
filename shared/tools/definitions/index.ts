@@ -33,4 +33,5 @@ export {
 } from "./memory";
 export { createPlanTool } from "./createPlan";
 export { delegateTool } from "./delegate";
+export { delegateStatusTool } from "./delegateStatus";
 export { updatePlanTool } from "./updatePlan";
