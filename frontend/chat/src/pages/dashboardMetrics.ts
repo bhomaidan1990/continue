@@ -1,15 +1,11 @@
-export interface DashboardModelSource {
-  provider: string;
-  model: string;
-  apiBase?: string;
-}
+import type { BrowserSerializedContinueConfig } from "@continuedev/shared";
 
 export interface DashboardStatusSource {
   status: string;
 }
 
 export interface DashboardMetricsInput {
-  modelsByRole: Record<string, DashboardModelSource[] | undefined>;
+  modelsByRole: Partial<BrowserSerializedContinueConfig["modelsByRole"]>;
   mcpServers: DashboardStatusSource[];
   indexingStatuses: DashboardStatusSource[];
 }
