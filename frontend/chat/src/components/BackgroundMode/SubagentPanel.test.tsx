@@ -483,3 +483,68 @@ test("routes the lead's edit to human Review even with always-allow enabled", as
     expect.objectContaining({ streamId: apply.streamId }),
   );
 });
+
+test("prompts for an implementer write and denies a researcher write (#109)", async () => {
+  const { store, ideMessenger } = await renderWithProviders(<SubagentPanel />);
+  const respond = vi.spyOn(ideMessenger, "respond");
+  act(() => {
+    store.dispatch(
+      updateConfig({
+        ...store.getState().config.config,
+        experimental: { enableSubagents: true },
+        tools: [serializeTool(createNewFileTool)],
+      }),
+    );
+    store.dispatch(setPermissionMode("manual"));
+  });
+  const base = {
+    sessionId: store.getState().session.id,
+    subagentId: "impl",
+    title: "impl",
+    toolName: "create_new_file",
+    readonly: false,
+    args: { filepath: "hello.txt", contents: "hello" },
+  };
+  // Researcher write: denied without a prompt.
+  await act(async () => {
+    ideMessenger.mockMessageToWebview("subagent/event", {
+      ...base,
+      role: "worker",
+      status: "awaiting_approval",
+    });
+    ideMessenger.mockMessageToWebview("subagent/requestApproval", {
+      ...base,
+      profile: "researcher",
+    });
+  });
+  expect(screen.queryByTestId("subagent-approval")).toBeNull();
+  expect(respond).toHaveBeenCalledWith(
+    "subagent/requestApproval",
+    expect.objectContaining({ approved: false }),
+    expect.any(String),
+  );
+  respond.mockClear();
+  // Implementer write: manual prompt naming the profile, Approve resolves.
+  await act(async () => {
+    ideMessenger.mockMessageToWebview("subagent/event", {
+      ...base,
+      role: "worker",
+      status: "awaiting_approval",
+    });
+    ideMessenger.mockMessageToWebview("subagent/requestApproval", {
+      ...base,
+      profile: "implementer",
+    });
+  });
+  const prompt = screen.getByTestId("subagent-approval");
+  expect(prompt).toHaveTextContent("implementer profile");
+  expect(prompt).toHaveTextContent("hello.txt");
+  await act(async () => {
+    fireEvent.click(within(prompt).getByRole("button", { name: "Approve" }));
+  });
+  expect(respond).toHaveBeenCalledWith(
+    "subagent/requestApproval",
+    expect.objectContaining({ approved: true }),
+    expect.any(String),
+  );
+});

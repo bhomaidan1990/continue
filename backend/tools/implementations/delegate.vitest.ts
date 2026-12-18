@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -14,6 +15,7 @@ import {
   requestApproval,
   runWithParallelCap,
   selectSubagentTools,
+  worktreeIde,
 } from "./delegate";
 import { workerResultSchema } from "@continuedev/shared/fleet/result";
 import { fleetService } from "../../fleet/fleetService";
@@ -489,7 +491,9 @@ describe("delegate subagents", () => {
       extras,
     );
     expect(offered).toEqual([["read_file"], ["read_file"]]);
-    expect(item.content).toContain("not available to read-only reviewers");
+    expect(item.content).toContain(
+      'not available to reviewers with profile "reviewer"',
+    );
     expect(extras.subagentToolExecutor).not.toHaveBeenCalled();
   });
 
@@ -665,7 +669,9 @@ describe("delegate subagents", () => {
     expect(extras.subagentToolExecutor).not.toHaveBeenCalled();
     expect(ide.writeFile).not.toHaveBeenCalled();
     expect(item.content).toContain("0/2");
-    expect(item.content).toContain("not available to read-only workers");
+    expect(item.content).toContain(
+      'not available to workers with profile "researcher"',
+    );
   });
 
   it("fails closed for writes when no approval channel exists", async () => {
@@ -1616,5 +1622,208 @@ describe("steering and follow-up", () => {
         .filter((e) => e.type === "worker.queued")
         .map((e) => e.attempt),
     ).toEqual([1, 2]);
+  });
+});
+
+describe("worker capability profiles (#109)", () => {
+  function gitRepo() {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "delegate-profile-"));
+    const git = (args: string[]) =>
+      execFileSync("git", args, { cwd: root, stdio: "pipe" });
+    git(["init", "-q"]);
+    git(["config", "user.email", "fleet@example.test"]);
+    git(["config", "user.name", "Fleet Test"]);
+    fs.writeFileSync(path.join(root, "README.md"), "main\n");
+    git(["add", "."]);
+    git(["commit", "-qm", "init"]);
+    return fs.realpathSync(root);
+  }
+
+  function writeLlm(filepath: string) {
+    return {
+      title: "writer-model",
+      model: "writer-model",
+      uniqueId: "writer-model",
+      async *streamChat(messages: any[]) {
+        if (messages[0].content.includes("reviewer")) {
+          yield { role: "assistant", content: "PASS" };
+          return;
+        }
+        const toolResult = messages.find((m) => m.role === "tool");
+        if (toolResult) {
+          yield {
+            role: "assistant",
+            content: `report based on: ${toolResult.content}`,
+          };
+          return;
+        }
+        yield {
+          role: "assistant",
+          content: "",
+          toolCalls: [
+            {
+              id: "call-write",
+              type: "function",
+              function: {
+                name: "create_new_file",
+                arguments: JSON.stringify({ filepath, contents: "hello\n" }),
+              },
+            },
+          ],
+        };
+      },
+    } as any;
+  }
+
+  function profileExtras(root: string, filepath: string, execute: any) {
+    const { extras } = makeExtras({
+      requestSubagentApproval: vi.fn(async () => ({ approved: true })),
+      subagentToolExecutor: execute,
+    });
+    extras.llm = writeLlm(filepath);
+    extras.config.modelsByRole.chat = [extras.llm];
+    extras.ide.getWorkspaceDirs = vi.fn(async () => [`file://${root}`]);
+    return extras;
+  }
+
+  it("rejects unknown profiles and external resources at parse time", () => {
+    expect(() => parseSubagentTasks({ prompt: "x", profile: "root" })).toThrow(
+      /Unknown worker profile/,
+    );
+    expect(() =>
+      parseSubagentTasks({
+        tasks: [{ prompt: "x", externalResources: ["gpu"] }],
+      }),
+    ).toThrow(/Unknown external resource/);
+    expect(
+      parseSubagentTasks({ prompt: "x", profile: "implementer" })[0],
+    ).toMatchObject({ profile: "implementer" });
+  });
+
+  it("grants write and shell tools only to profiles that allow them", async () => {
+    const { WORKER_PROFILES } = await import("../../fleet/profiles");
+    const names = (profile: any) =>
+      selectSubagentTools(configTools, undefined, profile).map(
+        (t) => t.function.name,
+      );
+    expect(names(WORKER_PROFILES.researcher)).toEqual(["read_file"]);
+    expect(names(WORKER_PROFILES.implementer)).toEqual([
+      "read_file",
+      "create_new_file",
+      "run_terminal_command",
+    ]);
+    expect(names(WORKER_PROFILES.integrator)).toEqual([
+      "read_file",
+      "create_new_file",
+    ]);
+    expect(names(WORKER_PROFILES.tester)).toEqual([
+      "read_file",
+      "run_terminal_command",
+    ]);
+  });
+
+  it("runs an implementer write inside its worktree, not the main tree", async () => {
+    const root = gitRepo();
+    const execute = vi.fn(async (tool: any, call: any, inner: any) => {
+      const args = JSON.parse(call.function.arguments);
+      const [dir] = await inner.ide.getWorkspaceDirs();
+      const target = path.join(new URL(dir).pathname, args.filepath);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, args.contents);
+      return { contextItems: [{ content: "File created successfuly" }] };
+    });
+    const extras = profileExtras(root, "notes/out.txt", execute);
+    const [item] = await delegateImpl(
+      {
+        tasks: [{ title: "impl", prompt: "write it", profile: "implementer" }],
+      },
+      extras,
+    );
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(fs.existsSync(path.join(root, "notes/out.txt"))).toBe(false);
+    const worktrees = path.join(root, ".continue", "worktrees");
+    const entries = fs
+      .readdirSync(worktrees)
+      .filter((name) => name !== "registry.json" && name !== ".gitignore");
+    expect(entries).toHaveLength(1);
+    expect(
+      fs.readFileSync(
+        path.join(worktrees, entries[0], "notes/out.txt"),
+        "utf8",
+      ),
+    ).toBe("hello\n");
+    expect(item.content).toContain("main workspace was not modified");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("denies an implementer write that escapes into the main tree", async () => {
+    const root = gitRepo();
+    const execute = vi.fn(async () => ({
+      contextItems: [{ content: "should not run" }],
+    }));
+    const extras = profileExtras(root, "../evil.txt", execute);
+    const [item] = await delegateImpl(
+      {
+        tasks: [{ title: "impl", prompt: "write it", profile: "implementer" }],
+      },
+      extras,
+    );
+    expect(execute).not.toHaveBeenCalled();
+    expect(extras.requestSubagentApproval).not.toHaveBeenCalled();
+    expect(fs.existsSync(path.join(root, "evil.txt"))).toBe(false);
+    expect(item.content).toContain("Denied by worker profile policy");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("fails an implementer closed when the workspace is not a git repo", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "delegate-nogit-"));
+    const execute = vi.fn(async () => ({
+      contextItems: [{ content: "should not run" }],
+    }));
+    const extras = profileExtras(fs.realpathSync(root), "out.txt", execute);
+    const [item] = await delegateImpl(
+      {
+        tasks: [{ title: "impl", prompt: "write it", profile: "implementer" }],
+      },
+      extras,
+    );
+    expect(execute).not.toHaveBeenCalled();
+    expect(item.content).toContain("0/1");
+    expect(fs.existsSync(path.join(root, "out.txt"))).toBe(false);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+});
+
+describe("worktree IDE confinement (#109)", () => {
+  it("searches and globs only inside the assigned worktree", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "worktree-ide-"));
+    const worktree = path.join(root, "wt");
+    fs.mkdirSync(path.join(worktree, "src"), { recursive: true });
+    fs.writeFileSync(path.join(root, "main-only.txt"), "needle in main\n");
+    fs.writeFileSync(
+      path.join(worktree, "src", "a.ts"),
+      "needle in worktree\n",
+    );
+    const ide = worktreeIde({} as any, worktree);
+    expect(await ide.getWorkspaceDirs()).toEqual([`file://${worktree}`]);
+    expect(await ide.getFileResults("**/*.ts")).toEqual(["src/a.ts"]);
+    const search = await ide.getSearchResults("needle");
+    expect(search).toContain("needle in worktree");
+    expect(search).not.toContain("needle in main");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+});
+
+describe("worker tool errors (#109)", () => {
+  it("returns a tool failure to the model instead of killing the worker", async () => {
+    const execute = vi.fn(async () => ({
+      contextItems: [],
+      errorMessage: "File hello.txt already exists",
+    }));
+    const { extras } = makeExtras({ subagentToolExecutor: execute });
+    const [item] = await delegateImpl({ prompt: "tool:read_file" }, extras);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(item.content).toContain("1/1");
+    expect(item.content).toContain("already exists");
   });
 });

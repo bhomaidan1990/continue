@@ -6,6 +6,10 @@ import {
   WorkerResult,
 } from "@continuedev/shared/fleet/result";
 import {
+  resolveProfile,
+  validateWorkerConfig,
+} from "@continuedev/shared/fleet/profiles";
+import {
   assertEnforceable,
   budgetLine,
   budgetUse,
@@ -140,7 +144,12 @@ export class FleetService {
 
   startRun(request: StartRunRequest): RunReference {
     assertEnforceable(request.budget);
-    request.workers.forEach((config) => assertEnforceable(config.budget));
+    request.workers.forEach((config) => {
+      assertEnforceable(config.budget);
+      // #109: reject unknown profiles and capability escalation up front,
+      // before any worker is queued.
+      validateWorkerConfig(config);
+    });
     const dependencies = resolveDependencies(request.workers);
     const now = Date.now();
     const run: FleetRun = {
@@ -670,7 +679,10 @@ export class FleetService {
       );
     let outcome: WorkerOutcome;
     try {
-      if (worker.config.capabilities?.includes("write")) {
+      // #109: write and test profiles run in an assigned worktree.
+      // assignWorkspace throws when none can be provided, so the worker
+      // fails closed instead of running in the main workspace.
+      if (resolveProfile(worker.config).requiresWorktree) {
         worker.workspace = await assignWorkspace(worker, workspaces);
       }
       outcome = await runtime(
@@ -704,7 +716,7 @@ async function assignWorkspace(
 ) {
   if (!workspaces) {
     throw new Error(
-      "Write-capable workers need an isolated worktree, and none is configured",
+      "Workers with this profile need an isolated worktree, and none is configured; denied fail-closed",
     );
   }
   return (

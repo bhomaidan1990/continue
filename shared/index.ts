@@ -10,6 +10,7 @@ import type { ToolPolicy } from "./tools/terminalSecurity";
 import type { TextResourceContents } from "@modelcontextprotocol/sdk/types.js";
 import type { OnboardingModes } from "./protocol/core";
 import type { LLMConfigurationStatuses } from "./llm/constants";
+import type { WorkerProfileId } from "./fleet/types";
 
 export interface ChunkWithoutID {
   content: string;
@@ -1211,6 +1212,8 @@ export interface SubagentApprovalRequest {
   toolName: string;
   displayTitle?: string;
   readonly: boolean;
+  /** Capability profile of the requesting worker (#109). */
+  profile?: WorkerProfileId;
   args: Record<string, unknown>;
 }
 

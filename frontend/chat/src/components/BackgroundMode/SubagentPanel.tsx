@@ -8,6 +8,10 @@ import type {
 } from "@continuedev/shared";
 import { applyToolOverrides } from "@continuedev/shared/tools/applyToolOverrides";
 import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
+import {
+  profileToolNames,
+  WORKER_PROFILES,
+} from "@continuedev/shared/fleet/profiles";
 import { useContext, useEffect, useRef, useState } from "react";
 import { useStore } from "react-redux";
 import { useNavigate } from "react-router-dom";
@@ -270,8 +274,18 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
 
   const canApprove = (request: SubagentApprovalRequest, claim = false) => {
     const current = store.getState();
+    // #109: the worker profile is the ceiling. Read-only tools are always
+    // approvable; write/shell tools only when the profile grants them
+    // (implementer/integrator writes, approved test commands). A
+    // researcher asking to write is denied here as well as in the runtime.
+    const profile = request.profile
+      ? WORKER_PROFILES[request.profile]
+      : undefined;
+    const profileAllows = profile
+      ? profileToolNames(profile).includes(request.toolName)
+      : request.readonly;
     return (
-      request.readonly &&
+      profileAllows &&
       awaiting.current.get(request.subagentId) ===
         (claim ? request.toolName : request) &&
       (!request.sessionId || request.sessionId === sessionId) &&
@@ -417,7 +431,9 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
           data-testid="subagent-approval"
         >
           <div>
-            <strong>{p.request.title}</strong> wants to run{" "}
+            <strong>{p.request.title}</strong>
+            {p.request.profile ? ` (${p.request.profile} profile)` : ""} wants
+            to run{" "}
             <strong>{p.request.displayTitle ?? p.request.toolName}</strong>
           </div>
           {ownerLabel(cardsById.get(p.request.subagentId)?.ownerId)}
