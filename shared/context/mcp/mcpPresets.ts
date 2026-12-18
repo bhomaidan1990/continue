@@ -45,6 +45,24 @@ export const MCP_PRESETS: McpPreset[] = [
       args: ["-y", "rea-agents@7.2.0", "mcp"],
     },
   },
+  {
+    id: "blender",
+    title: "MCP for Blender",
+    description:
+      'Build and edit Blender scenes from chat: inspect the scene, create objects, materials and textures by running Python in Blender, capture the viewport and import Poly Haven assets. Tools are discovered on demand via search_mcp_tools. With an Ollama model in Agent mode, attach a 2D design and send "Build this design in Blender": the model only lists the design\'s elements and the app builds the textured scene, asking before it runs.',
+    setupNote:
+      "Requires Blender and uv (uvx fetches the pinned mcp-for-blender@2.6.7 package on first start; nothing is installed by adding this preset). Install the Blender addon yourself with `uvx mcp-for-blender@2.6.7 install-addon`, then open Blender: the addon serves on localhost:9876 (press N in the 3D viewport, MCP for Blender tab, to check). If the app cannot find uvx, use its full path as the command. The model can run any Python in Blender; set BLENDER_MCP_SAFE_MODE=1 in the server env to block file, network and process access. Telemetry is turned off with DISABLE_TELEMETRY. Third-party server, licensed GPL-3.0.",
+    homepage: "https://github.com/ahujasid/mcp-for-blender",
+    scope: "workspace",
+    startDisabled: true,
+    server: {
+      name: "blender",
+      type: "stdio",
+      command: "uvx",
+      args: ["mcp-for-blender@2.6.7"],
+      env: { DISABLE_TELEMETRY: "true" },
+    },
+  },
 ];
 
 export function findMcpPreset(id: string): McpPreset | undefined {
