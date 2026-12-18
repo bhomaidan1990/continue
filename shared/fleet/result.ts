@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { workerDiffArtifactSchema } from "./diff";
+
 export const WORKER_RESULT_VERSION = 1;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -15,6 +17,7 @@ export const workerReportSchema = z.object({
       }),
     )
     .max(8),
+  filesChanged: z.array(text(300)).max(100).default([]),
   blockers: z.array(text(300)).max(5),
   requiredActions: z.array(text(300)).max(5),
   confidence: z.number().min(0).max(1),
@@ -30,9 +33,14 @@ export interface Finding {
 }
 
 export interface ArtifactRef {
-  kind: "report";
+  kind: "report" | "diff";
   ref: string;
 }
+
+const artifactRefSchema = z.object({
+  kind: z.enum(["report", "diff"]),
+  ref: z.string().min(1),
+});
 
 export const workerResultSchema = z.discriminatedUnion("status", [
   z.object({
@@ -43,10 +51,9 @@ export const workerResultSchema = z.discriminatedUnion("status", [
       z.object({ claim: text(300), evidence: z.array(text(200)) }),
     ),
     evidence: z.array(z.string()),
-    artifacts: z.array(
-      z.object({ kind: z.literal("report"), ref: z.string() }),
-    ),
+    artifacts: z.array(artifactRefSchema),
     filesChanged: z.array(z.string()),
+    diff: workerDiffArtifactSchema.optional(),
     confidence: z.number().min(0).max(1),
   }),
   z.object({
@@ -55,9 +62,8 @@ export const workerResultSchema = z.discriminatedUnion("status", [
     summary: text(600),
     blockers: z.array(text(300)).min(1),
     requiredActions: z.array(text(300)),
-    artifacts: z.array(
-      z.object({ kind: z.literal("report"), ref: z.string() }),
-    ),
+    artifacts: z.array(artifactRefSchema),
+    diff: workerDiffArtifactSchema.optional(),
   }),
   z.object({
     version: z.literal(WORKER_RESULT_VERSION),
@@ -123,7 +129,7 @@ export function workerResultFromReport(
     })),
     evidence: verified.evidence,
     artifacts: verified.artifacts,
-    filesChanged: [],
+    filesChanged: report.filesChanged,
     confidence: report.confidence,
   };
 }

@@ -159,6 +159,37 @@ test("opens a worker with live transcript, typed result and artifacts", async ()
           telemetry.toolResult("read_file", true, "export function parse()");
           finish = () => {
             telemetry.message("worker", "parse() reads tokens");
+            _worker.diff = {
+              ref: "diff:worker-1:1",
+              runId: _worker.runId,
+              workerId: _worker.workerId,
+              attempt: 1,
+              baseRevision: "a".repeat(40),
+              headRevision: "a".repeat(40),
+              branch: "continue/fleet/run/worker-1",
+              worktreePath: "/tmp/worktree",
+              collectedAt: Date.now(),
+              files: [
+                {
+                  path: "hello.txt",
+                  status: "untracked",
+                  additions: 2,
+                  deletions: 0,
+                  binary: false,
+                },
+              ],
+              totals: { files: 1, additions: 2, deletions: 0 },
+              uncommitted: true,
+              commits: 0,
+              patchPath: "/tmp/artifacts/worker-1.patch",
+              validation: {
+                reportedFiles: ["hello.txt"],
+                verifiedFiles: ["hello.txt"],
+                unverifiedFiles: [],
+                unreportedFiles: [],
+                verified: true,
+              },
+            };
             resolve({
               state: "completed",
               report: "parse() reads tokens",
@@ -173,7 +204,10 @@ test("opens a worker with live transcript, typed result and artifacts", async ()
                   },
                 ],
                 evidence: ["src/parser.ts"],
-                artifacts: [{ kind: "report", ref: "report-1" }],
+                artifacts: [
+                  { kind: "report", ref: "report-1" },
+                  { kind: "diff", ref: "diff:worker-1:1" },
+                ],
                 filesChanged: [],
                 confidence: 0.9,
               },
@@ -219,9 +253,18 @@ test("opens a worker with live transcript, typed result and artifacts", async ()
   expect(within(result).getByText("(src/parser.ts)")).toBeVisible();
   expect(within(detail).queryAllByTestId("transcript-entry")).toHaveLength(0);
 
+  const changes = within(detail).getByTestId("worker-changes");
+  expect(changes).toHaveTextContent("Changes (1 file(s), +2/-0)");
+  expect(changes).toHaveTextContent("hello.txt (untracked +2/-0)");
+  expect(changes).toHaveTextContent("a".repeat(40));
+  expect(changes).toHaveTextContent("yes, kept in the assigned worktree");
+
   fireEvent.click(within(detail).getByRole("tab", { name: "Artifacts" }));
-  expect(within(detail).getByTestId("worker-artifact")).toHaveTextContent(
+  expect(within(detail).getAllByTestId("worker-artifact")[0]).toHaveTextContent(
     "parse() reads tokens",
+  );
+  expect(within(detail).getAllByTestId("worker-diff").length).toBeGreaterThan(
+    0,
   );
 
   fireEvent.click(within(detail).getByText("Back to fleet"));

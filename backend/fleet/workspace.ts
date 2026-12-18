@@ -3,7 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { WorkerDiffArtifact } from "@continuedev/shared/fleet/diff";
 import { WorkerWorkspace } from "@continuedev/shared/fleet/types";
+
+import { collectWorkerDiff } from "./diff";
 
 const run = promisify(execFile);
 const BRANCH_PREFIX = "continue/fleet/";
@@ -11,6 +14,8 @@ const BRANCH_PREFIX = "continue/fleet/";
 export interface WorkspaceEntry extends WorkerWorkspace {
   runId: string;
   workerId: string;
+  /** Last collected diff artifact (#110), kept with the registry. */
+  diff?: WorkerDiffArtifact;
 }
 
 export interface WorkspaceStatus extends WorkspaceEntry {
@@ -96,6 +101,52 @@ export class WorkspaceManager {
     };
   }
 
+  /**
+   * Collect and persist the worker diff artifact (#110). Ownership is
+   * checked against the registry, so a caller cannot point collection at
+   * another worker's worktree. The patch and a JSON copy of the artifact
+   * are written next to the registry, so they stay inspectable after the
+   * worker finishes and after a clean worktree is removed.
+   */
+  collectDiff(
+    runId: string,
+    workerId: string,
+    attempt: number,
+    reportedFiles: string[] = [],
+  ): Promise<WorkerDiffArtifact> {
+    return this.serialize(async () => {
+      const entry = this.entries().find((e) => e.workerId === workerId);
+      if (!entry || entry.runId !== runId) {
+        throw new Error(
+          `No assigned worktree for worker ${workerId} in run ${runId}`,
+        );
+      }
+      const { artifact, patch } = await collectWorkerDiff(
+        entry,
+        attempt,
+        reportedFiles,
+      );
+      if (workerId.includes("/") || workerId.includes("\\")) {
+        throw new Error(`Invalid worker id: ${workerId}`);
+      }
+      const artifactsDir = path.join(this.dir, "artifacts");
+      fs.mkdirSync(artifactsDir, { recursive: true });
+      const patchPath = path.join(artifactsDir, `${workerId}-${attempt}.patch`);
+      fs.writeFileSync(patchPath, patch);
+      artifact.patchPath = patchPath;
+      fs.writeFileSync(
+        path.join(artifactsDir, `${workerId}-${attempt}.json`),
+        JSON.stringify(artifact, null, 2),
+      );
+      this.save(
+        this.entries().map((e) =>
+          e.workerId === workerId ? { ...e, diff: artifact } : e,
+        ),
+      );
+      return artifact;
+    });
+  }
+
   cleanup(workerId: string, discard = false): Promise<boolean> {
     return this.serialize(async () => {
       const entry = this.entries().find((e) => e.workerId === workerId);
@@ -114,6 +165,16 @@ export class WorkspaceManager {
       }
       if (await this.branchExists(entry.branch)) {
         await this.git(["branch", "-D", entry.branch]);
+      }
+      if (discard) {
+        const artifactsDir = path.join(this.dir, "artifacts");
+        if (fs.existsSync(artifactsDir)) {
+          for (const name of fs.readdirSync(artifactsDir)) {
+            if (new RegExp(`^${workerId}-\\d+\\.(patch|json)$`).test(name)) {
+              fs.rmSync(path.join(artifactsDir, name), { force: true });
+            }
+          }
+        }
       }
       this.save(this.entries().filter((e) => e.workerId !== workerId));
       return true;

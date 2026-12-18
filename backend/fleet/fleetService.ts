@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from "uuid";
 
+import { WorkerDiffArtifact } from "@continuedev/shared/fleet/diff";
 import { FleetEvent, fleetEventSchema } from "@continuedev/shared/fleet/events";
 import {
   WORKER_RESULT_VERSION,
@@ -78,6 +79,12 @@ export interface WorkerWorkspaces {
   entries(): (WorkerWorkspace & { workerId: string })[];
   create(runId: string, workerId: string): Promise<WorkerWorkspace>;
   cleanup(workerId: string): Promise<boolean>;
+  collectDiff?(
+    runId: string,
+    workerId: string,
+    attempt: number,
+    reportedFiles: string[],
+  ): Promise<WorkerDiffArtifact>;
 }
 
 export interface StartRunRequest {
@@ -328,6 +335,8 @@ export class FleetService {
     assertTransition(worker.state, "queued");
     const previous = currentAttempt(worker);
     worker.outcome = undefined;
+    worker.diff = undefined;
+    worker.diffError = undefined;
     worker.phase = undefined;
     const attempt: ExecutionAttempt = {
       attemptId: uuidv4(),
@@ -577,6 +586,83 @@ export class FleetService {
     this.transition(worker, outcome.state);
   }
 
+  /**
+   * #110: collect the worker diff from Git state in the assigned
+   * worktree and reference the verified artifact from the result.
+   * Worker-reported files are validated, never trusted: the result
+   * filesChanged list is replaced with the Git-derived set. Collection
+   * failure keeps the worktree so uncommitted changes are not lost.
+   */
+  private async collectDiff(
+    worker: WorkerRecord,
+    outcome: WorkerOutcome,
+    workspaces?: WorkerWorkspaces,
+  ): Promise<WorkerOutcome> {
+    if (!workspaces?.collectDiff) {
+      worker.diffError = "No diff collector is configured";
+      return outcome;
+    }
+    const reported =
+      outcome.result?.status === "completed" ? outcome.result.filesChanged : [];
+    try {
+      const diff = await workspaces.collectDiff(
+        worker.runId,
+        worker.workerId,
+        currentAttempt(worker).number,
+        reported,
+      );
+      worker.diff = diff;
+      worker.diffError = undefined;
+      this.emitWorker(worker, {
+        type: "worker.progress",
+        message:
+          `Diff collected: ${diff.totals.files} file(s), ` +
+          `+${diff.totals.additions}/-${diff.totals.deletions} ` +
+          `against ${diff.baseRevision.slice(0, 8)}` +
+          (diff.uncommitted ? ", uncommitted changes kept in worktree" : "") +
+          (diff.validation.verified
+            ? ""
+            : `; unverified reported files rejected: ${diff.validation.unverifiedFiles.join(", ")}`),
+      });
+      const result = outcome.result;
+      if (result?.status === "completed") {
+        return {
+          ...outcome,
+          result: {
+            ...result,
+            filesChanged: diff.files.map((file) => file.path),
+            artifacts: [
+              ...result.artifacts.filter((a) => a.kind !== "diff"),
+              { kind: "diff" as const, ref: diff.ref },
+            ],
+            diff,
+          },
+        };
+      }
+      if (result?.status === "blocked") {
+        return {
+          ...outcome,
+          result: {
+            ...result,
+            artifacts: [
+              ...result.artifacts.filter((a) => a.kind !== "diff"),
+              { kind: "diff" as const, ref: diff.ref },
+            ],
+            diff,
+          },
+        };
+      }
+      return outcome;
+    } catch (e) {
+      worker.diffError = e instanceof Error ? e.message : `${e}`;
+      this.emitWorker(worker, {
+        type: "worker.progress",
+        message: `Diff collection failed, worktree kept: ${worker.diffError}`,
+      });
+      return outcome;
+    }
+  }
+
   private settled(worker: WorkerRecord): Promise<void> {
     if (SETTLED_WORKER_STATES.includes(worker.state)) return Promise.resolve();
     return new Promise((resolve) => {
@@ -700,8 +786,19 @@ export class FleetService {
       release();
       cleanup();
     }
+    if (worker.workspace) {
+      outcome = await this.collectDiff(worker, outcome, workspaces);
+    } else if (outcome.result?.status === "completed") {
+      // No assigned worktree means no Git state to verify against, so a
+      // worker claim of changed files is never trusted as proof.
+      outcome = {
+        ...outcome,
+        result: { ...outcome.result, filesChanged: [] },
+      };
+    }
     if (
       worker.workspace &&
+      !worker.diffError &&
       (await workspaces!.cleanup(worker.workerId).catch(() => false))
     ) {
       worker.workspace = undefined;

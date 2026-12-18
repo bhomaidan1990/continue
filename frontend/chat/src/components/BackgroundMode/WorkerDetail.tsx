@@ -1,3 +1,4 @@
+import type { WorkerDiffArtifact } from "@continuedev/shared/fleet/diff";
 import type { FleetEvent } from "@continuedev/shared/fleet/events";
 import type { WorkerRecord } from "@continuedev/shared/fleet/types";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -254,11 +255,56 @@ function SteeringList({ worker }: { worker: WorkerRecord }) {
   );
 }
 
+export function DiffView({ diff }: { diff: WorkerDiffArtifact }) {
+  return (
+    <div className="text-sm" data-testid="worker-diff">
+      <dl className="m-0 text-xs">
+        <Field label="Diff ref" value={diff.ref} />
+        <Field label="Base revision" value={diff.baseRevision} />
+        <Field label="Head revision" value={diff.headRevision} />
+        <Field label="Branch" value={diff.branch} />
+        <Field
+          label="Changes"
+          value={`${diff.totals.files} file(s), +${diff.totals.additions}/-${diff.totals.deletions}`}
+        />
+        <Field
+          label="Uncommitted"
+          value={diff.uncommitted ? "yes, kept in the assigned worktree" : "no"}
+        />
+        <Field label="Worker commits" value={diff.commits} />
+        <Field label="Patch" value={diff.patchPath} />
+        {!diff.validation.verified && (
+          <Field
+            label="Unverified reported"
+            value={diff.validation.unverifiedFiles.join(", ")}
+          />
+        )}
+      </dl>
+      {diff.files.length ? (
+        <ul className="m-0 pl-4 font-mono text-xs">
+          {diff.files.map((file) => (
+            <li key={file.path} data-testid="worker-diff-file">
+              {file.previousPath ? `${file.previousPath} -> ` : ""}
+              {file.path} ({file.status} +{file.additions}/-
+              {file.deletions}
+              {file.binary ? " binary" : ""})
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="text-xs text-description">
+          No changes against the base revision.
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ArtifactsView({ worker }: { worker: WorkerRecord }) {
   const result = worker.outcome?.result;
   const artifacts =
     result && result.status !== "failed" ? result.artifacts : [];
-  if (!artifacts.length) {
+  if (!artifacts.length && !worker.diff) {
     return <div className="text-description">No artifacts.</div>;
   }
   return (
@@ -266,13 +312,25 @@ function ArtifactsView({ worker }: { worker: WorkerRecord }) {
       {artifacts.map((artifact) => (
         <details key={artifact.ref} open data-testid="worker-artifact">
           <summary className="cursor-pointer">
-            {artifact.kind} {artifact.ref.slice(0, 8)}
+            {artifact.kind}{" "}
+            {artifact.kind === "diff" ? artifact.ref : artifact.ref.slice(0, 8)}
           </summary>
-          <pre className="max-h-80 overflow-auto whitespace-pre-wrap">
-            {worker.outcome?.report}
-          </pre>
+          {artifact.kind === "diff" && worker.diff ? (
+            <DiffView diff={worker.diff} />
+          ) : (
+            <pre className="max-h-80 overflow-auto whitespace-pre-wrap">
+              {worker.outcome?.report}
+            </pre>
+          )}
         </details>
       ))}
+      {worker.diff &&
+        !artifacts.some((artifact) => artifact.kind === "diff") && (
+          <details open data-testid="worker-artifact">
+            <summary className="cursor-pointer">diff {worker.diff.ref}</summary>
+            <DiffView diff={worker.diff} />
+          </details>
+        )}
     </>
   );
 }
@@ -402,6 +460,23 @@ export function WorkerDetail({
           <Field label="Worktree branch" value={worker.workspace?.branch} />
         </dl>
       </details>
+      {(worker.diff || worker.diffError) && (
+        <details className="py-1" open data-testid="worker-changes">
+          <summary className="cursor-pointer">
+            Changes
+            {worker.diff
+              ? ` (${worker.diff.totals.files} file(s), +${worker.diff.totals.additions}/-${worker.diff.totals.deletions})`
+              : ""}
+          </summary>
+          {worker.diff ? (
+            <DiffView diff={worker.diff} />
+          ) : (
+            <div className="text-xs text-error">
+              Diff collection failed, worktree kept: {worker.diffError}
+            </div>
+          )}
+        </details>
+      )}
       <details className="py-1" data-testid="worker-attempts">
         <summary className="cursor-pointer">
           Attempts ({worker.attempts.length})
