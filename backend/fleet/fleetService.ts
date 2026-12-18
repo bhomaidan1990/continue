@@ -11,6 +11,7 @@ import {
   Worker,
   WorkerConfig,
   WorkerState,
+  WorkerUsage,
 } from "@continuedev/shared/fleet/types";
 
 export interface WorkerOutcome {
@@ -24,9 +25,24 @@ export interface WorkerRecord extends Worker {
   outcome?: WorkerOutcome;
 }
 
+export interface ModelCallUsage {
+  inputTokens: number;
+  outputTokens: number;
+  measured: boolean;
+  contextWindow?: number;
+  provider?: string;
+  model?: string;
+}
+
+export interface WorkerTelemetry {
+  modelCall(call: ModelCallUsage): void;
+  toolCall(): void;
+}
+
 export type WorkerRuntime = (
   worker: WorkerRecord,
   signal: AbortSignal,
+  telemetry: WorkerTelemetry,
 ) => Promise<WorkerOutcome>;
 
 export type WorkerScheduler = (
@@ -71,6 +87,7 @@ export class FleetService {
   private readonly executions = new Map<string, Promise<void>>();
   private readonly controllers = new Map<string, AbortController>();
   private readonly cancelReasons = new Map<string, string>();
+  private readonly listeners = new Set<(worker: WorkerRecord) => void>();
 
   startRun(request: StartRunRequest): RunReference {
     const now = Date.now();
@@ -144,6 +161,11 @@ export class FleetService {
     });
   }
 
+  onUpdate(listener: (worker: WorkerRecord) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
   cancelWorker(workerId: string, reason: string): boolean {
     const worker = this.workers.get(workerId);
     if (!worker || TERMINAL_WORKER_STATES.includes(worker.state)) {
@@ -165,17 +187,18 @@ export class FleetService {
         `Worker ${workerId} cannot be retried from ${worker?.state ?? "an unknown state"}`,
       );
     }
+    assertTransition(worker.state, "queued");
     const previous = currentAttempt(worker);
-    this.transition(worker, "queued");
     worker.outcome = undefined;
     const attempt: ExecutionAttempt = {
       attemptId: uuidv4(),
       number: previous.number + 1,
       reason: "retry",
       previousAttemptId: previous.attemptId,
-      queuedAt: worker.updatedAt,
+      queuedAt: Date.now(),
     };
     worker.attempts.push(attempt);
+    this.transition(worker, "queued");
     const context = this.contexts.get(worker.runId)!;
     if (context.signal.aborted) {
       context.signal = new AbortController().signal;
@@ -194,6 +217,45 @@ export class FleetService {
     assertTransition(worker.state, to);
     worker.state = to;
     worker.updatedAt = Date.now();
+    this.touch(worker);
+  }
+
+  private touch(worker: WorkerRecord): void {
+    worker.lastActivityAt = Date.now();
+    for (const listener of this.listeners) {
+      listener(worker);
+    }
+  }
+
+  private telemetry(worker: WorkerRecord): WorkerTelemetry {
+    const usage: WorkerUsage = {
+      source: "unavailable",
+      modelCalls: 0,
+      toolCalls: 0,
+    };
+    currentAttempt(worker).usage = usage;
+    return {
+      modelCall: (call) => {
+        usage.source =
+          call.measured && usage.source !== "estimated"
+            ? "provider"
+            : "estimated";
+        usage.modelCalls++;
+        usage.inputTokens = (usage.inputTokens ?? 0) + call.inputTokens;
+        usage.outputTokens = (usage.outputTokens ?? 0) + call.outputTokens;
+        usage.provider = call.provider;
+        usage.model = call.model;
+        usage.contextWindow = call.contextWindow;
+        usage.contextUtilization = call.contextWindow
+          ? call.inputTokens / call.contextWindow
+          : undefined;
+        this.touch(worker);
+      },
+      toolCall: () => {
+        usage.toolCalls++;
+        this.touch(worker);
+      },
+    };
   }
 
   private finish(worker: WorkerRecord, outcome: WorkerOutcome): void {
@@ -202,14 +264,15 @@ export class FleetService {
     if (reason && outcome.state === "cancelled") {
       outcome = { ...outcome, report: reason };
     }
-    this.transition(worker, outcome.state);
+    assertTransition(worker.state, outcome.state);
     worker.outcome = outcome;
     const attempt = currentAttempt(worker);
-    attempt.endedAt = worker.updatedAt;
+    attempt.endedAt = Date.now();
     attempt.termination = {
       kind: terminationKind[outcome.state],
       reason: outcome.state === "completed" ? undefined : outcome.report,
     };
+    this.transition(worker, outcome.state);
   }
 
   private async execute(worker: WorkerRecord): Promise<void> {
@@ -227,7 +290,11 @@ export class FleetService {
     currentAttempt(worker).startedAt = worker.updatedAt;
     let outcome: WorkerOutcome;
     try {
-      outcome = await runtime(worker, controller.signal);
+      outcome = await runtime(
+        worker,
+        controller.signal,
+        this.telemetry(worker),
+      );
     } catch (e) {
       outcome = {
         state: controller.signal.aborted ? "cancelled" : "failed",

@@ -195,4 +195,62 @@ describe("FleetService", () => {
     expect(worker.state).toBe("completed");
     expect(worker.attempts).toHaveLength(2);
   });
+
+  it("records measured, estimated and missing usage per attempt", async () => {
+    const fleet = new FleetService();
+    const updates: string[] = [];
+    fleet.onUpdate((worker) => updates.push(worker.state));
+    const run = fleet.startRun({
+      workers: [
+        { title: "measured", prompt: "" },
+        { title: "mixed", prompt: "" },
+        { title: "silent", prompt: "" },
+      ],
+      signal: new AbortController().signal,
+      runtime: async (worker, _signal, telemetry) => {
+        const call = {
+          contextWindow: 1000,
+          provider: "ollama",
+          model: "lfm3",
+        };
+        if (worker.config.title !== "silent") {
+          telemetry.modelCall({
+            ...call,
+            inputTokens: 100,
+            outputTokens: 10,
+            measured: true,
+          });
+          telemetry.toolCall();
+          telemetry.modelCall({
+            ...call,
+            inputTokens: 250,
+            outputTokens: 20,
+            measured: worker.config.title === "measured",
+          });
+        }
+        return { state: "completed", report: "" };
+      },
+    });
+    const [measured, mixed, silent] = await run.finished;
+    expect(measured.attempts[0].usage).toEqual({
+      source: "provider",
+      modelCalls: 2,
+      toolCalls: 1,
+      inputTokens: 350,
+      outputTokens: 30,
+      contextWindow: 1000,
+      contextUtilization: 0.25,
+      provider: "ollama",
+      model: "lfm3",
+    });
+    expect(mixed.attempts[0].usage?.source).toBe("estimated");
+    expect(silent.attempts[0].usage).toEqual({
+      source: "unavailable",
+      modelCalls: 0,
+      toolCalls: 0,
+    });
+    expect(silent.attempts[0].usage?.costUsd).toBeUndefined();
+    expect(measured.lastActivityAt).toBeGreaterThanOrEqual(measured.createdAt);
+    expect(updates.filter((state) => state === "completed")).toHaveLength(3);
+  });
 });
