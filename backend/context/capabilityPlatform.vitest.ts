@@ -132,7 +132,10 @@ it("selects bounded @capabilities metadata, reads a skill on demand and drops a 
   expect(skill.content).toContain("truncated");
   expect(skill.content).not.toContain("Inspect the diff.");
   const read = await select("tool: read_skill");
-  expect(read.content).toContain("name: review");
+  // Bounded discovery: the catalog is no longer embedded in the
+  // read_skill description; search_skills is the discovery path.
+  expect(read.content).toContain("search_skills");
+  expect(read.content).not.toContain("name: review");
   const tool = config.tools.find((t) => t.function.name === read.name);
   expect.assert(tool);
   const result = await callTool(

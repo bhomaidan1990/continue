@@ -13,7 +13,6 @@ import { getOptionalStringArg, getStringArg } from "../parseArgs";
 import {
   capSkillDescription,
   capSkillName,
-  formatAvailableSkillNames,
   sanitizeSkillCatalogField,
   truncateSkillContent,
 } from "@continuedev/shared/tools/definitions/readSkill";
@@ -32,7 +31,7 @@ export const readSkillImpl: ToolImpl = async (args, extras) => {
   if (!skill?.directory) {
     throw new ContinueError(
       ContinueErrorReason.SkillNotFound,
-      `Skill "${capSkillName(skillName)}" not found. Available skills: ${formatAvailableSkillNames(skills.map((s) => s.name))}`,
+      `Skill "${capSkillName(skillName)}" was not found or is no longer enabled. Search enabled skills again.`,
     );
   }
 

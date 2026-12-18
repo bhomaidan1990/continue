@@ -30,6 +30,7 @@ import { readFileImpl } from "./implementations/readFile";
 
 import { readFileRangeImpl } from "./implementations/readFileRange";
 import { readSkillImpl } from "./implementations/readSkill";
+import { searchSkillsImpl } from "./implementations/searchSkills";
 import { requestRuleImpl } from "./implementations/requestRule";
 import { runTerminalCommandImpl } from "./implementations/runTerminalCommand";
 import { searchWebImpl } from "./implementations/searchWeb";
@@ -237,6 +238,8 @@ export async function callBuiltInTool(
       return await searchMcpToolsImpl(args, extras);
     case BuiltInToolNames.ReadSkill:
       return await readSkillImpl(args, extras);
+    case BuiltInToolNames.SearchSkills:
+      return await searchSkillsImpl(args, extras);
     case BuiltInToolNames.RememberFact:
       return await rememberFactImpl(args, extras);
     case BuiltInToolNames.RecallMemory:

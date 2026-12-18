@@ -47,15 +47,10 @@ describe("skill catalog context budget (issue #84)", () => {
     expect(catalog).toContain("name: skill-0");
   });
 
-  it("tool description stays bounded with many skills", () => {
-    const skills = Array.from({ length: 500 }, (_, i) => ({
-      name: `skill-${i}`,
-      description: "d".repeat(500),
-    }));
-    const tool = readSkillTool(skills);
-    expect(tool.function.description!.length).toBeLessThan(
-      MAX_SKILL_CATALOG_CHARS + 1000,
-    );
+  it("tool description stays bounded (discovery via search_skills)", () => {
+    const tool = readSkillTool();
+    expect(tool.function.description).toContain("search_skills");
+    expect(tool.function.description!.length).toBeLessThan(1000);
   });
 
   it("truncates oversized skill content preserving head and tail", () => {
