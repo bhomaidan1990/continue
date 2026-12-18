@@ -38,6 +38,7 @@ import {
   workerReportJsonSchema,
   workerResultFromReport,
 } from "@continuedev/shared/fleet/result";
+import { classifyWorkerTool } from "@continuedev/shared/fleet/journal";
 import { getDurableAuditLog } from "../../audit/durableAuditLog";
 import {
   classifyToolRisk,
@@ -1054,6 +1055,34 @@ async function runSubagent(
     }
     const executeTool =
       extras.subagentToolExecutor ?? (await import("../callTool")).callTool;
+    // #113 execution journal: initiated after authorization and
+    // approval, executing immediately before invocation, completed
+    // with the result persisted before the model sees it. A journal
+    // failure fails closed for side-effecting tools (an unrecorded
+    // side effect could never be reconciled safely); read-only tools
+    // may proceed because re-running them is harmless.
+    const classification = classifyWorkerTool(tool.function.name);
+    const sideEffecting = classification.idempotency !== "read-only";
+    let operationId: string | undefined;
+    try {
+      operationId = (
+        await telemetry?.operationInitiated?.({
+          toolName: tool.function.name,
+          actor: actor.role,
+          argsSummary: redactArgSummary(tool.function.name, parsedArgs),
+          args: parsedArgs,
+        })
+      )?.operationId;
+    } catch (e) {
+      if (sideEffecting) {
+        const reason = e instanceof Error ? e.message : `${e}`;
+        telemetry?.toolResult(tool.function.name, false, reason);
+        return `Tool ${tool.function.name} was not executed: the execution journal is unavailable (${reason}), and side-effecting operations fail closed without a journal record. Report the blocker.`;
+      }
+      console.warn(
+        `Fleet journal initiate failed for read-only ${tool.function.name}: ${e instanceof Error ? e.message : e}`,
+      );
+    }
     toolCalls.push(tool.function.name);
     telemetry?.toolCall(
       tool.function.name,
@@ -1071,25 +1100,78 @@ async function runSubagent(
     if (abort.signal.aborted) {
       throw new SubagentCancelledError();
     }
-    const result = await raceAbort(
-      executeTool(tool, call, {
-        ...extras,
-        ide: isolation.worktreeRoot
-          ? worktreeIde(extras.ide, isolation.worktreeRoot)
-          : extras.ide,
-        llm: model,
-        tool,
-        toolCallId: call.id,
-        subagentDepth: (extras.subagentDepth ?? 0) + 1,
-        abortSignal: abort.signal,
-        onPartialOutput: undefined,
-      }),
-      abort.signal,
-    );
+    if (operationId) {
+      try {
+        await telemetry?.operationExecuting?.(operationId);
+      } catch (e) {
+        if (sideEffecting) {
+          const reason = e instanceof Error ? e.message : `${e}`;
+          await telemetry
+            ?.operationCompleted?.(operationId, {
+              ok: false,
+              error: `Not executed: journal executing transition failed: ${reason}`,
+            })
+            .catch(() => {});
+          telemetry?.toolResult(tool.function.name, false, reason);
+          return `Tool ${tool.function.name} was not executed: the execution journal could not record it as executing (${reason}), and side-effecting operations fail closed. Report the blocker.`;
+        }
+        console.warn(
+          `Fleet journal executing failed for read-only ${tool.function.name}: ${e instanceof Error ? e.message : e}`,
+        );
+      }
+    }
+    let result;
+    try {
+      result = await raceAbort(
+        executeTool(tool, call, {
+          ...extras,
+          ide: isolation.worktreeRoot
+            ? worktreeIde(extras.ide, isolation.worktreeRoot)
+            : extras.ide,
+          llm: model,
+          tool,
+          toolCallId: call.id,
+          subagentDepth: (extras.subagentDepth ?? 0) + 1,
+          abortSignal: abort.signal,
+          onPartialOutput: undefined,
+        }),
+        abort.signal,
+      );
+    } catch (e) {
+      // Cancellation leaves the operation executing on purpose: the
+      // tool may still be running, so its outcome is ambiguous and
+      // startup reconciliation will mark it unknown, never replay it.
+      if (!abort.signal.aborted && operationId) {
+        await telemetry
+          ?.operationCompleted?.(operationId, {
+            ok: false,
+            error: e instanceof Error ? e.message : `${e}`,
+          })
+          .catch(() => {});
+      }
+      throw e;
+    }
     const output =
       result.errorMessage ??
       (result.contextItems.map((item) => item.content).join("\n\n") ||
         "(no output)");
+    let journalWarning = "";
+    if (operationId) {
+      try {
+        await telemetry?.operationCompleted?.(operationId, {
+          ok: !result.errorMessage,
+          output: truncate(output, MAX_TOOL_OUTPUT_CHARS),
+          error: result.errorMessage,
+        });
+      } catch (e) {
+        // The tool already ran; the result cannot be un-happened.
+        // Surface the degraded journal state instead of hiding it.
+        journalWarning = ` Warning: the execution journal could not persist this result (${e instanceof Error ? e.message : e}); treat the operation outcome as unverified.`;
+        console.warn(
+          `Fleet journal complete failed for ${tool.function.name}: ${e instanceof Error ? e.message : e}`,
+        );
+      }
+    }
     telemetry?.toolResult(
       tool.function.name,
       !result.errorMessage,
@@ -1100,9 +1182,9 @@ async function runSubagent(
       // denials) so it can adjust, for example an implementer whose
       // create_new_file target already exists after a revision. The step
       // limit bounds retries.
-      return `Tool ${tool.function.name} failed: ${result.errorMessage}. Adjust and continue, or report the blocker.`;
+      return `Tool ${tool.function.name} failed: ${result.errorMessage}. Adjust and continue, or report the blocker.${journalWarning}`;
     }
-    return truncate(output, MAX_TOOL_OUTPUT_CHARS);
+    return truncate(output, MAX_TOOL_OUTPUT_CHARS) + journalWarning;
   };
   const gatherDirectoryEvidence = async (directories: string[]) => {
     if (directories.length > maxSteps) {

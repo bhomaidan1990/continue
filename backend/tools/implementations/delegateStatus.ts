@@ -1,3 +1,7 @@
+import {
+  recoveryDecision,
+  unknownOperations,
+} from "@continuedev/shared/fleet/journal";
 import { WorkerResult } from "@continuedev/shared/fleet/result";
 import { currentAttempt } from "@continuedev/shared/fleet/types";
 
@@ -118,6 +122,18 @@ export const delegateStatusImpl: ToolImpl = async (args, extras) => {
       pool: worker.resource && poolLine(worker.resource.poolId),
       telemetry: telemetryLine(worker, now),
       budget: fleetService.budgetStatus(worker),
+      ...(unknownOperations(worker.operations).length
+        ? {
+            unknownOperations: unknownOperations(worker.operations).map(
+              (operation) => ({
+                operationId: operation.operationId,
+                toolName: operation.toolName,
+                state: operation.state,
+                recovery: recoveryDecision(operation),
+              }),
+            ),
+          }
+        : {}),
       ...(worker.outcome?.result
         ? { result: compactResult(worker.outcome.result) }
         : worker.outcome && { report: worker.outcome.report }),
@@ -133,6 +149,10 @@ export const delegateStatusImpl: ToolImpl = async (args, extras) => {
           runBudget && `Run budget: ${runBudget}.`,
           persistenceError &&
             `Warning: durable event persistence failed: ${persistenceError}`,
+          workers.some(
+            (worker) => unknownOperations(worker.operations).length,
+          ) &&
+            "Warning: some tool operations have unknown outcomes after interruption; they were not re-executed and need manual review (see unknownOperations per worker).",
         ]
           .filter(Boolean)
           .join(" "),

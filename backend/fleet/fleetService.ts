@@ -12,6 +12,8 @@ import {
   fleetEventSchema,
 } from "@continuedev/shared/fleet/events";
 import { FleetEventPersistence, SqliteFleetEventStore } from "./eventStore";
+import { FleetJournal, SqliteFleetJournal } from "./journal";
+import { WorkerOperation } from "@continuedev/shared/fleet/journal";
 import {
   LegacyCardInput,
   legacyCardEvents,
@@ -72,6 +74,26 @@ export interface WorkerTelemetry {
   takeSteering(): string[];
   approval(toolName: string, status: "requested" | "approved" | "denied"): void;
   progress(update: { phase?: WorkerPhase; message?: string }): void;
+  /**
+   * Execution journal hooks (#113), awaited by the worker runtime
+   * around every tool invocation. Initiated is recorded after profile
+   * authorization and approval, executing immediately before the tool
+   * runs, and completed/failed with the result persisted before it is
+   * handed back to the model. Errors propagate: the runtime fails
+   * closed for side-effecting tools and may proceed for read-only
+   * tools with the failure surfaced.
+   */
+  operationInitiated?(input: {
+    toolName: string;
+    actor?: string;
+    argsSummary?: string;
+    args?: unknown;
+  }): Promise<WorkerOperation | undefined>;
+  operationExecuting?(operationId: string): Promise<void>;
+  operationCompleted?(
+    operationId: string,
+    outcome: { ok: boolean; output?: string; error?: string },
+  ): Promise<void>;
 }
 
 type WorkerEvent = Omit<
@@ -85,6 +107,8 @@ type StoredExtra = Omit<StoredFleetEvent, "version" | "eventId" | "event">;
 export interface FleetServiceOptions {
   /** Durable event store; omit for in-memory only (tests). */
   eventStore?: FleetEventPersistence;
+  /** Execution journal (#113); omit for in-memory only (tests). */
+  journal?: FleetJournal;
   /** Pre-#112 JSON cards, imported once into an empty store. */
   legacyCards?: () => LegacyCardInput[];
 }
@@ -178,6 +202,7 @@ export class FleetService {
   private readonly eventListeners = new Set<(event: FleetEvent) => void>();
   private readonly settleWaiters = new Map<string, (() => void)[]>();
   private readonly eventStore?: FleetEventPersistence;
+  private readonly journal?: FleetJournal;
   private persistence: Promise<void> = Promise.resolve();
   private persistenceError: string | undefined;
   private historyLoad: Promise<void> | undefined;
@@ -186,6 +211,7 @@ export class FleetService {
 
   constructor(options: FleetServiceOptions = {}) {
     this.eventStore = options.eventStore;
+    this.journal = options.journal;
     this.legacyCardSource = options.legacyCards;
   }
 
@@ -200,6 +226,29 @@ export class FleetService {
   }
 
   /**
+   * Startup journal reconciliation (#113): operations left initiated
+   * or executing by workers that are not live in this process become
+   * unknown (ambiguous outcome, never blindly re-executed), then each
+   * historical worker gets its journal entries attached for inspection.
+   */
+  private async reconcileJournal(
+    liveWorkerIds: ReadonlySet<string>,
+  ): Promise<void> {
+    if (!this.journal) return;
+    await this.journal.reconcileUnknown(liveWorkerIds);
+    for (const worker of this.workers.values()) {
+      if (liveWorkerIds.has(worker.workerId)) continue;
+      const operations = await this.journal.listForWorker(worker.workerId);
+      if (operations.length) worker.operations = operations;
+    }
+  }
+
+  /** Journal operations with ambiguous outcomes, newest state first. */
+  async listUnknownOperations(): Promise<WorkerOperation[]> {
+    return this.journal ? this.journal.listUnknown() : [];
+  }
+
+  /**
    * Load durable history once and merge it with live state (#112).
    * Historical runs/workers are inspectable projections, never resumed:
    * non-terminal workers reconcile to cancelled/interrupted. If the
@@ -208,9 +257,14 @@ export class FleetService {
    * not re-imported, so fleet workers are not duplicated by their cards.
    */
   ensureHistoryLoaded(): Promise<void> {
-    if (!this.eventStore) return Promise.resolve();
+    if (!this.eventStore && !this.journal) return Promise.resolve();
     this.historyLoad ??= (async () => {
-      const store = this.eventStore!;
+      const liveWorkerIds = new Set(this.workers.keys());
+      const store = this.eventStore;
+      if (!store) {
+        await this.reconcileJournal(liveWorkerIds);
+        return;
+      }
       await store.prune();
       let stored = await store.load();
       if (!stored.length && this.legacyCardSource) {
@@ -235,6 +289,7 @@ export class FleetService {
           this.workers.set(worker.workerId, worker);
         }
       }
+      await this.reconcileJournal(liveWorkerIds);
     })().catch((e) => {
       this.persistenceError = e instanceof Error ? e.message : `${e}`;
       console.warn(`Fleet history load failed: ${this.persistenceError}`);
@@ -808,6 +863,67 @@ export class FleetService {
         });
         this.touch(worker);
       },
+      operationInitiated: async (input) => {
+        if (!this.journal) return undefined;
+        try {
+          const operation = await this.journal.initiate({
+            runId: worker.runId,
+            workerId: worker.workerId,
+            attempt: currentAttempt(worker).number,
+            actor: input.actor,
+            toolName: input.toolName,
+            argsSummary: input.argsSummary,
+            args: input.args,
+          });
+          worker.operations = [...(worker.operations ?? []), operation];
+          this.touch(worker);
+          return operation;
+        } catch (e) {
+          this.persistenceError = e instanceof Error ? e.message : `${e}`;
+          throw e;
+        }
+      },
+      operationExecuting: async (operationId) => {
+        if (!this.journal) return;
+        try {
+          await this.journal.markExecuting(operationId);
+        } catch (e) {
+          this.persistenceError = e instanceof Error ? e.message : `${e}`;
+          throw e;
+        }
+        worker.operations = (worker.operations ?? []).map((operation) =>
+          operation.operationId === operationId
+            ? {
+                ...operation,
+                state: "executing" as const,
+                startedAt: Date.now(),
+              }
+            : operation,
+        );
+        this.touch(worker);
+      },
+      operationCompleted: async (operationId, outcome) => {
+        if (!this.journal) return;
+        let completed: WorkerOperation | undefined;
+        try {
+          completed = await this.journal.complete(operationId, outcome);
+        } catch (e) {
+          this.persistenceError = e instanceof Error ? e.message : `${e}`;
+          throw e;
+        }
+        worker.operations = (worker.operations ?? []).map((operation) =>
+          operation.operationId === operationId
+            ? (completed ?? {
+                ...operation,
+                state: outcome.ok
+                  ? ("completed" as const)
+                  : ("failed" as const),
+                completedAt: Date.now(),
+              })
+            : operation,
+        );
+        this.touch(worker);
+      },
       takeSteering: () => {
         const pending = (worker.steering ?? []).filter(
           (steer) => steer.deliveredAt === undefined,
@@ -1152,4 +1268,5 @@ async function assignWorkspace(
 
 export const fleetService = new FleetService({
   eventStore: new SqliteFleetEventStore(),
+  journal: new SqliteFleetJournal(),
 });

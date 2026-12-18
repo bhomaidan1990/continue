@@ -212,6 +212,12 @@ export class SqliteFleetEventStore implements FleetEventPersistence {
       .map((run) => run.run_id);
     for (const runId of doomed) {
       await db.run("DELETE FROM fleet_events WHERE run_id = ?", [runId]);
+      // Execution journal (#113) shares this database; its rows for a
+      // pruned run go with the run. The table may not exist yet in a
+      // store that has only ever held events.
+      await db
+        .run("DELETE FROM fleet_operations WHERE run_id = ?", [runId])
+        .catch(() => {});
     }
     return doomed.length;
   }
