@@ -1,3 +1,4 @@
+import type { CheckpointValidation, WorkerCheckpoint } from "./checkpoint";
 import type { WorkerDiffArtifact } from "./diff";
 import type { WorkerIntegration } from "./integration";
 import type { WorkerOperation } from "./journal";
@@ -154,6 +155,10 @@ export interface Worker extends WorkerIdentity {
   integration?: WorkerIntegration;
   /** Execution journal entries for tool operations (#113). */
   operations?: WorkerOperation[];
+  /** Latest safe execution checkpoint (#114). */
+  checkpoint?: WorkerCheckpoint;
+  /** Whether the latest checkpoint is restorable, and why not. */
+  checkpointValidation?: CheckpointValidation;
   /** Restored from the durable event store after a restart (#112). */
   historical?: boolean;
   /** Imported from pre-#112 JSON subagent cards; never resumable. */

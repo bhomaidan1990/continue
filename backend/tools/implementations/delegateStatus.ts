@@ -122,6 +122,22 @@ export const delegateStatusImpl: ToolImpl = async (args, extras) => {
       pool: worker.resource && poolLine(worker.resource.poolId),
       telemetry: telemetryLine(worker, now),
       budget: fleetService.budgetStatus(worker),
+      ...(worker.checkpoint
+        ? {
+            checkpoint: {
+              boundary: worker.checkpoint.boundary,
+              attempt: worker.checkpoint.attempt,
+              step: worker.checkpoint.progress.step,
+              toolCalls: worker.checkpoint.progress.toolCalls,
+              journalOperations: worker.checkpoint.journal.operationCount,
+              eventSeq: worker.checkpoint.session.eventSeq,
+              restorable: worker.checkpointValidation?.restorable,
+              ...(worker.checkpointValidation?.reasons.length
+                ? { reasons: worker.checkpointValidation.reasons }
+                : {}),
+            },
+          }
+        : {}),
       ...(unknownOperations(worker.operations).length
         ? {
             unknownOperations: unknownOperations(worker.operations).map(

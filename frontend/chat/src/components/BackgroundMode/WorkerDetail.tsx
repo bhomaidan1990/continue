@@ -572,6 +572,71 @@ export function OperationsView({ worker }: { worker: WorkerRecord }) {
   );
 }
 
+/**
+ * Latest safe execution checkpoint (#114): boundary, progress, budget
+ * consumption, journal/event position and whether it is restorable.
+ * Inspection only; there is no resume action here (that is #115).
+ */
+export function CheckpointView({ worker }: { worker: WorkerRecord }) {
+  const checkpoint = worker.checkpoint;
+  if (!checkpoint) return null;
+  const validation = worker.checkpointValidation;
+  return (
+    <details
+      className="py-1"
+      open={validation?.restorable === false}
+      data-testid="worker-checkpoint"
+    >
+      <summary className="cursor-pointer">
+        Checkpoint ({checkpoint.boundary}
+        {validation
+          ? validation.restorable
+            ? ", restorable"
+            : ", not restorable"
+          : ""}
+        )
+      </summary>
+      <dl className="m-0 text-xs">
+        <Field
+          label="Captured"
+          value={new Date(checkpoint.createdAt).toLocaleTimeString()}
+        />
+        <Field label="Attempt" value={checkpoint.attempt} />
+        <Field label="State" value={checkpoint.progress.state} />
+        <Field label="Step" value={checkpoint.progress.step} />
+        <Field label="Tool calls" value={checkpoint.progress.toolCalls} />
+        <Field
+          label="Tokens in/out"
+          value={`${checkpoint.budget.use.inputTokens}/${checkpoint.budget.use.outputTokens}`}
+        />
+        <Field
+          label="Journal position"
+          value={`${checkpoint.journal.operationCount} operation(s)${
+            checkpoint.journal.lastOperationState
+              ? `, last ${checkpoint.journal.lastOperationState}`
+              : ""
+          }`}
+        />
+        <Field label="Event position" value={checkpoint.session.eventSeq} />
+        <Field label="Worktree" value={checkpoint.workspace?.path} />
+        <Field label="Branch" value={checkpoint.workspace?.branch} />
+        <Field
+          label="Pending approval"
+          value={checkpoint.pendingApproval?.toolName}
+        />
+      </dl>
+      {validation && !validation.restorable && (
+        <div
+          className="text-xs text-error"
+          data-testid="worker-checkpoint-reasons"
+        >
+          Not restorable: {validation.reasons.join("; ")}
+        </div>
+      )}
+    </details>
+  );
+}
+
 function ArtifactsView({ worker }: { worker: WorkerRecord }) {
   const result = worker.outcome?.result;
   const artifacts =
@@ -785,6 +850,7 @@ export function WorkerDetail({
         </ul>
       </details>
       <OperationsView worker={worker} />
+      <CheckpointView worker={worker} />
       <SteeringList worker={worker} />
       <WorkerControls key={worker.state} worker={worker} />
       <div role="tablist" className="flex gap-1 py-1">

@@ -218,6 +218,12 @@ export class SqliteFleetEventStore implements FleetEventPersistence {
       await db
         .run("DELETE FROM fleet_operations WHERE run_id = ?", [runId])
         .catch(() => {});
+      // Execution checkpoints (#114) share this database too; they go
+      // with their run so history, journal and recovery points prune
+      // together.
+      await db
+        .run("DELETE FROM fleet_checkpoints WHERE run_id = ?", [runId])
+        .catch(() => {});
     }
     return doomed.length;
   }
