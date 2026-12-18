@@ -19,6 +19,8 @@ import {
   ExecutionBudget,
   FleetRun,
   ResourceRef,
+  resolveDependencies,
+  SETTLED_WORKER_STATES,
   SteeringInstruction,
   TERMINAL_WORKER_STATES,
   TerminationKind,
@@ -125,10 +127,12 @@ export class FleetService {
   private readonly listeners = new Set<(worker: WorkerRecord) => void>();
   private readonly events = new Map<string, FleetEvent[]>();
   private readonly eventListeners = new Set<(event: FleetEvent) => void>();
+  private readonly settleWaiters = new Map<string, (() => void)[]>();
 
   startRun(request: StartRunRequest): RunReference {
     assertEnforceable(request.budget);
     request.workers.forEach((config) => assertEnforceable(config.budget));
+    const dependencies = resolveDependencies(request.workers);
     const now = Date.now();
     const run: FleetRun = {
       runId: uuidv4(),
@@ -155,6 +159,11 @@ export class FleetService {
       this.workers.set(worker.workerId, worker);
       run.workerIds.push(worker.workerId);
       return worker;
+    });
+    workers.forEach((worker, index) => {
+      if (dependencies[index].length) {
+        worker.dependsOn = dependencies[index].map((i) => workers[i].workerId);
+      }
     });
     this.runs.set(run.runId, run);
     this.events.set(run.runId, []);
@@ -384,6 +393,10 @@ export class FleetService {
     assertTransition(worker.state, to);
     worker.state = to;
     worker.updatedAt = Date.now();
+    if (SETTLED_WORKER_STATES.includes(to)) {
+      this.settleWaiters.get(worker.workerId)?.forEach((resolve) => resolve());
+      this.settleWaiters.delete(worker.workerId);
+    }
     this.emitWorker(worker, {
       type: stateEvent[to],
       message: currentAttempt(worker).termination?.reason,
@@ -545,8 +558,50 @@ export class FleetService {
     this.transition(worker, outcome.state);
   }
 
+  private settled(worker: WorkerRecord): Promise<void> {
+    if (SETTLED_WORKER_STATES.includes(worker.state)) return Promise.resolve();
+    return new Promise((resolve) => {
+      const waiters = this.settleWaiters.get(worker.workerId) ?? [];
+      this.settleWaiters.set(worker.workerId, [...waiters, resolve]);
+    });
+  }
+
+  private async prerequisitesMet(worker: WorkerRecord): Promise<boolean> {
+    const prerequisites = (worker.dependsOn ?? []).map((id) =>
+      this.workers.get(id)!,
+    );
+    const attempt = currentAttempt(worker);
+    const waiting = prerequisites.filter(
+      (prerequisite) => !SETTLED_WORKER_STATES.includes(prerequisite.state),
+    );
+    if (waiting.length) {
+      this.emitWorker(worker, {
+        type: "worker.progress",
+        message: `Waiting for ${waiting.map((p) => p.config.title).join(", ")}`,
+      });
+      await Promise.all(
+        waiting.map((prerequisite) => this.settled(prerequisite)),
+      );
+    }
+    if (worker.state !== "queued" || currentAttempt(worker) !== attempt) {
+      return false;
+    }
+    const unmet = prerequisites.filter((p) => p.state !== "completed");
+    if (!unmet.length || worker.config.onDependencyFailure === "run") {
+      return true;
+    }
+    this.finish(worker, {
+      state: "cancelled",
+      report: `Prerequisite not completed: ${unmet
+        .map((p) => `"${p.config.title}" ${p.state}`)
+        .join(", ")}`,
+    });
+    return false;
+  }
+
   private async execute(worker: WorkerRecord): Promise<void> {
     if (worker.state !== "queued") return;
+    if (worker.dependsOn && !(await this.prerequisitesMet(worker))) return;
     const { runtime, signal, poolLimit } = this.contexts.get(worker.runId)!;
     if (signal.aborted) {
       this.finish(worker, { state: "cancelled", report: "Cancelled" });

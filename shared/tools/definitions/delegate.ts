@@ -16,7 +16,7 @@ export const delegateTool: Tool = {
   function: {
     name: BuiltInToolNames.Delegate,
     description:
-      "Delegate self-contained tasks to read-only workers that run in the background. Returns a runId and worker ids at once; call delegate_status with the runId to collect reports. Assign all affected files for edit proposals. Overlapping files run serially. Each proposal receives independent read-only review, one owner revision if needed and a recheck. As lead, synthesize reviewed results, escalate unresolved findings and present proposed edits for human Review. Workers cannot write, run shell commands or delegate.",
+      "Delegate self-contained tasks to read-only workers that run in the background. Returns a runId and worker ids at once; call delegate_status with the runId to collect reports. Assign all affected files for edit proposals. Overlapping files run serially. A task with dependsOn starts after the named tasks finish and receives their reports. Each proposal receives independent read-only review, one owner revision if needed and a recheck. As lead, synthesize reviewed results, escalate unresolved findings and present proposed edits for human Review. Workers cannot write, run shell commands or delegate.",
     parameters: {
       type: "object",
       properties: {
@@ -39,6 +39,18 @@ export const delegateTool: Tool = {
                 items: { type: "string" },
                 description:
                   'Workspace-relative files owned by this task. Use ["."] for the workspace root or ["folder/"] for a read-only directory listing, not edit ownership. Use exact names from ls.',
+              },
+              dependsOn: {
+                type: "array",
+                items: { type: "string" },
+                description:
+                  "Titles of tasks in this call that must finish first. Cycles are rejected.",
+              },
+              onDependencyFailure: {
+                type: "string",
+                enum: ["cancel", "run"],
+                description:
+                  "If a prerequisite does not complete: cancel this task (default) or run it anyway.",
               },
               model: {
                 type: "string",

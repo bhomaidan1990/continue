@@ -18,7 +18,13 @@ import {
 } from "../..";
 import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { MAX_DELEGATE_TASKS } from "@continuedev/shared/tools/definitions/delegate";
-import { ExecutionBudget, WorkerPhase } from "@continuedev/shared/fleet/types";
+import {
+  ExecutionBudget,
+  resolveDependencies,
+  SETTLED_WORKER_STATES,
+  WorkerConfig,
+  WorkerPhase,
+} from "@continuedev/shared/fleet/types";
 import {
   parseWorkerReport,
   WORKER_RESULT_VERSION,
@@ -75,6 +81,8 @@ export interface SubagentTask {
   tools?: string[];
   files?: string[];
   directories?: string[];
+  dependsOn?: string[];
+  onDependencyFailure?: WorkerConfig["onDependencyFailure"];
 }
 
 export interface SubagentResult {
@@ -138,6 +146,11 @@ export function parseSubagentTasks(args: any): SubagentTask[] {
           ? t.tools.filter((name: unknown) => typeof name === "string")
           : undefined,
         budget: parseBudget(t.budget),
+        dependsOn: Array.isArray(t.dependsOn)
+          ? t.dependsOn.filter((title: unknown) => typeof title === "string")
+          : undefined,
+        onDependencyFailure:
+          t.onDependencyFailure === "run" ? ("run" as const) : undefined,
       };
     });
   if (tasks.length === 0) {
@@ -1082,10 +1095,11 @@ async function runSubagent(
 }
 
 /** Run tasks with a bounded number in flight; results keep task order. */
-export async function runWithParallelCap<T>(
+export function runWithParallelCap<T>(
   items: SubagentTask[],
   cap: number,
   run: (index: number) => Promise<T>,
+  ready: (index: number) => boolean = () => true,
 ): Promise<T[]> {
   const results = new Array<T>(items.length);
   const paths = items.map(
@@ -1093,23 +1107,44 @@ export async function runWithParallelCap<T>(
   );
   const pending = new Set(items.keys());
   const busy = new Set<string>();
-  const workers = Array.from(
-    { length: Math.min(cap, items.length) },
-    async () => {
-      while (pending.size) {
-        const index = Array.from(pending).find(
-          (i) => !paths[i].some((path) => busy.has(path)),
-        );
-        if (index === undefined) return;
+  let active = 0;
+  return new Promise((resolve, reject) => {
+    const pump = () => {
+      for (const index of pending) {
+        if (active >= cap) break;
+        if (!ready(index) || paths[index].some((path) => busy.has(path))) {
+          continue;
+        }
         pending.delete(index);
+        active++;
         paths[index].forEach((path) => busy.add(path));
-        results[index] = await run(index);
-        paths[index].forEach((path) => busy.delete(path));
+        run(index).then((result) => {
+          results[index] = result;
+          active--;
+          paths[index].forEach((path) => busy.delete(path));
+          pump();
+        }, reject);
       }
-    },
-  );
-  await Promise.all(workers);
-  return results;
+      if (!active) resolve(results);
+    };
+    pump();
+  });
+}
+
+function withPrerequisites(
+  task: SubagentTask,
+  record: WorkerRecord,
+): SubagentTask {
+  const reports = (record.dependsOn ?? []).map((id) => {
+    const prerequisite = fleetService.getWorker(id)!;
+    return `## ${prerequisite.config.title} (${prerequisite.state})\n${truncate(prerequisite.outcome?.report ?? "", MAX_TOOL_OUTPUT_CHARS)}`;
+  });
+  return reports.length
+    ? {
+        ...task,
+        prompt: `${task.prompt}\n\nReports from prerequisite tasks:\n${reports.join("\n\n")}`,
+      }
+    : task;
 }
 
 function workerPhase(
@@ -1145,6 +1180,11 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
     );
   }
   const tasks = parseSubagentTasks(args);
+  const configs = tasks.map((task, i) => ({
+    ...task,
+    title: task.title?.trim() || `Subagent ${i + 1}`,
+  }));
+  resolveDependencies(configs);
   const wait = args?.wait === true;
   const budget = parseBudget(args?.budget);
   [budget, ...tasks.map((task) => task.budget)].forEach(assertEnforceable);
@@ -1230,12 +1270,12 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
     phase: "work",
     status: earlier.length ? "queued" : "running",
   };
-  const workers = tasks.map((task, i): SubagentEvent => {
+  const workers = configs.map(({ title }): SubagentEvent => {
     const ownerId = uuidv4();
     return {
       subagentId: ownerId,
       ownerId,
-      title: task.title?.trim() || `Subagent ${i + 1}`,
+      title,
       role: "worker",
       phase: "work",
       revision: 0,
@@ -1260,10 +1300,6 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
         : "Assigned read-only task",
     });
   });
-  const configs = tasks.map((task, i) => ({
-    ...task,
-    title: workers[i].title,
-  }));
   const reports: SubagentResult[] = [];
   const conversations = tasks.map((): ChatMessage[] => []);
   const run = fleetService.startRun({
@@ -1303,8 +1339,14 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
           ].join(", ")}`,
         });
       }
-      await runWithParallelCap(tasks, tasks.length, (index) =>
-        start(records[index]),
+      await runWithParallelCap(
+        tasks,
+        tasks.length,
+        (index) => start(records[index]),
+        (index) =>
+          (records[index].dependsOn ?? []).every((id) =>
+            SETTLED_WORKER_STATES.includes(fleetService.getWorker(id)!.state),
+          ),
       );
     },
     runtime: async (record, signal, telemetry) => {
@@ -1314,7 +1356,7 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
         attempt.reason === "followUp" ? attempt.instruction : undefined;
       if (!followUp) conversations[index] = [];
       const result = await runSubagent(
-        tasks[index],
+        withPrerequisites(tasks[index], record),
         { ...workers[index], revision: 0, phase: "work" },
         reviewerIds[index],
         extras,
