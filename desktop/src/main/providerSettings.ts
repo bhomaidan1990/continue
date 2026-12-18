@@ -1,4 +1,5 @@
 import type { SshConnection } from "@continuedev/shared/editor";
+import { stringify as stringifyYaml } from "yaml";
 import { loopbackPort, validateSsh } from "./ollamaSsh.ts";
 import { SecretStore, secretRef } from "./secretStore.ts";
 
@@ -251,6 +252,7 @@ export function managedConfigYaml(
   store: SecretStore,
   managedConfigName: string,
   ollamaUrl?: string,
+  docs?: unknown[],
 ): string {
   const normalize = (url?: string) =>
     url?.trim().replace(/\/+$/, "").toLowerCase();
@@ -305,6 +307,10 @@ export function managedConfigYaml(
     "  - provider: folder",
     "  - provider: tree",
     "  - provider: web",
+    "  - provider: docs",
   );
+  if (docs?.length) {
+    lines.push(stringifyYaml({ docs }).trimEnd());
+  }
   return lines.join("\n") + "\n";
 }

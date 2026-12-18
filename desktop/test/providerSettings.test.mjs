@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { parse as parseYaml } from "yaml";
+
 import { sshEndpoint, watchOllamaSsh } from "../src/main/ollamaSsh.ts";
 import {
   managedConfigYaml,
@@ -464,7 +466,7 @@ test("duplicate default Ollama is not emitted twice; key is trimmed", () => {
     assert.equal(yaml.match(/AUTODETECT/g).length, 1);
     assert.match(
       yaml,
-      /context:\n  - provider: folder\n  - provider: tree\n  - provider: web\n/,
+      /context:\n  - provider: folder\n  - provider: tree\n  - provider: web\n  - provider: docs\n/,
     );
     assert.match(yaml, /apiKey: \$\{\{ secrets\./);
     assert.ok(!yaml.includes(DUMMY));
@@ -507,6 +509,40 @@ test("remote http endpoints and credential URLs are denied", () => {
           () => "cred0001",
         ),
       /credentials/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("managed config keeps docs added from the app", () => {
+  const { dir, store } = tempStore();
+  try {
+    const docs = [
+      {
+        name: "Python tutorial",
+        startUrl: "https://docs.python.org/3/tutorial/",
+        faviconUrl: "",
+      },
+    ];
+    const yaml = managedConfigYaml(
+      [],
+      store,
+      "Continue Desktop",
+      "http://localhost:11434",
+      docs,
+    );
+    assert.deepEqual(parseYaml(yaml).docs, docs);
+    assert.equal(
+      parseYaml(
+        managedConfigYaml(
+          [],
+          store,
+          "Continue Desktop",
+          "http://localhost:11434",
+        ),
+      ).docs,
+      undefined,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

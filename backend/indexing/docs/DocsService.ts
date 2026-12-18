@@ -703,6 +703,7 @@ export default class DocsService {
         status: "complete",
         progress: 1,
       });
+      this.refreshDocsSubmenu();
 
       // Only show notificaitons if the user manually re-indexed, otherwise
       // they are too noisy, especially when switching embeddings providers
@@ -1015,9 +1016,7 @@ export default class DocsService {
     } finally {
       this.isSyncing = false;
       // Refresh the submenu items for docs
-      this.messenger?.send("refreshSubmenuItems", {
-        providers: ["docs"],
-      });
+      this.refreshDocsSubmenu();
     }
   }
 
@@ -1281,14 +1280,16 @@ export default class DocsService {
     await this.deleteMetadataFromSqlite(startUrl);
   }
 
+  private refreshDocsSubmenu() {
+    this.messenger?.send("refreshSubmenuItems", { providers: ["docs"] });
+  }
+
   async delete(startUrl: string) {
     this.docsIndexingQueue.delete(startUrl);
     this.abort(startUrl);
     await this.deleteIndexes(startUrl);
     this.deleteFromConfig(startUrl);
-    this.messenger?.send("refreshSubmenuItems", {
-      providers: ["docs"],
-    });
+    this.refreshDocsSubmenu();
     this.statuses.delete(startUrl);
   }
 }
