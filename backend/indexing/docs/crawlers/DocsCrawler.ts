@@ -1,6 +1,7 @@
 import { URL } from "node:url";
 
 import { ContinueConfig, IDE } from "../../..";
+import { firecrawlCrawl, getFirecrawlConfig } from "../../../util/firecrawl";
 
 import CheerioCrawler from "./CheerioCrawler";
 import { ChromiumCrawler, ChromiumInstaller } from "./ChromiumCrawler";
@@ -13,7 +14,8 @@ export type PageData = {
   content: string;
 };
 
-export type DocsCrawlerType = "default" | "cheerio" | "chromium" | "github";
+export type DocsCrawlerType =
+  "default" | "cheerio" | "chromium" | "github" | "firecrawl";
 
 class DocsCrawler {
   private readonly GITHUB_HOST = "github.com";
@@ -46,6 +48,17 @@ class DocsCrawler {
     if (startUrl.host === this.GITHUB_HOST) {
       yield* new GitHubCrawler(startUrl, this.githubToken).crawl();
       return "github";
+    }
+
+    const firecrawl = getFirecrawlConfig();
+    if (firecrawl) {
+      yield* firecrawlCrawl(
+        startUrl,
+        this.maxRequestsPerCrawl,
+        this.maxDepth,
+        firecrawl,
+      );
+      return "firecrawl";
     }
 
     if (!this.useLocalCrawling) {

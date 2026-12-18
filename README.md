@@ -52,7 +52,7 @@ flowchart LR
 
 - **Incremental indexing.** Files are content-hashed and tagged per branch, so switching branches re-indexes only what changed.
 - **Tokenizers.** tiktoken and the Llama tokenizer run in worker pools to count tokens and fit context to each model's window.
-- **Docs indexing.** A crawler (Cheerio, headless Chromium or GitHub) scrapes documentation sites into the same index.
+- **Docs indexing.** A crawler (Cheerio, headless Chromium, GitHub or an opt-in [Firecrawl](docs/firecrawl.md) server) scrapes documentation sites into the same index.
 
 ## Tools
 

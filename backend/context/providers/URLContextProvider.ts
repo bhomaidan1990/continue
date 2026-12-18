@@ -10,6 +10,7 @@ import {
   FetchFunction,
 } from "../../index.js";
 import { fetchFavicon } from "../../util/fetchFavicon";
+import { firecrawlScrape, getFirecrawlConfig } from "../../util/firecrawl";
 
 class URLContextProvider extends BaseContextProvider {
   static description: ContextProviderDescription = {
@@ -29,12 +30,10 @@ class URLContextProvider extends BaseContextProvider {
 
 export default URLContextProvider;
 
-export async function getUrlContextItems(
-  query: string,
+async function readPage(
+  url: URL,
   fetchFn: FetchFunction,
-): Promise<ContextItem[]> {
-  const url = new URL(query);
-  const icon = await fetchFavicon(url);
+): Promise<{ title?: string; markdown: string }> {
   const resp = await fetchFn(url);
 
   // Check if the response is not OK
@@ -55,7 +54,21 @@ export async function getUrlContextItems(
     undefined,
   );
 
-  const title = article?.title || url.pathname;
+  return { title: article?.title ?? undefined, markdown };
+}
+
+export async function getUrlContextItems(
+  query: string,
+  fetchFn: FetchFunction,
+): Promise<ContextItem[]> {
+  const url = new URL(query);
+  const icon = await fetchFavicon(url);
+  const firecrawl = getFirecrawlConfig();
+  const page = firecrawl
+    ? await firecrawlScrape(url.toString(), firecrawl, fetchFn)
+    : await readPage(url, fetchFn);
+  const markdown = page.markdown;
+  const title = page.title || url.pathname;
 
   return [
     {
