@@ -3,6 +3,7 @@ import {
   ArrowPathIcon,
   PencilIcon,
   StopIcon,
+  TrashIcon,
 } from "@heroicons/react/24/outline";
 import { SiteIndexingConfig } from "@continuedev/shared";
 import { useContext, useEffect, useMemo, useState } from "react";
@@ -180,6 +181,12 @@ function DocsIndexingStatus({
                 data-testid="reindex-docs"
               />
             )}
+
+            <TrashIcon
+              className="h-3 w-3 cursor-pointer text-gray-400 hover:brightness-125"
+              onClick={onDelete}
+              data-testid="delete-docs"
+            />
 
             <StatusIndicator
               status={status?.status}

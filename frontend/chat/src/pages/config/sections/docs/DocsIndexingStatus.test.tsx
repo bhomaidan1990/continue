@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../../../../context/Auth";
 import { IdeMessengerContext } from "../../../../context/IdeMessenger";
 import { MockIdeMessenger } from "../../../../context/MockIdeMessenger";
+import { RootState } from "../../../../redux/store";
 import { createMockStore } from "../../../../util/test/mockStore";
 import DocsIndexingStatus from "./DocsIndexingStatus";
 
@@ -51,7 +52,7 @@ describe("DocsIndexingStatus", () => {
       ),
     );
 
-    return { ...result, mockIdeMessenger };
+    return { ...result, mockIdeMessenger, store };
   };
 
   beforeEach(() => {
@@ -326,6 +327,32 @@ describe("DocsIndexingStatus", () => {
     });
 
     consoleSpy.mockRestore();
+  });
+
+  it("removes the docs after the delete is confirmed", async () => {
+    const { container, mockIdeMessenger, store } = await renderComponent();
+    const postSpy = vi.spyOn(mockIdeMessenger, "post");
+
+    fireEvent.click(screen.getByTestId("delete-docs"));
+    expect((store.getState() as RootState).ui.showDialog).toBe(true);
+    expect(postSpy).not.toHaveBeenCalledWith(
+      "context/removeDocs",
+      expect.anything(),
+    );
+
+    await act(async () =>
+      render(
+        <Provider store={store}>
+          {(store.getState() as RootState).ui.dialogMessage}
+        </Provider>,
+      ),
+    );
+    fireEvent.click(screen.getByText("Confirm"));
+
+    expect(postSpy).toHaveBeenCalledWith("context/removeDocs", {
+      startUrl: "https://example.com",
+    });
+    expect(container.firstChild).toBeNull();
   });
 
   it("returns null when hasDeleted is true", async () => {
