@@ -16,7 +16,7 @@ export const readFileRangeTool: Tool = {
   function: {
     name: BuiltInToolNames.ReadFileRange,
     description:
-      "Use this tool to read a specific range of lines from an existing file. Only supports positive line numbers (1-based from start). For reading from the end of a file, use the terminal tool with 'tail' command instead.",
+      "Use this tool to read a specific range of lines from an existing file. Never invent or guess a filepath: only read paths given by the user or copied exactly from ls, file_glob_search, grep_search, or earlier tool results; search first if the exact path is unknown. Only supports positive line numbers (1-based from start). For reading from the end of a file, use the terminal tool with 'tail' command instead.",
     parameters: {
       type: "object",
       required: ["filepath", "startLine", "endLine"],

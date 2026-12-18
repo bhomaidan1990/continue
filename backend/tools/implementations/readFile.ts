@@ -5,11 +5,11 @@ import { ToolImpl } from ".";
 import { throwIfFileIsSecurityConcern } from "../../indexing/ignore";
 import { getStringArg } from "../parseArgs";
 import { hasImageExtension } from "./readImage";
-import { throwIfFileExceedsHalfOfContext } from "./readFileLimit";
 import {
-  ContinueError,
-  ContinueErrorReason,
-} from "@continuedev/shared/util/errors";
+  buildMissingFileError,
+  clearMissingPathRecord,
+} from "./missingFileRecovery";
+import { throwIfFileExceedsHalfOfContext } from "./readFileLimit";
 
 export const readFileImpl: ToolImpl = async (args, extras) => {
   const filepath = getStringArg(args, "filepath");
@@ -23,14 +23,25 @@ export const readFileImpl: ToolImpl = async (args, extras) => {
   // Resolve the path first to get the actual path for security check
   const resolvedPath = await resolveInputPath(extras.ide, filepath);
   if (!resolvedPath) {
-    throw new ContinueError(
-      ContinueErrorReason.FileNotFound,
-      `File "${filepath}" does not exist or is not accessible. You might want to check the path and try again.`,
-    );
+    // Missing relative path: answer with did-you-mean suggestions and
+    // search guidance instead of a generic dead-end (issue #91).
+    throw await buildMissingFileError(extras.ide, filepath, extras.sessionId);
   }
 
   // Security check on the resolved display path
   throwIfFileIsSecurityConcern(resolvedPath.displayPath);
+
+  // Preflight existence inside the workspace: absolute/URI paths resolve
+  // without an existence check, so a guessed absolute path would
+  // otherwise surface as a generic read failure. Outside the workspace
+  // the read itself owns approval/denial, so do not pre-empt it here.
+  if (
+    resolvedPath.isWithinWorkspace &&
+    !(await extras.ide.fileExists(resolvedPath.uri))
+  ) {
+    throw await buildMissingFileError(extras.ide, filepath, extras.sessionId);
+  }
+  clearMissingPathRecord(extras.sessionId, filepath);
 
   const content = await extras.ide.readFile(resolvedPath.uri);
 
