@@ -21,7 +21,8 @@ export function readSkillTool(): Tool {
         properties: {
           skillName: {
             type: "string",
-            description: "Exact name of one enabled skill returned by search_skills.",
+            description:
+              "Exact name of one enabled skill returned by search_skills.",
           },
           resourcePath: {
             type: "string",
