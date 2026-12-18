@@ -1418,3 +1418,126 @@ describe("background delegation", () => {
     expect(activeSubagentTreeCount()).toBe(0);
   });
 });
+
+describe("steering and follow-up", () => {
+  it("delivers steering after the running tool finishes, not during it", async () => {
+    const { extras, llm } = makeExtras({ sessionId: "s1" });
+    const tool = Promise.withResolvers<void>();
+    const entered = Promise.withResolvers<void>();
+    const execute = extras.subagentToolExecutor;
+    extras.subagentToolExecutor = async (...args: any[]) => {
+      entered.resolve();
+      await tool.promise;
+      return execute(...args);
+    };
+    const stream = vi.spyOn(llm, "streamChat");
+    const [started] = await startDelegation(
+      { prompt: "tool:read_file please" },
+      extras,
+    );
+    const runId = started.content.match(/Started run (\S+) /)![1];
+    const [workerId] = fleetService.getRun(runId)!.workerIds;
+    await entered.promise;
+    const steer = fleetService.steerWorker(workerId, "focus on the README");
+    expect(steer.deliveredAt).toBeUndefined();
+    const sent = () =>
+      stream.mock.calls.filter(([messages]) =>
+        JSON.stringify(messages).includes("focus on the README"),
+      );
+    expect(sent()).toHaveLength(0);
+    tool.resolve();
+    await fleetService.waitForRun(runId, 5000);
+    expect(sent().length).toBeGreaterThan(0);
+    const worker = fleetService.getWorker(workerId)!;
+    expect(worker.state).toBe("completed");
+    expect(worker.steering![0].deliveredAt).toBeGreaterThanOrEqual(
+      steer.requestedAt,
+    );
+    const trace = fleetService
+      .getEvents(runId)
+      .filter((e) => e.type === "worker.steer" || e.type === "worker.tool")
+      .map((e) => `${e.type}:${e.status}`);
+    expect(trace).toEqual([
+      "worker.tool:started",
+      "worker.steer:requested",
+      "worker.tool:completed",
+      "worker.steer:delivered",
+    ]);
+    expect(() => fleetService.steerWorker(workerId, "too late")).toThrow(
+      "can be steered only while queued or running",
+    );
+  });
+
+  it("delivers steering sent during the final turn before finishing", async () => {
+    const { extras, llm } = makeExtras({ sessionId: "s1" });
+    const seen: ChatMessage[][] = [];
+    const entered = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    const original = llm.streamChat;
+    llm.streamChat = async function* (messages: ChatMessage[], ...rest: any[]) {
+      seen.push([...messages]);
+      if (seen.length === 1) {
+        entered.resolve();
+        await gate.promise;
+      }
+      return yield* original.call(llm, messages, ...rest);
+    } as typeof llm.streamChat;
+    const [started] = await startDelegation({ prompt: "one" }, extras);
+    const runId = started.content.match(/Started run (\S+) /)![1];
+    const [workerId] = fleetService.getRun(runId)!.workerIds;
+    await entered.promise;
+    fleetService.steerWorker(workerId, "add a title");
+    gate.resolve();
+    await fleetService.waitForRun(runId, 5000);
+    const worker = fleetService.getWorker(workerId)!;
+    expect(worker.state).toBe("completed");
+    expect(worker.steering![0].deliveredAt).toBeDefined();
+    expect(seen[1].map((m) => m.role)).toEqual([
+      "system",
+      "user",
+      "assistant",
+      "user",
+    ]);
+    expect(seen[1][3].content).toContain("add a title");
+  });
+
+  it("continues a completed worker's conversation as a follow-up attempt", async () => {
+    const { extras, llm } = makeExtras({ sessionId: "s1" });
+    const seen: ChatMessage[][] = [];
+    const original = llm.streamChat;
+    llm.streamChat = function (messages: ChatMessage[], ...rest: any[]) {
+      seen.push([...messages]);
+      return original.call(this, messages, ...rest);
+    };
+    const [started] = await startDelegation({ prompt: "one" }, extras);
+    const runId = started.content.match(/Started run (\S+) /)![1];
+    const [workerId] = fleetService.getRun(runId)!.workerIds;
+    await fleetService.waitForRun(runId, 5000);
+    expect(() => fleetService.retryWorker(workerId)).toThrow();
+    const attempt = fleetService.followUpWorker(workerId, "now in reverse");
+    expect(attempt).toMatchObject({ number: 2, reason: "followUp" });
+    await fleetService.waitForRun(runId, 5000);
+    const worker = fleetService.getWorker(workerId)!;
+    expect(worker.state).toBe("completed");
+    expect(worker.outcome?.report).toBe("done: now in reverse");
+    expect(worker.attempts[0].outcome?.report).toBe("done: one");
+    expect(worker.attempts[0].outcome?.result?.status).toBe("completed");
+    expect(worker.attempts[1].instruction).toBe("now in reverse");
+    const followUpTurn = seen.find(
+      (messages) => messages.at(-1)?.content === "now in reverse",
+    )!;
+    expect(followUpTurn.map((m) => m.role)).toEqual([
+      "system",
+      "user",
+      "assistant",
+      "user",
+    ]);
+    expect(followUpTurn[2].content).toBe("done: one");
+    expect(
+      fleetService
+        .getEvents(runId)
+        .filter((e) => e.type === "worker.queued")
+        .map((e) => e.attempt),
+    ).toEqual([1, 2]);
+  });
+});

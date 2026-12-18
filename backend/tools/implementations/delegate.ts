@@ -537,6 +537,52 @@ async function structureReport(
   };
 }
 
+function startConversation(conversation: ChatMessage[]): ChatMessage[] {
+  if (!conversation.length) {
+    conversation.push({
+      role: "system",
+      content:
+        "Work read-only. If asked for edits, propose them only for assigned files; never claim they were applied. " +
+        "Follow the original task's requested output format exactly, including on revisions. Return only what it asks for. " +
+        "If no format is specified, answer concisely with relevant evidence.",
+    });
+  }
+  return conversation;
+}
+
+function steeringDelivery(telemetry?: WorkerTelemetry) {
+  return (role: string, stepsLeft = 1): ChatMessage[] => {
+    if (role !== "worker" || stepsLeft <= 0) return [];
+    return (telemetry?.takeSteering() ?? []).map((instruction) => {
+      const content = `New instruction from the user while you work: ${instruction}`;
+      telemetry?.message("parent", content);
+      return { role: "user", content };
+    });
+  };
+}
+
+function finalReport(text: string, title: string): string {
+  const report = text.trim();
+  if (!report || report.length > MAX_REPORT_CHARS) {
+    throw new Error(`${title} returned an empty or oversized report`);
+  }
+  return report;
+}
+
+function openingTurn(
+  task: SubagentTask,
+  assignment: string,
+  followUp?: string,
+): { assignment: string; message: string; goal: string } {
+  return followUp
+    ? {
+        assignment: `Original task: ${assignment}\nFollow-up instruction: ${followUp}`,
+        message: followUp,
+        goal: `${task.prompt}\nFollow-up: ${followUp}`,
+      }
+    : { assignment, message: assignment, goal: task.prompt };
+}
+
 async function runSubagent(
   task: SubagentTask,
   worker: SubagentEvent,
@@ -549,7 +595,15 @@ async function runSubagent(
     signal: treeSignal,
     telemetry,
     reportRef,
-  }: { signal: AbortSignal; telemetry?: WorkerTelemetry; reportRef?: string },
+    conversation,
+    followUp,
+  }: {
+    signal: AbortSignal;
+    telemetry?: WorkerTelemetry;
+    reportRef?: string;
+    conversation: ChatMessage[];
+    followUp?: string;
+  },
 ): Promise<SubagentResult> {
   const { title } = worker;
   const reviewer: SubagentEvent = {
@@ -630,15 +684,8 @@ async function runSubagent(
   let assignment = task.files?.length
     ? `${task.prompt}\nAssigned files: ${JSON.stringify(task.files)}`
     : task.prompt;
-  const ownerMessages: ChatMessage[] = [
-    {
-      role: "system",
-      content:
-        "Work read-only. If asked for edits, propose them only for assigned files; never claim they were applied. " +
-        "Follow the original task's requested output format exactly, including on revisions. Return only what it asks for. " +
-        "If no format is specified, answer concisely with relevant evidence.",
-    },
-  ];
+  const ownerMessages = startConversation(conversation);
+  const deliverSteering = steeringDelivery(telemetry);
 
   // Child controller: aborted by parent Stop (tree) or by its own
   // timeout; `cancelReason` keeps the two outcomes distinguishable.
@@ -673,6 +720,7 @@ async function runSubagent(
       if (abort.signal.aborted) {
         throw new SubagentCancelledError();
       }
+      messages.push(...deliverSteering(role));
       let text = "";
       const calls: ToolCall[] = [];
       const stream = model.streamChat(
@@ -745,12 +793,11 @@ async function runSubagent(
       });
       telemetry?.message(role, truncate(text.trim(), MAX_TOOL_OUTPUT_CHARS));
       if (!calls.length) {
-        if (!text.trim() || text.trim().length > MAX_REPORT_CHARS) {
-          throw new Error(
-            `${actor.title} returned an empty or oversized report`,
-          );
-        }
-        return text.trim();
+        const report = finalReport(text, actor.title);
+        const steering = deliverSteering(role, remaining[role]);
+        if (!steering.length) return report;
+        messages.push({ role: "assistant", content: text }, ...steering);
+        continue;
       }
       messages.push({
         role: "assistant",
@@ -922,8 +969,10 @@ async function runSubagent(
     emit({ ...worker, status: "running", message: "Preparing proposal" });
     if (task.directories?.length)
       await gatherDirectoryEvidence(task.directories);
-    ownerMessages.push({ role: "user", content: assignment });
-    telemetry?.message("parent", assignment);
+    const turn = openingTurn(task, assignment, followUp);
+    assignment = turn.assignment;
+    ownerMessages.push({ role: "user", content: turn.message });
+    telemetry?.message("parent", turn.message);
     for (;;) {
       const draft = await run("worker", ownerMessages);
       if (abort.signal.aborted) throw new SubagentCancelledError();
@@ -973,13 +1022,14 @@ async function runSubagent(
       ]);
       if (abort.signal.aborted) throw new SubagentCancelledError();
       if (verdict === "PASS") {
+        ownerMessages.push({ role: "assistant", content: draft });
         return finish(
           "done",
           draft,
           reportRef
             ? await structureReport(
                 draft,
-                task.prompt,
+                turn.goal,
                 { evidence: [...observed], ref: reportRef },
                 (messages) => run("result", messages),
                 () => abort.signal.aborted,
@@ -1215,6 +1265,7 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
     title: workers[i].title,
   }));
   const reports: SubagentResult[] = [];
+  const conversations = tasks.map((): ChatMessage[] => []);
   const run = fleetService.startRun({
     workers: configs,
     parentSessionId: extras.sessionId,
@@ -1258,6 +1309,10 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
     },
     runtime: async (record, signal, telemetry) => {
       const index = configs.indexOf(record.config);
+      const attempt = record.attempts.at(-1)!;
+      const followUp =
+        attempt.reason === "followUp" ? attempt.instruction : undefined;
+      if (!followUp) conversations[index] = [];
       const result = await runSubagent(
         tasks[index],
         { ...workers[index], revision: 0, phase: "work" },
@@ -1272,7 +1327,13 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
         },
         maxSteps,
         timeoutMs,
-        { signal, telemetry, reportRef: wait ? undefined : record.workerId },
+        {
+          signal,
+          telemetry,
+          reportRef: wait ? undefined : record.workerId,
+          conversation: conversations[index],
+          followUp,
+        },
       );
       reports[index] = result;
       return {

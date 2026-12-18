@@ -449,3 +449,44 @@ describe("FleetService events", () => {
     ).toThrow();
   });
 });
+
+describe("FleetService steering and follow-up", () => {
+  it("keeps steering pending until taken and follows up only completed workers", async () => {
+    const fleet = new FleetService();
+    const taken: string[][] = [];
+    const run = fleet.startRun({
+      workers: [
+        { title: "A", prompt: "ok" },
+        { title: "B", prompt: "fail" },
+      ],
+      signal: new AbortController().signal,
+      schedule: async (workers, start) => {
+        fleet.steerWorker(workers[0].workerId, "be brief");
+        await Promise.all(workers.map(start));
+      },
+      runtime: async (worker, _signal, telemetry) => {
+        taken.push(telemetry.takeSteering());
+        taken.push(telemetry.takeSteering());
+        return worker.config.prompt === "fail"
+          ? { state: "failed", report: "nope" }
+          : { state: "completed", report: `done ${worker.attempts.length}` };
+      },
+    });
+    await run.finished;
+    const [a, b] = run.workerIds.map((id) => fleet.getWorker(id)!);
+    expect(taken.slice(0, 2)).toEqual([["be brief"], []]);
+    expect(a.steering![0].deliveredAt).toBeDefined();
+    expect(() => fleet.followUpWorker(b.workerId, "again")).toThrow(
+      "accepts follow-ups only when completed",
+    );
+    expect(() => fleet.steerWorker(a.workerId, "late")).toThrow();
+    fleet.followUpWorker(a.workerId, "more detail");
+    await fleet.waitForRun(run.runId, 1000);
+    expect(
+      a.attempts.map((x) => [x.reason, x.instruction, x.outcome?.report]),
+    ).toEqual([
+      ["initial", undefined, "done 1"],
+      ["followUp", "more detail", "done 2"],
+    ]);
+  });
+});

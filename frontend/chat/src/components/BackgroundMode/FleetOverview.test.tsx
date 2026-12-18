@@ -29,6 +29,11 @@ function connect(messenger: MockIdeMessenger, fleet: FleetService) {
       },
     );
   };
+  messenger.responseHandlers["fleet/steerWorker"] = async (data) =>
+    copy(fleet.steerWorker(data.workerId, data.instruction));
+  messenger.responseHandlers["fleet/followUpWorker"] = async (data) => ({
+    attempt: fleet.followUpWorker(data.workerId, data.instruction).number,
+  });
   fleet.onEvent((event) =>
     messenger.mockMessageToWebview("fleet/event", copy(event)),
   );
@@ -228,4 +233,97 @@ test("opens a worker with live transcript, typed result and artifacts", async ()
   await waitFor(() =>
     expect(within(reopened).getByText("parse() reads tokens")).toBeVisible(),
   );
+});
+
+test("steers a running worker and follows up a completed one", async () => {
+  const messenger = new MockIdeMessenger();
+  const fleet = new FleetService();
+  connect(messenger, fleet);
+  const { store } = await renderWithProviders(<SubagentPanel expanded />, {
+    mockIdeMessenger: messenger,
+  });
+  const finishers: (() => void)[] = [];
+  await act(async () => {
+    fleet.startRun({
+      workers: [{ title: "Parser", prompt: "Explain the parser" }],
+      parentSessionId: store.getState().session.id,
+      signal: new AbortController().signal,
+      resourceFor: localGpu,
+      runtime: (worker, _signal, telemetry) =>
+        new Promise((resolve) => {
+          const number = worker.attempts.length;
+          finishers.push(() => {
+            telemetry.takeSteering();
+            resolve({
+              state: "completed",
+              report: `report ${number}`,
+              result: {
+                version: 1,
+                status: "completed",
+                summary: `Summary ${number}`,
+                findings: [],
+                evidence: [],
+                artifacts: [],
+                filesChanged: [],
+                confidence: 0.5,
+              },
+            });
+          });
+        }),
+    });
+  });
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Open details for Parser" }),
+  );
+  const detail = await screen.findByTestId("worker-detail");
+  await waitFor(() =>
+    expect(within(detail).getByLabelText("Status: running")).toBeVisible(),
+  );
+
+  fireEvent.change(within(detail).getByLabelText("Steering instruction"), {
+    target: { value: "Focus on errors" },
+  });
+  fireEvent.click(
+    within(detail).getByRole("button", { name: "Send steering" }),
+  );
+  const steering = await within(detail).findByTestId("worker-steering");
+  expect(within(steering).getByText("pending")).toBeVisible();
+
+  await act(async () => finishers[0]());
+  await waitFor(() =>
+    expect(within(steering).getByText(/^delivered /)).toBeVisible(),
+  );
+  await waitFor(() =>
+    expect(
+      within(detail).getByText("Steering delivered: Focus on errors"),
+    ).toBeVisible(),
+  );
+  await waitFor(() =>
+    expect(within(detail).getByLabelText("Status: completed")).toBeVisible(),
+  );
+
+  fireEvent.change(within(detail).getByLabelText("Follow-up instruction"), {
+    target: { value: "Now cover the lexer" },
+  });
+  fireEvent.click(
+    within(detail).getByRole("button", { name: "Send follow-up" }),
+  );
+  await waitFor(() => expect(finishers).toHaveLength(2));
+  const attempts = within(detail).getByTestId("worker-attempts");
+  expect(
+    within(attempts).getByText(/#2 followUp: Now cover the lexer/),
+  ).toBeInTheDocument();
+  expect(
+    within(attempts).getByText("completed: Summary 1"),
+  ).toBeInTheDocument();
+
+  await act(async () => finishers[1]());
+  await waitFor(() =>
+    expect(
+      within(attempts).getByText("completed: Summary 2"),
+    ).toBeInTheDocument(),
+  );
+  expect(
+    within(attempts).getByText("completed: Summary 1"),
+  ).toBeInTheDocument();
 });

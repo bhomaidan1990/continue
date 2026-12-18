@@ -486,7 +486,9 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
               </pre>
             </details>
           ))}
-      {expanded && !active && !pending.length && <SubagentSetup />}
+      {expanded && !active && !pending.length && !runs.length && (
+        <SubagentSetup />
+      )}
     </div>
   );
 }

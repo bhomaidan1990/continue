@@ -4,6 +4,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useWebviewListener } from "../../hooks/useWebviewListener";
 import { DashboardStatusBadge } from "../dashboard/DashboardPrimitives";
+import { Button } from "../ui";
 
 type Tab = "transcript" | "result" | "artifacts";
 
@@ -77,13 +78,15 @@ function TranscriptEntry({ event }: { event: FleetEvent }) {
   const text =
     event.type === "worker.approval"
       ? `Approval ${event.status} for ${event.toolName}`
-      : event.type === "worker.phase"
-        ? `Phase: ${event.phase}`
-        : event.type === "worker.progress"
-          ? event.message
-          : `${event.type.replace("worker.", "")}${
-              event.message ? `: ${event.message}` : ""
-            }`;
+      : event.type === "worker.steer"
+        ? `Steering ${event.status}: ${event.message}`
+        : event.type === "worker.phase"
+          ? `Phase: ${event.phase}`
+          : event.type === "worker.progress"
+            ? event.message
+            : `${event.type.replace("worker.", "")}${
+                event.message ? `: ${event.message}` : ""
+              }`;
   return (
     <div
       data-testid="transcript-entry"
@@ -179,6 +182,75 @@ function ResultView({ worker }: { worker: WorkerRecord }) {
         </>
       )}
     </div>
+  );
+}
+
+function WorkerControls({ worker }: { worker: WorkerRecord }) {
+  const ideMessenger = useContext(IdeMessengerContext);
+  const [instruction, setInstruction] = useState("");
+  const [error, setError] = useState<string>();
+  const steer = worker.state === "running" || worker.state === "queued";
+  if (!steer && worker.state !== "completed") return null;
+  const label = steer ? "Send steering" : "Send follow-up";
+
+  const send = async () => {
+    const result = await ideMessenger.request(
+      steer ? "fleet/steerWorker" : "fleet/followUpWorker",
+      { workerId: worker.workerId, instruction },
+    );
+    if (result.status === "error") {
+      setError(result.error);
+      return;
+    }
+    setError(undefined);
+    setInstruction("");
+  };
+
+  return (
+    <div className="py-1" data-testid="worker-controls">
+      <textarea
+        aria-label={steer ? "Steering instruction" : "Follow-up instruction"}
+        className="w-full rounded border border-solid border-vsc-input-border bg-vsc-input-background px-2 py-1 text-sm text-foreground"
+        rows={2}
+        value={instruction}
+        placeholder={
+          steer
+            ? "Tell the worker what to change while it works"
+            : "Ask the worker to continue from its last result"
+        }
+        onChange={(e) => setInstruction(e.target.value)}
+      />
+      <Button disabled={!instruction.trim()} onClick={() => void send()}>
+        {label}
+      </Button>
+      {error && <div className="text-xs text-error">{error}</div>}
+    </div>
+  );
+}
+
+function SteeringList({ worker }: { worker: WorkerRecord }) {
+  if (!worker.steering?.length) return null;
+  const terminal = !["running", "queued"].includes(worker.state);
+  return (
+    <details className="py-1" open data-testid="worker-steering">
+      <summary className="cursor-pointer">
+        Steering ({worker.steering.length})
+      </summary>
+      <ul className="m-0 pl-4 text-xs">
+        {worker.steering.map((item) => (
+          <li key={item.steerId}>
+            {item.instruction}{" "}
+            <span className="text-description">
+              {item.deliveredAt !== undefined
+                ? `delivered ${new Date(item.deliveredAt).toLocaleTimeString()}`
+                : terminal
+                  ? "not delivered"
+                  : "pending"}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -328,6 +400,7 @@ export function WorkerDetail({
           {worker.attempts.map((a) => (
             <li key={a.attemptId}>
               #{a.number} {a.reason}
+              {a.instruction && `: ${a.instruction}`}
               {a.startedAt !== undefined &&
                 `, queued ${duration(a.queuedAt, a.startedAt)}`}
               {a.endedAt !== undefined &&
@@ -336,10 +409,20 @@ export function WorkerDetail({
                 `, ${a.termination.kind}${
                   a.termination.reason ? `: ${a.termination.reason}` : ""
                 }`}
+              {a.outcome?.result && (
+                <div className="text-description">
+                  {a.outcome.result.status}
+                  {a.outcome.result.status === "failed"
+                    ? `: ${a.outcome.result.error.message}`
+                    : `: ${a.outcome.result.summary}`}
+                </div>
+              )}
             </li>
           ))}
         </ul>
       </details>
+      <SteeringList worker={worker} />
+      <WorkerControls key={worker.state} worker={worker} />
       <div role="tablist" className="flex gap-1 py-1">
         {tabs.map(({ id, label }) => (
           <button

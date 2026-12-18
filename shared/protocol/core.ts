@@ -81,7 +81,11 @@ import type {
 import type { Recipe, RecipeListResult, RecipeSource } from "../recipes/types";
 import type { ContinueErrorReason } from "../util/errors";
 import type { FleetEvent } from "../fleet/events";
-import type { FleetRun, WorkerRecord } from "../fleet/types";
+import type {
+  FleetRun,
+  SteeringInstruction,
+  WorkerRecord,
+} from "../fleet/types";
 
 export enum OnboardingModes {
   API_KEY = "API Key",
@@ -445,6 +449,14 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     { cancelled: boolean },
   ];
   "fleet/retryWorker": [{ workerId: string }, { attempt: number }];
+  "fleet/steerWorker": [
+    { workerId: string; instruction: string },
+    SteeringInstruction,
+  ];
+  "fleet/followUpWorker": [
+    { workerId: string; instruction: string },
+    { attempt: number },
+  ];
   "fleet/listRuns": [{ parentSessionId?: string } | undefined, FleetRun[]];
   "fleet/getRun": [
     { runId: string },
