@@ -85,6 +85,7 @@ import type {
   IntegrationCandidate,
   WorkerIntegration,
 } from "../fleet/integration";
+import type { FleetRecoverySummary } from "../fleet/recovery";
 import type {
   FleetRun,
   SteeringInstruction,
@@ -462,6 +463,8 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     { attempt: number },
   ];
   "fleet/listRuns": [{ parentSessionId?: string } | undefined, FleetRun[]];
+  "fleet/resumeWorker": [{ workerId: string }, { attempt: number }];
+  "fleet/recovery": [undefined, FleetRecoverySummary];
   "fleet/getRun": [
     { runId: string },
     { run: FleetRun; workers: WorkerRecord[]; lastSeq: number } | undefined,

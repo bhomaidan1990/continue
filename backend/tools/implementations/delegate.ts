@@ -56,6 +56,7 @@ import {
   WorkerProfile,
 } from "../../fleet/profiles";
 import { WorkspaceManager } from "../../fleet/workspace";
+import { remainingSteps } from "../../fleet/recovery";
 import { poolLimit, resourceForModel } from "../../fleet/resources";
 import {
   fleetService,
@@ -1786,3 +1787,165 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
     return items;
   }
 };
+
+/**
+ * Explicit human resume after a restart (#115). Core builds fresh
+ * extras (config, model, IDE, approval channel) because the original
+ * delegate closure is gone; FleetService re-validates the checkpoint,
+ * journal and budget before starting the new attempt. The worker
+ * conversation is seeded from the checkpoint message tail, the
+ * continuation instruction lists completed journal operations so
+ * they are not repeated, and a pending approval is re-presented to a
+ * human by the normal approval path before anything executes.
+ */
+export async function resumeFleetWorker(
+  workerId: string,
+  extras: ToolExtras,
+): Promise<{ attempt: number }> {
+  if (!extras.config.experimental?.enableSubagents) {
+    throw new Error(
+      "Subagents are disabled. Enable them in Settings > Experimental > Enable subagents (default off).",
+    );
+  }
+  await fleetService.ensureHistoryLoaded();
+  const worker = fleetService.getWorker(workerId);
+  if (!worker) throw new Error(`Unknown worker ${workerId}`);
+  const checkpoint = worker.checkpoint;
+  if (!checkpoint) {
+    throw new Error(`Worker ${workerId} has no checkpoint to resume from`);
+  }
+  const task: SubagentTask = {
+    title: worker.config.title,
+    prompt: checkpoint.task.prompt,
+    profile: checkpoint.profile,
+    externalResources: checkpoint.externalResources,
+    model: checkpoint.model.configuredModel ?? worker.config.model,
+    tools: worker.config.tools,
+    files: checkpoint.task.files ?? worker.config.files,
+    directories: checkpoint.task.directories ?? worker.config.directories,
+    budget: checkpoint.budget.limits ?? worker.config.budget,
+  };
+  const profile = resolveProfile(task);
+  const workspaceDirs = await extras.ide
+    .getWorkspaceDirs()
+    .catch(() => [] as string[]);
+  const mainRoot = workspaceDirs
+    .filter((dir) => dir.startsWith("file:"))
+    .map((dir) => {
+      try {
+        return fileURLToPath(dir);
+      } catch {
+        return undefined;
+      }
+    })
+    .find((dir): dir is string => !!dir);
+  if (profile.requiresWorktree && !mainRoot) {
+    throw new Error(
+      "Write/test worker profiles need a local git workspace for their isolated worktree; none is open. Denied fail-closed.",
+    );
+  }
+  const conversation: ChatMessage[] = startConversation([], profile);
+  for (const message of checkpoint.session.messages) {
+    conversation.push({
+      role: message.role === "parent" ? "user" : "assistant",
+      content: truncate(message.text, 2000),
+    });
+  }
+  const maxSteps = remainingSteps(
+    task.budget,
+    checkpoint.budget.use,
+    DEFAULT_MAX_STEPS,
+  );
+  if (maxSteps <= 0) {
+    throw new Error("Worker budget exhausted: no steps remaining to resume");
+  }
+  const emit = (event: SubagentEvent) => {
+    const stamped: SubagentEvent = {
+      ...event,
+      sessionId: extras.sessionId,
+      resumed: true,
+      title: redactCardLine(event.title),
+      message: event.message && redactCardLine(event.message),
+    };
+    try {
+      extras.subagentCardSink?.record(stamped, {
+        sessionId: extras.sessionId,
+      });
+    } catch (e) {
+      console.warn(`Failed to persist subagent card: ${e}`);
+    }
+    extras.onSubagentEvent?.(stamped);
+  };
+  const { tree, close } = registerSubagentTree(
+    undefined,
+    extras.sessionId ?? worker.sessionId,
+  );
+  tree.childIds = new Set([workerId]);
+  const workerEvent: SubagentEvent = {
+    subagentId: workerId,
+    ownerId: workerId,
+    title: task.title ?? worker.config.title,
+    role: "worker",
+    phase: "work",
+    revision: 0,
+    status: "queued",
+  };
+  try {
+    const { attempt, finished } = fleetService.resumeWorker(workerId, {
+      signal: tree.controller.signal,
+      workspaces: mainRoot ? new WorkspaceManager(mainRoot) : undefined,
+      poolLimit: (resource) =>
+        poolLimit(resource, extras.config.experimental ?? {}),
+      runtime: async (record, signal, telemetry) => {
+        const current = record.attempts.at(-1)!;
+        const result = await runSubagent(
+          task,
+          { ...workerEvent, revision: 0, phase: "work" },
+          uuidv4(),
+          extras,
+          (event) => {
+            emit(event);
+            telemetry.progress({
+              phase: workerPhase(event, task),
+              message: event.message,
+            });
+          },
+          maxSteps,
+          DEFAULT_TIMEOUT_MS,
+          {
+            signal,
+            telemetry,
+            reportRef: record.workerId,
+            conversation,
+            followUp: current.instruction,
+            isolation: {
+              mainRoot,
+              worktreeRoot: record.workspace?.path,
+            },
+          },
+        );
+        return {
+          state:
+            result.status === "cancelled"
+              ? "cancelled"
+              : result.result?.status === "blocked"
+                ? "blocked"
+                : result.status === "done" && result.result?.status !== "failed"
+                  ? "completed"
+                  : "failed",
+          report: result.report,
+          model: result.model,
+          toolCalls: result.toolCalls,
+          result: result.result,
+        };
+      },
+    });
+    void finished
+      .catch((e) => console.warn(`Resumed worker ${workerId} failed: ${e}`))
+      .finally(close);
+    return { attempt: attempt.number };
+  } catch (e) {
+    close();
+    throw e;
+  }
+}

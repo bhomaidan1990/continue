@@ -1,4 +1,8 @@
 import type { FleetEvent } from "@continuedev/shared/fleet/events";
+import {
+  FleetRecoverySummary,
+  recoveryLabel,
+} from "@continuedev/shared/fleet/recovery";
 import type {
   FleetRun,
   WorkerRecord,
@@ -140,6 +144,9 @@ function WorkerRow({
     worker.diff &&
       `changes ${worker.diff.totals.files} file(s) +${worker.diff.totals.additions}/-${worker.diff.totals.deletions}`,
     worker.diff && `integration ${worker.integration?.state ?? "pending"}`,
+    worker.recovery &&
+      worker.recovery.state !== "history" &&
+      recoveryLabel(worker.recovery.state),
   ].filter(Boolean);
   return (
     <li
@@ -178,6 +185,16 @@ function WorkerRow({
 }
 
 export function FleetOverview({ runs }: { runs: FleetRunView[] }) {
+  const ideMessenger = useContext(IdeMessengerContext);
+  const [recovery, setRecovery] = useState<FleetRecoverySummary>();
+  useEffect(() => {
+    void ideMessenger
+      .request("fleet/recovery", undefined)
+      .then((result) => {
+        if (result.status === "success") setRecovery(result.content);
+      })
+      .catch(() => {});
+  }, [ideMessenger, runs]);
   const [filter, setFilter] = useState<Filter>("all");
   const [hidden, setHidden] = useState(new Set<string>());
   const [now, setNow] = useState(Date.now());
@@ -240,6 +257,27 @@ export function FleetOverview({ runs }: { runs: FleetRunView[] }) {
           </button>
         )}
       </div>
+      {recovery && recovery.orphans.length > 0 && (
+        <div
+          className="my-2 rounded border border-solid border-vsc-input-border px-3 py-2 text-xs"
+          data-testid="fleet-orphans"
+        >
+          <div className="font-bold">
+            Orphaned worktrees ({recovery.orphans.length})
+          </div>
+          <div className="text-description">
+            Reported only, never auto-deleted; they may hold unreviewed changes.
+          </div>
+          <ul className="m-0 list-none p-0">
+            {recovery.orphans.map((orphan) => (
+              <li key={`${orphan.path}-${orphan.reason}`}>
+                <span className="font-mono">{orphan.path}</span>
+                {orphan.branch && ` (${orphan.branch})`}: {orphan.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {runs.map(({ run, workers: runWorkers }) => {
         const shown = runWorkers.filter(
           (w) => visible(w) && matches(w, filter),

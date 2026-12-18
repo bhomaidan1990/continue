@@ -101,8 +101,8 @@ export class SqliteFleetEventStore implements FleetEventPersistence {
       const filename = this.filepath ?? getFleetEventsSqlitePath();
       fs.mkdirSync(path.dirname(filename), { recursive: true });
       const db = await open({ filename, driver: sqlite3.Database });
+      await db.exec("PRAGMA busy_timeout = 1000;");
       await db.exec("PRAGMA journal_mode = WAL;");
-      await db.exec("PRAGMA busy_timeout = 3000;");
       await db.exec("PRAGMA synchronous = NORMAL;");
       await db.exec(
         `CREATE TABLE IF NOT EXISTS fleet_events (
@@ -136,7 +136,11 @@ export class SqliteFleetEventStore implements FleetEventPersistence {
   /**
    * Appends are serialized through a chain so stored order matches
    * emission order even though the driver is async. INSERT OR IGNORE
-   * makes deterministic legacy event IDs idempotent.
+   * makes deterministic legacy event IDs idempotent. The database
+   * file is shared with the journal and checkpoint stores (#113,
+   * #114), so a locked database is retried with backoff instead of
+   * dropping the event: a lost lifecycle event would make restart
+   * recovery (#115) classify from incomplete history.
    */
   append(stored: StoredFleetEvent): Promise<void> {
     let clean: StoredFleetEvent;
@@ -147,32 +151,66 @@ export class SqliteFleetEventStore implements FleetEventPersistence {
     }
     const write = this.chain.then(async () => {
       const db = await this.database();
-      await db.run(
-        `INSERT OR IGNORE INTO fleet_events
-          (event_id, run_id, worker_id, attempt, type, schema_version, at, legacy, payload)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          clean.eventId,
-          clean.event.runId,
-          clean.event.workerId ?? null,
-          clean.event.attempt ?? null,
-          clean.event.type,
-          clean.version,
-          clean.event.at,
-          clean.legacy ? 1 : 0,
-          JSON.stringify(clean),
-        ],
-      );
+      let lastError: unknown;
+      for (let attempt = 0; attempt < 6; attempt++) {
+        try {
+          await db.run(
+            `INSERT OR IGNORE INTO fleet_events
+              (event_id, run_id, worker_id, attempt, type, schema_version, at, legacy, payload)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              clean.eventId,
+              clean.event.runId,
+              clean.event.workerId ?? null,
+              clean.event.attempt ?? null,
+              clean.event.type,
+              clean.version,
+              clean.event.at,
+              clean.legacy ? 1 : 0,
+              JSON.stringify(clean),
+            ],
+          );
+          return;
+        } catch (e) {
+          lastError = e;
+          const message = e instanceof Error ? e.message : `${e}`;
+          if (!/SQLITE_BUSY|database is locked/i.test(message)) throw e;
+          await new Promise((resolve) =>
+            setTimeout(resolve, 100 * 2 ** attempt + Math.random() * 50),
+          );
+        }
+      }
+      throw lastError;
     });
     this.chain = write.catch(() => {});
     return write;
   }
 
+  /** Retry a read/prune against a locked shared database (#115). */
+  private async retryBusy<T>(fn: () => Promise<T>): Promise<T> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      try {
+        return await fn();
+      } catch (e) {
+        lastError = e;
+        const message = e instanceof Error ? e.message : `${e}`;
+        if (!/SQLITE_BUSY|database is locked/i.test(message)) throw e;
+        await new Promise((resolve) =>
+          setTimeout(resolve, 100 * 2 ** attempt + Math.random() * 50),
+        );
+      }
+    }
+    throw lastError;
+  }
+
   async load(): Promise<StoredFleetEvent[]> {
     await this.chain;
     const db = await this.database();
-    const rows = await db.all<{ payload: string; schema_version: number }[]>(
-      "SELECT payload, schema_version FROM fleet_events ORDER BY seq ASC",
+    const rows = await this.retryBusy(() =>
+      db.all<{ payload: string; schema_version: number }[]>(
+        "SELECT payload, schema_version FROM fleet_events ORDER BY seq ASC",
+      ),
     );
     const events: StoredFleetEvent[] = [];
     let skipped = 0;
@@ -203,15 +241,19 @@ export class SqliteFleetEventStore implements FleetEventPersistence {
     const maxRuns = opts.maxRuns ?? MAX_FLEET_HISTORY_RUNS;
     const cutoff =
       (opts.now ?? Date.now()) - (opts.maxAgeMs ?? FLEET_HISTORY_MAX_AGE_MS);
-    const runs = await db.all<{ run_id: string; last_at: number }[]>(
-      `SELECT run_id, MAX(at) AS last_at FROM fleet_events
-       GROUP BY run_id ORDER BY last_at DESC, run_id DESC`,
+    const runs = await this.retryBusy(() =>
+      db.all<{ run_id: string; last_at: number }[]>(
+        `SELECT run_id, MAX(at) AS last_at FROM fleet_events
+         GROUP BY run_id ORDER BY last_at DESC, run_id DESC`,
+      ),
     );
     const doomed = runs
       .filter((run, index) => index >= maxRuns || run.last_at < cutoff)
       .map((run) => run.run_id);
     for (const runId of doomed) {
-      await db.run("DELETE FROM fleet_events WHERE run_id = ?", [runId]);
+      await this.retryBusy(() =>
+        db.run("DELETE FROM fleet_events WHERE run_id = ?", [runId]),
+      );
       // Execution journal (#113) shares this database; its rows for a
       // pruned run go with the run. The table may not exist yet in a
       // store that has only ever held events.

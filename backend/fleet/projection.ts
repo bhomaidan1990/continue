@@ -2,8 +2,9 @@
 // transcripts from stored events alone. This is a pure reducer over the
 // append-only log; FleetService merges the result with live state on
 // startup. Workers left non-terminal by a restart are reconciled to
-// cancelled/interrupted here: history is inspectable, never resumable
-// (recovery is #115, journal replay is #113).
+// cancelled/interrupted here; FleetService then classifies each one
+// for recovery (#115) from its checkpoint, journal and worktree, and
+// only a human resume action can run it again.
 import {
   FLEET_EVENT_SCHEMA_VERSION,
   FleetEvent,
@@ -205,11 +206,17 @@ export function projectFleetEvents(
       worker.diffError = stored.diffError ?? undefined;
     }
     if (stored.integration) worker.integration = stored.integration;
+    if (stored.recovery) worker.recovery = stored.recovery;
   }
 
   if (opts.reconcileInterrupted) {
     for (const worker of workers.values()) {
-      if (["queued", "running", "blocked"].includes(worker.state)) {
+      // A blocked worker whose attempt already ended settled before
+      // shutdown; only attempts with no recorded end were interrupted.
+      if (
+        ["queued", "running", "blocked"].includes(worker.state) &&
+        worker.attempts.at(-1)?.endedAt === undefined
+      ) {
         worker.state = "cancelled";
         const attempt = worker.attempts.at(-1);
         if (attempt && attempt.endedAt === undefined) {
