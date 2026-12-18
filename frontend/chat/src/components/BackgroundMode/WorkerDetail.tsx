@@ -4,6 +4,10 @@ import type {
   IntegrationCandidate,
   WorkerIntegration,
 } from "@continuedev/shared/fleet/integration";
+import {
+  recoveryDecision,
+  unknownOperations,
+} from "@continuedev/shared/fleet/journal";
 import type { WorkerRecord } from "@continuedev/shared/fleet/types";
 import { useContext, useEffect, useRef, useState } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
@@ -513,6 +517,61 @@ function IntegrationControls({ worker }: { worker: WorkerRecord }) {
   );
 }
 
+/**
+ * Execution journal (#113): every tool operation with its state and
+ * recovery metadata. Unknown operations had ambiguous outcomes after
+ * an interruption; they were not re-executed and need manual review.
+ */
+export function OperationsView({ worker }: { worker: WorkerRecord }) {
+  const operations = worker.operations ?? [];
+  if (!operations.length) return null;
+  const unknown = unknownOperations(operations);
+  return (
+    <details
+      className="py-1"
+      open={unknown.length > 0}
+      data-testid="worker-operations"
+    >
+      <summary className="cursor-pointer">
+        Operations ({operations.length})
+        {unknown.length
+          ? `, ${unknown.length} unknown, manual review needed`
+          : ""}
+      </summary>
+      {unknown.length > 0 && (
+        <div className="text-xs text-error" data-testid="worker-unknown-ops">
+          {unknown.length} operation(s) have unknown outcomes after
+          interruption. They were not re-executed; inspect the workspace and
+          diff before deciding what to do.
+        </div>
+      )}
+      <ul className="m-0 pl-4 text-xs">
+        {operations.map((operation) => (
+          <li key={operation.operationId} data-testid="worker-operation">
+            {operation.toolName}: {operation.state} ({operation.idempotency},{" "}
+            {operation.recoverability})
+            {operation.resultRef && (
+              <span className="text-description">
+                {" "}
+                result {operation.resultRef}
+              </span>
+            )}
+            {operation.state === "unknown" && (
+              <div className="text-description">
+                Recovery: {recoveryDecision(operation).action}.{" "}
+                {recoveryDecision(operation).reason}
+              </div>
+            )}
+            {operation.errorSummary && (
+              <div className="text-description">{operation.errorSummary}</div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 function ArtifactsView({ worker }: { worker: WorkerRecord }) {
   const result = worker.outcome?.result;
   const artifacts =
@@ -725,6 +784,7 @@ export function WorkerDetail({
           ))}
         </ul>
       </details>
+      <OperationsView worker={worker} />
       <SteeringList worker={worker} />
       <WorkerControls key={worker.state} worker={worker} />
       <div role="tablist" className="flex gap-1 py-1">

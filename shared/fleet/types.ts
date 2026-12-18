@@ -1,5 +1,6 @@
 import type { WorkerDiffArtifact } from "./diff";
 import type { WorkerIntegration } from "./integration";
+import type { WorkerOperation } from "./journal";
 import type { WorkerResult } from "./result";
 
 export type WorkerState =
@@ -151,6 +152,8 @@ export interface Worker extends WorkerIdentity {
   diffError?: string;
   /** Human integration decision for the diff (#111). */
   integration?: WorkerIntegration;
+  /** Execution journal entries for tool operations (#113). */
+  operations?: WorkerOperation[];
   /** Restored from the durable event store after a restart (#112). */
   historical?: boolean;
   /** Imported from pre-#112 JSON subagent cards; never resumable. */
