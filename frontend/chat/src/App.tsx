@@ -12,6 +12,7 @@ import { ROUTES } from "./util/navigation";
 const ConfigPage = lazy(() => import("./pages/config"));
 const History = lazy(() => import("./pages/history"));
 const Stats = lazy(() => import("./pages/stats"));
+const Dashboard = lazy(() => import("./pages/dashboard"));
 const ThemePage = lazy(() => import("./styles/ThemePage"));
 
 const router = createMemoryRouter([
@@ -35,6 +36,10 @@ const router = createMemoryRouter([
       {
         path: ROUTES.STATS,
         element: <Stats />,
+      },
+      {
+        path: ROUTES.DASHBOARD,
+        element: <Dashboard />,
       },
       {
         path: ROUTES.CONFIG,
