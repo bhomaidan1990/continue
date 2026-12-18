@@ -112,8 +112,7 @@ export const searchSkillsImpl: ToolImpl = async (args, extras) => {
     throw new Error("Skill search query must not be empty");
   }
 
-  const limit =
-    args.limit === undefined ? DEFAULT_RESULT_LIMIT : args.limit;
+  const limit = args.limit === undefined ? DEFAULT_RESULT_LIMIT : args.limit;
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_RESULT_LIMIT) {
     throw new Error(
       `Skill search limit must be an integer from 1 to ${MAX_RESULT_LIMIT}`,

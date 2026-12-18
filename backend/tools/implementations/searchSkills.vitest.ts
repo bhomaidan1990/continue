@@ -25,7 +25,8 @@ const skills = [
   },
   {
     name: "build-ci",
-    description: "Diagnose build, formatting, and continuous integration failures.",
+    description:
+      "Diagnose build, formatting, and continuous integration failures.",
   },
 ];
 
