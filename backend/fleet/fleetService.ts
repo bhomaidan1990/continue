@@ -5,7 +5,18 @@ import {
   IntegrationCandidate,
   WorkerIntegration,
 } from "@continuedev/shared/fleet/integration";
-import { FleetEvent, fleetEventSchema } from "@continuedev/shared/fleet/events";
+import {
+  FLEET_EVENT_SCHEMA_VERSION,
+  FleetEvent,
+  StoredFleetEvent,
+  fleetEventSchema,
+} from "@continuedev/shared/fleet/events";
+import { FleetEventPersistence, SqliteFleetEventStore } from "./eventStore";
+import {
+  LegacyCardInput,
+  legacyCardEvents,
+  projectFleetEvents,
+} from "./projection";
 import {
   WORKER_RESULT_VERSION,
   WorkerResult,
@@ -67,6 +78,16 @@ type WorkerEvent = Omit<
   FleetEvent,
   "seq" | "at" | "runId" | "workerId" | "attempt"
 >;
+
+/** Snapshot fields persisted with an event for projection (#112). */
+type StoredExtra = Omit<StoredFleetEvent, "version" | "eventId" | "event">;
+
+export interface FleetServiceOptions {
+  /** Durable event store; omit for in-memory only (tests). */
+  eventStore?: FleetEventPersistence;
+  /** Pre-#112 JSON cards, imported once into an empty store. */
+  legacyCards?: () => LegacyCardInput[];
+}
 
 export type WorkerRuntime = (
   worker: WorkerRecord,
@@ -156,6 +177,71 @@ export class FleetService {
   private readonly events = new Map<string, FleetEvent[]>();
   private readonly eventListeners = new Set<(event: FleetEvent) => void>();
   private readonly settleWaiters = new Map<string, (() => void)[]>();
+  private readonly eventStore?: FleetEventPersistence;
+  private persistence: Promise<void> = Promise.resolve();
+  private persistenceError: string | undefined;
+  private historyLoad: Promise<void> | undefined;
+  /** Set by core wiring; imported once if the event store is empty. */
+  legacyCardSource?: () => LegacyCardInput[];
+
+  constructor(options: FleetServiceOptions = {}) {
+    this.eventStore = options.eventStore;
+    this.legacyCardSource = options.legacyCards;
+  }
+
+  /** Last durable-append failure, if any. Execution continues without it. */
+  getPersistenceError(): string | undefined {
+    return this.persistenceError;
+  }
+
+  /** Wait for queued durable appends (tests, shutdown, verification). */
+  async flushEvents(): Promise<void> {
+    await this.persistence;
+  }
+
+  /**
+   * Load durable history once and merge it with live state (#112).
+   * Historical runs/workers are inspectable projections, never resumed:
+   * non-terminal workers reconcile to cancelled/interrupted. If the
+   * store is empty on first use, pre-#112 JSON cards are imported once
+   * as legacy events; after that the store is the history and cards are
+   * not re-imported, so fleet workers are not duplicated by their cards.
+   */
+  ensureHistoryLoaded(): Promise<void> {
+    if (!this.eventStore) return Promise.resolve();
+    this.historyLoad ??= (async () => {
+      const store = this.eventStore!;
+      await store.prune();
+      let stored = await store.load();
+      if (!stored.length && this.legacyCardSource) {
+        const cards = this.legacyCardSource();
+        for (const card of cards) {
+          for (const event of legacyCardEvents(card)) {
+            await store.append(event);
+          }
+        }
+        if (cards.length) stored = await store.load();
+      }
+      const projection = projectFleetEvents(stored, {
+        reconcileInterrupted: true,
+      });
+      for (const run of projection.runs) {
+        if (this.runs.has(run.runId)) continue;
+        this.runs.set(run.runId, run);
+        this.events.set(run.runId, projection.eventsByRun.get(run.runId) ?? []);
+      }
+      for (const worker of projection.workers) {
+        if (!this.workers.has(worker.workerId)) {
+          this.workers.set(worker.workerId, worker);
+        }
+      }
+    })().catch((e) => {
+      this.persistenceError = e instanceof Error ? e.message : `${e}`;
+      console.warn(`Fleet history load failed: ${this.persistenceError}`);
+      this.historyLoad = undefined;
+    });
+    return this.historyLoad;
+  }
 
   startRun(request: StartRunRequest): RunReference {
     assertEnforceable(request.budget);
@@ -200,9 +286,34 @@ export class FleetService {
     });
     this.runs.set(run.runId, run);
     this.events.set(run.runId, []);
-    this.emit(run.runId, { type: "run.created" });
+    void this.ensureHistoryLoaded();
+    this.emit(
+      run.runId,
+      { type: "run.created" },
+      {
+        run: {
+          parentSessionId: run.parentSessionId,
+          parentToolCallId: run.parentToolCallId,
+          createdAt: run.createdAt,
+          budget: run.budget,
+        },
+      },
+    );
     workers.forEach((worker) =>
-      this.emitWorker(worker, { type: "worker.queued" }),
+      this.emitWorker(
+        worker,
+        { type: "worker.queued" },
+        {
+          worker: {
+            config: worker.config,
+            sessionId: worker.sessionId,
+            dependsOn: worker.dependsOn,
+            resource: worker.resource,
+            createdAt: worker.createdAt,
+            attemptReason: "initial",
+          },
+        },
+      ),
     );
     if (run.budget?.maxDurationMs) {
       const timer = setTimeout(
@@ -248,7 +359,10 @@ export class FleetService {
 
   listRuns(parentSessionId?: string): FleetRun[] {
     return [...this.runs.values()].filter(
-      (run) => !parentSessionId || run.parentSessionId === parentSessionId,
+      (run) =>
+        !parentSessionId ||
+        run.parentSessionId === parentSessionId ||
+        run.historical,
     );
   }
 
@@ -281,7 +395,11 @@ export class FleetService {
 
   cancelWorker(workerId: string, reason: string): boolean {
     const worker = this.workers.get(workerId);
-    if (!worker || TERMINAL_WORKER_STATES.includes(worker.state)) {
+    if (
+      !worker ||
+      worker.historical ||
+      TERMINAL_WORKER_STATES.includes(worker.state)
+    ) {
       return false;
     }
     this.cancelReasons.set(workerId, reason);
@@ -294,6 +412,9 @@ export class FleetService {
 
   retryWorker(workerId: string): ExecutionAttempt {
     const worker = this.workers.get(workerId);
+    if (worker?.historical) {
+      throw new Error(`Worker ${workerId} is historical and cannot be resumed`);
+    }
     if (worker?.state !== "failed" && worker?.state !== "cancelled") {
       throw new Error(
         `Worker ${workerId} cannot be retried from ${worker?.state ?? "an unknown state"}`,
@@ -304,6 +425,9 @@ export class FleetService {
 
   followUpWorker(workerId: string, instruction: string): ExecutionAttempt {
     const worker = this.workers.get(workerId);
+    if (worker?.historical) {
+      throw new Error(`Worker ${workerId} is historical and cannot be resumed`);
+    }
     if (worker?.state !== "completed") {
       throw new Error(
         `Worker ${workerId} accepts follow-ups only when completed, not ${worker?.state ?? "unknown"}`,
@@ -314,6 +438,9 @@ export class FleetService {
 
   steerWorker(workerId: string, instruction: string): SteeringInstruction {
     const worker = this.workers.get(workerId);
+    if (worker?.historical) {
+      throw new Error(`Worker ${workerId} is historical and cannot be steered`);
+    }
     if (worker?.state !== "running" && worker?.state !== "queued") {
       throw new Error(
         `Worker ${workerId} can be steered only while queued or running, not ${worker?.state ?? "unknown"}`,
@@ -356,7 +483,17 @@ export class FleetService {
       instruction,
     };
     worker.attempts.push(attempt);
-    this.transition(worker, "queued");
+    this.transition(worker, "queued", {
+      worker: {
+        config: worker.config,
+        sessionId: worker.sessionId,
+        dependsOn: worker.dependsOn,
+        resource: worker.resource,
+        createdAt: worker.createdAt,
+        attemptReason: reason,
+        attemptInstruction: instruction,
+      },
+    });
     const context = this.contexts.get(worker.runId)!;
     if (context.signal.aborted) {
       context.signal = new AbortController().signal;
@@ -396,12 +533,16 @@ export class FleetService {
         conflicts: conflicts.length ? conflicts : undefined,
         mainHead: candidate.mainHead,
       };
-      this.emitWorker(worker, {
-        type: "worker.progress",
-        message: conflicts.length
-          ? `Integration candidate prepared with conflicts: ${conflicts.map((c) => c.reason).join("; ")}`
-          : `Integration candidate prepared: ${candidate.totals.files} file(s), +${candidate.totals.additions}/-${candidate.totals.deletions}, awaiting human accept`,
-      });
+      this.emitWorker(
+        worker,
+        {
+          type: "worker.progress",
+          message: conflicts.length
+            ? `Integration candidate prepared with conflicts: ${conflicts.map((c) => c.reason).join("; ")}`
+            : `Integration candidate prepared: ${candidate.totals.files} file(s), +${candidate.totals.additions}/-${candidate.totals.deletions}, awaiting human accept`,
+        },
+        { integration: worker.integration },
+      );
       this.touch(worker);
     }
     return candidate;
@@ -424,11 +565,15 @@ export class FleetService {
         decidedAt: candidate.acceptedAt,
         mainHead: candidate.mainHead,
       };
-      this.emitWorker(worker, {
-        type: "worker.progress",
-        message:
-          "Worker changes accepted by human and applied to the main workspace",
-      });
+      this.emitWorker(
+        worker,
+        {
+          type: "worker.progress",
+          message:
+            "Worker changes accepted by human and applied to the main workspace",
+        },
+        { integration: worker.integration },
+      );
       this.touch(worker);
     }
     return candidate;
@@ -439,11 +584,15 @@ export class FleetService {
       await this.integrationWorkspaces(workerId).rejectIntegration!(workerId);
     const worker = this.workers.get(workerId)!;
     worker.integration = integration;
-    this.emitWorker(worker, {
-      type: "worker.progress",
-      message:
-        "Worker changes rejected by human; diff and worktree retained for inspection",
-    });
+    this.emitWorker(
+      worker,
+      {
+        type: "worker.progress",
+        message:
+          "Worker changes rejected by human; diff and worktree retained for inspection",
+      },
+      { integration: worker.integration },
+    );
     this.touch(worker);
     return integration;
   }
@@ -455,10 +604,14 @@ export class FleetService {
     if (disposed) {
       worker.integration = { state: "disposed", decidedAt: Date.now() };
       worker.workspace = undefined;
-      this.emitWorker(worker, {
-        type: "worker.progress",
-        message: "Worker worktree and diff artifacts disposed by human",
-      });
+      this.emitWorker(
+        worker,
+        {
+          type: "worker.progress",
+          message: "Worker worktree and diff artifacts disposed by human",
+        },
+        { integration: worker.integration, workspace: null },
+      );
       this.touch(worker);
     }
     return disposed;
@@ -525,7 +678,11 @@ export class FleetService {
     return execution;
   }
 
-  private transition(worker: WorkerRecord, to: WorkerState): void {
+  private transition(
+    worker: WorkerRecord,
+    to: WorkerState,
+    extra?: StoredExtra,
+  ): void {
     assertTransition(worker.state, to);
     worker.state = to;
     worker.updatedAt = Date.now();
@@ -533,14 +690,22 @@ export class FleetService {
       this.settleWaiters.get(worker.workerId)?.forEach((resolve) => resolve());
       this.settleWaiters.delete(worker.workerId);
     }
-    this.emitWorker(worker, {
-      type: stateEvent[to],
-      message: currentAttempt(worker).termination?.reason,
-    });
+    this.emitWorker(
+      worker,
+      {
+        type: stateEvent[to],
+        message: currentAttempt(worker).termination?.reason,
+      },
+      extra,
+    );
     this.touch(worker);
   }
 
-  private emit(runId: string, event: Omit<FleetEvent, "seq" | "at" | "runId">) {
+  private emit(
+    runId: string,
+    event: Omit<FleetEvent, "seq" | "at" | "runId">,
+    extra?: StoredExtra,
+  ) {
     const log = this.events.get(runId)!;
     const parsed = fleetEventSchema.parse({
       ...event,
@@ -549,17 +714,45 @@ export class FleetService {
       runId,
     });
     log.push(parsed);
+    if (this.eventStore) {
+      // Durable append is queued in emission order and never blocks or
+      // crashes worker execution; failures surface via
+      // getPersistenceError and a single warning per failure.
+      const stored: StoredFleetEvent = {
+        version: FLEET_EVENT_SCHEMA_VERSION,
+        eventId: uuidv4(),
+        event: parsed,
+        ...extra,
+      };
+      const append = this.persistence.then(() =>
+        this.eventStore!.append(stored),
+      );
+      this.persistence = append.catch((e) => {
+        this.persistenceError = e instanceof Error ? e.message : `${e}`;
+        console.warn(
+          `Fleet event persistence failed: ${this.persistenceError}`,
+        );
+      });
+    }
     for (const listener of this.eventListeners) {
       listener(parsed);
     }
   }
 
-  private emitWorker(worker: WorkerRecord, event: WorkerEvent): void {
-    this.emit(worker.runId, {
-      ...event,
-      workerId: worker.workerId,
-      attempt: currentAttempt(worker).number,
-    });
+  private emitWorker(
+    worker: WorkerRecord,
+    event: WorkerEvent,
+    extra?: StoredExtra,
+  ): void {
+    this.emit(
+      worker.runId,
+      {
+        ...event,
+        workerId: worker.workerId,
+        attempt: currentAttempt(worker).number,
+      },
+      extra,
+    );
   }
 
   private touch(worker: WorkerRecord): void {
@@ -691,7 +884,18 @@ export class FleetService {
       kind: budgetStop ? "budget" : terminationKind[outcome.state],
       reason: outcome.state === "completed" ? undefined : outcome.report,
     };
-    this.transition(worker, outcome.state);
+    this.transition(worker, outcome.state, {
+      outcome: {
+        state: outcome.state,
+        report: outcome.report,
+        model: outcome.model,
+        toolCalls: outcome.toolCalls,
+      },
+      workspace: worker.workspace ?? null,
+      diff: worker.diff,
+      diffError: worker.diffError ?? null,
+      integration: worker.integration,
+    });
   }
 
   /**
@@ -721,17 +925,21 @@ export class FleetService {
       );
       worker.diff = diff;
       worker.diffError = undefined;
-      this.emitWorker(worker, {
-        type: "worker.progress",
-        message:
-          `Diff collected: ${diff.totals.files} file(s), ` +
-          `+${diff.totals.additions}/-${diff.totals.deletions} ` +
-          `against ${diff.baseRevision.slice(0, 8)}` +
-          (diff.uncommitted ? ", uncommitted changes kept in worktree" : "") +
-          (diff.validation.verified
-            ? ""
-            : `; unverified reported files rejected: ${diff.validation.unverifiedFiles.join(", ")}`),
-      });
+      this.emitWorker(
+        worker,
+        {
+          type: "worker.progress",
+          message:
+            `Diff collected: ${diff.totals.files} file(s), ` +
+            `+${diff.totals.additions}/-${diff.totals.deletions} ` +
+            `against ${diff.baseRevision.slice(0, 8)}` +
+            (diff.uncommitted ? ", uncommitted changes kept in worktree" : "") +
+            (diff.validation.verified
+              ? ""
+              : `; unverified reported files rejected: ${diff.validation.unverifiedFiles.join(", ")}`),
+        },
+        { diff, diffError: null, workspace: worker.workspace },
+      );
       const result = outcome.result;
       if (result?.status === "completed") {
         return {
@@ -763,10 +971,14 @@ export class FleetService {
       return outcome;
     } catch (e) {
       worker.diffError = e instanceof Error ? e.message : `${e}`;
-      this.emitWorker(worker, {
-        type: "worker.progress",
-        message: `Diff collection failed, worktree kept: ${worker.diffError}`,
-      });
+      this.emitWorker(
+        worker,
+        {
+          type: "worker.progress",
+          message: `Diff collection failed, worktree kept: ${worker.diffError}`,
+        },
+        { diffError: worker.diffError },
+      );
       return outcome;
     }
   }
@@ -878,6 +1090,14 @@ export class FleetService {
       // fails closed instead of running in the main workspace.
       if (resolveProfile(worker.config).requiresWorktree) {
         worker.workspace = await assignWorkspace(worker, workspaces);
+        this.emitWorker(
+          worker,
+          {
+            type: "worker.progress",
+            message: `Worktree assigned: ${worker.workspace.branch} at ${worker.workspace.baseRevision.slice(0, 8)}`,
+          },
+          { workspace: worker.workspace },
+        );
       }
       outcome = await runtime(
         worker,
@@ -930,4 +1150,6 @@ async function assignWorkspace(
   );
 }
 
-export const fleetService = new FleetService();
+export const fleetService = new FleetService({
+  eventStore: new SqliteFleetEventStore(),
+});

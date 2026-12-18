@@ -107,6 +107,7 @@ export const delegateStatusImpl: ToolImpl = async (args, extras) => {
       ", ",
     )}).${finished.length < workers.length ? " Call delegate_status again later for the rest." : ""} One JSON line per worker with its v1 result; tokens are in/out; pass workerId for the full report.`;
   const runBudget = fleetService.runBudgetStatus(runId);
+  const persistenceError = fleetService.getPersistenceError();
   const now = Date.now();
   const lines = workers.map((worker) =>
     JSON.stringify({
@@ -127,7 +128,14 @@ export const delegateStatusImpl: ToolImpl = async (args, extras) => {
       name: "Subagent run",
       description: `${finished.length}/${workers.length} subagent(s) finished`,
       content: [
-        runBudget ? `${summary} Run budget: ${runBudget}.` : summary,
+        [
+          summary,
+          runBudget && `Run budget: ${runBudget}.`,
+          persistenceError &&
+            `Warning: durable event persistence failed: ${persistenceError}`,
+        ]
+          .filter(Boolean)
+          .join(" "),
         ...lines,
       ].join("\n"),
     },

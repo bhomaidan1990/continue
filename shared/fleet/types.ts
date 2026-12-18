@@ -151,12 +151,20 @@ export interface Worker extends WorkerIdentity {
   diffError?: string;
   /** Human integration decision for the diff (#111). */
   integration?: WorkerIntegration;
+  /** Restored from the durable event store after a restart (#112). */
+  historical?: boolean;
+  /** Imported from pre-#112 JSON subagent cards; never resumable. */
+  legacy?: boolean;
   updatedAt: number;
   lastActivityAt?: number;
 }
 
 export interface FleetRun {
   runId: string;
+  /** Restored from the durable event store after a restart (#112). */
+  historical?: boolean;
+  /** Imported from pre-#112 JSON subagent cards; never resumable. */
+  legacy?: boolean;
   parentSessionId?: string;
   parentToolCallId?: string;
   createdAt: number;

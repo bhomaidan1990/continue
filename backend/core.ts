@@ -1384,6 +1384,10 @@ export class Core {
         ? cards.filter((c) => !c.sessionId || c.sessionId === sessionId)
         : cards;
     });
+    // #112: one-time legacy card import if the event store is empty,
+    // then durable history merges with live fleet state.
+    fleetService.legacyCardSource = () => getSubagentCardStore().list();
+    void fleetService.ensureHistoryLoaded();
     on("fleet/cancelWorker", (msg) => ({
       cancelled: fleetService.cancelWorker(
         msg.data.workerId,
@@ -1405,10 +1409,12 @@ export class Core {
         requireInstruction(msg.data.instruction),
       ).number,
     }));
-    on("fleet/listRuns", (msg) =>
-      fleetService.listRuns(msg.data?.parentSessionId),
-    );
-    on("fleet/getRun", (msg) => {
+    on("fleet/listRuns", async (msg) => {
+      await fleetService.ensureHistoryLoaded();
+      return fleetService.listRuns(msg.data?.parentSessionId);
+    });
+    on("fleet/getRun", async (msg) => {
+      await fleetService.ensureHistoryLoaded();
       const run = fleetService.getRun(msg.data.runId);
       return (
         run && {
@@ -1418,9 +1424,10 @@ export class Core {
         }
       );
     });
-    on("fleet/events", (msg) =>
-      fleetService.getEvents(msg.data.runId, msg.data.afterSeq),
-    );
+    on("fleet/events", async (msg) => {
+      await fleetService.ensureHistoryLoaded();
+      return fleetService.getEvents(msg.data.runId, msg.data.afterSeq);
+    });
     // Human-controlled diff integration (#111): GUI actions only, no
     // delegate tool exposes accept, so models cannot apply changes.
     on("fleet/prepareIntegration", (msg) =>
