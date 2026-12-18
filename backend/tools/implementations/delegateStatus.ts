@@ -1,7 +1,5 @@
-import {
-  currentAttempt,
-  TERMINAL_WORKER_STATES,
-} from "@continuedev/shared/fleet/types";
+import { WorkerResult } from "@continuedev/shared/fleet/result";
+import { currentAttempt } from "@continuedev/shared/fleet/types";
 
 import { ToolImpl } from ".";
 import { fleetService, WorkerRecord } from "../../fleet/fleetService";
@@ -15,24 +13,31 @@ export function telemetryLine(worker: WorkerRecord, now: number): string {
   const parts = attempt.number > 1 ? [`attempt ${attempt.number}`] : [];
   if (attempt.startedAt) {
     parts.push(
-      `${seconds((attempt.endedAt ?? now) - attempt.startedAt)} running`,
-      `${seconds(attempt.startedAt - attempt.queuedAt)} queued`,
+      `${seconds((attempt.endedAt ?? now) - attempt.startedAt)} (queued ${seconds(attempt.startedAt - attempt.queuedAt)})`,
     );
   }
   if (usage?.source === "provider" || usage?.source === "estimated") {
     parts.push(
-      `${usage.inputTokens} in / ${usage.outputTokens} out tokens (${usage.source})`,
+      `tokens ${usage.inputTokens}/${usage.outputTokens} ${usage.source}`,
     );
     if (usage.contextUtilization !== undefined) {
-      parts.push(
-        `context ${Math.round(usage.contextUtilization * 100)}% of ${usage.contextWindow}`,
-      );
+      parts.push(`context ${Math.round(usage.contextUtilization * 100)}%`);
     }
   } else {
     parts.push("tokens unavailable");
   }
-  parts.push(`${usage?.toolCalls ?? 0} tool calls`);
-  return parts.join(" · ");
+  parts.push(`tools ${usage?.toolCalls ?? 0}`);
+  return parts.join(", ");
+}
+
+function compactResult(result: WorkerResult) {
+  const { version, ...rest } = result;
+  return Object.fromEntries(
+    Object.entries(rest).filter(
+      ([key, value]) =>
+        key !== "artifacts" && !(Array.isArray(value) && !value.length),
+    ),
+  );
 }
 
 export const delegateStatusImpl: ToolImpl = async (args, extras) => {
@@ -44,14 +49,28 @@ export const delegateStatusImpl: ToolImpl = async (args, extras) => {
   ) {
     throw new Error(`No delegated run ${runId} in this session`);
   }
+  const workerId = typeof args?.workerId === "string" ? args.workerId : "";
+  if (workerId) {
+    const worker = fleetService.getWorker(workerId);
+    if (worker?.runId !== runId) {
+      throw new Error(`No worker ${workerId} in run ${runId}`);
+    }
+    return [
+      {
+        name: worker.config.title,
+        description: `Full report of worker ${workerId}`,
+        content: worker.outcome?.report ?? `Worker is ${worker.state}`,
+      },
+    ];
+  }
   const waitSeconds = Math.min(
     300,
     Math.max(0, Number(args?.waitSeconds) || 0),
   );
   await fleetService.waitForRun(runId, waitSeconds * 1000);
   const workers = fleetService.getRunWorkers(runId);
-  const finished = workers.filter((worker) =>
-    TERMINAL_WORKER_STATES.includes(worker.state),
+  const finished = workers.filter(
+    (worker) => worker.state !== "queued" && worker.state !== "running",
   );
   const counts = workers.reduce<Record<string, number>>((acc, worker) => {
     acc[worker.state] = (acc[worker.state] ?? 0) + 1;
@@ -63,16 +82,25 @@ export const delegateStatusImpl: ToolImpl = async (args, extras) => {
     .map(([state, count]) => `${state} ${count}`)
     .join(
       ", ",
-    )}).${finished.length < workers.length ? " Call delegate_status again later for the rest." : ""}`;
-  const sections = workers.map((worker) => {
-    const head = `## ${worker.config.title} [${worker.workerId}] ${worker.state}${worker.outcome?.model ? ` (${worker.outcome.model})` : ""}\n${telemetryLine(worker, Date.now())}`;
-    return worker.outcome ? `${head}\n\n${worker.outcome.report}` : head;
-  });
+    )}).${finished.length < workers.length ? " Call delegate_status again later for the rest." : ""} One JSON line per worker with its v1 result; tokens are in/out; pass workerId for the full report.`;
+  const now = Date.now();
+  const lines = workers.map((worker) =>
+    JSON.stringify({
+      workerId: worker.workerId,
+      title: worker.config.title,
+      state: worker.state,
+      model: worker.outcome?.model,
+      telemetry: telemetryLine(worker, now),
+      ...(worker.outcome?.result
+        ? { result: compactResult(worker.outcome.result) }
+        : worker.outcome && { report: worker.outcome.report }),
+    }),
+  );
   return [
     {
       name: "Subagent run",
       description: `${finished.length}/${workers.length} subagent(s) finished`,
-      content: [summary, ...sections].join("\n\n"),
+      content: [summary, ...lines].join("\n"),
     },
   ];
 };

@@ -12,7 +12,7 @@ export const delegateStatusTool: Tool = {
   function: {
     name: BuiltInToolNames.DelegateStatus,
     description:
-      "Read the state of a background run started by delegate: each worker's status and, once finished, its reviewed report. Set waitSeconds to wait until every worker has finished.",
+      "Read the state of a background run started by delegate: one JSON line per worker with its state, telemetry and, once finished, its validated result (summary, findings with verified evidence paths, confidence, or blockers). Set waitSeconds to wait until every worker has finished.",
     parameters: {
       type: "object",
       required: ["runId"],
@@ -20,6 +20,11 @@ export const delegateStatusTool: Tool = {
         runId: {
           type: "string",
           description: "runId returned by delegate",
+        },
+        workerId: {
+          type: "string",
+          description:
+            "Optional worker id: return that worker's full reviewed report instead of the run summary",
         },
         waitSeconds: {
           type: "number",

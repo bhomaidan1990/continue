@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from "uuid";
 
+import { WorkerResult } from "@continuedev/shared/fleet/result";
 import {
   assertTransition,
   currentAttempt,
@@ -15,8 +16,9 @@ import {
 } from "@continuedev/shared/fleet/types";
 
 export interface WorkerOutcome {
-  state: "completed" | "failed" | "cancelled";
+  state: "completed" | "blocked" | "failed" | "cancelled";
   report: string;
+  result?: WorkerResult;
   model?: string;
   toolCalls?: string[];
 }
@@ -72,6 +74,7 @@ const runAll: WorkerScheduler = async (workers, start) => {
 
 const terminationKind: Record<WorkerOutcome["state"], TerminationKind> = {
   completed: "completed",
+  blocked: "blocked",
   failed: "error",
   cancelled: "cancelled",
 };
@@ -172,7 +175,7 @@ export class FleetService {
       return false;
     }
     this.cancelReasons.set(workerId, reason);
-    if (worker.state === "queued") {
+    if (worker.state === "queued" || worker.state === "blocked") {
       this.finish(worker, { state: "cancelled", report: reason });
     } else {
       this.controllers.get(workerId)?.abort();
