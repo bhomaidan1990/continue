@@ -191,7 +191,7 @@ export default function Dashboard() {
 
           <DashboardPanel
             title="MCP connections"
-            description="Connection states reported by the configured MCP servers."
+            description="Connection states currently reported by Continue for the loaded MCP configuration."
             actions={
               <Button
                 variant="ghost"
