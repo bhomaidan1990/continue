@@ -1186,6 +1186,8 @@ export interface SubagentEvent extends SubagentProgress {
   toolName?: string;
   toolCallId?: string;
   message?: string;
+  /** Human-resumed worker after restart (#115): no parent session. */
+  resumed?: boolean;
 }
 
 /**

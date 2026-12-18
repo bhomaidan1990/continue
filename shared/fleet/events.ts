@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { workerDiffArtifactSchema } from "./diff";
+import { workerRecoverySchema } from "./recovery";
 import { workerResultSchema } from "./result";
 
 export const fleetEventSchema = z.object({
@@ -25,6 +26,7 @@ export const fleetEventSchema = z.object({
     "worker.blocked",
     "worker.failed",
     "worker.cancelled",
+    "worker.recovery",
   ]),
   phase: z
     .enum([
@@ -178,7 +180,9 @@ export const storedFleetEventSchema = z.object({
         })
         .optional(),
       createdAt: z.number(),
-      attemptReason: z.enum(["initial", "retry", "followUp"]).optional(),
+      attemptReason: z
+        .enum(["initial", "retry", "followUp", "resume"])
+        .optional(),
       attemptInstruction: z.string().optional(),
     })
     .optional(),
@@ -195,6 +199,8 @@ export const storedFleetEventSchema = z.object({
   diff: workerDiffArtifactSchema.optional(),
   diffError: z.string().nullable().optional(),
   integration: workerIntegrationSchema.optional(),
+  /** Restart recovery classification snapshot (#115). */
+  recovery: workerRecoverySchema.optional(),
 });
 
 export type StoredFleetEvent = z.infer<typeof storedFleetEventSchema>;

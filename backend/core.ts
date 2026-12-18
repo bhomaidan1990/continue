@@ -31,6 +31,7 @@ import { createConfigExecutor, createMockExecutor } from "./scheduler/runner";
 import { SchedulerStore } from "./scheduler/store";
 import { deleteRecipe, listRecipes, saveRecipe } from "./recipes/loadRecipes";
 import { sessionToRecipe } from "./recipes/sessionToRecipe";
+import { fileURLToPath } from "node:url";
 import { BuiltInToolNames } from "@continuedev/shared/tools/builtIn";
 import { callTool } from "./tools/callTool";
 import {
@@ -38,6 +39,7 @@ import {
   getActiveSubagentIds,
   raceAbort,
   registerSubagentTree,
+  resumeFleetWorker,
 } from "./tools/implementations/delegate";
 import { fleetService } from "./fleet/fleetService";
 import { getSubagentCardStore } from "./tools/implementations/subagentCardStore";
@@ -1387,6 +1389,22 @@ export class Core {
     // #112: one-time legacy card import if the event store is empty,
     // then durable history merges with live fleet state.
     fleetService.legacyCardSource = () => getSubagentCardStore().list();
+    // #115: worktree ownership, orphan detection and historical
+    // integration resolve against the open workspace root.
+    fleetService.workspaceRootProvider = async () => {
+      const dirs = await this.ide
+        .getWorkspaceDirs()
+        .catch(() => [] as string[]);
+      for (const dir of dirs) {
+        if (!dir.startsWith("file:")) continue;
+        try {
+          return fileURLToPath(dir);
+        } catch {
+          continue;
+        }
+      }
+      return undefined;
+    };
     void fleetService.ensureHistoryLoaded();
     on("fleet/cancelWorker", (msg) => ({
       cancelled: fleetService.cancelWorker(
@@ -1409,6 +1427,51 @@ export class Core {
         requireInstruction(msg.data.instruction),
       ).number,
     }));
+    // Explicit human resume (#115): fresh extras from current config,
+    // approval channel included; nothing auto-resumes on startup.
+    on("fleet/resumeWorker", async (msg) => {
+      await fleetService.ensureHistoryLoaded();
+      const worker = fleetService.getWorker(msg.data.workerId);
+      if (!worker) throw new Error(`Unknown worker ${msg.data.workerId}`);
+      const { config } = await this.configHandler.loadConfig();
+      if (!config) throw new Error("Config not loaded");
+      if (!config.selectedModelByRole.chat) {
+        throw new Error("No chat model selected");
+      }
+      const tool =
+        config.tools.find(
+          (t) => t.function.name === BuiltInToolNames.Delegate,
+        ) ?? config.tools[0];
+      return resumeFleetWorker(msg.data.workerId, {
+        config,
+        ide: this.ide,
+        llm: config.selectedModelByRole.chat,
+        fetch: (url, init) =>
+          fetchwithRequestOptions(url, init, config.requestOptions),
+        tool,
+        subagentDepth: 0,
+        // No parent session after a restart: approval prompts must
+        // show in whichever GUI session is open, never hang unseen.
+        sessionId: undefined,
+        subagentCardSink: getSubagentCardStore(),
+        onSubagentEvent: (event) => {
+          this.messenger.send("subagent/event", event);
+        },
+        subagentToolExecutor: (tool, toolCall, extras) =>
+          callTool(tool, toolCall, extras),
+        requestSubagentApproval: async (request) => {
+          const result = await this.messenger.request(
+            "subagent/requestApproval",
+            request,
+          );
+          return result ?? { approved: false, reason: "No approval handler" };
+        },
+      });
+    });
+    on("fleet/recovery", async () => {
+      await fleetService.ensureHistoryLoaded();
+      return fleetService.getRecoverySummary();
+    });
     on("fleet/listRuns", async (msg) => {
       await fleetService.ensureHistoryLoaded();
       return fleetService.listRuns(msg.data?.parentSessionId);

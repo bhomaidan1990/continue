@@ -274,8 +274,10 @@ describe("FleetService durable history", () => {
     });
     await second.ensureHistoryLoaded();
     expect(second.listRuns()).toHaveLength(1);
+    // Legacy events plus the one persisted recovery classification
+    // (#115); the second load adds nothing (idempotent restart).
     expect((await store2.load()).length).toBe(
-      legacyCardEvents(cards[0]).length,
+      legacyCardEvents(cards[0]).length + 1,
     );
     await store2.close();
   });

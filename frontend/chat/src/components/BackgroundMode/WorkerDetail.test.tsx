@@ -3,7 +3,7 @@ import type { WorkerRecord } from "@continuedev/shared/fleet/types";
 import { describe, expect, it } from "vitest";
 
 import { renderWithProviders } from "../../util/test/render";
-import { CheckpointView, OperationsView } from "./WorkerDetail";
+import { CheckpointView, OperationsView, RecoveryView } from "./WorkerDetail";
 
 function workerWithOperations(): WorkerRecord {
   return {
@@ -163,5 +163,54 @@ describe("CheckpointView", () => {
     expect(
       screen.getByTestId("worker-checkpoint-reasons").textContent,
     ).toContain("no longer exists");
+  });
+});
+
+describe("RecoveryView", () => {
+  it("shows resume for a resumable interrupted worker", async () => {
+    const worker = workerWithOperations();
+    worker.operations = [];
+    worker.recovery = {
+      state: "resumable",
+      reasons: [],
+      boundary: "after-tool",
+      reconciledAt: 3,
+    };
+    await renderWithProviders(<RecoveryView worker={worker} />);
+    expect(screen.getByTestId("worker-recovery").textContent).toContain(
+      "interrupted, resumable",
+    );
+    expect(screen.getByTestId("worker-resume")).toBeTruthy();
+  });
+
+  it("shows pending approval and no resume when unrecoverable", async () => {
+    const worker = workerWithOperations();
+    worker.recovery = {
+      state: "pending-approval",
+      reasons: ["Approval for create_new_file was pending at shutdown"],
+      pendingApproval: { toolName: "create_new_file", requestedAt: 2 },
+      reconciledAt: 3,
+    };
+    await renderWithProviders(<RecoveryView worker={worker} />);
+    expect(screen.getByTestId("worker-recovery").textContent).toContain(
+      "approval pending",
+    );
+    expect(screen.getByTestId("worker-resume").textContent).toContain(
+      "re-present approval",
+    );
+
+    const blocked = workerWithOperations();
+    blocked.recovery = {
+      state: "unrecoverable",
+      reasons: ["Operation run_terminal_command has an unknown outcome"],
+      reconciledAt: 3,
+    };
+    await renderWithProviders(<RecoveryView worker={blocked} />);
+    expect(
+      screen.getAllByTestId("worker-recovery-reason").length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByTestId("worker-recovery-unknown").length,
+    ).toBeGreaterThan(0);
   });
 });

@@ -43,7 +43,19 @@ import {
   budgetUse,
   exceededBudget,
 } from "./budget";
+import {
+  FleetRecoverySummary,
+  isResumable,
+  OrphanWorktreeInfo,
+  WorkerRecoveryState,
+} from "@continuedev/shared/fleet/recovery";
+import {
+  classifyWorkerRecovery,
+  resumeContinuationInstruction,
+  sameRecovery,
+} from "./recovery";
 import { ResourcePools } from "./resources";
+import { WorkspaceManager } from "./workspace";
 import {
   assertTransition,
   currentAttempt,
@@ -123,6 +135,8 @@ export interface FleetServiceOptions {
   checkpoints?: FleetCheckpointStore;
   /** Pre-#112 JSON cards, imported once into an empty store. */
   legacyCards?: () => LegacyCardInput[];
+  /** Main workspace root, for worktree ownership and orphans (#115). */
+  workspaceRoot?: () => Promise<string | undefined>;
 }
 
 export type WorkerRuntime = (
@@ -137,7 +151,20 @@ export type WorkerScheduler = (
 ) => Promise<unknown>;
 
 export interface WorkerWorkspaces {
-  entries(): (WorkerWorkspace & { workerId: string })[];
+  entries(): (WorkerWorkspace & {
+    workerId: string;
+    runId?: string;
+    diff?: WorkerDiffArtifact;
+    integration?: WorkerIntegration;
+  })[];
+  status?(): Promise<{
+    orphans: {
+      path: string;
+      branch?: string;
+      runId?: string;
+      workerId?: string;
+    }[];
+  }>;
   create(runId: string, workerId: string): Promise<WorkerWorkspace>;
   cleanup(workerId: string): Promise<boolean>;
   collectDiff?(
@@ -223,14 +250,18 @@ export class FleetService {
   private persistence: Promise<void> = Promise.resolve();
   private persistenceError: string | undefined;
   private historyLoad: Promise<void> | undefined;
+  private orphans: OrphanWorktreeInfo[] = [];
   /** Set by core wiring; imported once if the event store is empty. */
   legacyCardSource?: () => LegacyCardInput[];
+  /** Set by core wiring; main workspace root for recovery (#115). */
+  workspaceRootProvider?: () => Promise<string | undefined>;
 
   constructor(options: FleetServiceOptions = {}) {
     this.eventStore = options.eventStore;
     this.journal = options.journal;
     this.checkpoints = options.checkpoints;
     this.legacyCardSource = options.legacyCards;
+    this.workspaceRootProvider = options.workspaceRoot;
   }
 
   /** Last durable-append failure, if any. Execution continues without it. */
@@ -268,9 +299,8 @@ export class FleetService {
 
   /**
    * Attach the latest checkpoint to each historical worker (#114) with
-   * its restore validation, so the GUI can show whether it is
-   * restorable and why not. Inspection only: no resume happens here
-   * (that is #115) and historical workers stay non-resumable.
+   * its restore validation. Recovery classification (#115) consumes
+   * this; attaching alone never resumes anything.
    */
   private async attachCheckpoints(
     liveWorkerIds: ReadonlySet<string>,
@@ -300,6 +330,272 @@ export class FleetService {
     workerId: string,
   ): Promise<WorkerCheckpoint | undefined> {
     return this.checkpoints?.latestForWorker(workerId);
+  }
+
+  /**
+   * Worktree ownership and orphan detection (#115). Registry entries
+   * are reattached to their historical workers (workspace, diff and
+   * integration state restored, so unreviewed diffs stay inspectable
+   * and a candidate can be re-prepared). Registry entries and git
+   * worktrees with no matching worker, and workers whose recorded
+   * worktree is gone, are reported as orphans and never auto-deleted.
+   */
+  private async reconcileWorktrees(): Promise<void> {
+    const root = await this.workspaceRootProvider?.().catch(() => undefined);
+    if (!root) return;
+    const manager = new WorkspaceManager(root);
+    let entries: ReturnType<WorkspaceManager["entries"]>;
+    try {
+      entries = manager.entries();
+    } catch (e) {
+      this.persistenceError = e instanceof Error ? e.message : `${e}`;
+      console.warn(
+        `Fleet worktree registry read failed: ${this.persistenceError}`,
+      );
+      return;
+    }
+    const orphans: OrphanWorktreeInfo[] = [];
+    for (const entry of entries) {
+      const worker = this.workers.get(entry.workerId);
+      if (!worker || worker.runId !== entry.runId) {
+        orphans.push({
+          path: entry.path,
+          branch: entry.branch,
+          runId: entry.runId,
+          workerId: entry.workerId,
+          reason: "Registry entry has no matching worker in fleet history",
+        });
+        continue;
+      }
+      // Ownership restored: the registry is authoritative for the
+      // worktree, its diff artifact and the integration decision.
+      worker.workspace = {
+        path: entry.path,
+        branch: entry.branch,
+        baseRevision: entry.baseRevision,
+        createdAt: entry.createdAt,
+      };
+      if (entry.diff) worker.diff = entry.diff;
+      if (entry.integration) worker.integration = entry.integration;
+    }
+    try {
+      const status = await manager.status();
+      for (const orphan of status.orphans) {
+        orphans.push({
+          ...orphan,
+          reason:
+            "Git worktree under .continue/worktrees has no registry entry",
+        });
+      }
+      for (const workspace of status.workspaces) {
+        if (!workspace.exists) {
+          orphans.push({
+            path: workspace.path,
+            branch: workspace.branch,
+            runId: workspace.runId,
+            workerId: workspace.workerId,
+            reason: "Recorded worker worktree no longer exists",
+          });
+        }
+      }
+    } catch (e) {
+      console.warn(
+        `Fleet orphan worktree scan failed: ${e instanceof Error ? e.message : e}`,
+      );
+    }
+    this.orphans = orphans;
+  }
+
+  /**
+   * Startup recovery reconciliation (#115): classify every historical
+   * worker as history, resumable, pending-approval or unrecoverable
+   * with explicit reasons, and persist the outcome as a
+   * worker.recovery event when it changed, so reasons survive and a
+   * second restart is idempotent. Classification never resumes
+   * anything; resume is an explicit human action.
+   */
+  private reconcileRecovery(liveWorkerIds: ReadonlySet<string>): void {
+    for (const worker of this.workers.values()) {
+      if (liveWorkerIds.has(worker.workerId) || !worker.historical) continue;
+      // Budget consumption carried from the checkpoint: if the event
+      // projection has no usage for the interrupted attempt, seed it
+      // so budget enforcement on resume counts what already ran.
+      const attempt = currentAttempt(worker);
+      if (!attempt.usage && worker.checkpoint?.budget.usage) {
+        attempt.usage = { ...worker.checkpoint.budget.usage };
+      }
+      const recovery = classifyWorkerRecovery({
+        worker,
+        checkpoint: worker.checkpoint,
+        validation: worker.checkpointValidation,
+        operations: worker.operations,
+      });
+      const previous = worker.recovery;
+      worker.recovery = recovery;
+      if (!sameRecovery(previous, recovery)) {
+        this.emitWorker(
+          worker,
+          {
+            type: "worker.recovery",
+            message:
+              recovery.state === "history"
+                ? `Recovery: history (${recovery.reasons.join("; ")})`
+                : recovery.state === "unrecoverable"
+                  ? `Recovery: interrupted, unrecoverable (${recovery.reasons.join("; ")})`
+                  : recovery.state === "pending-approval"
+                    ? `Recovery: interrupted, approval for ${recovery.pendingApproval?.toolName} pending; resume re-presents it to a human`
+                    : "Recovery: interrupted, resumable from checkpoint by human action",
+          },
+          { recovery },
+        );
+      }
+      this.touch(worker);
+    }
+  }
+
+  /** Orphans and recovery counts for the overview (#115). */
+  getRecoverySummary(): FleetRecoverySummary {
+    const counts: Record<WorkerRecoveryState, number> = {
+      history: 0,
+      resumable: 0,
+      "pending-approval": 0,
+      unrecoverable: 0,
+    };
+    for (const worker of this.workers.values()) {
+      if (worker.recovery) counts[worker.recovery.state]++;
+    }
+    return { orphans: this.orphans, counts };
+  }
+
+  /**
+   * Explicit human resume (#115). Re-validates the checkpoint,
+   * journal and budget at resume time (the worktree may have vanished
+   * since startup), then starts a new attempt under the same run and
+   * worker identity with the checkpoint task, profile, grants,
+   * workspace and carried budget consumption. Unknown operations
+   * block resume; a pending approval is re-presented by the runtime
+   * before anything executes, never auto-approved.
+   */
+  resumeWorker(
+    workerId: string,
+    context: {
+      runtime: WorkerRuntime;
+      signal: AbortSignal;
+      workspaces?: WorkerWorkspaces;
+      poolLimit?: (resource: ResourceRef) => number;
+    },
+  ): { attempt: ExecutionAttempt; finished: Promise<WorkerRecord> } {
+    const worker = this.workers.get(workerId);
+    if (!worker) throw new Error(`Unknown worker ${workerId}`);
+    const priorRecovery = worker.recovery;
+    const priorReasons = priorRecovery?.reasons ?? [];
+    if (!worker.historical || !isResumable(priorRecovery)) {
+      throw new Error(
+        `Worker ${workerId} is not resumable (${priorRecovery?.state ?? worker.state}` +
+          `${priorReasons.length ? `: ${priorReasons.join("; ")}` : ""})`,
+      );
+    }
+    const checkpoint = worker.checkpoint;
+    if (!checkpoint) {
+      throw new Error(`Worker ${workerId} has no checkpoint to resume from`);
+    }
+    const validation = validateCheckpoint(checkpoint, {
+      runId: worker.runId,
+      workerId: worker.workerId,
+      attempt: checkpoint.attempt,
+      operations: worker.operations,
+    });
+    worker.checkpointValidation = {
+      restorable: validation.restorable,
+      reasons: validation.reasons,
+    };
+    const recovery = classifyWorkerRecovery({
+      worker,
+      checkpoint,
+      validation: worker.checkpointValidation,
+      operations: worker.operations,
+    });
+    worker.recovery = recovery;
+    const recoveryReasons = recovery.reasons;
+    if (!isResumable(recovery)) {
+      throw new Error(
+        `Worker ${workerId} cannot resume: ${recoveryReasons.join("; ")}`,
+      );
+    }
+    const instruction = resumeContinuationInstruction(
+      worker,
+      checkpoint,
+      worker.operations ?? [],
+    );
+    const previous = currentAttempt(worker);
+    // The checkpoint is authoritative for profile, grants, model and
+    // budget on resume, even if the projected config drifted.
+    worker.config = {
+      ...worker.config,
+      profile: checkpoint.profile,
+      externalResources: checkpoint.externalResources,
+      model: checkpoint.model.configuredModel ?? worker.config.model,
+      budget: checkpoint.budget.limits ?? worker.config.budget,
+    };
+    worker.historical = false;
+    const run = this.runs.get(worker.runId);
+    if (run) run.historical = false;
+    worker.outcome = undefined;
+    worker.phase = undefined;
+    worker.integration = undefined;
+    // Dependencies were already settled before the interruption; the
+    // resumed attempt must not wait on or be cancelled by them again.
+    worker.dependsOn = undefined;
+    worker.recovery = {
+      state: "history",
+      reasons: [
+        `Resumed by human from ${checkpoint.boundary} checkpoint ${checkpoint.checkpointId}`,
+      ],
+      checkpointId: checkpoint.checkpointId,
+      boundary: checkpoint.boundary,
+      reconciledAt: Date.now(),
+    };
+    const attempt: ExecutionAttempt = {
+      attemptId: uuidv4(),
+      number: previous.number + 1,
+      reason: "resume",
+      previousAttemptId: previous.attemptId,
+      queuedAt: Date.now(),
+      instruction,
+    };
+    worker.attempts.push(attempt);
+    this.contexts.set(worker.runId, {
+      runtime: context.runtime,
+      signal: context.signal,
+      poolLimit: context.poolLimit ?? (() => 1),
+      workspaces: context.workspaces,
+    });
+    this.transition(worker, "queued", {
+      worker: {
+        config: worker.config,
+        sessionId: worker.sessionId,
+        resource: worker.resource,
+        createdAt: worker.createdAt,
+        attemptReason: "resume",
+        attemptInstruction: instruction,
+      },
+      workspace: worker.workspace ?? null,
+      recovery: worker.recovery,
+    });
+    this.emitWorker(worker, {
+      type: "worker.progress",
+      message:
+        recovery.state === "pending-approval"
+          ? `Resumed by human; pending approval for ${checkpoint.pendingApproval?.toolName} will be re-presented before execution`
+          : "Resumed by human from checkpoint; completed operations will not be repeated",
+    });
+    const execution = this.start(worker);
+    const finished = execution.then(() => worker);
+    this.finished.set(
+      worker.runId,
+      finished.then((record) => [record]),
+    );
+    return { attempt, finished };
   }
 
   /**
@@ -450,8 +746,8 @@ export class FleetService {
 
   /**
    * Load durable history once and merge it with live state (#112).
-   * Historical runs/workers are inspectable projections, never resumed:
-   * non-terminal workers reconcile to cancelled/interrupted. If the
+   * Non-terminal workers reconcile to cancelled/interrupted and are
+   * classified for recovery (#115); nothing auto-resumes. If the
    * store is empty on first use, pre-#112 JSON cards are imported once
    * as legacy events; after that the store is the history and cards are
    * not re-imported, so fleet workers are not duplicated by their cards.
@@ -494,6 +790,8 @@ export class FleetService {
       }
       await this.reconcileJournal(liveWorkerIds);
       await this.attachCheckpoints(liveWorkerIds);
+      await this.reconcileWorktrees();
+      this.reconcileRecovery(liveWorkerIds);
     })().catch((e) => {
       this.persistenceError = e instanceof Error ? e.message : `${e}`;
       console.warn(`Fleet history load failed: ${this.persistenceError}`);
@@ -672,7 +970,11 @@ export class FleetService {
   retryWorker(workerId: string): ExecutionAttempt {
     const worker = this.workers.get(workerId);
     if (worker?.historical) {
-      throw new Error(`Worker ${workerId} is historical and cannot be resumed`);
+      throw new Error(
+        isResumable(worker.recovery)
+          ? `Worker ${workerId} was interrupted; use resume, not retry`
+          : `Worker ${workerId} is historical and cannot be retried`,
+      );
     }
     if (worker?.state !== "failed" && worker?.state !== "cancelled") {
       throw new Error(
@@ -685,7 +987,11 @@ export class FleetService {
   followUpWorker(workerId: string, instruction: string): ExecutionAttempt {
     const worker = this.workers.get(workerId);
     if (worker?.historical) {
-      throw new Error(`Worker ${workerId} is historical and cannot be resumed`);
+      throw new Error(
+        isResumable(worker.recovery)
+          ? `Worker ${workerId} was interrupted; use resume, not follow-up`
+          : `Worker ${workerId} is historical and cannot accept follow-ups`,
+      );
     }
     if (worker?.state !== "completed") {
       throw new Error(
@@ -768,20 +1074,26 @@ export class FleetService {
    * actions; no delegate tool exposes them, so a model cannot accept
    * its own or another worker's changes into the main workspace.
    */
-  private integrationWorkspaces(workerId: string): WorkerWorkspaces {
+  private async integrationWorkspaces(
+    workerId: string,
+  ): Promise<WorkerWorkspaces> {
     const worker = this.workers.get(workerId);
     if (!worker) throw new Error(`Unknown worker ${workerId}`);
-    const workspaces = this.contexts.get(worker.runId)?.workspaces;
-    if (!workspaces?.prepareIntegration) {
-      throw new Error("Diff integration is not configured for this run");
-    }
-    return workspaces;
+    const live = this.contexts.get(worker.runId)?.workspaces;
+    if (live?.prepareIntegration) return live;
+    // After a restart there is no live run context (#115): ownership
+    // and diff artifacts live in the worktree registry, so a candidate
+    // can be re-prepared and decided by a human from the registry.
+    const root = await this.workspaceRootProvider?.().catch(() => undefined);
+    if (root) return new WorkspaceManager(root);
+    throw new Error("Diff integration is not configured for this run");
   }
 
   async prepareIntegration(workerIds: string[]): Promise<IntegrationCandidate> {
     if (!workerIds.length) throw new Error("No workers selected");
-    const candidate = await this.integrationWorkspaces(workerIds[0])
-      .prepareIntegration!(workerIds);
+    const candidate = await (
+      await this.integrationWorkspaces(workerIds[0])
+    ).prepareIntegration!(workerIds);
     for (const workerId of workerIds) {
       const worker = this.workers.get(workerId);
       if (!worker) continue;
@@ -813,10 +1125,9 @@ export class FleetService {
     candidateId: string,
     workerId: string,
   ): Promise<IntegrationCandidate> {
-    const candidate =
-      await this.integrationWorkspaces(workerId).acceptIntegration!(
-        candidateId,
-      );
+    const candidate = await (
+      await this.integrationWorkspaces(workerId)
+    ).acceptIntegration!(candidateId);
     for (const id of candidate.appliedWorkerIds) {
       const worker = this.workers.get(id);
       if (!worker) continue;
@@ -841,8 +1152,9 @@ export class FleetService {
   }
 
   async rejectIntegration(workerId: string): Promise<WorkerIntegration> {
-    const integration =
-      await this.integrationWorkspaces(workerId).rejectIntegration!(workerId);
+    const integration = await (
+      await this.integrationWorkspaces(workerId)
+    ).rejectIntegration!(workerId);
     const worker = this.workers.get(workerId)!;
     worker.integration = integration;
     this.emitWorker(
@@ -859,8 +1171,9 @@ export class FleetService {
   }
 
   async disposeIntegration(workerId: string): Promise<boolean> {
-    const disposed =
-      await this.integrationWorkspaces(workerId).disposeIntegration!(workerId);
+    const disposed = await (
+      await this.integrationWorkspaces(workerId)
+    ).disposeIntegration!(workerId);
     const worker = this.workers.get(workerId)!;
     if (disposed) {
       worker.integration = { state: "disposed", decidedAt: Date.now() };
@@ -1439,7 +1752,21 @@ export class FleetService {
       // assignWorkspace throws when none can be provided, so the worker
       // fails closed instead of running in the main workspace.
       if (resolveProfile(worker.config).requiresWorktree) {
-        worker.workspace = await assignWorkspace(worker, workspaces);
+        if (attempt.reason === "resume") {
+          // A resumed worker must reattach to its recorded worktree;
+          // creating a fresh one would silently lose its changes.
+          const entry = workspaces
+            ?.entries()
+            .find((candidate) => candidate.workerId === worker.workerId);
+          if (!entry || entry.path !== worker.workspace?.path) {
+            throw new Error(
+              "Resumed worker worktree is not in the registry; denied fail-closed",
+            );
+          }
+          worker.workspace = entry;
+        } else {
+          worker.workspace = await assignWorkspace(worker, workspaces);
+        }
         this.emitWorker(
           worker,
           {

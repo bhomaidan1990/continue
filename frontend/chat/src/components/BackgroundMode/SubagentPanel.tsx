@@ -224,9 +224,10 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
     if (event.sessionId) {
       if (event.sessionId !== sessionId) return;
     } else if (
-      !event.parentToolCallId ||
-      findToolCallById(session.history, event.parentToolCallId)?.toolCall
-        .function.name !== BuiltInToolNames.Delegate
+      !event.resumed &&
+      (!event.parentToolCallId ||
+        findToolCallById(session.history, event.parentToolCallId)?.toolCall
+          .function.name !== BuiltInToolNames.Delegate)
     ) {
       return;
     }

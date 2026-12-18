@@ -122,6 +122,19 @@ export const delegateStatusImpl: ToolImpl = async (args, extras) => {
       pool: worker.resource && poolLine(worker.resource.poolId),
       telemetry: telemetryLine(worker, now),
       budget: fleetService.budgetStatus(worker),
+      ...(worker.recovery
+        ? {
+            recovery: {
+              state: worker.recovery.state,
+              ...(worker.recovery.reasons.length
+                ? { reasons: worker.recovery.reasons }
+                : {}),
+              ...(worker.recovery.pendingApproval
+                ? { pendingApproval: worker.recovery.pendingApproval }
+                : {}),
+            },
+          }
+        : {}),
       ...(worker.checkpoint
         ? {
             checkpoint: {

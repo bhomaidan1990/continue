@@ -2,6 +2,7 @@ import type { CheckpointValidation, WorkerCheckpoint } from "./checkpoint";
 import type { WorkerDiffArtifact } from "./diff";
 import type { WorkerIntegration } from "./integration";
 import type { WorkerOperation } from "./journal";
+import type { WorkerRecovery } from "./recovery";
 import type { WorkerResult } from "./result";
 
 export type WorkerState =
@@ -16,7 +17,8 @@ export type WorkerPhase =
   | "revising"
   | "reporting";
 
-export type WorkerControlOperation = "cancel" | "retry" | "steer" | "followUp";
+export type WorkerControlOperation =
+  "cancel" | "retry" | "steer" | "followUp" | "resume";
 
 export type WorkerCapability =
   "read" | "search" | "write" | "shell" | "inspectDiff" | "runTests";
@@ -63,7 +65,7 @@ export interface WorkerUsage {
   costUsd?: number;
 }
 
-export type AttemptReason = "initial" | "retry" | "followUp";
+export type AttemptReason = "initial" | "retry" | "followUp" | "resume";
 
 export interface WorkerIdentity {
   runId: string;
@@ -161,6 +163,8 @@ export interface Worker extends WorkerIdentity {
   checkpointValidation?: CheckpointValidation;
   /** Restored from the durable event store after a restart (#112). */
   historical?: boolean;
+  /** Restart recovery classification (#115); set on historical workers. */
+  recovery?: WorkerRecovery;
   /** Imported from pre-#112 JSON subagent cards; never resumable. */
   legacy?: boolean;
   updatedAt: number;

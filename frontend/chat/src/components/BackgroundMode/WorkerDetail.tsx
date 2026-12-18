@@ -8,6 +8,7 @@ import {
   recoveryDecision,
   unknownOperations,
 } from "@continuedev/shared/fleet/journal";
+import { isResumable, recoveryLabel } from "@continuedev/shared/fleet/recovery";
 import type { WorkerRecord } from "@continuedev/shared/fleet/types";
 import { useContext, useEffect, useRef, useState } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
@@ -198,7 +199,8 @@ function WorkerControls({ worker }: { worker: WorkerRecord }) {
   const ideMessenger = useContext(IdeMessengerContext);
   const [instruction, setInstruction] = useState("");
   const [error, setError] = useState<string>();
-  // Historical workers are inspectable history, never resumable (#112).
+  // Historical workers get no steer/follow-up; an interrupted worker
+  // resumes only through the explicit Resume action (#115).
   if (worker.historical) return null;
   const steer = worker.state === "running" || worker.state === "queued";
   if (!steer && worker.state !== "completed") return null;
@@ -327,11 +329,10 @@ function IntegrationControls({ worker }: { worker: WorkerRecord }) {
   const diff = worker.diff;
   if (!diff) return null;
   const decided = ["accepted", "disposed"].includes(integration.state);
+  // Historical workers can re-prepare a candidate from the registry
+  // after a restart (#115); accept still needs a fresh candidate.
   const canPrepare =
-    !worker.historical &&
-    !decided &&
-    integration.state !== "rejected" &&
-    diff.files.length > 0;
+    !decided && integration.state !== "rejected" && diff.files.length > 0;
   const canAccept =
     candidate !== undefined &&
     candidate.appliedWorkerIds.includes(worker.workerId) &&
@@ -409,7 +410,7 @@ function IntegrationControls({ worker }: { worker: WorkerRecord }) {
         {integration.state === "accepted" &&
           " (applied to the main workspace by your accept)"}
         {worker.historical &&
-          " (historical record; integration actions need a live run)"}
+          " (restored after restart; prepare a fresh candidate to decide)"}
       </div>
       {integration.conflicts?.map((conflict) => (
         <div
@@ -452,8 +453,7 @@ function IntegrationControls({ worker }: { worker: WorkerRecord }) {
             Accept changes
           </Button>
         )}
-        {!worker.historical &&
-          !decided &&
+        {!decided &&
           integration.state !== "rejected" &&
           diff.files.length > 0 && (
             <Button
@@ -464,17 +464,16 @@ function IntegrationControls({ worker }: { worker: WorkerRecord }) {
               Reject
             </Button>
           )}
-        {!worker.historical &&
-          (integration.state === "rejected" ||
-            integration.state === "accepted") && (
-            <Button
-              disabled={busy}
-              onClick={() => void dispose()}
-              data-testid="integration-dispose"
-            >
-              Dispose worktree and diff
-            </Button>
-          )}
+        {(integration.state === "rejected" ||
+          integration.state === "accepted") && (
+          <Button
+            disabled={busy}
+            onClick={() => void dispose()}
+            data-testid="integration-dispose"
+          >
+            Dispose worktree and diff
+          </Button>
+        )}
       </div>
       {confirming && candidate && (
         <div
@@ -575,7 +574,6 @@ export function OperationsView({ worker }: { worker: WorkerRecord }) {
 /**
  * Latest safe execution checkpoint (#114): boundary, progress, budget
  * consumption, journal/event position and whether it is restorable.
- * Inspection only; there is no resume action here (that is #115).
  */
 export function CheckpointView({ worker }: { worker: WorkerRecord }) {
   const checkpoint = worker.checkpoint;
@@ -634,6 +632,91 @@ export function CheckpointView({ worker }: { worker: WorkerRecord }) {
         </div>
       )}
     </details>
+  );
+}
+
+/**
+ * Restart recovery (#115): classification, explicit reasons, unknown
+ * operation warning, and the human Resume action. Resume never
+ * auto-approves a pending tool approval; it is re-presented.
+ */
+export function RecoveryView({ worker }: { worker: WorkerRecord }) {
+  const ideMessenger = useContext(IdeMessengerContext);
+  const [busy, setBusy] = useState(false);
+  const [resumed, setResumed] = useState(false);
+  const [error, setError] = useState<string>();
+  const recovery = worker.recovery;
+  if (!recovery) return null;
+  const unknown = unknownOperations(worker.operations);
+  const canResume = worker.historical && isResumable(recovery) && !resumed;
+  const resume = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const result = await ideMessenger.request("fleet/resumeWorker", {
+        workerId: worker.workerId,
+      });
+      if (result.status === "error") throw new Error(result.error);
+      setResumed(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : `${e}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="py-1 text-xs" data-testid="worker-recovery">
+      <div>
+        Recovery: <strong>{recoveryLabel(recovery.state)}</strong>
+        {recovery.boundary && ` (checkpoint ${recovery.boundary})`}
+      </div>
+      {recovery.reasons.map((reason) => (
+        <div
+          key={reason}
+          className={
+            recovery.state === "unrecoverable"
+              ? "text-error"
+              : "text-description"
+          }
+          data-testid="worker-recovery-reason"
+        >
+          {reason}
+        </div>
+      ))}
+      {unknown.length > 0 && (
+        <div className="text-error" data-testid="worker-recovery-unknown">
+          {unknown.length} unknown operation(s) block resume until manual
+          review: {unknown.map((op) => op.toolName).join(", ")}. They were not
+          re-executed.
+        </div>
+      )}
+      {canResume && (
+        <div className="py-1">
+          <Button
+            disabled={busy}
+            onClick={() => void resume()}
+            data-testid="worker-resume"
+          >
+            {recovery.state === "pending-approval"
+              ? "Resume and re-present approval"
+              : "Resume worker"}
+          </Button>
+          <div className="text-description">
+            Starts a new attempt from the checkpoint. Completed operations are
+            not repeated
+            {recovery.state === "pending-approval"
+              ? "; the pending approval is asked again before anything runs."
+              : "."}
+          </div>
+        </div>
+      )}
+      {resumed && (
+        <div className="text-description" data-testid="worker-resumed">
+          Resume started; watch the worker state and approval prompts.
+        </div>
+      )}
+      {error && <div className="text-error">{error}</div>}
+    </div>
   );
 }
 
@@ -849,6 +932,7 @@ export function WorkerDetail({
           ))}
         </ul>
       </details>
+      <RecoveryView worker={worker} />
       <OperationsView worker={worker} />
       <CheckpointView worker={worker} />
       <SteeringList worker={worker} />
