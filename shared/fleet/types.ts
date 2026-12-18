@@ -71,6 +71,7 @@ export interface WorkerConfig {
   directories?: string[];
   capabilities?: WorkerCapability[];
   budget?: ExecutionBudget;
+  priority?: number;
 }
 
 export interface Termination {

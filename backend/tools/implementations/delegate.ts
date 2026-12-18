@@ -34,6 +34,7 @@ import {
 import { safeParseToolCallArgs } from "../parseArgs";
 import { ToolImpl } from ".";
 import { assertEnforceable, parseBudget } from "../../fleet/budget";
+import { poolLimit, resourceForModel } from "../../fleet/resources";
 import {
   fleetService,
   WorkerRecord,
@@ -43,8 +44,6 @@ import { countChatMessageTokens, countTokens } from "../../llm/countTokens";
 import { redactCardLine } from "./subagentCardStore";
 
 export const SUBAGENT_MAX_DEPTH = 1;
-export const SUBAGENT_DEFAULT_MAX_PARALLEL = 3;
-export const SUBAGENT_MAX_PARALLEL_LIMIT = 8;
 const DEFAULT_MAX_STEPS = 12;
 const MAX_STEPS_LIMIT = 25;
 const DEFAULT_TIMEOUT_MS = 15 * 60 * 1000;
@@ -85,14 +84,6 @@ export interface SubagentResult {
   report: string;
   toolCalls: string[];
   result?: WorkerResult;
-}
-
-export function clampMaxParallel(value: unknown): number {
-  const n = typeof value === "number" ? Math.floor(value) : NaN;
-  if (!Number.isFinite(n)) {
-    return SUBAGENT_DEFAULT_MAX_PARALLEL;
-  }
-  return Math.min(SUBAGENT_MAX_PARALLEL_LIMIT, Math.max(1, n));
 }
 
 function taskFiles(files: unknown): string[] {
@@ -275,6 +266,7 @@ interface ActiveSubagentTree {
   parentToolCallId?: string;
   sessionId?: string;
   childIds: Set<string>;
+  files?: Set<string>;
   finished: Promise<void>;
 }
 
@@ -1070,7 +1062,6 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
   const wait = args?.wait === true;
   const budget = parseBudget(args?.budget);
   [budget, ...tasks.map((task) => task.budget)].forEach(assertEnforceable);
-  const cap = clampMaxParallel(extras.config.experimental?.subagentMaxParallel);
   const maxSteps = Math.min(
     MAX_STEPS_LIMIT,
     Math.max(1, Math.floor(args?.maxSteps) || DEFAULT_MAX_STEPS),
@@ -1110,7 +1101,7 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
         contextItems: [
           {
             name: "Subagents",
-            description: `${tasks.length} delegated task(s), max ${cap} in parallel`,
+            description: `${tasks.length} delegated task(s)`,
             content: lines.join("\n"),
           },
         ],
@@ -1122,13 +1113,20 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
   // caller provides one) and registered so "subagent/cancel" (GUI
   // Stop) can reach it. Unregistered in the finally below - a stopped
   // or finished tree leaves nothing behind.
+  const files = new Set(
+    tasks.flatMap((task) => task.files ?? []).map((file) => file.toLowerCase()),
+  );
   const earlier = Array.from(activeSubagentTrees)
-    .filter((tree) => tree.childIds.size)
+    .filter(
+      (tree) =>
+        tree.files?.size && [...files].some((file) => tree.files!.has(file)),
+    )
     .map((tree) => tree.finished);
   const { tree, close } = registerSubagentTree(
     extras.toolCallId,
     extras.sessionId,
   );
+  tree.files = files;
   const treeController = tree.controller;
   const onParentAbort = () => treeController.abort();
   if (extras.abortSignal?.aborted) {
@@ -1187,6 +1185,15 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
     parentToolCallId: extras.toolCallId,
     budget,
     signal: treeController.signal,
+    resourceFor: (config) => {
+      try {
+        return resourceForModel(selectSubagentModel(extras, config.model));
+      } catch {
+        return resourceForModel(extras.llm);
+      }
+    },
+    poolLimit: (resource) =>
+      poolLimit(resource, extras.config.experimental ?? {}),
     schedule: async (records, start) => {
       if (earlier.length) {
         await raceAbort(Promise.all(earlier), treeController.signal).catch(
@@ -1199,10 +1206,19 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
         emit({
           ...lead,
           status: "running",
-          message: `Coordinating ${tasks.length} task(s), parallel cap ${cap}`,
+          message: `Coordinating ${tasks.length} task(s) on ${[
+            ...new Set(
+              records.map(
+                ({ resource }) =>
+                  `${resource!.poolId} (limit ${poolLimit(resource!, extras.config.experimental ?? {})})`,
+              ),
+            ),
+          ].join(", ")}`,
         });
       }
-      await runWithParallelCap(tasks, cap, (index) => start(records[index]));
+      await runWithParallelCap(tasks, tasks.length, (index) =>
+        start(records[index]),
+      );
     },
     runtime: async (record, signal, telemetry) => {
       const index = configs.indexOf(record.config);
@@ -1308,7 +1324,7 @@ export const delegateImpl: ToolImpl = async (args, extras) => {
     const items: ContextItem[] = [
       {
         name: "Subagent reports",
-        description: `${passed}/${results.length} subagent(s) passed review (parallel cap ${cap})`,
+        description: `${passed}/${results.length} subagent(s) passed review`,
         content: `${summary}\n\n${content}`,
       },
     ];

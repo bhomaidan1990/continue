@@ -7,6 +7,11 @@ import { getStringArg } from "../parseArgs";
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
 
+function poolLine(poolId: string): string {
+  const { active, queued, limit } = fleetService.pools.usage(poolId);
+  return `${poolId} (${active}/${limit ?? "?"} active, ${queued} queued)`;
+}
+
 export function telemetryLine(worker: WorkerRecord, now: number): string {
   const attempt = currentAttempt(worker);
   const usage = attempt.usage;
@@ -91,6 +96,7 @@ export const delegateStatusImpl: ToolImpl = async (args, extras) => {
       title: worker.config.title,
       state: worker.state,
       model: worker.outcome?.model,
+      pool: worker.resource && poolLine(worker.resource.poolId),
       telemetry: telemetryLine(worker, now),
       budget: fleetService.budgetStatus(worker),
       ...(worker.outcome?.result
