@@ -1329,4 +1329,33 @@ describe("background delegation", () => {
       findings: [{ evidence: [] }],
     });
   });
+
+  it("enforces worker budgets from the delegate arguments", async () => {
+    const { extras } = makeExtras({ sessionId: "s1" });
+    const [started] = await startDelegation(
+      {
+        tasks: [{ prompt: "tool:read_file please", budget: { maxSteps: 1 } }],
+        budget: { maxToolCalls: 5 },
+      },
+      extras,
+    );
+    const runId = started.content.match(/Started run (\S+) /)![1];
+    const [done] = await delegateStatusImpl({ runId, waitSeconds: 5 }, extras);
+    const line = JSON.parse(done.content.split("\n")[1]);
+    expect(line.state).toBe("failed");
+    expect(line.budget).toBe("steps 2/1");
+    expect(line.result).toEqual({
+      status: "failed",
+      error: { code: "budget", message: "Worker budget exceeded: steps 2 > 1" },
+    });
+    expect(done.content).toContain("Run budget: toolCalls 1/5.");
+  });
+
+  it("rejects a cost budget before starting anything", async () => {
+    const { extras } = makeExtras({ sessionId: "s1" });
+    await expect(
+      startDelegation({ prompt: "one", budget: { maxCostUsd: 2 } }, extras),
+    ).rejects.toThrow("maxCostUsd cannot be enforced");
+    expect(activeSubagentTreeCount()).toBe(0);
+  });
 });
