@@ -62,55 +62,112 @@ test("folder discovery excludes files before truncation and preserves directory 
     mockExtras.ide,
     expect.objectContaining({ include: "dirs", recursive: false }),
   );
-  expect(listing.content).toBe(".claude/\ndesktop/");
-});
-
-test("lsToolImpl truncates output when entries exceed MAX_LS_TOOL_LINES", async () => {
-  // Generate more than MAX_LS_TOOL_LINES entries (which is 200)
-  const mockEntries = Array.from({ length: 250 }, (_, i) => `file${i}.txt`);
-
-  // Mock walkDir to return our large array
-  vi.spyOn(walkDirModule, "walkDir").mockResolvedValue(mockEntries);
-
-  const result = await lsToolImpl(
-    { dirPath: "testDir", recursive: true },
-    mockExtras,
+  expect(listing.content).toBe(
+    "2 entries in . (showing 1-2 of 2, complete)\n.claude/\ndesktop/",
   );
-
-  // Check that the result contains the truncation message
-  expect(result.length).toBe(2);
-  expect(result[0].content).toContain("file1.txt");
-  expect(result[0].content).toContain("file199.txt");
-  expect(result[1].content).toContain("Try using a non-recursive search");
-  expect(result[1].content).toContain("50 ls entries were truncated");
-
-  // Check that only MAX_LS_TOOL_LINES entries are included
-  const contentLines = result[0].content.split("\n");
-  // Account for the truncation message line
-  expect(contentLines.length).toBe(200);
-
-  // Check the suggestion to use non-recursive search is included
-  expect(result[1].content).toContain("Try using a non-recursive search");
 });
 
-test("lsToolImpl shows truncation message without suggestion for non-recursive search", async () => {
-  // Generate more than MAX_LS_TOOL_LINES entries
-  const mockEntries = Array.from({ length: 250 }, (_, i) => `file${i}.txt`);
-
-  // Mock walkDir to return our large array
+test("large folder: total first, one item, truncated state, next offset", async () => {
+  const mockEntries = Array.from(
+    { length: 250 },
+    (_, i) => `file${String(i).padStart(3, "0")}.txt`,
+  );
   vi.spyOn(walkDirModule, "walkDir").mockResolvedValue(mockEntries);
-
   const result = await lsToolImpl(
     { dirPath: "testDir", recursive: false },
     mockExtras,
   );
+  expect(result.length).toBe(1);
+  const lines = result[0].content.split("\n");
+  expect(lines[0]).toBe(
+    "250 entries in testDir (showing 1-200 of 250, truncated: 50 not shown)",
+  );
+  expect(lines[1]).toBe("file000.txt");
+  expect(lines[200]).toBe("file199.txt");
+  expect(result[0].content).toContain("NOT the complete folder");
+  expect(result[0].content).toContain("offset=200");
+  // Flat folder: no non-recursive advice.
+  expect(result[0].content).not.toContain("non-recursive");
+});
 
-  // Check that the result contains the truncation message
-  expect(result.length).toBe(2);
-  expect(result[1].content).toContain("50 ls entries were truncated");
+test("recursive truncated listing suggests non-recursive or pattern", async () => {
+  const mockEntries = Array.from(
+    { length: 250 },
+    (_, i) => `dir/file${String(i).padStart(3, "0")}.txt`,
+  );
+  vi.spyOn(walkDirModule, "walkDir").mockResolvedValue(mockEntries);
+  const [listing] = await lsToolImpl(
+    { dirPath: "testDir", recursive: true },
+    mockExtras,
+  );
+  expect(listing.content).toContain("recursive listing");
+  expect(listing.content).toContain("non-recursive ls of one subdirectory");
+});
 
-  // Check that the suggestion to use non-recursive search is NOT included
-  expect(result[1].content).not.toContain("Try using a non-recursive search");
+test("offset and limit page deterministically to the end", async () => {
+  const mockEntries = Array.from(
+    { length: 250 },
+    (_, i) => `file${String(i).padStart(3, "0")}.txt`,
+  ).reverse();
+  vi.spyOn(walkDirModule, "walkDir").mockResolvedValue(mockEntries);
+  const [page] = await lsToolImpl(
+    { dirPath: "testDir", offset: 200, limit: 200 },
+    mockExtras,
+  );
+  const lines = page.content.split("\n");
+  expect(lines[0]).toBe(
+    "250 entries in testDir (showing 201-250 of 250, complete)",
+  );
+  expect(lines[1]).toBe("file200.txt");
+  expect(lines[50]).toBe("file249.txt");
+  expect(page.content).not.toContain("Truncated listing");
+});
+
+test("offset past the end says so and shows no entries", async () => {
+  vi.spyOn(walkDirModule, "walkDir").mockResolvedValue(["a.txt", "b.txt"]);
+  const [listing] = await lsToolImpl(
+    { dirPath: "testDir", offset: 1000 },
+    mockExtras,
+  );
+  expect(listing.content).toContain("offset 1000 is past the end of 2 entries");
+  expect(listing.content).not.toContain("a.txt");
+});
+
+test("pattern narrows by glob and substring with pre-filter total", async () => {
+  vi.spyOn(walkDirModule, "walkDir").mockResolvedValue([
+    "photo_0001.jpeg",
+    "photo_0002.jpg",
+    "photo_0003.JPG",
+    "notes.txt",
+  ]);
+  const [glob] = await lsToolImpl(
+    { dirPath: ".", pattern: "*.jpg" },
+    mockExtras,
+  );
+  expect(glob.content.split("\n")[0]).toBe(
+    '2 entries matching "*.jpg" (4 entries in folder before filtering) in . (showing 1-2 of 2, complete)',
+  );
+  expect(glob.content).toContain("photo_0002.jpg");
+  expect(glob.content).not.toContain("photo_0001.jpeg");
+  const [sub] = await lsToolImpl(
+    { dirPath: ".", pattern: "PHOTO_0001" },
+    mockExtras,
+  );
+  expect(sub.content).toContain("photo_0001.jpeg");
+  expect(sub.content).not.toContain("photo_0002.jpg");
+});
+
+test("limit is clamped to the 200 entry cap", async () => {
+  const mockEntries = Array.from(
+    { length: 300 },
+    (_, i) => `file${String(i).padStart(3, "0")}.txt`,
+  );
+  vi.spyOn(walkDirModule, "walkDir").mockResolvedValue(mockEntries);
+  const [listing] = await lsToolImpl(
+    { dirPath: "testDir", limit: 5000 },
+    mockExtras,
+  );
+  expect(listing.content.split("\n")[0]).toContain("showing 1-200 of 300");
 });
 
 test("lsToolImpl shows message when no files are found", async () => {
@@ -121,5 +178,7 @@ test("lsToolImpl shows message when no files are found", async () => {
 
   // Check that the result contains the "no files found" message
   expect(result.length).toBe(1);
-  expect(result[0].content).toBe("No files/folders found in emptyDir");
+  expect(result[0].content).toBe(
+    "0 entries in emptyDir (complete)\nNo files/folders found in emptyDir",
+  );
 });
