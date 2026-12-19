@@ -97,8 +97,16 @@ export class WorkspaceManager {
     workspaces: WorkspaceStatus[];
     orphans: OrphanWorktree[];
   }> {
-    const listed = await this.worktrees();
     const entries = this.entries();
+    // Fleet worktrees need git. A non-git workspace with no registry
+    // (for example a photo folder) has nothing to scan, so skip
+    // silently instead of logging a git failure on every history
+    // load (#149). With registry entries present, a missing repo is
+    // a real error and still throws below.
+    if (!entries.length && !(await this.isGitRepository())) {
+      return { workspaces: [], orphans: [] };
+    }
+    const listed = await this.worktrees();
     const dir = fs.existsSync(this.dir) ? fs.realpathSync(this.dir) : this.dir;
     return {
       workspaces: await Promise.all(
@@ -398,6 +406,19 @@ export class WorkspaceManager {
         (await this.git(["status", "--porcelain"], entry.path)) !== "",
       commits,
     };
+  }
+
+  private async isGitRepository(): Promise<boolean> {
+    try {
+      await this.git(["rev-parse", "--git-dir"]);
+      return true;
+    } catch (e) {
+      const message = e instanceof Error ? e.message : `${e}`;
+      if (message.includes("not a git repository")) {
+        return false;
+      }
+      throw e;
+    }
   }
 
   private async worktrees(): Promise<{ path: string; branch?: string }[]> {

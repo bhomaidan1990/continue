@@ -2,8 +2,9 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { SqliteFleetEventStore } from "./eventStore";
 import { FleetService } from "./fleetService";
 import { WorkspaceManager } from "./workspace";
 
@@ -152,6 +153,39 @@ describe("WorkspaceManager", () => {
     expect(await after.cleanup("stale")).toBe(true);
     expect(after.entries().map((entry) => entry.path)).toEqual([kept.path]);
   });
+
+  it("skips the orphan scan silently in a non-git workspace with no registry", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-photos-"));
+    roots.push(root);
+    fs.writeFileSync(path.join(root, "photo_0001.jpg"), "jpeg");
+    const manager = new WorkspaceManager(root);
+    await expect(manager.status()).resolves.toEqual({
+      workspaces: [],
+      orphans: [],
+    });
+    expect(fs.existsSync(path.join(root, ".continue"))).toBe(false);
+  });
+
+  it("still surfaces git errors when a registry exists but the repo is gone", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-gone-"));
+    roots.push(root);
+    const manager = new WorkspaceManager(root);
+    fs.mkdirSync(manager.dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(manager.dir, "registry.json"),
+      JSON.stringify([
+        {
+          runId: "run",
+          workerId: "worker",
+          path: path.join(manager.dir, "run-worker"),
+          branch: "continue/fleet/run/worker",
+          baseRevision: "abc",
+          createdAt: 1,
+        },
+      ]),
+    );
+    await expect(manager.status()).rejects.toThrow(/not a git repository/);
+  });
 });
 
 describe("FleetService workspaces", () => {
@@ -193,6 +227,28 @@ describe("FleetService workspaces", () => {
     expect(workspaces.entries().map((entry) => entry.workerId)).toEqual([
       writer.workerId,
     ]);
+  });
+
+  it("loads history in a non-git workspace without an orphan scan warning", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-photos-"));
+    roots.push(root);
+    fs.writeFileSync(path.join(root, "photo_0001.jpg"), "jpeg");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const fleet = new FleetService({
+        eventStore: new SqliteFleetEventStore(path.join(root, "fleet.sqlite")),
+        workspaceRoot: async () => root,
+      });
+      await fleet.ensureHistoryLoaded();
+      expect(fleet.getRecoverySummary().orphans).toEqual([]);
+      expect(
+        warn.mock.calls.some((call) =>
+          String(call[0]).includes("orphan worktree scan failed"),
+        ),
+      ).toBe(false);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("fails write-capable workers when no worktree can be provided", async () => {
