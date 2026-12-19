@@ -186,13 +186,36 @@ export class HistoryManager {
   }
 
   save(session: Session) {
+    // A session belongs to the workspace it was first recorded under.
+    // A save carrying a different workspaceDirectory (for example an old
+    // GUI that restored this session into another folder and autosaved)
+    // must not reattribute it; the recorded workspace wins. Adopting a
+    // legacy session with no recorded workspace still works because the
+    // existing value is empty then.
+    let workspaceDirectory = session.workspaceDirectory;
+    const existingFile = getSessionFilePath(session.sessionId);
+    if (fs.existsSync(existingFile)) {
+      try {
+        const existing: Session = JSON.parse(
+          fs.readFileSync(existingFile, "utf8"),
+        );
+        if (
+          existing.workspaceDirectory &&
+          existing.workspaceDirectory !== session.workspaceDirectory
+        ) {
+          workspaceDirectory = existing.workspaceDirectory;
+        }
+      } catch {
+        // Unreadable existing file: fall through and overwrite as before.
+      }
+    }
     // Save the main session json file
     // Explicitely rewriting here to influence the written key order in the file!
     // e.g. id at the top, history next, etc.
     const orderedSession: Session = {
       sessionId: session.sessionId,
       title: session.title,
-      workspaceDirectory: session.workspaceDirectory,
+      workspaceDirectory,
       history: session.history,
     };
     const sessionFile = getSessionFilePath(session.sessionId);
@@ -245,7 +268,7 @@ export class HistoryManager {
       for (const sessionMetadata of sessionsList) {
         if (sessionMetadata.sessionId === session.sessionId) {
           sessionMetadata.title = session.title;
-          sessionMetadata.workspaceDirectory = session.workspaceDirectory;
+          sessionMetadata.workspaceDirectory = workspaceDirectory;
           sessionMetadata.messageCount = messageCount;
           found = true;
           break;
@@ -257,7 +280,7 @@ export class HistoryManager {
           sessionId: session.sessionId,
           title: session.title,
           dateCreated: String(Date.now()),
-          workspaceDirectory: session.workspaceDirectory,
+          workspaceDirectory,
           messageCount,
         };
         sessionsList.push(sessionMetadata);

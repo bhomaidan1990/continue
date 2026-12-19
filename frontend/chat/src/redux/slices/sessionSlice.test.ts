@@ -94,6 +94,7 @@ describe("sessionSlice streamUpdate", () => {
     newestToolbarPreviewForInput: {},
     isSessionMetadataLoading: false,
     compactionLoading: {},
+    workspaceDirectory: "",
   });
 
   describe("Basic Chat Message", () => {

@@ -10,10 +10,16 @@ import {
   newSession,
   setAllSessionMetadata,
   setIsSessionMetadataLoading,
+  setWorkspaceSwitchNotice,
   updateSessionMetadata,
 } from "../slices/sessionSlice";
 import { ThunkApiType } from "../store";
 import { updateSelectedModelByRole } from "../thunks/updateSelectedModelByRole";
+import {
+  currentWorkspaceDirectory,
+  decideSessionWorkspace,
+  normalizeWorkspaceDirectory,
+} from "../util/sessionWorkspace";
 
 const MAX_TITLE_LENGTH = 100;
 
@@ -65,6 +71,64 @@ export async function getSession(
     throw new Error(result.error);
   }
   return result.content;
+}
+
+/**
+ * Keep a session recorded under another workspace out of this workspace.
+ * Returns the session to load (possibly with an adopted workspace for a
+ * legacy record), or null when a fresh empty session was started instead
+ * and the foreign session was left untouched in history. This is the
+ * contamination guard for issue #145: desktop project views share
+ * localStorage, so the persisted active session id is global and boot
+ * restore would otherwise load the previous workspace's conversation.
+ */
+export function resolveSessionForWorkspace(
+  dispatch: (action: any) => any,
+  session: Session,
+  explicitLoad: boolean,
+): Session | null {
+  const decision = decideSessionWorkspace({
+    sessionWorkspaceDirectory: session.workspaceDirectory,
+    currentWorkspaceDirectory: currentWorkspaceDirectory(),
+    historyLength: session.history.length,
+    explicitLoad,
+  });
+  if (decision.action === "fresh") {
+    dispatch(newSession());
+    dispatch(
+      setWorkspaceSwitchNotice({
+        fromWorkspace: decision.fromWorkspace,
+        toWorkspace: decision.toWorkspace,
+        preservedSessionId: session.sessionId,
+      }),
+    );
+    return null;
+  }
+  if (decision.action === "adopt") {
+    return { ...session, workspaceDirectory: decision.workspaceDirectory };
+  }
+  return session;
+}
+
+/**
+ * True when the active session has history recorded under a different
+ * workspace than the one now open. Saves in that state would reattribute
+ * the session, so they are skipped; the last save from its own workspace
+ * already preserved it.
+ */
+function activeSessionIsForeign(state: {
+  session: { workspaceDirectory: string; history: unknown[] };
+}): boolean {
+  const recorded = normalizeWorkspaceDirectory(
+    state.session.workspaceDirectory,
+  );
+  const current = normalizeWorkspaceDirectory(currentWorkspaceDirectory());
+  return (
+    state.session.history.length > 0 &&
+    !!recorded &&
+    !!current &&
+    recorded !== current
+  );
 }
 
 export const refreshSessionMetadata = createAsyncThunk<
@@ -139,7 +203,14 @@ export const loadSession = createAsyncThunk<
         }),
       ).unwrap();
     }
-    const session = await getSession(extra.ideMessenger, sessionId);
+    const fetched = await getSession(extra.ideMessenger, sessionId);
+    // saveCurrentSession=true marks a deliberate open (history, tab click);
+    // automatic restore passes false and must not guess a legacy
+    // session's workspace.
+    const session = resolveSessionForWorkspace(dispatch, fetched, save);
+    if (!session) {
+      return;
+    }
     dispatch(newSession(session));
 
     // Restore selected chat model before the tab is considered fully loaded.
@@ -200,9 +271,13 @@ export const loadLastSession = createAsyncThunk<void, void, ThunkApiType>(
       await new Promise((resolve) => setTimeout(resolve, 1000));
       session = await getSession(extra.ideMessenger, lastSessionId);
     }
-    dispatch(newSession(session));
-    if (session.chatModelTitle) {
-      dispatch(selectChatModelForProfile(session.chatModelTitle));
+    const resolved = resolveSessionForWorkspace(dispatch, session, false);
+    if (!resolved) {
+      return;
+    }
+    dispatch(newSession(resolved));
+    if (resolved.chatModelTitle) {
+      dispatch(selectChatModelForProfile(resolved.chatModelTitle));
     }
   },
 );
@@ -240,11 +315,18 @@ export const autosaveCurrentSession = createAsyncThunk<
     return;
   }
 
+  if (activeSessionIsForeign(state)) {
+    return;
+  }
+
   const selectedChatModel = selectSelectedChatModel(state);
   const updatedSession: Session = {
     sessionId: currentSession.id,
     title: currentSession.title,
-    workspaceDirectory: window.workspacePaths?.[0] || "",
+    // Stamp the workspace the session belongs to, never whichever folder
+    // happens to be open now.
+    workspaceDirectory:
+      currentSession.workspaceDirectory || currentWorkspaceDirectory(),
     history: currentSession.history,
     mode: currentSession.mode,
     chatModelTitle: selectedChatModel?.title ?? null,
@@ -263,6 +345,26 @@ export const saveCurrentSession = createAsyncThunk<
   "session/saveCurrent",
   async ({ openNewSession, generateTitle }, { dispatch, extra, getState }) => {
     const session = getState().session; // assign to a variable so that even when current session changes, we have the reference to the old session
+    if (activeSessionIsForeign(getState())) {
+      // Do not save a foreign-workspace session from here: that would
+      // reattribute it to this folder. It stays preserved as last saved
+      // from its own workspace.
+      if (openNewSession) {
+        dispatch(newSession());
+        dispatch(
+          setWorkspaceSwitchNotice({
+            fromWorkspace: normalizeWorkspaceDirectory(
+              session.workspaceDirectory,
+            ),
+            toWorkspace: normalizeWorkspaceDirectory(
+              currentWorkspaceDirectory(),
+            ),
+            preservedSessionId: session.id,
+          }),
+        );
+      }
+      return;
+    }
     if (
       session.history.length === 0 &&
       !hasComposerDraft(session.composerDraft) &&
@@ -328,7 +430,8 @@ export const saveCurrentSession = createAsyncThunk<
     const updatedSession: Session = {
       sessionId: session.id,
       title,
-      workspaceDirectory: window.workspacePaths?.[0] || "",
+      workspaceDirectory:
+        session.workspaceDirectory || currentWorkspaceDirectory(),
       history: session.history,
       mode: session.mode,
       chatModelTitle: selectedChatModel?.title ?? null,

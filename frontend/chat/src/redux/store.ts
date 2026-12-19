@@ -36,6 +36,7 @@ const saveSubsetFilters = [
     "id",
     "lastSessionId",
     "title",
+    "workspaceDirectory",
 
     // Persist edit mode in case closes in middle
     "mode",
