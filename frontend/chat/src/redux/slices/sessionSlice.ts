@@ -235,6 +235,23 @@ type SessionState = {
   contextPercentage?: number;
   contextBreakdown?: ContextTokenBreakdown;
   inlineErrorMessage?: InlineErrorMessageType;
+  /**
+   * Workspace this session belongs to, as recorded when it was created or
+   * loaded. Saves must stamp this value, never the currently open
+   * workspace, so a session is never reattributed to another folder.
+   */
+  workspaceDirectory: string;
+  /**
+   * Runtime-only notice set when a foreign-workspace session was kept out
+   * of this workspace and a fresh session started instead. Not persisted:
+   * every desktop project view shares localStorage, so a persisted notice
+   * would leak into other workspaces too.
+   */
+  workspaceSwitchNotice?: {
+    fromWorkspace: string;
+    toWorkspace: string;
+    preservedSessionId: string;
+  };
   compactionLoading: Record<number, boolean>; // Track compaction loading by message index
 };
 
@@ -262,6 +279,8 @@ export const INITIAL_SESSION_STATE: SessionState = {
   lastSessionId: undefined,
   newestToolbarPreviewForInput: {},
   compactionLoading: {},
+  workspaceDirectory: "",
+  workspaceSwitchNotice: undefined,
 };
 
 export const sessionSlice = createSlice({
@@ -753,6 +772,11 @@ export const sessionSlice = createSlice({
       state.compactionLoading = {};
 
       state.inlineErrorMessage = undefined;
+      state.workspaceSwitchNotice = undefined;
+      // The session keeps the workspace it was recorded under. A brand-new
+      // session belongs to the currently open workspace.
+      state.workspaceDirectory =
+        payload?.workspaceDirectory || window.workspacePaths?.[0] || "";
       state.isPruned = false;
       state.contextPercentage = undefined;
       state.contextBreakdown = undefined;
@@ -1087,6 +1111,12 @@ export const sessionSlice = createSlice({
     ) => {
       state.inlineErrorMessage = action.payload;
     },
+    setWorkspaceSwitchNotice: (
+      state,
+      action: PayloadAction<SessionState["workspaceSwitchNotice"]>,
+    ) => {
+      state.workspaceSwitchNotice = action.payload;
+    },
     setIsPruned: (state, action: PayloadAction<boolean>) => {
       state.isPruned = action.payload;
     },
@@ -1188,6 +1218,7 @@ export const {
   setIsInEdit,
   setHasReasoningEnabled,
   setInlineErrorMessage,
+  setWorkspaceSwitchNotice,
   setIsPruned,
   setContextPercentage,
   setContextBreakdown,

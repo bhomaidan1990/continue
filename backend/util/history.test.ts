@@ -278,3 +278,55 @@ describe("Many sessions created", () => {
     expect(sessions.length).toBe(0);
   });
 });
+
+describe("Session workspace ownership", () => {
+  beforeAll(() => {
+    historyManager.clearAll();
+  });
+
+  afterAll(() => {
+    historyManager.clearAll();
+  });
+
+  test("A save from another workspace does not reattribute the session", () => {
+    historyManager.save({
+      history: [],
+      title: "Continue repo session",
+      workspaceDirectory: "file:///home/user/continue",
+      sessionId: "ws-owner-1",
+    });
+    // Simulates an old GUI restoring this session into a photo folder and
+    // autosaving with that folder stamped on it.
+    historyManager.save({
+      history: [],
+      title: "Continue repo session",
+      workspaceDirectory: "file:///home/user/photos",
+      sessionId: "ws-owner-1",
+    });
+    expect(historyManager.load("ws-owner-1").workspaceDirectory).toBe(
+      "file:///home/user/continue",
+    );
+    const metadata = historyManager
+      .list({})
+      .find((s) => s.sessionId === "ws-owner-1");
+    expect(metadata?.workspaceDirectory).toBe("file:///home/user/continue");
+  });
+
+  test("A legacy session with no recorded workspace can be adopted", () => {
+    historyManager.save({
+      history: [],
+      title: "Legacy session",
+      workspaceDirectory: "",
+      sessionId: "ws-owner-2",
+    });
+    historyManager.save({
+      history: [],
+      title: "Legacy session",
+      workspaceDirectory: "file:///home/user/continue",
+      sessionId: "ws-owner-2",
+    });
+    expect(historyManager.load("ws-owner-2").workspaceDirectory).toBe(
+      "file:///home/user/continue",
+    );
+  });
+});
