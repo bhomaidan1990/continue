@@ -18,7 +18,7 @@ export const lsTool: Tool = {
   function: {
     name: BuiltInToolNames.LSTool,
     description:
-      'List files and folders in a given directory. For the current workspace/folder ("here", "this repo"), use dirPath "." and present that listing; never "/" unless the user explicitly asks about the filesystem root. Only list a subdirectory whose name was given by the user or copied exactly from an earlier listing. Never invent or guess a directory name, and never turn a typo or extra word in the request into a directory name. If a name is absent from a listing you just received, do not call ls for it; answer from that listing instead.',
+      'List files and folders in a given directory. For the current workspace/folder ("here", "this repo"), use dirPath "." and present that listing; never "/" unless the user explicitly asks about the filesystem root. Only list a subdirectory whose name was given by the user or copied exactly from an earlier listing. Never invent or guess a directory name, and never turn a typo or extra word in the request into a directory name. If a name is absent from a listing you just received, do not call ls for it; answer from that listing instead. Large folders are paged: the result header states the total entry count and whether the listing is truncated. A truncated listing is NOT the complete folder. Page with offset (next offset is in the result footer) or narrow with pattern, for example pattern "*.jpg". Never repeat the same first page, and start processing from the first entry shown unless the user says otherwise.',
     parameters: {
       type: "object",
       properties: {
@@ -32,6 +32,21 @@ export const lsTool: Tool = {
           description:
             "If true, lists files and folders recursively. To prevent unexpected large results, use this sparingly",
         },
+        offset: {
+          type: "number",
+          description:
+            "Skip this many entries before listing. Use the next offset from a truncated result footer to page through a large folder deterministically. Default 0.",
+        },
+        limit: {
+          type: "number",
+          description:
+            "Maximum entries to return in one page, 1 to 200. Default 200.",
+        },
+        pattern: {
+          type: "string",
+          description:
+            'Only list entries matching this glob (for example "*.jpg") or substring (for example "photo_01"), matched against the entry name. Use it to narrow a large folder instead of paging through everything.',
+        },
         directoriesOnly: {
           type: "boolean",
           description:
@@ -42,7 +57,7 @@ export const lsTool: Tool = {
   },
   defaultToolPolicy: "allowedWithoutPermission",
   systemMessageDescription: {
-    prefix: `To list files and folders in a given directory, call the ${BuiltInToolNames.LSTool} tool with "dirPath" and "recursive". Use dirPath "." for the workspace root. Never invent directory names: only use a name the user gave or one copied exactly from an earlier listing, and if a name is absent from a listing you just received, answer from that listing instead of calling ls again. For example:`,
+    prefix: `To list files and folders in a given directory, call the ${BuiltInToolNames.LSTool} tool with "dirPath" and "recursive". Use dirPath "." for the workspace root. Never invent directory names: only use a name the user gave or one copied exactly from an earlier listing, and if a name is absent from a listing you just received, answer from that listing instead of calling ls again. Large folders are paged with a total count in the header: a truncated listing is not complete, so page with offset or narrow with pattern instead of repeating the first page. For example:`,
     exampleArgs: [
       ["dirPath", "path/to/dir"],
       ["recursive", "false"],

@@ -19,6 +19,48 @@ export function resolveLsToolDirPath(dirPath: string | undefined) {
 
 const MAX_LS_TOOL_LINES = 200;
 
+function clampIntArg(
+  value: unknown,
+  fallback: number,
+  min: number,
+  max: number,
+) {
+  if (value === undefined || value === null || value === "") {
+    return fallback;
+  }
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) {
+    return fallback;
+  }
+  return Math.min(max, Math.max(min, Math.floor(n)));
+}
+
+// Pattern is a glob when it contains * or ?, otherwise a plain
+// case-insensitive substring. It matches the entry path or its basename,
+// so "*.jpg" and "photo_01" both work on a flat folder.
+export function lsPatternMatches(pattern: string, entry: string) {
+  const needle = pattern.trim().toLowerCase();
+  if (!needle) {
+    return true;
+  }
+  const basename = entry.split("/").pop() ?? entry;
+  if (!needle.includes("*") && !needle.includes("?")) {
+    return (
+      entry.toLowerCase().includes(needle) ||
+      basename.toLowerCase().includes(needle)
+    );
+  }
+  const regex = new RegExp(
+    "^" +
+      needle
+        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+        .replace(/\*/g, ".*")
+        .replace(/\?/g, ".") +
+      "$",
+  );
+  return regex.test(entry.toLowerCase()) || regex.test(basename.toLowerCase());
+}
+
 export const lsToolImpl: ToolImpl = async (args, extras) => {
   const dirPath = resolveLsToolDirPath(args?.dirPath);
   const resolvedPath = await resolveInputPath(extras.ide, dirPath);
@@ -67,41 +109,83 @@ export const lsToolImpl: ToolImpl = async (args, extras) => {
   }
 
   const directoriesOnly = args?.directoriesOnly === true;
+  const recursive = args?.recursive ?? false;
   const entries = await walkDir(resolvedPath.uri, extras.ide, {
     returnRelativeUrisPaths: true,
     include: directoriesOnly ? "dirs" : "both",
-    recursive: args?.recursive ?? false,
+    recursive,
     overrideDefaultIgnores: ignore(), // Show all directories including dist/, build/, etc.
   });
 
-  const lines = entries
-    .slice(0, MAX_LS_TOOL_LINES)
-    .map((entry) => (directoriesOnly ? `${entry}/` : entry));
+  // Sort so offset paging is deterministic across calls (issue #147).
+  const sorted = [...entries].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const pattern =
+    typeof args?.pattern === "string" && args.pattern.trim()
+      ? args.pattern.trim()
+      : undefined;
+  const filtered = pattern
+    ? sorted.filter((entry) => lsPatternMatches(pattern, entry))
+    : sorted;
+  const total = filtered.length;
+  const offset = clampIntArg(args?.offset, 0, 0, Number.MAX_SAFE_INTEGER);
+  const limit = clampIntArg(
+    args?.limit,
+    MAX_LS_TOOL_LINES,
+    1,
+    MAX_LS_TOOL_LINES,
+  );
+  const page = filtered.slice(offset, offset + limit);
+  const shownStart = page.length > 0 ? offset + 1 : 0;
+  const shownEnd = offset + page.length;
+  const truncated = shownEnd < total;
+  const displayPath = resolvedPath.displayPath;
 
-  let content =
-    lines.length > 0
-      ? lines.join("\n")
-      : `No files/folders found in ${resolvedPath.displayPath}`;
-
-  const contextItems = [
-    {
-      name: "File/folder list",
-      description: `Files/folders in ${resolvedPath.displayPath}`,
-      content,
-    },
-  ];
-
-  if (entries.length > MAX_LS_TOOL_LINES) {
-    let warningContent = `${entries.length - MAX_LS_TOOL_LINES} ls entries were truncated`;
-    if (args?.recursive) {
-      warningContent += ". Try using a non-recursive search";
-    }
-    contextItems.push({
-      name: "Truncation warning",
-      description: "",
-      content: warningContent,
-    });
+  const matchNote = pattern
+    ? ` matching "${pattern}" (${sorted.length} entries in folder before filtering)`
+    : "";
+  let header: string;
+  if (total === 0) {
+    header = `0 entries${matchNote} in ${displayPath} (complete)`;
+  } else if (page.length === 0) {
+    header = `${total} entries${matchNote} in ${displayPath} (showing none: offset ${offset} is past the end of ${total} entries, complete)`;
+  } else if (truncated) {
+    header = `${total} entries${matchNote} in ${displayPath} (showing ${shownStart}-${shownEnd} of ${total}, truncated: ${total - shownEnd} not shown)`;
+  } else {
+    header = `${total} entries${matchNote} in ${displayPath} (showing ${shownStart}-${shownEnd} of ${total}, complete)`;
   }
 
-  return contextItems;
+  const lines = page.map((entry) => (directoriesOnly ? `${entry}/` : entry));
+  const body =
+    lines.length > 0
+      ? lines.join("\n")
+      : total === 0
+        ? `No files/folders found in ${displayPath}`
+        : "";
+
+  let footer = "";
+  if (truncated) {
+    footer =
+      `\nTruncated listing: this is NOT the complete folder. ` +
+      `Next page: call ls again with the same dirPath and offset=${shownEnd}` +
+      (pattern ? ` and the same pattern` : ``) +
+      `. Or narrow with pattern, for example pattern="*.jpg". ` +
+      `Do not assume entries after ${shownEnd} do not exist, and do not ` +
+      `restart from this same first page. Start processing from the ` +
+      `first entry shown unless the user says otherwise.`;
+    if (recursive) {
+      footer +=
+        ` This was a recursive listing; a non-recursive ls of one ` +
+        `subdirectory, or a pattern, will be smaller.`;
+    }
+  }
+
+  // One context item: a separate truncation-warning item made the GUI
+  // count context items and label a 200-entry listing "2 results".
+  return [
+    {
+      name: "File/folder list",
+      description: `Files/folders in ${displayPath}`,
+      content: body ? `${header}\n${body}${footer}` : `${header}${footer}`,
+    },
+  ];
 };
