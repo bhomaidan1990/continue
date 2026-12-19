@@ -48,6 +48,7 @@ import {
   fleetRecipeResolver,
 } from "./fleet/recipes";
 import { fleetService } from "./fleet/fleetService";
+import { ImageRenameService } from "./imageRename/service";
 import { getSubagentCardStore } from "./tools/implementations/subagentCardStore";
 import { ChatDescriber, pickTitleModel } from "./util/chatDescriber";
 import { compactConversation } from "./util/conversationCompaction";
@@ -1568,6 +1569,48 @@ export class Core {
       );
     });
     fleetService.onEvent((event) => this.messenger.send("fleet/event", event));
+    // Batch image rename (#151): explicit human GUI action only. The
+    // service enumerates the workspace itself and calls the selected
+    // vision model once per image with fresh context; no model tool
+    // can launch it. Deps reload config so model choices stay current.
+    const imageRenameService = new ImageRenameService(async () => {
+      const { config } = await this.configHandler.loadConfig();
+      if (!config) throw new Error("Config not loaded");
+      return {
+        ide: this.ide,
+        models: config.modelsByRole.chat,
+        selectedModel: config.selectedModelByRole.chat,
+      };
+    });
+    imageRenameService.onStatus((status) =>
+      this.messenger.send("imageRename/event", status),
+    );
+    on("imageRename/status", async () => imageRenameService.status());
+    on("imageRename/start", async (msg) => {
+      const mode = msg.data?.mode;
+      if (mode !== "propose" && mode !== "apply") {
+        throw new Error('Image rename mode must be "propose" or "apply".');
+      }
+      const limit = msg.data?.limit;
+      if (
+        limit !== undefined &&
+        (!Number.isInteger(limit) || limit < 1 || limit > 10000)
+      ) {
+        throw new Error(
+          "Image rename limit must be an integer from 1 to 10000.",
+        );
+      }
+      return imageRenameService.start({
+        mode,
+        modelTitle:
+          typeof msg.data?.modelTitle === "string"
+            ? msg.data.modelTitle
+            : undefined,
+        limit,
+      });
+    });
+    on("imageRename/pause", () => imageRenameService.pause());
+    on("imageRename/undo", async () => imageRenameService.undo());
     on("subagent/cards/clear", () => {
       getSubagentCardStore().clear();
     });

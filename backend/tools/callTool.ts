@@ -15,6 +15,7 @@ import { codebaseToolImpl } from "./implementations/codebaseTool";
 import { delegateImpl } from "./implementations/delegate";
 import { delegateStatusImpl } from "./implementations/delegateStatus";
 import { createNewFileImpl } from "./implementations/createNewFile";
+import { renameFileImpl } from "./implementations/renameFile";
 import { createRuleBlockImpl } from "./implementations/createRuleBlock";
 import { fetchUrlContentImpl } from "./implementations/fetchUrlContent";
 import { fileGlobSearchImpl } from "./implementations/globSearch";
@@ -209,6 +210,8 @@ export async function callBuiltInTool(
       return await readFileRangeImpl(args, extras);
     case BuiltInToolNames.CreateNewFile:
       return await createNewFileImpl(args, extras);
+    case BuiltInToolNames.RenameFile:
+      return await renameFileImpl(args, extras);
     case BuiltInToolNames.GrepSearch:
       return await grepSearchImpl(args, extras);
     case BuiltInToolNames.FileGlobSearch:

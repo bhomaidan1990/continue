@@ -26,6 +26,7 @@ import {
   openAuthorizedFile,
   readAuthorizedBytes,
   readAuthorizedText,
+  renameAuthorized,
   statAuthorized,
   writeAuthorizedText,
 } from "../src/security/safeFs.ts";
@@ -197,4 +198,29 @@ test("stat of missing registered read-only root is ENOENT, not a policy denial",
     WorkspaceFsPolicyError,
   );
   assert.equal(denials.length, 1);
+});
+
+test("renameAuthorized renames inside, refuses overwrite and escape", async () => {
+  writeFileSync(path.join(ws, "photo_0001.jpg"), "jpeg");
+  await renameAuthorized(policy, "photo_0001.jpg", "thema.jpg");
+  assert.equal(readFileSync(path.join(ws, "thema.jpg"), "utf8"), "jpeg");
+  writeFileSync(path.join(ws, "photo_0002.jpg"), "jpeg2");
+  await assert.rejects(
+    renameAuthorized(policy, "photo_0002.jpg", "thema.jpg"),
+    WorkspaceFsPolicyError,
+  );
+  await assert.rejects(
+    renameAuthorized(policy, "photo_0002.jpg", "../outside/x.jpg"),
+    WorkspaceFsPolicyError,
+  );
+  await assert.rejects(
+    renameAuthorized(policy, "../outside/secret.txt", "x.txt"),
+    WorkspaceFsPolicyError,
+  );
+  if (posixOnly) {
+    await assert.rejects(
+      renameAuthorized(policy, "link-in.txt", "link-renamed.txt"),
+      WorkspaceFsPolicyError,
+    );
+  }
 });

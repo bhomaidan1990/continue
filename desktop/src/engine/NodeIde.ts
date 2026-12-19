@@ -28,6 +28,7 @@ import {
   listAuthorized,
   readAuthorizedBytes,
   readAuthorizedText,
+  renameAuthorized,
   statAuthorized,
   writeAuthorizedText,
 } from "../security/safeFs.ts";
@@ -206,6 +207,10 @@ export class NodeIde extends FileSystemIde {
 
   async removeFile(fileUri: string): Promise<void> {
     await deleteAuthorized(this.fsPolicy, fileUri);
+  }
+
+  async renameFile(oldUri: string, newUri: string): Promise<void> {
+    await renameAuthorized(this.fsPolicy, oldUri, newUri);
   }
 
   listDir(dir: string): Promise<[string, FileType][]> {

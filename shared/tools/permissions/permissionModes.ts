@@ -190,6 +190,7 @@ const WRITE_TOOLS = new Set<string>([
   BuiltInToolNames.SingleFindAndReplace,
   BuiltInToolNames.MultiEdit,
   BuiltInToolNames.CreateNewFile,
+  BuiltInToolNames.RenameFile,
   BuiltInToolNames.CreateRuleBlock,
   BuiltInToolNames.RequestRule,
 ]);

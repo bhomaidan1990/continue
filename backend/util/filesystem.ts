@@ -219,6 +219,15 @@ class FileSystemIde implements IDE {
     });
   }
 
+  renameFile(oldUri: string, newUri: string): Promise<void> {
+    const oldPath = fileURLToPath(oldUri);
+    const newPath = fileURLToPath(newUri);
+    // link+unlink is no-overwrite on POSIX and NTFS, unlike rename.
+    fs.linkSync(oldPath, newPath);
+    fs.unlinkSync(oldPath);
+    return Promise.resolve();
+  }
+
   showVirtualFile(title: string, contents: string): Promise<void> {
     return Promise.resolve();
   }
