@@ -2,11 +2,13 @@ import ignore from "ignore";
 
 import { ToolImpl } from ".";
 import { walkDir } from "../../indexing/walkDir";
-import {
-  ContinueError,
-  ContinueErrorReason,
-} from "@continuedev/shared/util/errors";
+import { findUriInDirs } from "@continuedev/shared/util/uri";
+
 import { resolveInputPath } from "../../util/pathResolver";
+import {
+  buildMissingDirectoryError,
+  clearMissingPathRecord,
+} from "./missingFileRecovery";
 
 export function resolveLsToolDirPath(dirPath: string | undefined) {
   if (!dirPath || dirPath === ".") {
@@ -21,10 +23,47 @@ export const lsToolImpl: ToolImpl = async (args, extras) => {
   const dirPath = resolveLsToolDirPath(args?.dirPath);
   const resolvedPath = await resolveInputPath(extras.ide, dirPath);
   if (!resolvedPath) {
-    throw new ContinueError(
-      ContinueErrorReason.DirectoryNotFound,
-      `Directory ${args.dirPath} not found or is not accessible. You can use absolute paths, relative paths, or paths starting with ~`,
+    // Missing relative directory: answer with did-you-mean
+    // suggestions, the bounded workspace root listing, and guidance
+    // instead of a generic dead-end (issue #141).
+    throw await buildMissingDirectoryError(
+      extras.ide,
+      dirPath,
+      extras.sessionId,
     );
+  }
+
+  // Absolute, tilde, and file:// paths resolve without an existence
+  // check, so a guessed absolute directory inside the workspace would
+  // otherwise surface as a generic walk failure. Outside the
+  // workspace, fileExists cannot distinguish denied from missing and
+  // listDir owns the read-approval flow, so do not pre-empt it here.
+  let relativeToWorkspace: string | undefined;
+  try {
+    const workspaceDirs = await extras.ide.getWorkspaceDirs();
+    const { foundInDir, relativePathOrBasename } = findUriInDirs(
+      resolvedPath.uri,
+      workspaceDirs,
+    );
+    if (foundInDir) {
+      relativeToWorkspace = relativePathOrBasename;
+    }
+  } catch {
+    relativeToWorkspace = resolvedPath.isWithinWorkspace ? dirPath : undefined;
+  }
+  if (
+    relativeToWorkspace !== undefined &&
+    !(await extras.ide.fileExists(resolvedPath.uri))
+  ) {
+    throw await buildMissingDirectoryError(
+      extras.ide,
+      relativeToWorkspace,
+      extras.sessionId,
+    );
+  }
+  clearMissingPathRecord(extras.sessionId, dirPath, "directory");
+  if (relativeToWorkspace && relativeToWorkspace !== dirPath) {
+    clearMissingPathRecord(extras.sessionId, relativeToWorkspace, "directory");
   }
 
   const directoriesOnly = args?.directoriesOnly === true;

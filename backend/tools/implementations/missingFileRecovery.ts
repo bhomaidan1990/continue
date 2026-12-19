@@ -8,16 +8,23 @@ import type { IDE } from "../..";
 import { isSecurityConcern } from "../../indexing/ignore";
 
 /**
- * Recovery for hallucinated / mistyped read paths (issue #91).
+ * Recovery for hallucinated / mistyped read paths (issue #91) and
+ * missing ls directories (issue #141).
  *
- * A missing-file error must not dead-end a small local model: it names
- * close real files (bounded did-you-mean), tells the model to search
- * (file_glob_search / ls / grep_search) instead of guessing another
- * path, and refuses an identical repeat of a path that already failed
- * in the same session so the model cannot loop on its guess.
+ * A missing-path error must not dead-end a small local model: it names
+ * close real paths (bounded did-you-mean), tells the model to search
+ * or answer from a real listing instead of guessing another path, and
+ * refuses an identical repeat of a path that already failed in the
+ * same session so the model cannot loop on its guess.
+ *
+ * Directory suggestions and workspace root entries are collected only
+ * from inside ide.getWorkspaceDirs(). For fleet workers that returns
+ * the assigned worktree root, so recovery never names directories
+ * outside the allowed workspace or worktree root.
  */
 
 export const MAX_PATH_SUGGESTIONS = 5;
+export const MAX_DIRECTORY_ROOT_ENTRIES = 30;
 const MAX_GLOB_CANDIDATES = 100;
 const MAX_PARENT_DIR_ENTRIES = 200;
 const SUGGESTION_SEARCH_TIMEOUT_MS = 5_000;
@@ -26,8 +33,12 @@ const MAX_TRACKED_MISSING_PATHS = 200;
 
 interface MissingPathRecord {
   suggestions: string[];
+  rootEntries?: string[];
+  rootEntriesTruncated?: boolean;
   expiresAt: number;
 }
+
+export type MissingPathKind = "file" | "directory";
 
 // Keyed by session (falling back to a single process-wide bucket when
 // the caller has no session id) + normalized requested path.
@@ -45,15 +56,20 @@ export function normalizeRequestedPath(filepath: string): string {
   return normalized;
 }
 
-function recordKey(sessionId: string | undefined, filepath: string): string {
-  return `${sessionId ?? "default"}::${normalizeRequestedPath(filepath).toLowerCase()}`;
+function recordKey(
+  sessionId: string | undefined,
+  filepath: string,
+  kind: MissingPathKind = "file",
+): string {
+  return `${sessionId ?? "default"}::${kind}::${normalizeRequestedPath(filepath).toLowerCase()}`;
 }
 
 export function clearMissingPathRecord(
   sessionId: string | undefined,
   filepath: string,
+  kind: MissingPathKind = "file",
 ): void {
-  missingPathRecords.delete(recordKey(sessionId, filepath));
+  missingPathRecords.delete(recordKey(sessionId, filepath, kind));
 }
 
 export function resetMissingPathRecordsForTests(): void {
@@ -63,8 +79,9 @@ export function resetMissingPathRecordsForTests(): void {
 function getMissingPathRecord(
   sessionId: string | undefined,
   filepath: string,
+  kind: MissingPathKind = "file",
 ): MissingPathRecord | undefined {
-  const key = recordKey(sessionId, filepath);
+  const key = recordKey(sessionId, filepath, kind);
   const record = missingPathRecords.get(key);
   if (!record) {
     return undefined;
@@ -80,6 +97,8 @@ function recordMissingPath(
   sessionId: string | undefined,
   filepath: string,
   suggestions: string[],
+  kind: MissingPathKind = "file",
+  extra?: Pick<MissingPathRecord, "rootEntries" | "rootEntriesTruncated">,
 ): void {
   if (missingPathRecords.size >= MAX_TRACKED_MISSING_PATHS) {
     // Evict oldest entries first (Map preserves insertion order).
@@ -90,8 +109,9 @@ function recordMissingPath(
       }
     }
   }
-  missingPathRecords.set(recordKey(sessionId, filepath), {
+  missingPathRecords.set(recordKey(sessionId, filepath, kind), {
     suggestions,
+    ...extra,
     expiresAt: Date.now() + MISSING_PATH_TTL_MS,
   });
 }
@@ -387,5 +407,220 @@ export async function buildMissingFileError(
     `File "${filepath}" does not exist or is not accessible. ` +
       `The path may have been guessed or mistyped; never invent file paths.` +
       `${formatSuggestions(suggestions)}\n${SEARCH_NEXT_STEP}`,
+  );
+}
+
+export interface MissingDirectoryInfo {
+  suggestions: string[];
+  rootEntries: string[];
+  rootEntriesTruncated: boolean;
+}
+
+function isOutsideWorkspaceRequest(normalized: string): boolean {
+  return (
+    normalized.startsWith("/") ||
+    normalized.startsWith("~") ||
+    /^[a-zA-Z]:\//.test(normalized) ||
+    normalized.split("/").includes("..")
+  );
+}
+
+/**
+ * Collect did-you-mean directory suggestions plus a bounded workspace
+ * root listing for a missing relative directory. Only directories
+ * inside ide.getWorkspaceDirs() are ever listed or named, so a
+ * confined fleet worker cannot learn sibling names outside its
+ * worktree. Absolute, tilde, and parent-escaping requests get no
+ * suggestions and no root entries. Never throws.
+ */
+export async function findMissingDirectoryInfo(
+  ide: IDE,
+  dirPath: string,
+): Promise<MissingDirectoryInfo> {
+  const empty: MissingDirectoryInfo = {
+    suggestions: [],
+    rootEntries: [],
+    rootEntriesTruncated: false,
+  };
+  const normalized = normalizeRequestedPath(dirPath).replace(/\/+$/, "");
+  if (
+    !normalized ||
+    normalized === "." ||
+    isOutsideWorkspaceRequest(normalized)
+  ) {
+    return empty;
+  }
+
+  const parts = normalized.split("/").filter((part) => part && part !== ".");
+  if (parts.length === 0) {
+    return empty;
+  }
+
+  const candidates: string[] = [];
+  let rootEntries: string[] = [];
+  let rootEntriesTruncated = false;
+
+  let workspaceDirs: string[] = [];
+  try {
+    workspaceDirs = await ide.getWorkspaceDirs();
+  } catch {
+    return empty;
+  }
+
+  // Bounded root listing from the first workspace root only.
+  if (workspaceDirs.length > 0) {
+    const rootList = await withTimeout(
+      ide.listDir(workspaceDirs[0]),
+      [] as [string, unknown][],
+    );
+    const visible = rootList.filter(([name]) => !isSecurityConcern(name));
+    rootEntriesTruncated = visible.length > MAX_DIRECTORY_ROOT_ENTRIES;
+    rootEntries = visible
+      .slice(0, MAX_DIRECTORY_ROOT_ENTRIES)
+      .map(([name, fileType]) => (fileType === 2 ? `${name}/` : name));
+    for (const [name, fileType] of visible.slice(0, MAX_PARENT_DIR_ENTRIES)) {
+      if (fileType === 2) {
+        candidates.push(name);
+      }
+    }
+  }
+
+  for (const workspaceDir of workspaceDirs.slice(0, 3)) {
+    // Nearest existing ancestor, from the requested parent up to the
+    // workspace root itself. The root is the shallowest we ever list.
+    for (let depth = parts.length - 1; depth >= 0; depth--) {
+      const ancestorParts = parts.slice(0, depth);
+      const ancestorUri =
+        depth === 0
+          ? workspaceDir
+          : joinPathsToUri(workspaceDir, ancestorParts.join("/"));
+      let exists = false;
+      try {
+        exists = depth === 0 || (await ide.fileExists(ancestorUri));
+      } catch {
+        exists = false;
+      }
+      if (!exists) {
+        continue;
+      }
+      const entries = await withTimeout(
+        ide.listDir(ancestorUri),
+        [] as [string, unknown][],
+      );
+      for (const [name, fileType] of entries.slice(0, MAX_PARENT_DIR_ENTRIES)) {
+        if (isSecurityConcern(name)) {
+          continue;
+        }
+        // FileType.Directory === 2; only directories are suggestions.
+        if (fileType === 2) {
+          candidates.push(
+            ancestorParts.length > 0
+              ? `${ancestorParts.join("/")}/${name}`
+              : name,
+          );
+        }
+      }
+      break;
+    }
+  }
+
+  return {
+    suggestions: rankPathSuggestions(normalized, candidates),
+    rootEntries,
+    rootEntriesTruncated,
+  };
+}
+
+function formatDirectorySuggestions(suggestions: string[]): string {
+  if (suggestions.length === 0) {
+    return "";
+  }
+  return `\nDid you mean one of these existing directories?\n${suggestions
+    .map((suggestion) => `- ${suggestion}`)
+    .join("\n")}`;
+}
+
+function formatRootEntries(rootEntries: string[], truncated: boolean): string {
+  if (rootEntries.length === 0) {
+    return "";
+  }
+  const lines = rootEntries.map((entry) => `- ${entry}`).join("\n");
+  const note = truncated
+    ? `\n(root listing truncated at ${MAX_DIRECTORY_ROOT_ENTRIES} entries; call ls with dirPath "." for the full listing)`
+    : "";
+  return `\nWorkspace root (".") contains:\n${lines}${note}`;
+}
+
+function directoryNextStep(dirPath: string, hasRootEntries: boolean): string {
+  const base =
+    `Do not guess another directory name, and do not call ls again ` +
+    `for "${dirPath}" or for any name that is absent from a listing ` +
+    `you already received. Copy directory names exactly from the ` +
+    `user request or from a listing. `;
+  if (hasRootEntries) {
+    return (
+      base +
+      `If the user asked to list this repo or workspace, answer now ` +
+      `from the workspace root listing above, or call ls with ` +
+      `dirPath "." once and present that listing. Only call ls on a ` +
+      `subdirectory whose exact name appears in a listing or was ` +
+      `named by the user.`
+    );
+  }
+  return (
+    base +
+    `If the user asked to list this repo or workspace, call ls with ` +
+    `dirPath "." and present that listing instead of guessing a ` +
+    `subdirectory name.`
+  );
+}
+
+/**
+ * Build the DirectoryNotFound error for a missing ls directory,
+ * recording the failure so an identical repeat in the same session is
+ * refused with guidance instead of looping (issue #141).
+ */
+export async function buildMissingDirectoryError(
+  ide: IDE,
+  dirPath: string,
+  sessionId?: string,
+): Promise<ContinueError> {
+  const previous = getMissingPathRecord(sessionId, dirPath, "directory");
+  if (previous) {
+    const rootEntries = previous.rootEntries ?? [];
+    return new ContinueError(
+      ContinueErrorReason.DirectoryNotFound,
+      `Directory "${dirPath}" still does not exist. This exact ` +
+        `directory already failed in this session, so repeating it ` +
+        `is blocked; it will not start existing by retrying.` +
+        `${formatDirectorySuggestions(previous.suggestions)}` +
+        `${formatRootEntries(rootEntries, previous.rootEntriesTruncated ?? false)}` +
+        `\n${directoryNextStep(dirPath, rootEntries.length > 0)}`,
+    );
+  }
+
+  let info: MissingDirectoryInfo = {
+    suggestions: [],
+    rootEntries: [],
+    rootEntriesTruncated: false,
+  };
+  try {
+    info = await findMissingDirectoryInfo(ide, dirPath);
+  } catch {
+    // Suggestions are best-effort; never mask the original error.
+  }
+  recordMissingPath(sessionId, dirPath, info.suggestions, "directory", {
+    rootEntries: info.rootEntries,
+    rootEntriesTruncated: info.rootEntriesTruncated,
+  });
+
+  return new ContinueError(
+    ContinueErrorReason.DirectoryNotFound,
+    `Directory "${dirPath}" does not exist or is not accessible. ` +
+      `The directory name may have been guessed, mistyped, or taken ` +
+      `from a typo in the request; never invent directory names.` +
+      `${formatDirectorySuggestions(info.suggestions)}` +
+      `${formatRootEntries(info.rootEntries, info.rootEntriesTruncated)}` +
+      `\n${directoryNextStep(dirPath, info.rootEntries.length > 0)}`,
   );
 }
