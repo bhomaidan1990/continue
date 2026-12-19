@@ -388,7 +388,14 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
   };
 
   if (cards.length === 0 && pending.length === 0 && runs.length === 0) {
-    return expanded ? <SubagentSetup /> : null;
+    // Recipes must be reachable before the first run exists (#116):
+    // the empty state shows setup plus the fleet recipes section.
+    return expanded ? (
+      <div className="px-2 py-1" data-testid="subagent-panel">
+        <SubagentSetup />
+        <FleetOverview runs={runs} sessionId={sessionId} />
+      </div>
+    ) : null;
   }
   const active = cards.filter(
     (c) =>
@@ -459,7 +466,9 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
           </div>
         </div>
       ))}
-      {expanded !== false && runs.length > 0 && <FleetOverview runs={runs} />}
+      {expanded !== false && (
+        <FleetOverview runs={runs} sessionId={sessionId} />
+      )}
       {expanded !== false &&
         cards
           .filter((card) => !runs.length || card.restored)

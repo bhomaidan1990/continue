@@ -57,6 +57,12 @@ import {
 } from "../../fleet/profiles";
 import { WorkspaceManager } from "../../fleet/workspace";
 import { remainingSteps } from "../../fleet/recovery";
+import {
+  expandFleetRecipe,
+  FleetRecipe,
+  LoadedFleetRecipe,
+  resolveFleetRecipeInputs,
+} from "@continuedev/shared/fleet/recipe";
 import { poolLimit, resourceForModel } from "../../fleet/resources";
 import {
   fleetService,
@@ -96,9 +102,11 @@ export interface SubagentTask {
   title?: string;
   prompt: string;
   profile?: WorkerProfileId;
+  capabilities?: WorkerConfig["capabilities"];
   externalResources?: ExternalResource[];
   budget?: ExecutionBudget;
   model?: string;
+  provider?: string;
   tools?: string[];
   files?: string[];
   directories?: string[];
@@ -1947,5 +1955,208 @@ export async function resumeFleetWorker(
   } catch (e) {
     close();
     throw e;
+  }
+}
+
+/**
+ * Human-launched fleet recipe (#116). Core calls this from the
+ * fleet/launchRecipe protocol handler after the GUI confirmation;
+ * there is deliberately no delegate tool for it, so a model cannot
+ * launch recipes. Execution is a normal fleet run: same worker
+ * runtime, approval channel, profiles, budgets, resource pools and
+ * typed results as delegate, with dependency reports injected into
+ * dependent tasks by withPrerequisites.
+ */
+export async function launchFleetRecipe(
+  loaded: LoadedFleetRecipe,
+  inputs: Record<string, string> | undefined,
+  resolveSubRecipe: (name: string) => FleetRecipe | undefined,
+  extras: ToolExtras,
+): Promise<{ runId: string; workerIds: string[] }> {
+  if (!extras.config.experimental?.enableSubagents) {
+    throw new Error(
+      "Subagents are disabled. Enable them in Settings > Experimental > Enable subagents (default off).",
+    );
+  }
+  // Expand once here to fail before queueing on missing inputs,
+  // unknown sub-recipes, cycles or profile escalation; launchRecipe
+  // expands again deterministically when it creates the run.
+  const resolvedInputs = resolveFleetRecipeInputs(loaded.recipe, inputs);
+  const expanded = expandFleetRecipe(
+    loaded.recipe,
+    resolveSubRecipe,
+    resolvedInputs,
+  );
+  const workspaceDirs = await extras.ide
+    .getWorkspaceDirs()
+    .catch(() => [] as string[]);
+  const mainRoot = workspaceDirs
+    .filter((dir) => dir.startsWith("file:"))
+    .map((dir) => {
+      try {
+        return fileURLToPath(dir);
+      } catch {
+        return undefined;
+      }
+    })
+    .find((dir): dir is string => !!dir);
+  if (
+    !mainRoot &&
+    expanded.some((entry) => resolveProfile(entry.task).requiresWorktree)
+  ) {
+    throw new Error(
+      "Write/test worker profiles need a local git workspace for their isolated worktree; none is open. Denied fail-closed.",
+    );
+  }
+  const modelFor = (config: WorkerConfig) => {
+    if (config.model) return selectSubagentModel(extras, config.model);
+    if (config.provider) {
+      const match = (extras.config.modelsByRole?.chat ?? []).find(
+        (model) => model.providerName === config.provider,
+      );
+      if (!match) {
+        throw new Error(
+          `Task "${config.title}" prefers provider "${config.provider}" but no configured chat model uses it`,
+        );
+      }
+      return match;
+    }
+    return selectSubagentModel(extras);
+  };
+  const emit = (event: SubagentEvent) => {
+    const stamped: SubagentEvent = {
+      ...event,
+      sessionId: extras.sessionId,
+      title: redactCardLine(event.title),
+      message: event.message && redactCardLine(event.message),
+    };
+    try {
+      extras.subagentCardSink?.record(stamped, {
+        sessionId: extras.sessionId,
+      });
+    } catch (e) {
+      console.warn(`Failed to persist subagent card: ${e}`);
+    }
+    extras.onSubagentEvent?.(stamped);
+  };
+  const { tree, close } = registerSubagentTree(undefined, extras.sessionId);
+  const workerEvents = new Map<string, SubagentEvent>();
+  const conversations = new Map<string, ChatMessage[]>();
+  try {
+    const run = fleetService.launchRecipe({
+      recipe: loaded.recipe,
+      provenance: loaded.provenance,
+      inputs,
+      resolveSubRecipe,
+      parentSessionId: extras.sessionId,
+      signal: tree.controller.signal,
+      workspaces: mainRoot ? new WorkspaceManager(mainRoot) : undefined,
+      resourceFor: (config) => resourceForModel(modelFor(config)),
+      poolLimit: (resource) =>
+        poolLimit(resource, extras.config.experimental ?? {}),
+      schedule: async (records, start) => {
+        tree.childIds = new Set(records.map((record) => record.workerId));
+        await runWithParallelCap(
+          records.map((record) => ({
+            prompt: record.config.prompt,
+            files: record.config.files,
+          })),
+          records.length,
+          (index) => start(records[index]),
+          (index) =>
+            (records[index].dependsOn ?? []).every((id) =>
+              SETTLED_WORKER_STATES.includes(fleetService.getWorker(id)!.state),
+            ),
+        );
+      },
+      runtime: async (record, signal, telemetry) => {
+        const config = record.config;
+        const task: SubagentTask = {
+          title: config.title,
+          prompt: config.prompt,
+          profile: config.profile,
+          capabilities: config.capabilities,
+          externalResources: config.externalResources,
+          budget: config.budget,
+          model: modelFor(config).title ?? modelFor(config).model,
+          tools: config.tools,
+          files: config.files,
+          directories: config.directories,
+          dependsOn: config.dependsOn,
+          onDependencyFailure: config.onDependencyFailure,
+        };
+        let workerEvent = workerEvents.get(record.workerId);
+        if (!workerEvent) {
+          workerEvent = {
+            subagentId: record.workerId,
+            ownerId: record.workerId,
+            title: config.title,
+            role: "worker",
+            phase: "work",
+            revision: 0,
+            status: "queued",
+          };
+          workerEvents.set(record.workerId, workerEvent);
+          emit({
+            ...workerEvent,
+            message: `${resolveProfile(task).label} profile, fleet recipe ${loaded.recipe.name} v${loaded.recipe.version}`,
+          });
+        }
+        const attempt = record.attempts.at(-1)!;
+        const followUp =
+          attempt.reason === "followUp" ? attempt.instruction : undefined;
+        if (!followUp) conversations.set(record.workerId, []);
+        const result = await runSubagent(
+          withPrerequisites(task, record),
+          { ...workerEvent, revision: 0, phase: "work" },
+          uuidv4(),
+          extras,
+          (event) => {
+            emit(event);
+            telemetry.progress({
+              phase: workerPhase(event, task),
+              message: event.message,
+            });
+          },
+          Math.min(
+            MAX_STEPS_LIMIT,
+            Math.max(1, config.budget?.maxSteps ?? DEFAULT_MAX_STEPS),
+          ),
+          config.budget?.maxDurationMs ?? DEFAULT_TIMEOUT_MS,
+          {
+            signal,
+            telemetry,
+            reportRef: record.workerId,
+            conversation: conversations.get(record.workerId) ?? [],
+            followUp,
+            isolation: {
+              mainRoot,
+              worktreeRoot: record.workspace?.path,
+            },
+          },
+        );
+        return {
+          state:
+            result.status === "cancelled"
+              ? "cancelled"
+              : result.result?.status === "blocked"
+                ? "blocked"
+                : result.status === "done" && result.result?.status !== "failed"
+                  ? "completed"
+                  : "failed",
+          report: result.report,
+          model: result.model,
+          toolCalls: result.toolCalls,
+          result: result.result,
+        };
+      },
+    });
+    void run.finished
+      .catch((e) => console.warn(`Fleet recipe run ${run.runId} failed: ${e}`))
+      .finally(close);
+    return { runId: run.runId, workerIds: run.workerIds };
+  } catch (error) {
+    close();
+    throw error;
   }
 }

@@ -2,6 +2,7 @@ import type { CheckpointValidation, WorkerCheckpoint } from "./checkpoint";
 import type { WorkerDiffArtifact } from "./diff";
 import type { WorkerIntegration } from "./integration";
 import type { WorkerOperation } from "./journal";
+import type { FleetRecipeProvenance } from "./recipe";
 import type { WorkerRecovery } from "./recovery";
 import type { WorkerResult } from "./result";
 
@@ -93,6 +94,8 @@ export interface WorkerConfig {
   title: string;
   prompt: string;
   model?: string;
+  /** Provider preference when no model is named (#116). */
+  provider?: string;
   tools?: string[];
   files?: string[];
   directories?: string[];
@@ -101,6 +104,10 @@ export interface WorkerConfig {
   externalResources?: ExternalResource[];
   budget?: ExecutionBudget;
   priority?: number;
+  /** Resource pool kind this worker requires, if any (#116). */
+  resourceKind?: ResourceRef["kind"];
+  /** Expected typed result status; a mismatch fails the worker (#116). */
+  expectedResult?: "completed" | "blocked" | "failed";
   dependsOn?: string[];
   onDependencyFailure?: "cancel" | "run";
 }
@@ -182,6 +189,8 @@ export interface FleetRun {
   createdAt: number;
   workerIds: string[];
   budget?: ExecutionBudget;
+  /** Recipe that launched this run, when launched from one (#116). */
+  recipe?: FleetRecipeProvenance;
 }
 
 export const WORKER_TRANSITIONS: Record<WorkerState, readonly WorkerState[]> = {

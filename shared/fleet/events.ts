@@ -98,6 +98,7 @@ const workerConfigSchema = z.object({
   title: z.string().min(1),
   prompt: z.string(),
   model: z.string().optional(),
+  provider: z.string().optional(),
   tools: z.array(z.string()).optional(),
   files: z.array(z.string()).optional(),
   directories: z.array(z.string()).optional(),
@@ -116,6 +117,8 @@ const workerConfigSchema = z.object({
     .optional(),
   budget: executionBudgetSchema.optional(),
   priority: z.number().optional(),
+  resourceKind: z.enum(["local-gpu", "remote-gpu", "cloud", "cpu"]).optional(),
+  expectedResult: z.enum(["completed", "blocked", "failed"]).optional(),
   dependsOn: z.array(z.string()).optional(),
   onDependencyFailure: z.enum(["cancel", "run"]).optional(),
 });
@@ -165,6 +168,15 @@ export const storedFleetEventSchema = z.object({
       parentToolCallId: z.string().optional(),
       createdAt: z.number(),
       budget: executionBudgetSchema.optional(),
+      recipe: z
+        .object({
+          name: z.string().min(1),
+          version: z.number().int().positive(),
+          source: z.enum(["builtin", "global", "workspace"]),
+          path: z.string().optional(),
+          hash: z.string().optional(),
+        })
+        .optional(),
     })
     .optional(),
   worker: z

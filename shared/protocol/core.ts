@@ -86,6 +86,7 @@ import type {
   WorkerIntegration,
 } from "../fleet/integration";
 import type { FleetRecoverySummary } from "../fleet/recovery";
+import type { FleetRecipeListResult, FleetRecipeSource } from "../fleet/recipe";
 import type {
   FleetRun,
   SteeringInstruction,
@@ -477,6 +478,18 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   ];
   "fleet/rejectIntegration": [{ workerId: string }, WorkerIntegration];
   "fleet/disposeIntegration": [{ workerId: string }, { disposed: boolean }];
+  // Fleet recipes (#116): discovery is inert, launch is an explicit
+  // human GUI action only; no delegate tool exposes it.
+  "fleet/listRecipes": [undefined, FleetRecipeListResult];
+  "fleet/launchRecipe": [
+    {
+      name: string;
+      source?: FleetRecipeSource;
+      inputs?: Record<string, string>;
+      sessionId?: string;
+    },
+    { runId: string; workerIds: string[] },
+  ];
   isItemTooBig: [{ item: ContextItemWithId }, boolean];
   "process/markAsBackgrounded": [{ toolCallId: string }, void];
   "process/isBackgrounded": [{ toolCallId: string }, boolean];
