@@ -54,6 +54,13 @@ import {
   resumeContinuationInstruction,
   sameRecovery,
 } from "./recovery";
+import {
+  expandFleetRecipe,
+  FleetRecipe,
+  FleetRecipeProvenance,
+  fleetRecipeWorkerConfigs,
+  resolveFleetRecipeInputs,
+} from "@continuedev/shared/fleet/recipe";
 import { ResourcePools } from "./resources";
 import { WorkspaceManager } from "./workspace";
 import {
@@ -187,6 +194,8 @@ export interface StartRunRequest {
   parentSessionId?: string;
   parentToolCallId?: string;
   budget?: ExecutionBudget;
+  /** Recipe provenance recorded on the run (#116). */
+  recipe?: FleetRecipeProvenance;
   resourceFor?: (config: WorkerConfig) => ResourceRef;
   poolLimit?: (resource: ResourceRef) => number;
   workspaces?: WorkerWorkspaces;
@@ -817,6 +826,7 @@ export class FleetService {
       createdAt: now,
       workerIds: [],
       budget: request.budget,
+      recipe: request.recipe,
     };
     const workers = request.workers.map((config): WorkerRecord => {
       const worker: WorkerRecord = {
@@ -853,6 +863,7 @@ export class FleetService {
           parentToolCallId: run.parentToolCallId,
           createdAt: run.createdAt,
           budget: run.budget,
+          recipe: run.recipe,
         },
       },
     );
@@ -891,6 +902,60 @@ export class FleetService {
     );
     this.finished.set(run.runId, finished);
     return { runId: run.runId, workerIds: [...run.workerIds], finished };
+  }
+
+  /**
+   * Launch a fleet recipe (#116) as a normal fleet run. The recipe is
+   * expanded into ordinary worker configs and started through startRun,
+   * so dependency ordering, resource pools, budgets, profiles, typed
+   * results, events, journal and checkpoints are the existing ones.
+   * There is no second execution path for recipes.
+   */
+  launchRecipe(request: {
+    recipe: FleetRecipe;
+    provenance: FleetRecipeProvenance;
+    inputs?: Record<string, string>;
+    resolveSubRecipe: (name: string) => FleetRecipe | undefined;
+    runtime: WorkerRuntime;
+    signal: AbortSignal;
+    schedule?: WorkerScheduler;
+    parentSessionId?: string;
+    resourceFor?: (config: WorkerConfig) => ResourceRef;
+    poolLimit?: (resource: ResourceRef) => number;
+    workspaces?: WorkerWorkspaces;
+  }): RunReference {
+    const inputs = resolveFleetRecipeInputs(request.recipe, request.inputs);
+    const expanded = expandFleetRecipe(
+      request.recipe,
+      request.resolveSubRecipe,
+      inputs,
+    );
+    const workers = fleetRecipeWorkerConfigs(expanded);
+    // Resource requirements (#116) fail closed before queueing: a task
+    // that requires a local GPU pool must not silently run on cloud.
+    if (request.resourceFor) {
+      for (const config of workers) {
+        if (!config.resourceKind) continue;
+        const resource = request.resourceFor(config);
+        if (resource.kind !== config.resourceKind) {
+          throw new Error(
+            `Task "${config.title}" requires a ${config.resourceKind} resource pool but its model resolves to ${resource.kind} (${resource.poolId}); denied fail-closed`,
+          );
+        }
+      }
+    }
+    return this.startRun({
+      workers,
+      runtime: request.runtime,
+      signal: request.signal,
+      schedule: request.schedule,
+      parentSessionId: request.parentSessionId,
+      budget: request.recipe.budget,
+      recipe: request.provenance,
+      resourceFor: request.resourceFor,
+      poolLimit: request.poolLimit,
+      workspaces: request.workspaces,
+    });
   }
 
   getRun(runId: string): FleetRun | undefined {
@@ -1799,6 +1864,20 @@ export class FleetService {
       outcome = {
         ...outcome,
         result: { ...outcome.result, filesChanged: [] },
+      };
+    }
+    // Expected typed result (#116): a recipe task may declare the
+    // result status it must produce; anything else fails the worker
+    // explicitly instead of silently feeding dependents a wrong shape.
+    if (
+      worker.config.expectedResult &&
+      outcome.state !== "cancelled" &&
+      outcome.result?.status !== worker.config.expectedResult
+    ) {
+      outcome = {
+        ...outcome,
+        state: "failed",
+        report: `${outcome.report}\n\nExpected result type "${worker.config.expectedResult}" but the worker reported "${outcome.result?.status ?? outcome.state}".`,
       };
     }
     // Settled boundary (#114): capture before worktree cleanup so the

@@ -38,9 +38,15 @@ import {
   cancelSubagentTrees,
   getActiveSubagentIds,
   raceAbort,
+  launchFleetRecipe,
   registerSubagentTree,
   resumeFleetWorker,
 } from "./tools/implementations/delegate";
+import {
+  discoverFleetRecipes,
+  findFleetRecipe,
+  fleetRecipeResolver,
+} from "./fleet/recipes";
 import { fleetService } from "./fleet/fleetService";
 import { getSubagentCardStore } from "./tools/implementations/subagentCardStore";
 import { ChatDescriber, pickTitleModel } from "./util/chatDescriber";
@@ -69,7 +75,11 @@ import {
   ModelDescription,
   Position,
   RangeInFile,
+  SubagentApprovalRequest,
+  SubagentEvent,
+  Tool,
   ToolCall,
+  ToolExtras,
   type ContextItem,
   type IDE,
 } from ".";
@@ -1406,6 +1416,60 @@ export class Core {
       return undefined;
     };
     void fleetService.ensureHistoryLoaded();
+    const fleetWorkspaceRoots = async (): Promise<string[]> => {
+      const dirs = await this.ide
+        .getWorkspaceDirs()
+        .catch(() => [] as string[]);
+      return dirs.flatMap((dir) => {
+        if (!dir.startsWith("file:")) return [];
+        try {
+          return [fileURLToPath(dir)];
+        } catch {
+          return [];
+        }
+      });
+    };
+    // Fresh extras from current config for human fleet actions
+    // (resume #115, recipe launch #116), approval channel included.
+    const fleetExtras = async (
+      sessionId: string | undefined,
+    ): Promise<ToolExtras> => {
+      const { config } = await this.configHandler.loadConfig();
+      if (!config) throw new Error("Config not loaded");
+      if (!config.selectedModelByRole.chat) {
+        throw new Error("No chat model selected");
+      }
+      const tool =
+        config.tools.find(
+          (t) => t.function.name === BuiltInToolNames.Delegate,
+        ) ?? config.tools[0];
+      return {
+        config,
+        ide: this.ide,
+        llm: config.selectedModelByRole.chat,
+        fetch: (url, init) =>
+          fetchwithRequestOptions(url, init, config.requestOptions),
+        tool,
+        subagentDepth: 0,
+        sessionId,
+        subagentCardSink: getSubagentCardStore(),
+        onSubagentEvent: (event: SubagentEvent) => {
+          this.messenger.send("subagent/event", event);
+        },
+        subagentToolExecutor: (
+          tool: Tool,
+          toolCall: ToolCall,
+          extras: ToolExtras,
+        ) => callTool(tool, toolCall, extras),
+        requestSubagentApproval: async (request: SubagentApprovalRequest) => {
+          const result = await this.messenger.request(
+            "subagent/requestApproval",
+            request,
+          );
+          return result ?? { approved: false, reason: "No approval handler" };
+        },
+      };
+    };
     on("fleet/cancelWorker", (msg) => ({
       cancelled: fleetService.cancelWorker(
         msg.data.workerId,
@@ -1433,40 +1497,9 @@ export class Core {
       await fleetService.ensureHistoryLoaded();
       const worker = fleetService.getWorker(msg.data.workerId);
       if (!worker) throw new Error(`Unknown worker ${msg.data.workerId}`);
-      const { config } = await this.configHandler.loadConfig();
-      if (!config) throw new Error("Config not loaded");
-      if (!config.selectedModelByRole.chat) {
-        throw new Error("No chat model selected");
-      }
-      const tool =
-        config.tools.find(
-          (t) => t.function.name === BuiltInToolNames.Delegate,
-        ) ?? config.tools[0];
-      return resumeFleetWorker(msg.data.workerId, {
-        config,
-        ide: this.ide,
-        llm: config.selectedModelByRole.chat,
-        fetch: (url, init) =>
-          fetchwithRequestOptions(url, init, config.requestOptions),
-        tool,
-        subagentDepth: 0,
-        // No parent session after a restart: approval prompts must
-        // show in whichever GUI session is open, never hang unseen.
-        sessionId: undefined,
-        subagentCardSink: getSubagentCardStore(),
-        onSubagentEvent: (event) => {
-          this.messenger.send("subagent/event", event);
-        },
-        subagentToolExecutor: (tool, toolCall, extras) =>
-          callTool(tool, toolCall, extras),
-        requestSubagentApproval: async (request) => {
-          const result = await this.messenger.request(
-            "subagent/requestApproval",
-            request,
-          );
-          return result ?? { approved: false, reason: "No approval handler" };
-        },
-      });
+      // No parent session after a restart: approval prompts must
+      // show in whichever GUI session is open, never hang unseen.
+      return resumeFleetWorker(msg.data.workerId, await fleetExtras(undefined));
     });
     on("fleet/recovery", async () => {
       await fleetService.ensureHistoryLoaded();
@@ -1505,6 +1538,35 @@ export class Core {
     on("fleet/disposeIntegration", async (msg) => ({
       disposed: await fleetService.disposeIntegration(msg.data.workerId),
     }));
+    // Fleet recipes (#116): listing only reads files; launching is an
+    // explicit human action from the GUI confirmation, never a model
+    // tool call and never automatic on discovery.
+    on("fleet/listRecipes", async () =>
+      discoverFleetRecipes({
+        workspaceRoots: await fleetWorkspaceRoots(),
+      }),
+    );
+    on("fleet/launchRecipe", async (msg) => {
+      const discovered = discoverFleetRecipes({
+        workspaceRoots: await fleetWorkspaceRoots(),
+      });
+      const loaded = findFleetRecipe(
+        discovered,
+        msg.data.name,
+        msg.data.source,
+      );
+      if (!loaded) {
+        throw new Error(
+          `Unknown fleet recipe "${msg.data.name}"${msg.data.source ? ` from ${msg.data.source}` : ""}`,
+        );
+      }
+      return launchFleetRecipe(
+        loaded,
+        msg.data.inputs,
+        fleetRecipeResolver(discovered),
+        await fleetExtras(msg.data.sessionId),
+      );
+    });
     fleetService.onEvent((event) => this.messenger.send("fleet/event", event));
     on("subagent/cards/clear", () => {
       getSubagentCardStore().clear();

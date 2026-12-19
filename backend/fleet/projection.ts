@@ -78,6 +78,7 @@ export function projectFleetEvents(
         createdAt: stored.run?.createdAt ?? stored.event.at,
         workerIds: [],
         budget: stored.run?.budget,
+        recipe: stored.run?.recipe,
         historical: true,
         legacy: stored.legacy || undefined,
       };

@@ -13,6 +13,7 @@ import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useWebviewListener } from "../../hooks/useWebviewListener";
 import { DashboardStatusBadge } from "../dashboard/DashboardPrimitives";
 import { ModelLocationBadge } from "../modelSelection/ModelLocationBadge";
+import { FleetRecipes } from "./FleetRecipes";
 import { WorkerDetail } from "./WorkerDetail";
 
 export interface FleetRunView {
@@ -184,7 +185,13 @@ function WorkerRow({
   );
 }
 
-export function FleetOverview({ runs }: { runs: FleetRunView[] }) {
+export function FleetOverview({
+  runs,
+  sessionId,
+}: {
+  runs: FleetRunView[];
+  sessionId?: string;
+}) {
   const ideMessenger = useContext(IdeMessengerContext);
   const [recovery, setRecovery] = useState<FleetRecoverySummary>();
   useEffect(() => {
@@ -227,36 +234,40 @@ export function FleetOverview({ runs }: { runs: FleetRunView[] }) {
 
   return (
     <section aria-label="Fleet" data-testid="fleet-overview" className="py-1">
-      <div className="flex flex-wrap items-center gap-1" role="group">
-        {FILTERS.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={filter === id}
-            onClick={() => setFilter(id)}
-            className={`cursor-pointer rounded-full border border-solid px-2 py-0.5 text-xs ${
-              filter === id
-                ? "border-[#7c8cff] bg-[#e3e7f7] text-foreground dark:border-[#4b56a8] dark:bg-[#1d2340]"
-                : "border-vsc-input-border bg-transparent text-description hover:text-foreground"
-            }`}
-          >
-            {label} {workers.filter((w) => visible(w) && matches(w, id)).length}
-          </button>
-        ))}
-        {finished.length > 0 && (
-          <button
-            type="button"
-            className="ml-auto cursor-pointer border-0 bg-transparent text-xs text-description underline hover:text-foreground"
-            onClick={() =>
-              setHidden(
-                new Set([...hidden, ...finished.map((w) => w.workerId)]),
-              )
-            }
-          >
-            Clear finished
-          </button>
-        )}
-      </div>
+      <FleetRecipes sessionId={sessionId} />
+      {workers.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1" role="group">
+          {FILTERS.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={filter === id}
+              onClick={() => setFilter(id)}
+              className={`cursor-pointer rounded-full border border-solid px-2 py-0.5 text-xs ${
+                filter === id
+                  ? "border-[#7c8cff] bg-[#e3e7f7] text-foreground dark:border-[#4b56a8] dark:bg-[#1d2340]"
+                  : "border-vsc-input-border bg-transparent text-description hover:text-foreground"
+              }`}
+            >
+              {label}{" "}
+              {workers.filter((w) => visible(w) && matches(w, id)).length}
+            </button>
+          ))}
+          {finished.length > 0 && (
+            <button
+              type="button"
+              className="ml-auto cursor-pointer border-0 bg-transparent text-xs text-description underline hover:text-foreground"
+              onClick={() =>
+                setHidden(
+                  new Set([...hidden, ...finished.map((w) => w.workerId)]),
+                )
+              }
+            >
+              Clear finished
+            </button>
+          )}
+        </div>
+      )}
       {recovery && recovery.orphans.length > 0 && (
         <div
           className="my-2 rounded border border-solid border-vsc-input-border px-3 py-2 text-xs"
@@ -295,6 +306,8 @@ export function FleetOverview({ runs }: { runs: FleetRunView[] }) {
             <div className="text-xs text-description">
               Run {run.runId.slice(0, 8)} | {done}/{runWorkers.length} finished
               | started {seconds(now - run.createdAt)} ago
+              {run.recipe &&
+                ` | recipe ${run.recipe.name} v${run.recipe.version} (${run.recipe.source})`}
               {run.historical &&
                 (run.legacy ? " | legacy history" : " | history")}
             </div>
