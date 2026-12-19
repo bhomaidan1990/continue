@@ -14,7 +14,7 @@ export const readImageTool: Tool = {
   function: {
     name: BuiltInToolNames.ReadImage,
     description:
-      "Load an image file (PNG, JPEG, GIF or WebP, identified by content not extension; HEIC/HEIF/AVIF must be converted to JPEG/PNG first) and show it to you as an image so you can see its contents. Use this whenever a task depends on what is inside an image file, e.g. describing, classifying or renaming photos. When the user asks about images 'here' or in a folder, first list that directory to find the image files, then call read_image on them (in parallel batches; if there are very many, read a stated sample or ask, and say how many you skipped). Listing a directory or reading a file as text does NOT show you image contents, and take_screenshot only shows the user's desktop, never file contents. Requires a vision-capable chat model and user permission: the image (EXIF/GPS metadata stripped) is sent to the selected model, which may be a cloud provider.",
+      "Load an image file (PNG, JPEG, GIF or WebP, identified by content not extension; HEIC/HEIF/AVIF must be converted to JPEG/PNG first) and show it to you as an image so you can see its contents. Use this whenever a task depends on what is inside an image file, e.g. describing, classifying or renaming photos. When the user asks about images 'here' or in a folder, first list that directory to find the image files, then call read_image on them (in parallel batches; if there are very many, read a stated sample or ask, and say how many you skipped). Copy the exact relative filename from that listing, character for character. Never invent a folder or tilde prefix that was not in the listing, such as ~/photos/photo_0005.jpeg for a file listed as photo_0005.jpeg, and never guess an image path that no listing or user message gave you. Listing a directory or reading a file as text does NOT show you image contents, and take_screenshot only shows the user's desktop, never file contents. Requires a vision-capable chat model and user permission: the image (EXIF/GPS metadata stripped) is sent to the selected model, which may be a cloud provider.",
     parameters: {
       type: "object",
       required: ["filepath"],
@@ -22,13 +22,13 @@ export const readImageTool: Tool = {
         filepath: {
           type: "string",
           description:
-            "The path of the image file. Can be a relative path (from workspace root), absolute path, tilde path (~/...), or file:// URI",
+            "The exact relative filename or path copied from a directory listing or the user request, e.g. photo_0005.jpeg. Never an invented folder or tilde prefix such as ~/photos/...; use a tilde path (~/...), absolute path, or file:// URI only when the user gave that exact path.",
         },
       },
     },
   },
   systemMessageDescription: {
-    prefix: `To see the contents of an image file, use the ${BuiltInToolNames.ReadImage} tool. For images in a folder, list the directory first, then read_image each file; never take_screenshot for files on disk.`,
+    prefix: `To see the contents of an image file, use the ${BuiltInToolNames.ReadImage} tool. For images in a folder, list the directory first, then read_image each file using the exact relative filename from the listing; never invent folder or tilde prefixes such as ~/photos, and never take_screenshot for files on disk.`,
     exampleArgs: [["filepath", "path/to/photo.jpg"]],
   },
   // Permission required: the image is sent to the selected model,

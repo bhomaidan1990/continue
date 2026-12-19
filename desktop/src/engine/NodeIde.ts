@@ -1,3 +1,4 @@
+import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -141,6 +142,22 @@ export class NodeIde extends FileSystemIde {
         throw error;
       }
       const path = target.startsWith("file:") ? fileURLToPath(target) : target;
+      // Existence before approval (issue #143): a guessed external
+      // path that does not exist must not prompt the user to approve
+      // reading it, and must not surface as a raw ENOENT after an
+      // approval. This stat reads no content; existing external
+      // paths keep the approval flow below, and secret paths stay
+      // blocked by policy on the retry after approval.
+      try {
+        await stat(path);
+      } catch (statError) {
+        const code = (statError as NodeJS.ErrnoException)?.code;
+        if (code === "ENOENT" || code === "ENOTDIR") {
+          throw new Error(`Path "${path}" does not exist.`);
+        }
+        // Other stat failures (for example permissions) fall through
+        // to the approval flow, which owns the final decision.
+      }
       let approval = this.readApprovals.get(path);
       if (!approval) {
         approval = this.showToast(
