@@ -8,8 +8,9 @@ import type { IDE } from "../..";
 import { isSecurityConcern } from "../../indexing/ignore";
 
 /**
- * Recovery for hallucinated / mistyped read paths (issue #91) and
- * missing ls directories (issue #141).
+ * Recovery for hallucinated / mistyped read paths (issue #91),
+ * missing ls directories (issue #141), and missing read_image files
+ * (issue #143).
  *
  * A missing-path error must not dead-end a small local model: it names
  * close real paths (bounded did-you-mean), tells the model to search
@@ -38,7 +39,7 @@ interface MissingPathRecord {
   expiresAt: number;
 }
 
-export type MissingPathKind = "file" | "directory";
+export type MissingPathKind = "file" | "directory" | "image";
 
 // Keyed by session (falling back to a single process-wide bucket when
 // the caller has no session id) + normalized requested path.
@@ -62,6 +63,14 @@ function recordKey(
   kind: MissingPathKind = "file",
 ): string {
   return `${sessionId ?? "default"}::${kind}::${normalizeRequestedPath(filepath).toLowerCase()}`;
+}
+
+export function hasMissingPathRecord(
+  sessionId: string | undefined,
+  filepath: string,
+  kind: MissingPathKind = "file",
+): boolean {
+  return getMissingPathRecord(sessionId, filepath, kind) !== undefined;
 }
 
 export function clearMissingPathRecord(
@@ -622,5 +631,154 @@ export async function buildMissingDirectoryError(
       `${formatDirectorySuggestions(info.suggestions)}` +
       `${formatRootEntries(info.rootEntries, info.rootEntriesTruncated)}` +
       `\n${directoryNextStep(dirPath, info.rootEntries.length > 0)}`,
+  );
+}
+
+const IMAGE_EXTENSION = /\.(png|jpe?g|gif|webp|bmp|tiff?|svg|heic|heif|avif)$/i;
+
+/**
+ * Collect did-you-mean image files for a missing relative image path:
+ * image entries of the nearest existing ancestor directory inside the
+ * workspace (the root itself when the parent chain is invented, as in
+ * "photos/photo_0005.jpeg" in a flat photo folder), plus one bounded
+ * glob search on the longest filename token. Only paths inside
+ * ide.getWorkspaceDirs() are ever listed or named. Absolute, tilde,
+ * and parent-escaping requests get no suggestions. Never throws.
+ */
+export async function findMissingImageSuggestions(
+  ide: IDE,
+  filepath: string,
+): Promise<string[]> {
+  const normalized = normalizeRequestedPath(filepath);
+  if (!normalized || isOutsideWorkspaceRequest(normalized)) {
+    return [];
+  }
+  const parts = normalized.split("/").filter((part) => part && part !== ".");
+  if (parts.length === 0) {
+    return [];
+  }
+
+  const candidates: string[] = [];
+
+  const { stem } = stemAndExtension(basenameOf(normalized));
+  const tokens = splitTokens(stem)
+    .filter((token) => token.length >= 3)
+    .sort((a, b) => b.length - a.length);
+  if (tokens.length > 0 && typeof ide.getFileResults === "function") {
+    const globResults = await withTimeout(
+      ide.getFileResults(`**/*${tokens[0]}*`, MAX_GLOB_CANDIDATES),
+      [] as string[],
+    );
+    candidates.push(
+      ...globResults.filter((candidate) => IMAGE_EXTENSION.test(candidate)),
+    );
+  }
+
+  let workspaceDirs: string[] = [];
+  try {
+    workspaceDirs = await ide.getWorkspaceDirs();
+  } catch {
+    return rankPathSuggestions(normalized, candidates);
+  }
+
+  for (const workspaceDir of workspaceDirs.slice(0, 3)) {
+    // Nearest existing ancestor, from the requested parent up to the
+    // workspace root itself. The root is the shallowest we ever list.
+    for (let depth = parts.length - 1; depth >= 0; depth--) {
+      const ancestorParts = parts.slice(0, depth);
+      const ancestorUri =
+        depth === 0
+          ? workspaceDir
+          : joinPathsToUri(workspaceDir, ancestorParts.join("/"));
+      let exists = false;
+      try {
+        exists = depth === 0 || (await ide.fileExists(ancestorUri));
+      } catch {
+        exists = false;
+      }
+      if (!exists) {
+        continue;
+      }
+      const entries = await withTimeout(
+        ide.listDir(ancestorUri),
+        [] as [string, unknown][],
+      );
+      for (const [name, fileType] of entries.slice(0, MAX_PARENT_DIR_ENTRIES)) {
+        if (isSecurityConcern(name)) {
+          continue;
+        }
+        // FileType.Directory === 2; suggest image files, not folders.
+        if (fileType !== 2 && IMAGE_EXTENSION.test(name)) {
+          candidates.push(
+            ancestorParts.length > 0
+              ? `${ancestorParts.join("/")}/${name}`
+              : name,
+          );
+        }
+      }
+      break;
+    }
+  }
+
+  return rankPathSuggestions(normalized, candidates);
+}
+
+function formatImageSuggestions(suggestions: string[]): string {
+  if (suggestions.length === 0) {
+    return "";
+  }
+  return `\nDid you mean one of these existing image files?\n${suggestions
+    .map((suggestion) => `- ${suggestion}`)
+    .join("\n")}`;
+}
+
+const IMAGE_NEXT_STEP =
+  "Do not guess another path and do not add a folder or tilde prefix " +
+  "that was not in a listing, such as ~/photos. Next, call ls on the " +
+  'containing directory (dirPath "." for the workspace root), then ' +
+  "copy the exact relative filename from that listing into " +
+  "read_image. Use a tilde or absolute path only when the user gave " +
+  "that exact path.";
+
+/**
+ * Build the FileNotFound error for a missing read_image file,
+ * recording the failure so an identical repeat in the same session is
+ * refused with guidance instead of looping (issue #143).
+ * `suggestionPath` is the workspace-relative form used to collect
+ * suggestions when the requested path was absolute but inside the
+ * workspace; the error still names the path as requested.
+ */
+export async function buildMissingImageError(
+  ide: IDE,
+  filepath: string,
+  sessionId?: string,
+  suggestionPath: string = filepath,
+): Promise<ContinueError> {
+  const previous = getMissingPathRecord(sessionId, filepath, "image");
+  if (previous) {
+    return new ContinueError(
+      ContinueErrorReason.FileNotFound,
+      `Image file "${filepath}" still does not exist. This exact path ` +
+        `already failed in this session, so repeating it is blocked; ` +
+        `it will not start existing by retrying.` +
+        `${formatImageSuggestions(previous.suggestions)}\n${IMAGE_NEXT_STEP}`,
+    );
+  }
+
+  let suggestions: string[] = [];
+  try {
+    suggestions = await findMissingImageSuggestions(ide, suggestionPath);
+  } catch {
+    suggestions = [];
+  }
+  recordMissingPath(sessionId, filepath, suggestions, "image");
+
+  return new ContinueError(
+    ContinueErrorReason.FileNotFound,
+    `Image file "${filepath}" does not exist or is not accessible. ` +
+      `The path may have been guessed or mistyped; never invent image ` +
+      `paths or folder prefixes. Copy the exact relative filename ` +
+      `from a directory listing instead.` +
+      `${formatImageSuggestions(suggestions)}\n${IMAGE_NEXT_STEP}`,
   );
 }

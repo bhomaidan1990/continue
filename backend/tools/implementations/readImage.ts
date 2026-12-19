@@ -1,4 +1,5 @@
 import {
+  findUriInDirs,
   getUriPathBasename,
   hasBinaryImageExtension,
 } from "@continuedev/shared/util/uri";
@@ -8,6 +9,11 @@ import { throwIfFileIsSecurityConcern } from "../../indexing/ignore";
 import { modelSupportsImages } from "../../llm/autodetect";
 import { resolveInputPath } from "../../util/pathResolver";
 import { getStringArg } from "../parseArgs";
+import {
+  buildMissingImageError,
+  clearMissingPathRecord,
+  hasMissingPathRecord,
+} from "./missingFileRecovery";
 
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
@@ -121,8 +127,8 @@ function concat(parts: Uint8Array[]): Uint8Array {
 
 /**
  * Strip metadata that can carry EXIF/GPS/XMP/IPTC (location, device,
- * timestamps) before the image leaves the machine for the selected —
- * possibly cloud — model. Pixel data is copied verbatim; no decode or
+ * timestamps) before the image leaves the machine for the selected,
+ * possibly cloud, model. Pixel data is copied verbatim; no decode or
  * re-encode. Fail closed on a malformed container rather than sending
  * unstripped bytes.
  */
@@ -323,17 +329,83 @@ export const readImageImpl: ToolImpl = async (args, extras) => {
   }
   const resolvedPath = await resolveInputPath(extras.ide, filepath);
   if (!resolvedPath) {
-    throw new Error(
-      `File "${filepath}" does not exist or is not accessible. You might want to check the path and try again.`,
-    );
+    // Missing relative image: answer with did-you-mean image files
+    // and copy-the-exact-name guidance instead of a dead end, and
+    // block identical repeats in this session (issue #143).
+    throw await buildMissingImageError(extras.ide, filepath, extras.sessionId);
   }
   throwIfFileIsSecurityConcern(resolvedPath.displayPath);
+
+  // Absolute, tilde, and file:// paths resolve without an existence
+  // check. A guessed absolute path inside the workspace gets the same
+  // recovery, keyed on the requested path with suggestions collected
+  // from its workspace-relative form. Outside the workspace,
+  // fileExists cannot distinguish denied from missing, so do not
+  // pre-empt the read: the IDE checks existence before asking for
+  // external read approval, and a not-found result is converted to
+  // recovery below. Existing external files keep the approval flow.
+  let relativeToWorkspace: string | undefined;
+  try {
+    const workspaceDirs = await extras.ide.getWorkspaceDirs();
+    const { foundInDir, relativePathOrBasename } = findUriInDirs(
+      resolvedPath.uri,
+      workspaceDirs,
+    );
+    if (foundInDir) {
+      relativeToWorkspace = relativePathOrBasename;
+    }
+  } catch {
+    relativeToWorkspace = resolvedPath.isWithinWorkspace ? filepath : undefined;
+  }
+  const existsInWorkspace =
+    relativeToWorkspace !== undefined &&
+    (await extras.ide.fileExists(resolvedPath.uri));
+  if (!existsInWorkspace) {
+    // Identical repeat of a path that already failed in this session
+    // is refused before any read attempt, so it cannot re-prompt for
+    // external read approval or loop on a raw ENOENT.
+    if (hasMissingPathRecord(extras.sessionId, filepath, "image")) {
+      throw await buildMissingImageError(
+        extras.ide,
+        filepath,
+        extras.sessionId,
+        relativeToWorkspace ?? filepath,
+      );
+    }
+    if (relativeToWorkspace !== undefined) {
+      throw await buildMissingImageError(
+        extras.ide,
+        filepath,
+        extras.sessionId,
+        relativeToWorkspace,
+      );
+    }
+  }
+
   // The IDE enforces MAX_IMAGE_BYTES via stat before reading the file
   // into memory; the post-read check below covers IDEs that do not.
-  const raw = await extras.ide.readFileBinary(
-    resolvedPath.uri,
-    MAX_IMAGE_BYTES,
-  );
+  let raw: Uint8Array;
+  try {
+    raw = await extras.ide.readFileBinary(resolvedPath.uri, MAX_IMAGE_BYTES);
+  } catch (error) {
+    // A nonexistent absolute or tilde path must surface as recovery
+    // guidance, never as a raw ENOENT the model loops on. Approval
+    // denials and policy errors keep their own messages.
+    const message = error instanceof Error ? error.message : String(error);
+    if (/ENOENT|no such file|does not exist/i.test(message)) {
+      throw await buildMissingImageError(
+        extras.ide,
+        filepath,
+        extras.sessionId,
+        relativeToWorkspace ?? filepath,
+      );
+    }
+    throw error;
+  }
+  clearMissingPathRecord(extras.sessionId, filepath, "image");
+  if (relativeToWorkspace && relativeToWorkspace !== filepath) {
+    clearMissingPathRecord(extras.sessionId, relativeToWorkspace, "image");
+  }
   if (raw.byteLength > MAX_IMAGE_BYTES) {
     throw new Error(
       `Image "${filepath}" is ${(raw.byteLength / 1024 / 1024).toFixed(1)} MB, over the ${MAX_IMAGE_BYTES / 1024 / 1024} MB limit for read_image. Downscale it first (e.g. with ImageMagick convert -resize 1024x) and read the smaller copy.`,
