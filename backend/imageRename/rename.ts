@@ -87,6 +87,8 @@ export interface RenameResult {
   oldRelative: string;
   newRelative: string;
   newUri: string;
+  /** Set when the requested extension was corrected to the original. */
+  extensionCorrectedFrom?: string;
 }
 
 /**
@@ -118,14 +120,21 @@ export async function renameWorkspaceFile(
       newInput = `${dir}/${newInput}`;
     }
   }
-  const newResolved = await resolveWorkspacePath(ide, newInput, "newPath");
+  let newResolved = await resolveWorkspacePath(ide, newInput, "newPath");
 
   const oldExt = extensionOf(oldResolved.relative);
   const newExt = extensionOf(newResolved.relative);
+  let extensionCorrectedFrom: string | undefined;
   if (oldExt !== newExt) {
-    throw new Error(
-      `Refusing to change the extension from "${oldExt || "(none)"}" to "${newExt || "(none)"}". Keep the same extension: rename "${oldResolved.relative}" to a name ending in "${oldExt}".`,
-    );
+    // Models routinely invent a generic extension (.png for a .jpeg
+    // photo). Failing the whole rename wastes a turn and derails a
+    // small model; the stem is the intent, so keep the original
+    // extension and report the correction.
+    extensionCorrectedFrom = newExt || "(none)";
+    const corrected = newExt
+      ? newResolved.relative.slice(0, -newExt.length) + oldExt
+      : newResolved.relative + oldExt;
+    newResolved = await resolveWorkspacePath(ide, corrected, "newPath");
   }
   if (oldResolved.uri === newResolved.uri) {
     throw new Error(
@@ -157,5 +166,6 @@ export async function renameWorkspaceFile(
     oldRelative: oldResolved.relative,
     newRelative: newResolved.relative,
     newUri: newResolved.uri,
+    extensionCorrectedFrom,
   };
 }

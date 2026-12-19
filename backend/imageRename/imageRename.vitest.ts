@@ -120,14 +120,11 @@ describe("renameWorkspaceFile", () => {
     expect(names()).toEqual(["die_jahreszeiten.jpg"]);
   });
 
-  it("refuses overwrite, extension change, tilde, and escape", async () => {
+  it("refuses overwrite, tilde, and escape", async () => {
     writeImage("a.jpg");
     writeImage("b.jpg");
     await expect(renameWorkspaceFile(ide, "a.jpg", "b.jpg")).rejects.toThrow(
       /already exists/,
-    );
-    await expect(renameWorkspaceFile(ide, "a.jpg", "a.png")).rejects.toThrow(
-      /extension/,
     );
     await expect(
       renameWorkspaceFile(ide, "~/photos/a.jpg", "x.jpg"),
@@ -139,6 +136,18 @@ describe("renameWorkspaceFile", () => {
       renameWorkspaceFile(ide, "/etc/passwd", "x.jpg"),
     ).rejects.toThrow(/outside the workspace/);
     expect(names()).toEqual(["a.jpg", "b.jpg"]);
+  });
+
+  it("corrects an invented extension instead of failing", async () => {
+    writeImage("100_adjektive_a1_b1.jpeg");
+    const result = await renameWorkspaceFile(
+      ide,
+      "100_adjektive_a1_b1.jpeg",
+      "german_language_training_adjectives.png",
+    );
+    expect(result.newRelative).toBe("german_language_training_adjectives.jpeg");
+    expect(result.extensionCorrectedFrom).toBe(".png");
+    expect(names()).toEqual(["german_language_training_adjectives.jpeg"]);
   });
 
   it("missing source gets copy-the-exact-name guidance", async () => {

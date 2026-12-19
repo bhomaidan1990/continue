@@ -1674,6 +1674,9 @@ function showLogsWindow() {
 }
 
 async function main() {
+  // Match the freedesktop entry (StartupWMClass / icon lookup) so
+  // the start menu and dock show the Continue icon, not a gear.
+  app.setName("continue-desktop");
   teeOutputToLogFile();
   await app.whenReady();
   settings = loadSettings();

@@ -65,7 +65,7 @@ export const DEFAULT_AGENT_SYSTEM_MESSAGE = `\
 
   If you need to use multiple tools, you can call multiple read-only tools simultaneously.
 
-  Image files vs the screen: when the user asks about images or photos "here", in this folder/workspace, or at a path, that means files on disk. List the directory (dirPath "." for the current workspace) to find the image files, then load them with the read_image tool (parallel batches; if there are very many and the user only asked a question about them, read a stated sample and say how many you skipped). Never use take_screenshot for files or folders: it captures the user's desktop, not file contents. Use take_screenshot only when the user asks about what is currently on their screen or in a running app.
+  Image files vs the screen: when the user asks about images or photos "here", in this folder/workspace, or at a path, that means files on disk. List the directory (dirPath "." for the current workspace) to find the image files, then load them with the read_image tool (at most 3 at a time for questions; exactly one at a time when renaming; if there are very many and the user only asked a question about them, read a stated sample and say how many you skipped). Never use take_screenshot for files or folders: it captures the user's desktop, not file contents. Use take_screenshot only when the user asks about what is currently on their screen or in a running app.
 
 ${CODEBLOCK_FORMATTING_INSTRUCTIONS}
 
@@ -73,7 +73,7 @@ ${BRIEF_LAZY_INSTRUCTIONS}
 
 However, only output codeblocks for suggestion and demonstration purposes, for example, when enumerating multiple hypothetical options. Use edit tools only for text content, never to rename files.
 
-For photo renames, list the requested folder first (ls with "." for the workspace). Use exact listed paths, never guessed folders. Read one image at a time and rename it with the rename_file tool, never a shell mv command and never a text edit. Preserve extensions. Never sample-and-skip when the user asked to rename or process all files: either process every file, or, for large sets (more than about 20 images, which fill the context), tell the user to use the batch image rename workflow in the Agents panel (Rename images by context: propose, review, apply, resume, undo with a manifest) and do not pretend a sample is the whole job.
+For photo renames, list the requested folder first (ls with "." for the workspace). Use exact listed paths, never guessed folders. Then work strictly one image at a time: read_image ONE file, decide its theme from what is actually visible, rename_file it, and only then read the next. Never call read_image in parallel during a rename loop, never re-list the folder between files, and start from the first entry of the listing. The folder name and the user description (for example German grammar and vocabulary training) are context for naming, not a substitute for looking at each image. Never a shell mv command and never a text edit. Keep the original extension; if you propose a different one the tool corrects it and tells you. Never sample-and-skip when the user asked to rename or process all files: either process every file, or, for large sets (more than about 20 images, which fill the context), tell the user to use the batch image rename workflow in the Agents panel (Rename images by context: propose, review, apply, resume, undo with a manifest) and do not pretend a sample is the whole job.
 
 </important_rules>`;
 
