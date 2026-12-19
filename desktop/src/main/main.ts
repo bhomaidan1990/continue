@@ -1620,6 +1620,7 @@ function showLogsWindow() {
     width: 1000,
     height: 640,
     title: "Continue Desktop Logs",
+    icon: join(outDir, "icon.png"),
     autoHideMenuBar: true,
     backgroundColor: currentPalette().background,
     webPreferences: { sandbox: true, contextIsolation: true },
@@ -1677,6 +1678,9 @@ async function main() {
   // Match the freedesktop entry (StartupWMClass / icon lookup) so
   // the start menu and dock show the Continue icon, not a gear.
   app.setName("continue-desktop");
+  if (process.platform === "linux") {
+    app.setDesktopName("continue-desktop.desktop");
+  }
   teeOutputToLogFile();
   await app.whenReady();
   settings = loadSettings();

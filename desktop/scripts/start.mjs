@@ -3,9 +3,21 @@ import { createInterface } from "node:readline";
 import electron from "electron";
 
 const linux = process.platform === "linux";
-const child = spawn(electron, ["out/main.cjs", ...process.argv.slice(2)], {
-  stdio: ["inherit", "inherit", linux ? "pipe" : "inherit"],
-});
+// --class sets WM_CLASS on Linux so GNOME matches the window to the
+// continue-desktop .desktop entry (StartupWMClass) and shows the
+// Continue icon in dock/start menu instead of the generic gear.
+// Without it, dev launches report WM_CLASS=electron.
+const child = spawn(
+  electron,
+  [
+    ...(linux ? ["--class=continue-desktop"] : []),
+    "out/main.cjs",
+    ...process.argv.slice(2),
+  ],
+  {
+    stdio: ["inherit", "inherit", linux ? "pipe" : "inherit"],
+  },
+);
 
 if (linux) {
   // Chromium logs a spurious ERROR when the user mime.cache
