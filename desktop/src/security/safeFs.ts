@@ -36,6 +36,7 @@ import { randomUUID } from "node:crypto";
 import { constants, type Dirent } from "node:fs";
 import {
   chmod,
+  link,
   lstat,
   mkdir,
   open,
@@ -272,4 +273,77 @@ export async function deleteAuthorized(
     throw swapped();
   }
   await unlink(authorized);
+}
+
+/**
+ * Rename a file inside the workspace, no-overwrite (#151). Both paths
+ * are authorized for write; the source must be a regular file, not a
+ * symlink, and the destination must not exist. link+unlink gives
+ * no-overwrite semantics rename() lacks on POSIX: if the destination
+ * appears in the race window, link fails with EEXIST instead of
+ * clobbering it. Parent inodes and authorizations are re-verified
+ * immediately before the link, same mitigation shape as delete/write.
+ */
+export async function renameAuthorized(
+  policy: WorkspaceFsPolicy,
+  oldTarget: string,
+  newTarget: string,
+): Promise<void> {
+  const oldAuthorized = policy.authorize(oldTarget, "write");
+  const newAuthorized = policy.authorize(newTarget, "write");
+  const lexicalSource = await lstat(policy.lexicalPath(oldTarget)).catch(
+    () => undefined,
+  );
+  if (lexicalSource?.isSymbolicLink()) {
+    throw new WorkspaceFsPolicyError(
+      "rename source is a symlink; rename the real file instead",
+    );
+  }
+  const before = await lstat(oldAuthorized);
+  if (before.isSymbolicLink() || !before.isFile()) {
+    throw new WorkspaceFsPolicyError("rename source is not a regular file");
+  }
+  const destinationBefore = await lstat(newAuthorized).catch(() => undefined);
+  if (destinationBefore) {
+    throw new WorkspaceFsPolicyError(
+      "rename destination already exists; rename never overwrites",
+    );
+  }
+  const newParent = dirname(newAuthorized);
+  const parentBefore = await lstat(newParent);
+  if (parentBefore.isSymbolicLink() || !parentBefore.isDirectory()) {
+    throw new WorkspaceFsPolicyError(
+      "rename destination parent is not a directory",
+    );
+  }
+  if (
+    policy.authorize(oldTarget, "write") !== oldAuthorized ||
+    policy.authorize(newTarget, "write") !== newAuthorized
+  ) {
+    throw swapped();
+  }
+  const now = await lstat(oldAuthorized);
+  if (
+    now.isSymbolicLink() ||
+    now.dev !== before.dev ||
+    now.ino !== before.ino
+  ) {
+    throw swapped();
+  }
+  const parentNow = await lstat(newParent);
+  if (
+    parentNow.isSymbolicLink() ||
+    parentNow.dev !== parentBefore.dev ||
+    parentNow.ino !== parentBefore.ino
+  ) {
+    throw swapped();
+  }
+  await link(oldAuthorized, newAuthorized);
+  try {
+    await unlink(oldAuthorized);
+  } catch (error) {
+    // Roll back the link so a failed rename leaves one copy, not two.
+    await unlink(newAuthorized).catch(() => undefined);
+    throw error;
+  }
 }

@@ -1,4 +1,5 @@
 import type { FleetEvent } from "../fleet/events";
+import type { ImageRenameStatus } from "../imageRename/types";
 import type { ConfigResult } from "../config/yaml-schema/browser";
 import type {
   BrowserSerializedContinueConfig,
@@ -53,4 +54,5 @@ export type ToWebviewFromIdeOrCoreProtocol = {
     { approved: boolean; reason?: string },
   ];
   "fleet/event": [FleetEvent, void];
+  "imageRename/event": [ImageRenameStatus, void];
 };

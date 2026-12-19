@@ -43,7 +43,10 @@ export const NETWORK_TOOLS: readonly string[] = [
 ];
 
 /** Tools that write to the filesystem through the tool boundary. */
-export const WRITE_TOOLS: readonly string[] = [BuiltInToolNames.CreateNewFile];
+export const WRITE_TOOLS: readonly string[] = [
+  BuiltInToolNames.CreateNewFile,
+  BuiltInToolNames.RenameFile,
+];
 
 export const WORKER_PROFILES: Record<WorkerProfileId, WorkerProfile> = {
   researcher: {
@@ -81,6 +84,7 @@ export const WORKER_PROFILES: Record<WorkerProfileId, WorkerProfile> = {
       ...READ_TOOLS,
       BuiltInToolNames.ViewDiff,
       BuiltInToolNames.CreateNewFile,
+      BuiltInToolNames.RenameFile,
       BuiltInToolNames.RunTerminalCommand,
     ],
     shell: "restricted",
@@ -106,6 +110,7 @@ export const WORKER_PROFILES: Record<WorkerProfileId, WorkerProfile> = {
       ...READ_TOOLS,
       BuiltInToolNames.ViewDiff,
       BuiltInToolNames.CreateNewFile,
+      BuiltInToolNames.RenameFile,
     ],
     shell: "none",
     requiresWorktree: true,

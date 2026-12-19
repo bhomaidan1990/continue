@@ -28,6 +28,7 @@ import { findToolCallById } from "../../redux/util";
 import { CONFIG_ROUTES } from "../../util/navigation";
 import { useMainEditor } from "../mainInput/TipTapEditor/MainEditorProvider";
 import { FleetOverview, useFleetRuns } from "./FleetOverview";
+import { ImageRename } from "./ImageRename";
 
 type SubagentCard = Omit<SubagentCardRecord, "createdAt" | "updatedAt"> & {
   restored?: boolean;
@@ -394,6 +395,7 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
       <div className="px-2 py-1" data-testid="subagent-panel">
         <SubagentSetup />
         <FleetOverview runs={runs} sessionId={sessionId} />
+        <ImageRename />
       </div>
     ) : null;
   }
@@ -469,6 +471,7 @@ export function SubagentPanel({ expanded }: { expanded?: boolean }) {
       {expanded !== false && (
         <FleetOverview runs={runs} sessionId={sessionId} />
       )}
+      {expanded !== false && <ImageRename />}
       {expanded !== false &&
         cards
           .filter((card) => !runs.length || card.restored)

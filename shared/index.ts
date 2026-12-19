@@ -890,6 +890,13 @@ export interface IDE {
 
   removeFile(path: string): Promise<void>;
 
+  /**
+   * Rename one file, no-overwrite. Both URIs must be inside the
+   * workspace; implementations authorize both paths with the
+   * workspace filesystem policy and fail if the destination exists.
+   */
+  renameFile?(oldUri: string, newUri: string): Promise<void>;
+
   showVirtualFile(title: string, contents: string): Promise<void>;
 
   openFile(path: string): Promise<void>;

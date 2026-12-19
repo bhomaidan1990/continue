@@ -82,6 +82,10 @@ import type { Recipe, RecipeListResult, RecipeSource } from "../recipes/types";
 import type { ContinueErrorReason } from "../util/errors";
 import type { FleetEvent } from "../fleet/events";
 import type {
+  ImageRenameStartInput,
+  ImageRenameStatus,
+} from "../imageRename/types";
+import type {
   IntegrationCandidate,
   WorkerIntegration,
 } from "../fleet/integration";
@@ -481,6 +485,12 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   // Fleet recipes (#116): discovery is inert, launch is an explicit
   // human GUI action only; no delegate tool exposes it.
   "fleet/listRecipes": [undefined, FleetRecipeListResult];
+  // Batch image rename (#151): human GUI action only, no model tool
+  // launches it. Status and events carry progress plus manifest tail.
+  "imageRename/status": [undefined, ImageRenameStatus];
+  "imageRename/start": [ImageRenameStartInput, ImageRenameStatus];
+  "imageRename/pause": [undefined, { paused: boolean }];
+  "imageRename/undo": [undefined, ImageRenameStatus];
   "fleet/launchRecipe": [
     {
       name: string;

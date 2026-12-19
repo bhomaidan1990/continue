@@ -1,5 +1,6 @@
 export { codebaseTool } from "@continuedev/shared/tools/definitions/codebaseTool";
 export { createNewFileTool } from "./createNewFile";
+export { renameFileTool } from "@continuedev/shared/tools/definitions/renameFile";
 export { createRuleBlock } from "@continuedev/shared/tools/definitions/createRuleBlock";
 export { editFileTool } from "@continuedev/shared/tools/definitions/editFile";
 export { fetchUrlContentTool } from "@continuedev/shared/tools/definitions/fetchUrlContent";

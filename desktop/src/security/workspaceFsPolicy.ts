@@ -112,6 +112,14 @@ export interface WorkspaceFsPolicyOptions {
 
 export interface WorkspaceFsPolicy {
   authorize(target: string, intent: FsIntent): AuthorizedPath;
+  /**
+   * Lexically resolved spelling of a target (relative paths against
+   * the workspace root), without canonicalizing symlinks. Not an
+   * authorization: callers must authorize first. Rename uses it to
+   * detect that the named source itself is a symlink, which the
+   * canonical authorized path would hide.
+   */
+  lexicalPath(target: string): string;
   /** True for names listings must hide (`.git`, `node_modules`, sensitive). */
   isHiddenEntryName(name: string): boolean;
 }
@@ -538,5 +546,13 @@ export function createWorkspaceFsPolicy(
     );
   }
 
-  return { authorize, isHiddenEntryName };
+  function lexicalPath(target: string): string {
+    const plain = toPlainPath(target);
+    const workspace = registerRoot(options.workspaceRoot, false);
+    return path.isAbsolute(plain)
+      ? path.resolve(plain)
+      : path.resolve(workspace.lexical, plain);
+  }
+
+  return { authorize, isHiddenEntryName, lexicalPath };
 }

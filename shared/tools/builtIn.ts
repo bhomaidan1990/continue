@@ -6,6 +6,7 @@ export enum BuiltInToolNames {
   MultiEdit = "multi_edit",
   ReadCurrentlyOpenFile = "read_currently_open_file",
   CreateNewFile = "create_new_file",
+  RenameFile = "rename_file",
   RunTerminalCommand = "run_terminal_command",
   GrepSearch = "grep_search",
   FileGlobSearch = "file_glob_search",

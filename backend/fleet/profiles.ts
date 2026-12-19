@@ -125,7 +125,7 @@ export function resolveInsideRoot(
   }
 }
 
-const PATH_ARGS = ["filepath", "dirPath"] as const;
+const PATH_ARGS = ["filepath", "dirPath", "oldPath", "newPath"] as const;
 
 /**
  * Authorize one worker tool call. This is the runtime enforcement point:

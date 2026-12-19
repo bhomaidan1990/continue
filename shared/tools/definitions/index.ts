@@ -1,5 +1,6 @@
 export { codebaseTool } from "./codebaseTool";
 export { createNewFileTool } from "./createNewFile";
+export { renameFileTool } from "./renameFile";
 export { createRuleBlock } from "./createRuleBlock";
 export { editFileTool } from "./editFile";
 export { fetchUrlContentTool } from "./fetchUrlContent";

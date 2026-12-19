@@ -430,7 +430,7 @@ export const readImageImpl: ToolImpl = async (args, extras) => {
     {
       name: getUriPathBasename(resolvedPath.uri),
       description: `${resolvedPath.displayPath}${dimsText}`,
-      content: `Image ${resolvedPath.displayPath}${dimsText} is attached and displayed in chat. Never write image links. If asked to rename it, use run_terminal_command with a no-overwrite move, never a text edit.`,
+      content: `Image ${resolvedPath.displayPath}${dimsText} is attached and displayed in chat. Never write image links. If asked to rename it, use the rename_file tool, never a shell mv command and never a text edit.`,
       imageUrl: `data:${sniffed.mime};base64,${base64}`,
       uri: { type: "file" as const, value: resolvedPath.uri },
     },
