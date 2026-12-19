@@ -2,6 +2,7 @@
 // Install a freedesktop entry + icon so Continue Desktop shows its
 // real icon in the start menu / app grid instead of the generic
 // gear used for unpackaged Electron dev launches. Linux only.
+import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -23,16 +24,35 @@ if (!existsSync(iconSrc) || !existsSync(mainJs)) {
 }
 const dataHome =
   process.env.XDG_DATA_HOME || join(homedir(), ".local", "share");
-const iconDir = join(dataHome, "icons", "hicolor", "512x512", "apps");
 const appsDir = join(dataHome, "applications");
-mkdirSync(iconDir, { recursive: true });
 mkdirSync(appsDir, { recursive: true });
-copyFileSync(iconSrc, join(iconDir, "continue-desktop.png"));
+// Install several hicolor sizes; resize with ImageMagick when
+// available, otherwise copy the 512px source (GNOME scales it).
+for (const size of [512, 256, 128, 64, 48]) {
+  const iconDir = join(dataHome, "icons", "hicolor", size + "x" + size, "apps");
+  mkdirSync(iconDir, { recursive: true });
+  const dest = join(iconDir, "continue-desktop.png");
+  let resized = false;
+  if (size !== 512) {
+    try {
+      execFileSync("convert", [iconSrc, "-resize", size + "x" + size, dest]);
+      resized = true;
+    } catch {}
+  }
+  if (!resized) copyFileSync(iconSrc, dest);
+}
+try {
+  execFileSync("gtk-update-icon-cache", [
+    "-f",
+    "-t",
+    join(dataHome, "icons", "hicolor"),
+  ]);
+} catch {}
 const entry = `[Desktop Entry]
 Type=Application
 Name=Continue Desktop
 Comment=Continue desktop editor for local and bring-your-own-key LLMs
-Exec=${electron} ${mainJs} %U
+Exec=${electron} --class=continue-desktop ${mainJs} %U
 Icon=continue-desktop
 Terminal=false
 Categories=Development;IDE;

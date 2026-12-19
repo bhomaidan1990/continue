@@ -137,5 +137,6 @@
     },
     "npmRebuild": false
   },
-  "homepage": "https://github.com/bhomaidan1990/continue"
+  "homepage": "https://github.com/bhomaidan1990/continue",
+  "desktopName": "continue-desktop.desktop"
 }
