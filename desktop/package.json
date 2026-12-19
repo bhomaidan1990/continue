@@ -23,7 +23,8 @@
     "test:providers": "node --test test/providerSettings.test.mjs",
     "test:shell-service": "node --test test/shellService.test.ts",
     "test:installation-id": "node --test test/installationId.test.ts",
-    "test:packaging": "node --test scripts/build-desktop.test.mjs"
+    "test:packaging": "node --test scripts/build-desktop.test.mjs",
+    "install:desktop-entry": "node scripts/install-desktop-entry.mjs"
   },
   "dependencies": {
     "@lancedb/lancedb": "^0.42.1",

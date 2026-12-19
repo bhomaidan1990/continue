@@ -19,7 +19,7 @@ export const renameFileImpl: ToolImpl = async (args, extras) => {
     {
       name: result.newRelative.split("/").pop() ?? result.newRelative,
       description: result.newRelative,
-      content: `Renamed "${result.oldRelative}" to "${result.newRelative}". Verified: the old name is gone and the new name exists.`,
+      content: `${result.extensionCorrectedFrom ? `Extension corrected from "${result.extensionCorrectedFrom}" to the original extension. ` : ""}Renamed "${result.oldRelative}" to "${result.newRelative}". Verified: the old name is gone and the new name exists.`,
       uri: { type: "file" as const, value: result.newUri },
     },
   ];
